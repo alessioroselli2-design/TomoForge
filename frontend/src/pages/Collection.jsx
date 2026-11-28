@@ -16,25 +16,33 @@ import { getPrintSheetPositions, PRINT_FORMATS, setA4PrintPreferences } from "@/
 
 const EMPTY_IMG = "https://images.pexels.com/photos/7978240/pexels-photo-7978240.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940";
 
+// Keep the last successful collection in memory only, scoped to the authenticated owner.
+let collectionCache = { owner: null, entries: new Map() };
+function cachedCards(owner, key) {
+  if (!owner) return undefined;
+  if (collectionCache.owner !== owner) collectionCache = { owner, entries: new Map() };
+  return collectionCache.entries.get(key);
+}
 export function DeferredCard({card}){
  const host=useRef(null);
  const [visible,setVisible]=useState(()=>typeof IntersectionObserver==="undefined");
  useEffect(()=>{
-  if(visible||!host.current)return;
+  if(!host.current)return;
   const observer=new IntersectionObserver(entries=>{
-   if(entries.some(entry=>entry.isIntersecting)){setVisible(true);observer.disconnect();}
+   setVisible(entries.some(entry=>entry.isIntersecting));
   },{rootMargin:"320px"});
   observer.observe(host.current);
   return()=>observer.disconnect();
- },[visible]);
+ },[]);
  return <div ref={host} className="w-full h-full">{visible?<CardFront card={card}/>:<div aria-hidden="true" className="w-full h-full bg-card border border-gold-deep/30"/>}</div>;
 }
 export default function Collection() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { user } = useAuth();
-  const [cards, setCards] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const owner = user?.user_id;
+  const [cards, setCards] = useState(() => cachedCards(owner, JSON.stringify(["all", ""])) || []);
+  const [loading, setLoading] = useState(() => !cachedCards(owner, JSON.stringify(["all", ""])));
   const [libraryBlockers, setLibraryBlockers] = useState(null);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -142,19 +150,28 @@ export default function Collection() {
   };
 
   const load = useCallback(async (signal) => {
-    setLoading(true);
+    const cacheKey = JSON.stringify([filter, search.trim()]);
+    const cached = cachedCards(owner, cacheKey);
+    if (cached) setCards(cached);
+    setLoading(!cached);
     try {
       const params = {};
       if (filter !== "all") params.type = filter;
       if (search.trim()) params.search = search.trim();
       const res = await api.get("/cards", { params, signal,timeout:15000 });
-      if(!signal.aborted)setCards(res.data);
+      if(!signal.aborted) {
+        if (owner && collectionCache.owner === owner) {
+          if (collectionCache.entries.size >= 8) collectionCache.entries.clear();
+          collectionCache.entries.set(cacheKey, res.data);
+        }
+        setCards(res.data);
+      }
     } catch (e) {
       if(!signal.aborted)toast.error("Impossibile caricare la collezione");
     } finally {
       if(!signal.aborted)setLoading(false);
     }
-  }, [filter, search]);
+  }, [filter, search, owner]);
 
   useEffect(() => {
     const controller=new AbortController();
