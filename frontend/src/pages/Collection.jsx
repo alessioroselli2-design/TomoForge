@@ -44,6 +44,8 @@ export default function Collection() {
   const [cards, setCards] = useState(() => cachedCards(owner, JSON.stringify(["all", ""])) || []);
   const [loading, setLoading] = useState(() => !cachedCards(owner, JSON.stringify(["all", ""])));
   const [libraryBlockers, setLibraryBlockers] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selectMode, setSelectMode] = useState(false);
@@ -155,6 +157,7 @@ export default function Collection() {
     if (cached) setCards(cached);
     else setCards([]);
     setLoading(!cached);
+    setLoadFailed(false);
     try {
       const params = {};
       if (filter !== "all") params.type = filter;
@@ -168,7 +171,10 @@ export default function Collection() {
         setCards(res.data);
       }
     } catch (e) {
-      if(!signal.aborted)toast.error("Impossibile caricare la collezione");
+      if(!signal.aborted) {
+        setLoadFailed(!cached);
+        toast.error("Impossibile aggiornare la collezione");
+      }
     } finally {
       if(!signal.aborted)setLoading(false);
     }
@@ -178,7 +184,7 @@ export default function Collection() {
     const controller=new AbortController();
     const t=setTimeout(()=>load(controller.signal),search.trim()?250:0);
     return()=>{clearTimeout(t);controller.abort();};
-  }, [load,search]);
+  }, [load,search,reloadKey]);
 
   return (
     <div className="min-h-screen bg-obsidian">
@@ -199,8 +205,8 @@ export default function Collection() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-5 border-t border-border/70 pt-3 font-label text-[10px] tracking-widest text-muted-foreground lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-              <span><strong className="block text-lg text-gold">{cards.length}</strong> CARTE</span>
-              <span><strong className="block text-lg text-gold">{new Set(cards.map((card) => card.type)).size}</strong> TIPI</span>
+              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : cards.length}</strong> CARTE</span>
+              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : new Set(cards.map((card) => card.type)).size}</strong> TIPI</span>
             </div>
           </div>
           <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-4">
@@ -316,6 +322,11 @@ export default function Collection() {
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="bg-card border border-border animate-pulse" style={{ aspectRatio: "2.5/3.5" }} />
               ))}
+            </div>
+          ) : loadFailed ? (
+            <div role="alert" className="border border-gold-deep/40 bg-card p-5">
+              <p>Collezione temporaneamente non disponibile. Le carte salvate non sono state cancellate.</p>
+              <Button onClick={() => setReloadKey((key) => key + 1)} variant="outline" className="mt-3">RIPROVA</Button>
             </div>
           ) : cards.length === 0 ? (
             <EmptyState navigate={navigate} search={search} filter={filter} />
