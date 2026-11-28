@@ -30,6 +30,7 @@ export default function Landing() {
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [desktop,setDesktop]=useState(()=>typeof window.matchMedia==="function"&&window.matchMedia("(min-width: 1280px)").matches);
   React.useEffect(()=>{
     if(typeof window.matchMedia!=="function")return;
@@ -65,13 +66,15 @@ export default function Landing() {
   const googleLogin = async () => {
     if(busy)return;
     setBusy(true);
+    setGoogleBusy(true);
     try {
       const res = await readAuth(api,"/auth/google/start", {
-        params: { redirect_to: `${window.location.origin}/oauth/callback` },
+        params: { redirect_to: `${window.location.origin}/oauth/callback` }, timeout: 25000,
       });
       window.location.assign(res.data.url);
     } catch (err) {
       toast.error(err.response?.data?.detail || "Accesso Google non disponibile");
+      setGoogleBusy(false);
       setBusy(false);
     }
   };
@@ -194,7 +197,7 @@ export default function Landing() {
 
           <Button data-testid="google-login" onClick={googleLogin} disabled={busy} variant="outline"
             className="w-full rounded-none border-gold-deep/50 bg-transparent text-foreground hover:bg-secondary hover:text-gold font-label tracking-wide h-11 transition-colors">
-            <Sparkles className="w-4 h-4 mr-2 text-gold" /> Continua con Google
+            <Sparkles className={`w-4 h-4 mr-2 text-gold ${googleBusy ? "animate-pulse" : ""}`} /> {googleBusy ? "Connessione a Google…" : "Continua con Google"}
           </Button>
 
            <Button data-testid="demo-login" onClick={demoLogin} disabled={busy} variant="ghost"
