@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { displayText, displayClasses, displaySources, searchRecords } from "@/lib/librarySearchView";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { Wand2, ImagePlus, Upload, Save, ArrowLeft, Loader2, Palette, PenLine, Crown, BookOpen, Search, Link2, X, CheckCircle2, XCircle, AlertTriangle, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
@@ -1148,6 +1147,7 @@ export default function CardEditor() {
                    onRetry={firePreloadForManual}
                    onOpenReviews={openCoverageReviews}
                  />
+                 </EditorErrorBoundary>
                )}
 
               {user?.is_premium && (
