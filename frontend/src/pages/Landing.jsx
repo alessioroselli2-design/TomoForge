@@ -96,6 +96,8 @@ export default function Landing() {
     }
   };
 
+  if (loading || user) return <div className="min-h-screen flex items-center justify-center bg-obsidian" role="status"><p className="font-label text-gold tracking-widest">APERTURA DEL TOMO…</p></div>;
+
   return (
     <div className="min-h-screen w-full relative flex flex-col lg:flex-row">
       {/* Left: hero */}
