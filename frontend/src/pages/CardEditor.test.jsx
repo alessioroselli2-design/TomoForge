@@ -751,6 +751,31 @@ describe("CardEditor review scope", () => {
     }]);
   });
 
+  it("changes card category with the native touch selector", async () => {
+    const previousMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn(() => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() }));
+    try {
+      await act(async () => {
+        root.render(<MemoryRouter initialEntries={["/crea"]}><Routes><Route path="/crea" element={<CardEditor />} /></Routes></MemoryRouter>);
+        await Promise.resolve();
+      });
+      const select = container.querySelector('[data-testid="type-select"]');
+      expect(select.tagName).toBe("SELECT");
+      await act(async () => {
+        select.value = "monster";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(select.value).toBe("monster");
+      await act(async () => {
+        select.value = "class";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(select.value).toBe("class");
+    } finally {
+      window.matchMedia = previousMatchMedia;
+    }
+  });
+
   it("hides the retry translation button for a record with review_status verified", async () => {
     api.get.mockImplementation((path) => {
       if (path === "/library/manuals") {
