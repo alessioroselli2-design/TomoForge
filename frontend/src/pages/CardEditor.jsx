@@ -1465,7 +1465,7 @@ export default function CardEditor() {
                 <Button data-testid="gen-image-btn" onClick={generateImage} disabled={genImg} variant="outline"
                   className="rounded-none border-gold-deep/50 bg-transparent text-gold hover:bg-secondary font-label text-xs tracking-wide transition-colors">
                   {genImg ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <ImagePlus className="w-4 h-4 mr-1.5" />}
-                  GENERA ARTWORK
+                  {genImg ? "GENERAZIONE IN CORSO…" : "GENERA ARTWORK"}
                 </Button>
                 <Button data-testid="upload-btn" onClick={() => fileRef.current?.click()} disabled={uploading} variant="outline"
                   className="rounded-none border-border bg-transparent text-foreground hover:bg-secondary font-label text-xs tracking-wide transition-colors">
@@ -1474,6 +1474,7 @@ export default function CardEditor() {
                 </Button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={onUpload} data-testid="file-input" />
               </div>
+              {genImg && <p role="status" className="mt-2 text-xs text-gold">Il servizio immagini sta elaborando la richiesta. {cleanupArtwork ? "È prevista anche la pulizia AI." : "Non serve premere di nuovo."}</p>}
               <p className="font-body text-[11px] text-muted-foreground mt-2 italic">GENERA CONTENUTO e GENERA ARTWORK sono funzioni Premium e consumano crediti AI. Il caricamento immagine è gratuito.</p>
             </div>
 
