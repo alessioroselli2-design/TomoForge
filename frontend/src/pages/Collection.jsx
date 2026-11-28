@@ -27,7 +27,7 @@ export function DeferredCard({card}){
  const host=useRef(null);
  const [visible,setVisible]=useState(()=>typeof IntersectionObserver==="undefined");
  useEffect(()=>{
-  if(!host.current)return;
+  if(!host.current || typeof IntersectionObserver === "undefined")return;
   const observer=new IntersectionObserver(entries=>{
    setVisible(entries.some(entry=>entry.isIntersecting));
   },{rootMargin:"320px"});
@@ -153,6 +153,7 @@ export default function Collection() {
     const cacheKey = JSON.stringify([filter, search.trim()]);
     const cached = cachedCards(owner, cacheKey);
     if (cached) setCards(cached);
+    else setCards([]);
     setLoading(!cached);
     try {
       const params = {};
