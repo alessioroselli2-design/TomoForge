@@ -122,18 +122,16 @@ async def supabase_session(body: SupabaseSessionInput, db: SupabaseDatabase = De
     existing = await db.users.find_one({"email": email})
     if existing:
         user_id = existing["user_id"]
-        await db.users.update_one({"user_id": user_id}, {"$set": {
+        profile = {
             "name": metadata.get("full_name") or metadata.get("name") or existing.get("name") or email,
             "picture": metadata.get("avatar_url") or existing.get("picture"),
             "auth_provider": "google",
             "supabase_auth_id": external_user.id,
             **({"is_admin": True, "premium_manual": True} if is_configured_admin else {}),
-        }})
-        existing.update({
-            "supabase_auth_id": external_user.id,
-            "auth_provider": "google",
-            **({"is_admin": True, "premium_manual": True} if is_configured_admin else {}),
-        })
+        }
+        if any(existing.get(key) != value for key, value in profile.items()):
+            await db.users.update_one({"user_id": user_id}, {"$set": profile})
+        existing.update(profile)
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
         existing = {
