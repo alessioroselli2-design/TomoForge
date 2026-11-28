@@ -15,6 +15,7 @@ import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { useAuth } from "@/context/AuthContext";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
+import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,6 +48,23 @@ const DEFAULT_ATTRS = {
   },
   custom: {},
 };
+
+// Mobile previews mount only when near the viewport, avoiding concurrent HD decoding on entry.
+function EditorPreview({children}) {
+  const host = useRef(null);
+  const [visible,setVisible] = useState(() => typeof IntersectionObserver === "undefined" || typeof window.matchMedia !== "function" || !window.matchMedia("(pointer: coarse)").matches);
+  useEffect(() => {
+    if (visible || !host.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+    }, {rootMargin:"160px"});
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  return <div ref={host} className="w-full h-full">{visible ? children : <div className="h-full border border-gold-deep/30 bg-card flex items-center justify-center text-xs text-gold">ANTEPRIMA DELLA CARTA</div>}</div>;
+}
+
+const validManuals = value => Array.isArray(value) ? value.filter(item => item && typeof item.filename === "string") : [];
 
 const inputCls = "bg-input border-border rounded-none font-body focus-visible:ring-gold";
 const LIBRARY_TYPES_BY_CARD = {
@@ -690,9 +708,9 @@ export default function CardEditor() {
     const pending=(async()=>{
     try {
       const res = await api.get("/library/manuals", { timeout: 30000 });
-      setLibraryManuals(res.data.manuals || []);
+      setLibraryManuals(validManuals(res.data?.manuals));
     } catch {
-      setLibraryManuals([]);
+      // Preserve the last good manual status on a transient error.
     } finally {
       setLoadingManuals(false);
     }
@@ -712,7 +730,7 @@ export default function CardEditor() {
     api.post("/library/preload")
       .then((response) => {
         if (Array.isArray(response.data?.manuals)) {
-          setLibraryManuals(response.data.manuals);
+          setLibraryManuals(validManuals(response.data.manuals));
           setCoverageRefreshKey((current) => current + 1);
         }
       })
@@ -1122,7 +1140,8 @@ export default function CardEditor() {
               )}
 
               {user?.is_premium && (
-                 <ManualPreloadDashboard
+                 <EditorErrorBoundary inline section="manuals" resetKey={libraryManuals}>
+                  <ManualPreloadDashboard
                    manuals={libraryManuals}
                    loading={loadingManuals}
                    retryingPreload={retryingPreload}
@@ -1132,7 +1151,7 @@ export default function CardEditor() {
                )}
 
               {user?.is_premium && (
-                <LibraryCoverageReadiness defer={loadingManuals} onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} />
+                <EditorErrorBoundary inline section="coverage" resetKey={coverageRefreshKey}><LibraryCoverageReadiness defer={loadingManuals} onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} /></EditorErrorBoundary>
               )}
 
               {LIBRARY_TYPES_BY_CARD[card.type] && (
@@ -1567,10 +1586,12 @@ export default function CardEditor() {
           {/* PREVIEW */}
             <div className="lg:sticky lg:top-24 h-fit lg:max-h-[calc(100vh-7rem)]">
             <p className="font-label text-xs tracking-widest text-gold/70 mb-3 text-center">ANTEPRIMA</p>
-            <motion.div layout className="mx-auto" style={{ width: 280, aspectRatio: "2.5/3.5" }}>
+            <div className="mx-auto" style={{ width: 280, aspectRatio: "2.5/3.5" }}>
+              <EditorPreview><EditorErrorBoundary inline section="card-preview" resetKey={card.type}>
               {showBack ? <CardBack card={card} /> : <CardFront card={card} editorMode spellcasting={card.type==="spell" && spellCastingPb!=="" && spellCastingAbility!==""?
                 {bonusCompetenza:Number(spellCastingPb),modificatoreIncantatore:Number(spellCastingAbility)}:undefined} />}
-            </motion.div>
+              </EditorErrorBoundary></EditorPreview>
+            </div>
             <div className="flex justify-center mt-4">
               <button data-testid="preview-flip" onClick={() => setShowBack((s) => !s)}
                 className="font-label text-[11px] tracking-widest text-gold hover:text-gold-deep border border-gold-deep/50 px-4 py-2 transition-colors">
@@ -1648,7 +1669,7 @@ function preloadFailureMessage(lastError) {
   if (String(lastError || "").startsWith("manual_source_duplicate:")) {
     return "Il file fornito non è il Manuale dei Mostri: è una copia del Manuale del Giocatore. Sostituiscilo con il PDF corretto; il precaricamento ripartirà automaticamente.";
   }
-  return lastError || "Errore durante il precaricamento. Riprova.";
+  return typeof lastError === "string" && lastError ? lastError : "Errore durante il precaricamento. Riprova.";
 }
 
 function ManualPreloadDashboard({ manuals, loading, retryingPreload, onRetry, onOpenReviews }) {
@@ -1702,7 +1723,7 @@ function ManualPreloadDashboard({ manuals, loading, retryingPreload, onRetry, on
                 </div>
                 {job.status && (
                   <span className={`font-label text-[10px] tracking-widest ${JOB_STATUS_COLOR[job.status] || "text-muted-foreground"}`}>
-                    {JOB_STATUS_LABEL[job.status] || job.status.toUpperCase()}
+                    {JOB_STATUS_LABEL[job.status] || String(job.status).toUpperCase()}
                   </span>
                 )}
               </div>
