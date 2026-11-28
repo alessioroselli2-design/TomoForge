@@ -311,7 +311,9 @@ export default function CardEditor() {
   const setBack = (patch) => setCard((c) => ({ ...c, back: { ...c.back, ...patch } }));
 
   const onTypeChange = (type) => {
-    set({ type, back: { variant: "luminous" }, attributes: isEdit ? card.attributes : { ...DEFAULT_ATTRS[type] } });
+    if (!CARD_TYPES.some((entry) => entry.id === type)) return;
+    setCard((current) => ({ ...current, type, back: { variant: "luminous" }, attributes: isEdit ? current.attributes : { ...DEFAULT_ATTRS[type] } }));
+    setShowBack(false);
   };
 
   const generateText = async () => {
@@ -687,7 +689,7 @@ export default function CardEditor() {
     setLoadingManuals(true);
     const pending=(async()=>{
     try {
-      const res = await api.get("/library/manuals");
+      const res = await api.get("/library/manuals", { timeout: 30000 });
       setLibraryManuals(res.data.manuals || []);
     } catch {
       setLibraryManuals([]);
@@ -727,7 +729,7 @@ export default function CardEditor() {
     );
     if (!active) return undefined;
     const running=libraryManuals.some(m=>["queued","processing"].includes(m.job?.status));
-    const id=window.setInterval(()=>{if(document.visibilityState!=="hidden")loadLibraryManuals();},running?15000:60000);
+    const id=window.setInterval(()=>{if(document.visibilityState!=="hidden")loadLibraryManuals();},running?60000:120000);
     return () => window.clearInterval(id);
   }, [libraryManuals, loadLibraryManuals]);
 
@@ -957,7 +959,7 @@ export default function CardEditor() {
       <Navbar />
       <PremiumDialog open={premiumOpen} onOpenChange={setPremiumOpen} />
       <main className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
-        <button data-testid="back-btn" onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-muted-foreground hover:text-gold font-label text-xs tracking-widest mb-6 transition-colors">
+        <button data-testid="back-btn" onClick={() => navigate(isEdit ? `/carta/${id}` : "/collezione")} className="flex items-center gap-1.5 text-muted-foreground hover:text-gold font-label text-xs tracking-widest mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4" /> INDIETRO
         </button>
 
@@ -986,14 +988,18 @@ export default function CardEditor() {
              <div id="editor-identity" className="grid scroll-mt-28 grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label className="font-label text-xs tracking-widest text-gold/80">TIPO DI CARTA</Label>
-                <Select value={card.type} onValueChange={onTypeChange}>
+                {typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches ? (
+                  <select aria-label="Tipo di carta" data-testid="type-select" value={card.type} onChange={(event) => onTypeChange(event.target.value)} className={`${inputCls} mt-2 h-10 w-full border px-3 text-base text-foreground`}>
+                    {CARD_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                ) : <Select value={card.type} onValueChange={onTypeChange}>
                   <SelectTrigger data-testid="type-select" className={`${inputCls} mt-2`}><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-gold-deep/40 rounded-none">
                     {CARD_TYPES.map((t) => (
                       <SelectItem key={t.id} value={t.id} className="font-body">{t.label}</SelectItem>
                     ))}
                   </SelectContent>
-                </Select>
+                </Select>}
               </div>
               <div>
                 <Label className="font-label text-xs tracking-widest text-gold/80">LINGUA CONTENUTO</Label>
@@ -1126,7 +1132,7 @@ export default function CardEditor() {
                )}
 
               {user?.is_premium && (
-                <LibraryCoverageReadiness onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} />
+                <LibraryCoverageReadiness defer={loadingManuals} onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} />
               )}
 
               {LIBRARY_TYPES_BY_CARD[card.type] && (
