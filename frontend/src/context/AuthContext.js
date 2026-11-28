@@ -27,7 +27,7 @@ export const AuthProvider = ({ children }) => {
       if(current===generation.current)setUser(res.data);
     } catch (e) {
       if(current!==generation.current)return;
-      if(isTemporaryAuthError(e))setAuthError(true);
+      if(isTemporaryAuthError(e) || e.response?.status !== 401)setAuthError(true);
       else {
         setUser(null);
         if(e.response?.status===401&&localStorage.getItem("tf_token")===token)localStorage.removeItem("tf_token");
