@@ -511,9 +511,14 @@ describe("CardEditor preload dashboard", () => {
     // The initial state should show the job as in-progress
     expect(container.textContent).toContain("ELABORAZIONE IN CORSO");
 
-    // Advance the 15-second active polling interval.
+    // Active manual status is refreshed once per minute to limit mobile traffic.
     await act(async () => {
-      jest.advanceTimersByTime(15000);
+      jest.advanceTimersByTime(59000);
+    });
+    expect(manualsCallCount).toBe(1);
+    expect(container.textContent).toContain("ELABORAZIONE IN CORSO");
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
     });
 
     // Flush the promise chain from the second API call
