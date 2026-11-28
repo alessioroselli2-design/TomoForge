@@ -17,3 +17,7 @@ test("stops after one retry",async()=>{
  expect(api.get).toHaveBeenCalledTimes(2);
  expect(isTemporaryAuthError(error)).toBe(true);
 });
+
+test.each([500, 502, 503, 504])("treats server error %i as transient rather than logout", status => {
+ expect(isTemporaryAuthError({response:{status}})).toBe(true);
+});
