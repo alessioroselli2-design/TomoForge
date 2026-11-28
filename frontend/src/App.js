@@ -1,6 +1,6 @@
 import "@/App.css";
 import React from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import Landing from "@/pages/Landing";
@@ -59,6 +59,11 @@ const Protected = ({ children }) => {
   if (!user) return <Navigate to="/" replace />;
   return children;
 };
+
+function SafeRoutes() {
+  const location = useLocation();
+  return <EditorErrorBoundary section="navigation" resetKey={location.pathname}><AppRouter /></EditorErrorBoundary>;
+}
 
 function AppRouter() {
   return (
@@ -154,12 +159,12 @@ function OAuthCallback() {
 function App() {
   return (
     <div className="App tf-noise">
-      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705 V4</div>}
+      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705 V5</div>}
       <BrowserRouter>
         <AuthProvider>
           <LanguageProvider>
             <Toaster position="top-center" theme="dark" toastOptions={{ style: { background: "#151311", border: "1px solid #9a7d2e", color: "#e5e0d8", fontFamily: "'Spectral', serif" } }} />
-            <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-obsidian"><p className="font-label text-gold animate-pulse">APERTURA DEL TOMO…</p></div>}><AppRouter /></React.Suspense>
+            <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-obsidian"><p className="font-label text-gold animate-pulse">APERTURA DEL TOMO…</p></div>}><SafeRoutes /></React.Suspense>
           </LanguageProvider>
         </AuthProvider>
       </BrowserRouter>
