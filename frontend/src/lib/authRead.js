@@ -1,6 +1,6 @@
 export function isTemporaryAuthError(error){
  const status=error?.response?.status;
- return !error?.response || [408,429,502,503,504].includes(status);
+ return !error?.response || [408,425,429].includes(status) || (typeof status === "number" && status >= 500 && status < 600);
 }
 export async function readAuth(api,path,config={},pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
  const options={...config,timeout:config.timeout??12000};
