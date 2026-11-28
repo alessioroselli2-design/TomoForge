@@ -45,7 +45,7 @@ const PrintPressPreview=React.lazy(()=>import("@/pages/PrintPressPreview"));
 
 const Protected = ({ children }) => {
   const { user, loading, authError, checkAuth } = useAuth();
-  if (loading) {
+  if (loading && !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-obsidian">
         <p className="font-label text-gold tracking-widest animate-pulse">APERTURA DEL TOMO…</p>
@@ -154,7 +154,7 @@ function OAuthCallback() {
 function App() {
   return (
     <div className="App tf-noise">
-      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705</div>}
+      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705 V3</div>}
       <BrowserRouter>
         <AuthProvider>
           <LanguageProvider>
