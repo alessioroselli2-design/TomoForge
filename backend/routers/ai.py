@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import logging
+import time
 import uuid
 
 import requests
@@ -109,6 +110,8 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
         demo_png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
         path = f"artwork/{user.user_id}/{uuid.uuid4()}.png"
         return {"artwork_path": await save_file(path, demo_png, "image/png", user.user_id, "mock-generated.png", db=db)}
+    started = time.perf_counter()
+    logger.info("Artwork generation started; cleanup=%s", body.cleanup)
     type_hint = TYPE_LABELS.get(body.type or "", "")
     prompt = (
         f"Create one art-only dark fantasy illustration depicting: {body.prompt}. "
@@ -136,6 +139,7 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
             timeout=(10, 120),
         )
         response.raise_for_status()
+        logger.info("Artwork provider response in %.2fs", time.perf_counter() - started)
         content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
         if content_type.startswith("image/"):
             artwork_data = response.content
@@ -158,6 +162,7 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
             raise ValueError("Segmind did not return a usable image")
         extension = {"image/jpeg": "jpg", "image/webp": "webp", "image/png": "png"}.get(content_type, "png")
         path = f"artwork/{user.user_id}/{uuid.uuid4()}.{extension}"
+        logger.info("Artwork bytes available in %.2fs; saving", time.perf_counter() - started)
         artwork_path, cleanup_notice = await save_artwork(
             path,
             artwork_data,
@@ -167,6 +172,7 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
             cleanup=body.cleanup,
             db=db,
         )
+        logger.info("Artwork saved in %.2fs total", time.perf_counter() - started)
         result = {"artwork_path": artwork_path}
         if cleanup_notice:
             result["cleanup_notice"] = cleanup_notice
