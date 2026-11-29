@@ -426,7 +426,7 @@ def translate_spanish_reference_batch(records: list[dict]) -> tuple[dict[str, di
 
 
 async def private_reference_records(
-    user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False
+    user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False, reference_ids: set[str] | None = None
 ) -> list[dict]:
     """Return the owner's references without silent PostgREST result truncation.
 
@@ -440,6 +440,19 @@ async def private_reference_records(
     query = {"user_id": user_id}
     if reference_types:
         query["reference_type"] = {"$in": sorted(reference_types)}
+    if reference_ids is not None:
+        if not reference_ids:
+            return []
+        ids = sorted(reference_ids)
+        if len(ids) > 100:
+            records = []
+            for start in range(0, len(ids), 100):
+                records.extend(await private_reference_records(
+                    user_id, db=_db, reference_types=reference_types,
+                    readiness_only=readiness_only, reference_ids=set(ids[start:start + 100]),
+                ))
+            return records
+        query["id"] = {"$in": ids}
     page_size = 500
     records: list[dict] = []
     try:
