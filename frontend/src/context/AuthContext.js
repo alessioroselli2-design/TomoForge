@@ -57,6 +57,7 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     ++generation.current;
     try { await api.post("/auth/logout",{}, {timeout:12000}); } catch (e) {}
+    if (user?.user_id) { try { sessionStorage.removeItem(`tf_draft_v1:${user.user_id}`); } catch {} }
     localStorage.removeItem("tf_token");
     setUser(null);
     setAuthError(false);
