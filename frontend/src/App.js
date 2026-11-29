@@ -66,9 +66,10 @@ function SafeRoutes() {
 }
 
 function AppRouter() {
+  const location = useLocation();
   return (
     <Routes>
-      <Route path="/" element={new URLSearchParams(window.location.hash.slice(1)).has("access_token") ? <OAuthCallback /> : <Landing />} />
+      <Route path="/" element={new URLSearchParams(location.hash.slice(1)).has("access_token") ? <OAuthCallback /> : <Landing />} />
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route path="/p/:id" element={<PublicCard />} />
       <Route path="/d/:id" element={<PublicDescription />} />
