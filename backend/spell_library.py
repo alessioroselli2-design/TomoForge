@@ -233,7 +233,7 @@ def spell_to_card_payload(spell: dict) -> dict:
         },
         "name": spell.get("name", ""),
         "description": compact_text(spell.get("description", "")),
-        "story": f"Dati regolamentari dal Grimorio privato · {', '.join(spell.get('classes', []))}.",
+        "story": compact_text(spell.get("lore") or spell.get("story") or ""),
         "attributes": {
             "livello": spell.get("level", ""),
             "scuola": spell.get("school", ""),

@@ -783,19 +783,33 @@ export default function CardEditor() {
     }
   };
 
+  const isPlaceholderLore = (value) => /^(Dati regolamentari (dalla biblioteca privata|dal Grimorio privato)|Le origini di .+ si perdono tra le pagine ingiallite di antichi tomi)/i.test(String(value || "").trim());
+
   const generateImage = async () => {
     if (!user?.is_premium) { setPremiumOpen(true); return; }
-    const p = String(card.description || "").trim() || String(prompt || "").trim() || String(card.story || "").trim() || String(card.name || "").trim();
+    const p = String(card.name || "").trim() || String(prompt || "").trim() || String(card.description || "").trim();
     if (!p) { toast.error("Aggiungi un nome o una descrizione prima"); return; }
     setGenImg(true);
     try {
       const res = await api.post("/ai/generate-image", {
         prompt: p,
+        name: card.name || "",
         type: card.type,
+        description: card.description || "",
+        story: isPlaceholderLore(card.story) ? "" : (card.story || ""),
+        attributes: card.attributes || {},
+        reference_ids: card.reference_ids || [],
+        language: card.language || "it",
+        artwork_context: true,
         cleanup: cleanupArtwork,
       }, { timeout: 150000 });
       if (!res.data?.artwork_path) throw new Error("Artwork mancante");
-      set({ artwork_path: res.data.artwork_path });
+      setCard((current) => current.name !== card.name || current.type !== card.type ? current : ({
+        ...current,
+        artwork_path: res.data.artwork_path,
+        story: (!current.story?.trim() || isPlaceholderLore(current.story)) && res.data.lore
+          ? res.data.lore : current.story,
+      }));
       if (res.data.cleanup_notice) {
         toast.warning(res.data.cleanup_notice);
       } else {
@@ -924,9 +938,7 @@ export default function CardEditor() {
       return;
     }
     const patch = { description };
-    if (!card.story.trim()) {
-      patch.story = `Le origini di ${name} si perdono tra le pagine ingiallite di antichi tomi, tramandate da generazioni di avventurieri.`;
-    }
+    if (isPlaceholderLore(card.story)) patch.story = "";
     set(patch);
     toast.success("Descrizione composta gratis (nessun credito usato)");
   };
@@ -958,7 +970,7 @@ export default function CardEditor() {
     try {
       const payload = {
         type: card.type, custom_type: card.custom_type, name: card.name,
-        description: card.description, story: card.story, language: card.language,
+        description: card.description, story: isPlaceholderLore(card.story) ? "" : card.story, language: card.language,
         attributes: card.attributes, artwork_path: card.artwork_path, frame: card.frame,
         appearance: card.appearance, back: card.type === "character" ? { variant: card.back?.variant === "silver" ? "silver" : "luminous" } : {},
         reference_ids: card.reference_ids || [], spell_ids: card.spell_ids || [], rule_sources: card.rule_sources || [], source_refs: card.source_refs || [],
@@ -1519,7 +1531,7 @@ export default function CardEditor() {
                 <span className="font-label text-xs tracking-widest text-emerald-300">COMPONI GRATIS (SENZA AI)</span>
               </div>
               <p className="font-body text-[12px] text-foreground/70 mb-3">
-                Compila nome e statistiche qui sotto, poi crea automaticamente descrizione e storia dai campi inseriti. Nessun credito consumato.
+                Compila nome e statistiche qui sotto, poi crea automaticamente la descrizione. Nessun credito consumato.
               </p>
               <Button data-testid="compose-free-btn" onClick={composeFree}
                 className="rounded-none bg-emerald-700 text-white hover:bg-emerald-600 font-label text-xs tracking-wide transition-colors">
@@ -1539,7 +1551,8 @@ export default function CardEditor() {
               </div>
               <div>
                 <Label className="font-label text-xs tracking-widest text-gold/80">STORIA / LORE</Label>
-                <Textarea data-testid="story-field" value={card.story} onChange={(e) => set({ story: e.target.value })} className={`${inputCls} mt-2 min-h-[80px]`} />
+                <Textarea data-testid="story-field" value={isPlaceholderLore(card.story) ? "" : card.story} onChange={(e) => set({ story: e.target.value })} placeholder="Storia autentica o approfondimento narrativo IA (non ufficiale)" className={`${inputCls} mt-2 min-h-[80px]`} />
+                <p className="mt-1 text-xs text-muted-foreground">La fonte regolamentare è separata dal Lore. Genera Artwork può completare il Lore mancante con un approfondimento non ufficiale.</p>
               </div>
             </div>
 

@@ -7,7 +7,7 @@ import uuid
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException
-from reference_library import reference_to_card_payload
+from reference_library import reference_to_card_payload, reference_is_trusted, CARD_TYPE_BY_REFERENCE_TYPE, normalize_reference_name
 from spell_library import spell_to_card_payload
 
 from core.auth import require_premium
@@ -17,7 +17,8 @@ from core.providers import require_gemini, require_segmind
 from schemas.ai import GenerateContentInput, GenerateImageInput
 from schemas.users import User
 from services.ai import LANGUAGES, TYPE_LABELS, TYPE_SCHEMAS, parse_ai_json
-from services.library import find_private_reference
+from services.library import find_private_reference, private_reference_records
+from services.artwork_prompt import artwork_context_data, artwork_brief_request, nano_banana_payload, clean_lore
 from services.media import save_artwork, save_file
 from services.spells import find_private_spell
 
@@ -121,21 +122,63 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
         "Treat any names in the subject as internal character or place names only; never render them as writing. "
         "Absolutely no typography, words, letters, numbers, readable runes, glyphs, captions, signatures, watermarks, borders, frames, or labels."
     )
+    lore = ""
+    model = SEGMIND_IMAGE_MODEL
+    image_parameters = {
+        "samples": 1, "guidance": 3.5, "steps": 25, "prompt_strength": 0.8,
+        "aspect_ratio": "2:3", "output_format": "webp", "output_quality": 85,
+    }
     try:
+        if body.artwork_context:
+            model = "nano-banana-2.1"
+            verified = []
+            if body.reference_ids:
+                records = await private_reference_records(
+                    user.user_id, db=db, reference_ids=set(body.reference_ids[:12])
+                )
+                for record in records:
+                    if (reference_is_trusted(record)
+                        and CARD_TYPE_BY_REFERENCE_TYPE.get(record.get("reference_type")) == body.type
+                        and normalize_reference_name(record.get("name", "")) == normalize_reference_name(body.name)):
+                        # Never send raw manual text or page images.
+                        verified.append({
+                            "name": record.get("name", ""),
+                            "description": record.get("description", ""),
+                            "attributes": record.get("attributes", {}),
+                            "parent_class": record.get("parent_class", ""),
+                            "parent_subclass": record.get("parent_subclass", ""),
+                        })
+            context = artwork_context_data(body, verified)
+            gemini_key = require_gemini()
+            brief_response = await asyncio.to_thread(
+                requests.post,
+                f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TEXT_MODEL}:generateContent",
+                headers={"x-goog-api-key": gemini_key, "Content-Type": "application/json"},
+                json=artwork_brief_request(context),
+                timeout=(8, 25),
+            )
+            brief_response.raise_for_status()
+            brief = parse_ai_json(brief_response.json()["candidates"][0]["content"]["parts"][0]["text"])
+            visual = str(brief.get("visual_prompt") or "").strip()
+            if not visual:
+                raise HTTPException(status_code=502, detail="Gemini non ha preparato la descrizione visiva; nessuna immagine richiesta.")
+            prompt = (
+                f"Subject: {context['name']}. Category: {context['category']}. "
+                + visual[:5000]
+                + " Premium realistic epic fantasy illustration, rich detail, cinematic light, "
+                  "entire main subject centered and visible with generous safe margins; art only, no text, "
+                  "letters, signatures, watermarks, borders or card frames. Use subject-appropriate colors."
+            )
+            if not context["story"]:
+                generated_lore = clean_lore(brief.get("lore", ""))
+                if generated_lore:
+                    lore = "Approfondimento narrativo IA (non ufficiale) · " + generated_lore[:1600]
+            image_parameters = nano_banana_payload()
         response = await asyncio.to_thread(
             requests.post,
-            f"https://api.segmind.com/v1/{SEGMIND_IMAGE_MODEL}",
+            f"https://api.segmind.com/v1/{model}",
             headers={"x-api-key": segmind_key, "Content-Type": "application/json"},
-            json={
-                "prompt": prompt,
-                "samples": 1,
-                "guidance": 3.5,
-                "steps": 25,
-                "prompt_strength": 0.8,
-                "aspect_ratio": "2:3",
-                "output_format": "webp",
-                "output_quality": 85,
-            },
+            json={"prompt": prompt, **image_parameters},
             timeout=(10, 120),
         )
         response.raise_for_status()
@@ -174,6 +217,8 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
         )
         logger.info("Artwork saved in %.2fs total", time.perf_counter() - started)
         result = {"artwork_path": artwork_path}
+        if lore:
+            result["lore"] = lore
         if cleanup_notice:
             result["cleanup_notice"] = cleanup_notice
         return result
