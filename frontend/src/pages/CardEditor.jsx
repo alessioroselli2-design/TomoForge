@@ -230,7 +230,8 @@ export default function CardEditor() {
   const [libraryManuals, setLibraryManuals] = useState([]);
   const [loadingManuals, setLoadingManuals] = useState(false);
   const [retryingTranslation, setRetryingTranslation] = useState(null);
-  const [preloadFired, setPreloadFired] = useState(false);
+  const [libraryDiagnosticsOpen, setLibraryDiagnosticsOpen] = useState(false);
+  const [startingPreload, setStartingPreload] = useState(false);
   const [retryingPreload, setRetryingPreload] = useState(null);
   const [sourceRecord, setSourceRecord] = useState(null);
   const [loadingSourceRecord, setLoadingSourceRecord] = useState(null);
@@ -736,37 +737,35 @@ export default function CardEditor() {
     try{return await pending;}finally{if(manualRequest.current===pending)manualRequest.current=null;}
   }, [user?.is_premium]);
 
-  useEffect(() => { loadLibraryManuals(); }, [loadLibraryManuals]);
-
-  // Auto-fire preload once after manuals are loaded for premium users
+  // Opening the card editor must not scan the entire private catalogue or
+  // trigger OCR/import. The diagnostic panel is explicitly opt-in.
   useEffect(() => {
-    if (!user?.is_premium || preloadFired || loadingManuals) return;
-    if (libraryManuals.length === 0) return;
-    setPreloadFired(true);
-    if(libraryManuals.every(manual=>manual.job?.status==="completed"))return;
-    api.post("/library/preload")
-      .then((response) => {
-        if (Array.isArray(response.data?.manuals)) {
-          setLibraryManuals(validManuals(response.data.manuals));
-          setCoverageRefreshKey((current) => current + 1);
-        }
-      })
-      .catch(() => {});
-  }, [user?.is_premium, preloadFired, loadingManuals, libraryManuals]);
+    if (libraryDiagnosticsOpen) loadLibraryManuals();
+  }, [libraryDiagnosticsOpen, loadLibraryManuals]);
 
-  // Poll while any manual job is active OR has unresolved pending translations
-  // (so the badge disappears as soon as the user verifies the last pending record).
+  const startLibraryPreload = async () => {
+    if (!user?.is_premium || startingPreload || loadingManuals) return;
+    setStartingPreload(true);
+    try {
+      const response = await api.post("/library/preload");
+      if (Array.isArray(response.data?.manuals)) setLibraryManuals(validManuals(response.data.manuals));
+      else await loadLibraryManuals();
+      setCoverageRefreshKey(current => current + 1);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Precaricamento non avviato");
+    } finally {
+      setStartingPreload(false);
+    }
+  };
+
+  // No polling for completed or failed jobs or outstanding manual reviews.
   useEffect(() => {
-    const active = libraryManuals.some(
-      (m) =>
-        (m.job && (m.job.status === "queued" || m.job.status === "processing")) ||
-        (m.records_translation_pending > 0)
-    );
-    if (!active) return undefined;
-    const running=libraryManuals.some(m=>["queued","processing"].includes(m.job?.status));
-    const id=window.setInterval(()=>{if(document.visibilityState!=="hidden")loadLibraryManuals();},running?60000:120000);
-    return () => window.clearInterval(id);
-  }, [libraryManuals, loadLibraryManuals]);
+    if (!libraryDiagnosticsOpen || !libraryManuals.some(m=>["queued","processing"].includes(m.job?.status))) return undefined;
+    const timer=window.setInterval(()=>{
+      if(document.visibilityState!=="hidden")loadLibraryManuals();
+    },60000);
+    return ()=>window.clearInterval(timer);
+  }, [libraryDiagnosticsOpen, libraryManuals, loadLibraryManuals]);
 
   useEffect(() => {
     const active = libraryManuals.some((manual) => ["queued", "processing"].includes(manual.job?.status));
@@ -1173,19 +1172,33 @@ export default function CardEditor() {
               )}
 
               {user?.is_premium && (
-                 <EditorErrorBoundary inline section="manuals" resetKey={libraryManuals}>
-                  <ManualPreloadDashboard
-                   manuals={libraryManuals}
-                   loading={loadingManuals}
-                   retryingPreload={retryingPreload}
-                   onRetry={firePreloadForManual}
-                   onOpenReviews={openCoverageReviews}
-                 />
-                 </EditorErrorBoundary>
-               )}
-
-              {user?.is_premium && (
-                <EditorErrorBoundary inline section="coverage" resetKey={coverageRefreshKey}><LibraryCoverageReadiness defer={loadingManuals} onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} /></EditorErrorBoundary>
+                <section className="border border-gold-deep/40 bg-card p-4">
+                  <Button type="button" data-testid="toggle-library-diagnostics" aria-expanded={libraryDiagnosticsOpen}
+                    variant="outline" className="w-full rounded-none font-label text-xs"
+                    onClick={()=>setLibraryDiagnosticsOpen(open=>!open)}>
+                    {libraryDiagnosticsOpen?"CHIUDI STATO MANUALI":"MOSTRA STATO MANUALI E REVISIONI"}
+                  </Button>
+                  {!libraryDiagnosticsOpen && <p className="mt-2 text-xs text-muted-foreground">La ricerca nella biblioteca resta disponibile. I controlli completi vengono caricati solo su richiesta.</p>}
+                  {libraryDiagnosticsOpen && <>
+                    <div className="my-3 flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" disabled={loadingManuals || startingPreload}
+                        onClick={()=>{loadLibraryManuals();setCoverageRefreshKey(current=>current+1);}}
+                        className="rounded-none font-label text-xs">AGGIORNA STATO</Button>
+                      {libraryManuals.some(m=>!m.job?.status || m.job.status==="pending") && <Button type="button"
+                        data-testid="start-library-preload" disabled={loadingManuals || startingPreload}
+                        onClick={startLibraryPreload} className="rounded-none font-label text-xs">
+                        {startingPreload?"AVVIO…":"AVVIA PRECARICAMENTO"}
+                      </Button>}
+                    </div>
+                    <EditorErrorBoundary inline section="manuals" resetKey={libraryManuals}>
+                      <ManualPreloadDashboard manuals={libraryManuals} loading={loadingManuals}
+                        retryingPreload={retryingPreload} onRetry={firePreloadForManual} onOpenReviews={openCoverageReviews}/>
+                    </EditorErrorBoundary>
+                    <EditorErrorBoundary inline section="coverage" resetKey={coverageRefreshKey}>
+                      <LibraryCoverageReadiness defer={loadingManuals} onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey}/>
+                    </EditorErrorBoundary>
+                  </>}
+                </section>
               )}
 
               {LIBRARY_TYPES_BY_CARD[card.type] && (
@@ -1728,11 +1741,11 @@ function ManualPreloadDashboard({ manuals, loading, retryingPreload, onRetry, on
     <section id="editor-library-import" data-testid="preload-dashboard" className="scroll-mt-28 border border-amber-700/45 bg-amber-950/10 p-5">
       <div className="flex items-center gap-2">
         <BookOpen className="h-4 w-4 text-amber-300" />
-        <h2 className="font-label text-xs tracking-widest text-amber-200">PRECARICAMENTO AUTOMATICO DEI MANUALI</h2>
+        <h2 className="font-label text-xs tracking-widest text-amber-200">STATO PRECARICAMENTO MANUALI</h2>
       </div>
       <p className="mt-2 font-body text-xs leading-relaxed text-muted-foreground">
         I riferimenti strutturati vengono estratti, tradotti e indicizzati automaticamente dai manuali privati del tuo account.
-        Non devi selezionare pagine o confermare passaggi: qui puoi solo seguire l’avanzamento e riprovare un errore.
+        Avvia il precaricamento quando serve, segui l’avanzamento e riprova eventuali errori.
       </p>
 
       <div className="mt-4 space-y-3">
