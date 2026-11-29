@@ -362,6 +362,30 @@ const canvasBox=(ctx,x,y,w,h,fill,stroke="#a3773f")=>{
 // Take the approved Spell DOM as the source of truth, not the old v17 raster.
 // Clone into a fixed 5:7 box so exports work even when the source is offscreen.
 // All other categories stay on their existing dedicated canvas renderer.
+// Canvas cover avoids the html2canvas object-fit limitation on Safari.
+export function coverCrop(iw,ih,w,h){
+ if(!(iw>0&&ih>0&&w>0&&h>0))return null;
+ const fit=Math.max(w/iw,h/ih),sw=w/fit,sh=h/fit;
+ return {sx:(iw-sw)/2,sy:(ih-sh)/2,sw,sh};
+}
+function paintSpellArtwork(canvas,image,box){
+ if(!image?.complete||!box)return false;
+ const x=box.x*canvas.width,y=box.y*canvas.height,w=box.w*canvas.width,h=box.h*canvas.height;
+ const crop=coverCrop(image.naturalWidth,image.naturalHeight,w,h);
+ if(!crop)return false;
+ const ctx=canvas.getContext("2d");ctx.save();
+ try{
+  ctx.setTransform(1,0,0,1,0,0);
+  const r=Math.min(box.r*canvas.width,w/2,h/2);
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.clip();
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);
+  return true;
+ }catch{return false;}finally{ctx.restore();}
+}
 async function renderApprovedSpell(element, card,proofBackground=null) {
  const source=element.matches?.('[data-front-category="spell"]')
    ? element : element.querySelector?.('[data-front-category="spell"]');
@@ -393,6 +417,11 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
    const body=captureExportBody(clone,"spell");
+   const picture=clone.querySelector(".tf-spell-picture"),artwork=picture?.querySelector("img");
+   const root=clone.getBoundingClientRect(),rect=picture?.getBoundingClientRect();
+   const box=rect&&root.width&&root.height?{x:(rect.left-root.left)/root.width,y:(rect.top-root.top)/root.height,
+    w:rect.width/root.width,h:rect.height/root.height,r:(parseFloat(getComputedStyle(picture).borderTopLeftRadius)||0)/root.width}:null;
+   if(artwork)artwork.style.visibility="hidden";
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,
      scrollX:0,scrollY:0,
@@ -401,7 +430,7 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!(card?.artwork_path && clone.querySelector(".tf-spell-picture img"));
+   canvas.artworkDrawn=!!card?.artwork_path && paintSpellArtwork(canvas,artwork,box);
    return canvas;
  } finally {stage.remove();}
 }
@@ -579,11 +608,9 @@ export const createCardPng = renderCardCanvas;
 export const createCardBackPng = (card) => renderCardBackCanvas(card);
 
 export async function addSingleCardPdfPages(pdf, element, card) {
-  const [front, back] = await Promise.all([
-    renderCardCanvas(element, card),
-    renderCardBackCanvas(card),
-  ]);
+  const front = await renderCardCanvas(element, card);
   pdf.addImage(front.toDataURL("image/png"), "PNG", 0, 0, 63.5, 88.9);
+  const back = await renderCardBackCanvas(card);
   pdf.addPage([63.5, 88.9], "portrait");
   pdf.addImage(back.toDataURL("image/png"), "PNG", 0, 0, 63.5, 88.9);
   return { front, back };
