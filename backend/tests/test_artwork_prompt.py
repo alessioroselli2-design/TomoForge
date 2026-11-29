@@ -28,3 +28,43 @@ def test_spell_artwork_is_wide_and_effect_first():
     assert "not the caster" in request["systemInstruction"]["parts"][0]["text"]
     assert nano_banana_payload("spell")["aspect_ratio"] == "21:9"
     assert nano_banana_payload("monster")["aspect_ratio"] == "2:3"
+
+
+def test_missing_gemini_is_optional_for_text_preparation(monkeypatch):
+    from routers import ai
+    from fastapi import HTTPException
+
+    def missing():
+        raise HTTPException(status_code=503, detail="Missing Gemini")
+
+    monkeypatch.setattr(ai, "require_gemini", missing)
+    assert ai.optional_gemini_key() is None
+    monkeypatch.setattr(ai, "require_gemini", lambda: "configured")
+    assert ai.optional_gemini_key() == "configured"
+
+
+def test_openai_brief_json_uses_existing_text_model(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from routers import ai
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def create(self, **kwargs):
+            assert kwargs["model"] == ai.OPENAI_TEXT_MODEL
+            assert kwargs["messages"][1]["content"] == "Beholder"
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+                content='{"visual_prompt":"A floating eye monster","lore":""}'
+            ))])
+
+        @property
+        def chat(self):
+            return SimpleNamespace(completions=self)
+
+    monkeypatch.setattr(ai, "require_openai", FakeClient)
+    assert asyncio.run(ai.openai_json("Return JSON", "Beholder"))["visual_prompt"] == "A floating eye monster"
