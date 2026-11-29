@@ -13,7 +13,7 @@ const DETAIL_KEYS = [
   "abilita","effetto","effetti","descrizione_completa","testo_completo","benefici",
   "proprieta","proprietà","prerequisiti","prerequisito","componenti","durata",
   "a_livelli_superiori","livelli_superiori","potenziamento","incremento_livello",
-  "privilegi","competenze","attunement","sintonia","tratti_razziali","traits",
+  "privilegi","competenze","attunement","sintonia","tratti_razziali","traits","progressione","miglioramenti","progressione_livelli","aumento_livello","ai_livelli_superiori","livelli_piu_alti","higher_levels","scaling","benefits","properties","dettagli","effects","sottorazze","lignaggi","activation","uses","recovery","attivazione","utilizzi","recupero","danno","danni","danno_tipo","tipo_danno","peso","costo","gittata","classe","taglia","velocita","velocità",
 ];
 const visible = (value) => {
   if (value === null || value === undefined || value === "") return false;

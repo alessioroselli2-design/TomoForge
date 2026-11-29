@@ -4,12 +4,12 @@ const extraKeys=["azioni","azioni_bonus","reazioni","azioni_leggendarie","azioni
 const absent=(value,printed)=>{const text=normalized(qrText(value));return text&&text!=="no"&&text!=="nessuno"&&!printed.includes(text);};
 export function needsDetailsQR(card,root){
  if(!card?.id||!root)return false;
- const printed=normalized(root.textContent);
+ const printed=normalized(root.innerText||root.textContent);
  const story=String(card.story||"").trim();
  if(story&&!/^(Dati regolamentari (dalla biblioteca privata|dal Grimorio privato)|Le origini di .+ si perdono tra le pagine ingiallite di antichi tomi)/i.test(story)&&absent(story,printed))return true;
  for(const node of root.querySelectorAll("[data-qr-full]")){
   const full=normalized(node.getAttribute("data-qr-full"));
-  const actual=normalized(node.textContent);
+  const actual=normalized(node.innerText||node.textContent);
   if(full&&full!==actual&&!printed.includes(full))return true;
   if(node.clientWidth&&node.clientHeight&&(node.scrollHeight>node.clientHeight+2||node.scrollWidth>node.clientWidth+2))return true;
  }

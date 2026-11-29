@@ -12,7 +12,7 @@ export function DynamicCardQR({card,className="tf-dynamic-qr"}){
   if(!root)return;
   let active=true,frame;
   const measure=()=>{if(active)setNeeded(needsDetailsQR(card,root));};
-  const update=()=>{if(!active)return;if(typeof requestAnimationFrame==="function"){cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);}else measure();};
+  const update=()=>{if(!active)return;if(typeof requestAnimationFrame==="function"){if(typeof cancelAnimationFrame==="function")cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);}else measure();};
   measure();update();document.fonts?.ready?.then(update);
   const resize=typeof ResizeObserver!=="undefined"?new ResizeObserver(update):null;
   resize?.observe(root);

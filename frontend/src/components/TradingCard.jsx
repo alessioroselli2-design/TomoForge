@@ -142,21 +142,21 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
                    {primaryIcons.length>0&&<span className="tf-class-primary-icons" aria-hidden="true">
                      {primaryIcons.map(({name,src})=><img key={name} src={src} alt="" draggable={false}/>)}
                    </span>}
-                   <strong>{item.value}</strong>
+                   <strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>
                  </div>
                : statIcon
                  ? <div className="tf-v6-stat-value-row">
                      <img className="tf-v6-stat-icon" src={statIcon} alt="" aria-hidden="true" draggable={false}/>
-                     <strong>{item.value}</strong>
+                     <strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>
                    </div>
-                 : <strong>{item.value}</strong>}
+                 : <strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>}
            </div>
          </div>;
        }):<div className="tf-v3-stat tf-v3-empty">I DATI COMPARRANNO QUI</div>}
      </div>
      {data.hasAbilities&&<div className="tf-v3-abilities" data-testid="front-abilities">
        {data.abilities.map(item=><div className="tf-v3-ability" key={item.label}>
-         <span>{item.label}</span><strong>{item.value}</strong>
+         <span>{item.label}</span><strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>
        </div>)}
      </div>}
      <section className="tf-v3-parchment" aria-label="Dati della carta">
