@@ -227,7 +227,10 @@ export function prepareNativeMaster(image, plan, metalLayer=null) {
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
  ctx.drawImage(image,0,0,hi.width,hi.height);
  if(metalLayer)ctx.drawImage(metalLayer,0,0);
- return plan?extendBottomMaster(hi,{y:2*plan.y,band:2*plan.band,delta:2*plan.delta}):hi;
+ if(!plan)return hi;
+ const extended=extendBottomMaster(hi,{y:2*plan.y,band:2*plan.band,delta:2*plan.delta});
+ if(extended!==hi){hi.width=0;hi.height=0;}
+ return extended;
 }
 export function getFrontExteriorMask(type) {
  const spec=frontMaskSource(type), key=spec.src+"|"+(spec.legacy?spec.type:"dom");
@@ -281,10 +284,12 @@ export function getFrontExteriorMask(type) {
    if(plan)mask.frameBackground=native.toDataURL("image/png");
    mask.bottomPlan=plan;
    mask.frameMeasurements={before,after,reference,delta:plan?.delta||0,width:W,height:H};
+   for(const canvas of new Set([master,corrected,native,contourCanvas])){canvas.width=0;canvas.height=0;}
    return mask;
  })();
  cache.set(key,pending);
- pending.catch(()=>cache.delete(key));
+ if(cache.size>3)cache.delete(cache.keys().next().value);
+ pending.catch(()=>{if(cache.get(key)===pending)cache.delete(key);});
  return pending;
 }
 export async function colorFrontExterior(canvas,type,proofTrim=null) {
