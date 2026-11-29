@@ -813,7 +813,7 @@ export default function CardEditor() {
       if (res.data.cleanup_notice) {
         toast.warning(res.data.cleanup_notice);
       } else {
-        toast.success("Artwork evocato");
+        toast.success(res.data.image_model ? `Artwork evocato · ${res.data.image_model}` : "Artwork evocato");
       }
     } catch (e) {
       toast.error(e.code === "ECONNABORTED" || e.code === "ETIMEDOUT" ? "La generazione ha superato il tempo di attesa. Controlla la carta prima di riprovare." : (e.response?.data?.detail || "Generazione immagine fallita"));
@@ -977,14 +977,14 @@ export default function CardEditor() {
         version: card.version,
       };
       if (isEdit) {
-        await api.put(`/cards/${id}`, payload);
+        const res = await api.put(`/cards/${id}`, payload);
         toast.success("Carta aggiornata");
-        navigate(`/carta/${id}`);
+        navigate(`/carta/${id}`, { state: { savedCard: res.data } });
       } else {
         const res = await api.post("/cards", payload);
         if (draftKey) { try { sessionStorage.removeItem(draftKey); } catch {} }
         toast.success("Carta forgiata");
-        navigate(`/carta/${res.data.id}`);
+        navigate(`/carta/${res.data.id}`, { state: { savedCard: res.data } });
       }
     } catch (e) {
       if (e.response?.status === 409) {

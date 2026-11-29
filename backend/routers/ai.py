@@ -123,6 +123,7 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
         "Absolutely no typography, words, letters, numbers, readable runes, glyphs, captions, signatures, watermarks, borders, frames, or labels."
     )
     lore = ""
+    brief_seconds = 0.0
     model = SEGMIND_IMAGE_MODEL
     image_parameters = {
         "samples": 1, "guidance": 3.5, "steps": 25, "prompt_strength": 0.8,
@@ -158,6 +159,7 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
                 timeout=(8, 25),
             )
             brief_response.raise_for_status()
+            brief_seconds = time.perf_counter() - started
             brief = parse_ai_json(brief_response.json()["candidates"][0]["content"]["parts"][0]["text"])
             visual = str(brief.get("visual_prompt") or "").strip()
             if not visual:
@@ -173,7 +175,10 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
                 generated_lore = clean_lore(brief.get("lore", ""))
                 if generated_lore:
                     lore = "Approfondimento narrativo IA (non ufficiale) · " + generated_lore[:1600]
-            image_parameters = nano_banana_payload()
+            image_parameters = nano_banana_payload(body.type)
+            if body.type == "spell":
+                prompt += " Wide horizontal composition. Depict the spell effect itself, not a portrait of its caster; omit characters unless essential."
+        provider_started = time.perf_counter()
         response = await asyncio.to_thread(
             requests.post,
             f"https://api.segmind.com/v1/{model}",
@@ -182,7 +187,8 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
             timeout=(10, 120),
         )
         response.raise_for_status()
-        logger.info("Artwork provider response in %.2fs", time.perf_counter() - started)
+        provider_seconds = time.perf_counter() - provider_started
+        logger.info("Artwork provider %s responded in %.2fs; brief %.2fs", model, provider_seconds, brief_seconds)
         content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
         if content_type.startswith("image/"):
             artwork_data = response.content
@@ -216,7 +222,9 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
             db=db,
         )
         logger.info("Artwork saved in %.2fs total", time.perf_counter() - started)
-        result = {"artwork_path": artwork_path}
+        result = {"artwork_path": artwork_path, "image_model": model,
+                  "generation_seconds": round(provider_seconds, 1),
+                  "brief_seconds": round(brief_seconds, 1)}
         if lore:
             result["lore"] = lore
         if cleanup_notice:

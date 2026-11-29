@@ -20,3 +20,11 @@ def test_real_lore_and_api_settings():
     assert nano_banana_payload()["output_resolution"] == "1K"
     assert nano_banana_payload()["thinking_level"] == "medium"
     assert nano_banana_payload()["response_modalities"] == "IMAGE"
+
+
+def test_spell_artwork_is_wide_and_effect_first():
+    body = GenerateImageInput(prompt="Palla di Fuoco", name="Palla di Fuoco", type="spell")
+    request = artwork_brief_request(artwork_context_data(body, []))
+    assert "not the caster" in request["systemInstruction"]["parts"][0]["text"]
+    assert nano_banana_payload("spell")["aspect_ratio"] == "21:9"
+    assert nano_banana_payload("monster")["aspect_ratio"] == "2:3"

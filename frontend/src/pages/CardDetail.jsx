@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { flushSync } from "react-dom";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
@@ -197,7 +197,9 @@ const SheetCell = ({ label, value, className = "", multiline = false }) => (
 export default function CardDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [card, setCard] = useState(null);
+  const location = useLocation();
+  const savedCard = location.state?.savedCard;
+  const [card, setCard] = useState(() => savedCard?.id === id ? savedCard : null);
   const [flipped, setFlipped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
