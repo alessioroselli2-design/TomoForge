@@ -14,6 +14,7 @@ import Navbar from "@/components/Navbar";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import { Button } from "@/components/ui/button";
 import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
+import { ArtworkFramingControls } from "@/components/ArtworkFramingControls";
 import { ReferenceUpdatesPanel } from "@/components/ReferenceUpdatesPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { addCharacterSheetPdfPages, addSingleCardA4PdfPages, addSingleCardPdfPages, createCardPng, createCardBackPng } from "@/lib/cardExport";
@@ -202,6 +203,10 @@ export default function CardDetail() {
   const savedCard = location.state?.savedCard;
   const [card, setCard] = useState(() => savedCard?.id === id ? savedCard : null);
   const [flipped, setFlipped] = useState(false);
+  const [framingDraft, setFramingDraft] = useState(null);
+  const [framingSaving, setFramingSaving] = useState(false);
+  const activeFraming = framingDraft?.id === id ? framingDraft.patch : null;
+  const previewCard = card && activeFraming ? {...card, appearance:{...card.appearance,...activeFraming}} : card;
   const [busy, setBusy] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
   const [linkedReferences, setLinkedReferences] = useState([]);
@@ -212,7 +217,8 @@ export default function CardDetail() {
   const exportFrontRef = useRef(null);
   const mobile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
   const startFrontExport = () => {
-    if (busy) return false;
+    if (busy || framingSaving) return false;
+    if (activeFraming) {toast.error("Salva o annulla prima la nuova inquadratura.");return false;}
     flushSync(() => setBusy(true));
     if (exportFrontRef.current) return true;
     setBusy(false);
@@ -253,6 +259,23 @@ export default function CardDetail() {
       .then((records) => { if (active) setLinkedReferences(records.filter(Boolean)); });
     return () => { active = false; };
   }, [card?.type, card?.reference_ids]);
+
+  const saveFraming = async () => {
+    if (!card || !activeFraming || framingSaving || busy) return;
+    setFramingSaving(true);
+    try {
+      const response = await api.put(`/cards/${id}`, {appearance:{...card.appearance,...activeFraming},version:card.version});
+      setCard(response.data);
+      setFramingDraft(null);
+      toast.success("Inquadratura salvata");
+    } catch (error) {
+      if (error.response?.status === 409) {
+        await load();
+        setFramingDraft(null);
+        toast.error("Carta aggiornata altrove. Riprova dalla versione ricaricata.");
+      } else toast.error("Impossibile salvare l'inquadratura. Riprova.");
+    } finally {setFramingSaving(false);}
+  };
 
   const persistAttrs = async (attributes) => {
     setCard((c) => ({ ...c, attributes }));
@@ -486,7 +509,7 @@ export default function CardDetail() {
             <div className="lg:sticky lg:top-24 h-fit">
               <div className="mx-auto w-full max-w-[320px]" style={{ perspective: "1600px" }}>
               {mobile ? <div className="relative" style={{width:"100%",aspectRatio:"2.5/3.5"}}>
-                {flipped ? <CardBack card={card} /> : <CardFront card={card} />}
+                {flipped ? <CardBack card={card} /> : <CardFront card={previewCard} />}
               </div> : <motion.div
                 className="relative preserve-3d"
                   style={{ width: "100%", aspectRatio: "2.5/3.5", transformStyle: "preserve-3d" }}
@@ -494,7 +517,7 @@ export default function CardDetail() {
                 transition={{ duration: 0.7, ease: "easeInOut" }}
               >
                 <div className="absolute inset-0 backface-hidden">
-                  <CardFront card={card} />
+                  <CardFront card={previewCard} />
                 </div>
                 <div className="absolute inset-0 backface-hidden rotate-y-180">
                   <CardBack card={card} />
@@ -509,7 +532,17 @@ export default function CardDetail() {
               </button>
             </div>
 
-            {card.artwork_path && <div className="mt-3"><OriginalArtworkViewer key={card.artwork_path} card={card} /></div>}
+            {card.artwork_path && <div className="mt-3 space-y-2">
+              <OriginalArtworkViewer key={card.artwork_path} card={card} />
+              <ArtworkFramingControls card={previewCard} disabled={framingSaving || busy} onChange={patch=>{
+                setFlipped(false);
+                setFramingDraft(previous=>({id,patch:{...(previous?.id===id?previous.patch:{}),...patch}}));
+              }}/>
+              {activeFraming && <div className="flex gap-2" data-testid="framing-save-actions">
+                <Button data-testid="save-artwork-framing" onClick={saveFraming} disabled={framingSaving || busy} className="flex-1 rounded-none bg-gold text-obsidian font-label text-xs">{framingSaving?"SALVATAGGIO…":"SALVA INQUADRATURA"}</Button>
+                <Button variant="outline" onClick={()=>setFramingDraft(null)} disabled={framingSaving || busy} className="rounded-none font-label text-xs">ANNULLA</Button>
+              </div>}
+            </div>}
             <div className="grid grid-cols-2 gap-2 mt-5">
               <Button data-testid="edit-btn" onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline"
                 className="rounded-none border-gold-deep/50 bg-transparent text-foreground hover:bg-secondary hover:text-gold font-label text-[11px] tracking-wide transition-colors">
