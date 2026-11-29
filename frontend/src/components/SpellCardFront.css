@@ -130,3 +130,8 @@
 .tf-spell-cell-copy span{white-space:normal;text-align:center;line-height:1.12;}
 .tf-spell-cell-copy strong{line-height:1.12;}
 .tf-spell-basic-grid .tf-spell-cell-copy,.tf-spell-combat-grid .tf-spell-cell-copy{gap:2px;}
+
+/* Keep the artwork inside the engraved window and the title below the divider. */
+.tf-spell-picture{left:4.9%;top:18.65%;width:90.2%;height:27.7%;border-radius:6px;overflow:hidden;}
+.tf-spell-picture img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center;}
+.tf-spell-footnote{top:86.4%;height:6.4%;gap:2px;}
