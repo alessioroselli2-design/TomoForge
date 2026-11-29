@@ -39,7 +39,7 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     // Let the OAuth callback exchange the short-lived Supabase token first.
-    if (window.location.pathname === "/oauth/callback") {
+    if (window.location.pathname === "/oauth/callback" || new URLSearchParams(window.location.hash.slice(1)).has("access_token")) {
       setLoading(false);
       return;
     }
