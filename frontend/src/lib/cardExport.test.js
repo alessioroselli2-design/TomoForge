@@ -1,5 +1,6 @@
 import {
   CARD_CANVAS_SIZE,
+  coverCrop,
   addCharacterSheetPdfPages,
   addPrintSheetCard,
   addSingleCardA4PdfPages,
@@ -394,3 +395,10 @@ describe("card export renderers", () => {
   });
 });
 
+
+ test("spell artwork cover preserves aspect ratio",()=>{
+ const crop=coverCrop(600,900,900,400);
+ expect(crop.sw).toBeCloseTo(600);expect(crop.sh).toBeCloseTo(400/1.5);
+ expect(crop.sy).toBeCloseTo((900-crop.sh)/2);expect(crop.sw/crop.sh).toBeCloseTo(900/400);
+ expect(coverCrop(0,900,900,400)).toBeNull();
+ });
