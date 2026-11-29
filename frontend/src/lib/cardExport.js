@@ -11,6 +11,7 @@ import { getBackCrop, frontMasterSlices, drawCutGuides } from "@/lib/cardPrintGe
 import { colorFrontExterior , prepareFrontBackground, paintNativeFrontBackground} from "@/lib/frontExterior";
 import { resolveFrontLayers } from "@/lib/frameColorProof";
 import html2canvas from "html2canvas";
+import { SPELL_ARTWORK_WINDOW, traceSpellArtworkWindow } from "@/lib/spellArtworkWindow";
 import { setA4PrintPreferences } from "@/lib/printFormats";
 import {captureExportHeading,paintExportHeading} from "@/lib/exportHeading";
 import {captureExportBadge,paintExportBadge} from "@/lib/exportBadge";
@@ -376,11 +377,8 @@ function paintSpellArtwork(canvas,image,box){
  const ctx=canvas.getContext("2d");ctx.save();
  try{
   ctx.setTransform(1,0,0,1,0,0);
-  const r=Math.min(box.r*canvas.width,w/2,h/2);
-  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
-  ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
-  ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
-  ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.clip();
+  traceSpellArtworkWindow(ctx,x,y,w,h);
+  ctx.clip();
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);
   return true;
@@ -418,9 +416,7 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    const badge=captureExportBadge(clone);
    const body=captureExportBody(clone,"spell");
    const picture=clone.querySelector(".tf-spell-picture"),artwork=picture?.querySelector("img");
-   const root=clone.getBoundingClientRect(),rect=picture?.getBoundingClientRect();
-   const box=rect&&root.width&&root.height?{x:(rect.left-root.left)/root.width,y:(rect.top-root.top)/root.height,
-    w:rect.width/root.width,h:rect.height/root.height,r:(parseFloat(getComputedStyle(picture).borderTopLeftRadius)||0)/root.width}:null;
+   const box=picture?SPELL_ARTWORK_WINDOW:null;
    if(artwork)artwork.style.visibility="hidden";
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,

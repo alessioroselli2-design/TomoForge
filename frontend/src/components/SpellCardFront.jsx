@@ -5,6 +5,7 @@ import {buildSpellCardView} from '@/lib/spellCardView';
 const SPELL_PREVIEW_MASTER = '/card-art/front-restored-v18/master-incantesimo-5x7-v1.webp';
 import {publicDescriptionUrl} from '@/lib/cardDescription';
 import {artworkUrl} from '@/lib/api';
+import {spellArtworkWindowStyle} from '@/lib/spellArtworkWindow';
 import './SpellCardFront.css';
 
 const ICONS={tempo:Hourglass,gittata:Crosshair,durata:Clock3,componenti:Shapes,
@@ -38,7 +39,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
     {v.level!==''&&<div className="tf-spell-level" aria-label={`Livello incantesimo ${v.level}`}>
       <strong>{v.level}</strong><span>{v.levelLabel}</span>
     </div>}
-    <section className="tf-spell-picture" aria-label="Illustrazione dell'incantesimo">
+    <section className="tf-spell-picture" style={spellArtworkWindowStyle} aria-label="Illustrazione dell'incantesimo">
       {hasArtwork&&!imageError&&<img src={src} alt={v.name} crossOrigin="anonymous"
         data-artwork-src={src} onError={()=>setImageError(true)} draggable={false}/>}
       {editorMode&&!hasArtwork&&<span className="tf-spell-art-hint">Illustrazione da caricare</span>}
