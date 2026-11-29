@@ -1,3 +1,4 @@
+import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { publicDescriptionUrl } from "@/lib/cardDescription";
@@ -116,7 +117,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
        </div>
        {data.badge&&<div className="tf-v3-badge"><small>{data.badge.top}</small><strong>{data.badge.value}</strong></div>}
      </header>
-     <section className="tf-v3-picture">
+     <section className="tf-v3-picture" style={artworkWindowStyle(data.type,true)}>
        {data.type==="class"&&(!hasArtwork||artworkError)
          ? <span data-testid="front-artwork-empty" aria-hidden="true"/>
          : <img src={img} data-artwork-src={img} data-is-placeholder={!hasArtwork||artworkError} alt={data.name} crossOrigin="anonymous" onError={handleError} draggable={false}/>}

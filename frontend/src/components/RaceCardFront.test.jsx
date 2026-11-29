@@ -31,6 +31,12 @@ describe("race-only 5x7 front",()=>{
    expect(card.querySelector("[data-card-qr]")).toBeNull();
   }finally{await view.close()}
  });
+ it("shows saved race artwork inside the measured window",async()=>{
+  const view=await renderRace({type:"race",name:"Elfo",artwork_path:"https://example.com/elf.jpg",attributes:{}});
+  try{expect(view.host.querySelector(".tf-race-illustration img")).not.toBeNull();
+  expect(view.host.querySelector(".tf-race-illustration").style.clipPath).toContain("polygon(");
+  }finally{await view.close()}
+ });
  it("does not draw an invented icon or extra frame on unknown races",async()=>{
   const view=await renderRace({type:"race",name:"Razza non censita",attributes:{}});
   try{

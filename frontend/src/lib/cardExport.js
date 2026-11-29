@@ -11,7 +11,8 @@ import { getBackCrop, frontMasterSlices, drawCutGuides } from "@/lib/cardPrintGe
 import { colorFrontExterior , prepareFrontBackground, paintNativeFrontBackground} from "@/lib/frontExterior";
 import { resolveFrontLayers } from "@/lib/frameColorProof";
 import html2canvas from "html2canvas";
-import { SPELL_ARTWORK_WINDOW, traceSpellArtworkWindow } from "@/lib/spellArtworkWindow";
+import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
+import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
 import { setA4PrintPreferences } from "@/lib/printFormats";
 import {captureExportHeading,paintExportHeading} from "@/lib/exportHeading";
 import {captureExportBadge,paintExportBadge} from "@/lib/exportBadge";
@@ -143,14 +144,9 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
  const layout=categoryFrontLayout(data.type);
  // V17 is clean already. The old repair would misalign and blur the new artwork.
  const art=element.querySelector(".tf-v3-picture img");
- const g=data.type==="class"?{x:19,y:84,w:303,h:138}:MASTER_REGIONS.art;
- let artworkDrawn=false;
- if (art?.complete&&art.naturalWidth>0&&!art.getAttribute?.("src")?.includes("artwork-placeholder")) try {
-   const iw=art.naturalWidth,ih=art.naturalHeight||iw;
-   const fit=Math.max(g.w/iw,g.h/ih),sw=g.w/fit,sh=g.h/fit;
-   ctx.drawImage(art,(iw-sw)/2,(ih-sh)/2,sw,sh,g.x,g.y,g.w,g.h);
-   artworkDrawn=true;
- } catch {}
+ const artworkDrawn=art?.getAttribute?.("data-is-placeholder")!=="true" &&
+   !art?.getAttribute?.("src")?.includes("artwork-placeholder") &&
+   paintWindowArtwork(canvas,art,artworkWindowFor(data.type));
  // The card image, header badge and stat icons all use the same engraved
  // master coordinates as the CSS preview; never offset the source artwork.
  const icon=(data.type==="monster" || data.type==="character") ? null : await loadFrontEmblem(data.emblem);
@@ -369,7 +365,7 @@ export function coverCrop(iw,ih,w,h){
  const fit=Math.max(w/iw,h/ih),sw=w/fit,sh=h/fit;
  return {sx:(iw-sw)/2,sy:(ih-sh)/2,sw,sh};
 }
-function paintSpellArtwork(canvas,image,box){
+function paintWindowArtwork(canvas,image,box){
  if(!image?.complete||!box)return false;
  const x=box.x*canvas.width,y=box.y*canvas.height,w=box.w*canvas.width,h=box.h*canvas.height;
  const crop=coverCrop(image.naturalWidth,image.naturalHeight,w,h);
@@ -377,7 +373,7 @@ function paintSpellArtwork(canvas,image,box){
  const ctx=canvas.getContext("2d");ctx.save();
  try{
   ctx.setTransform(1,0,0,1,0,0);
-  traceSpellArtworkWindow(ctx,x,y,w,h);
+  traceArtworkWindow(ctx,box,x,y,w,h);
   ctx.clip();
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);
@@ -426,7 +422,7 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!card?.artwork_path && paintSpellArtwork(canvas,artwork,box);
+   canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box);
    return canvas;
  } finally {stage.remove();}
 }
@@ -460,6 +456,8 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    if(document.fonts?.ready)await document.fonts.ready;
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
+   const artwork=clone.querySelector(".tf-feature-artwork img");
+   if(artwork)artwork.style.visibility="hidden";
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,
      scrollX:0,scrollY:0,
@@ -467,7 +465,7 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=!!(clone.querySelector(".tf-feature-artwork img"));
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"));
    return canvas;
  } finally {stage.remove();}
 }
@@ -490,12 +488,14 @@ async function renderApprovedRace(element,card,proofBackground=null){
   if(document.fonts?.ready)await document.fonts.ready;
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
-  const canvas=await html2canvas(clone,{scale,width,height,backgroundColor:null,
+  const artwork=clone.querySelector(".tf-race-illustration img");
+   if(artwork)artwork.style.visibility="hidden";
+   const canvas=await html2canvas(clone,{scale,width,height,backgroundColor:null,
     useCORS:true,logging:false,scrollX:0,scrollY:0});
   paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=false;
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"));
   return canvas;
  }finally{stage.remove();}
 }
@@ -521,14 +521,16 @@ async function renderApprovedCategory(element,proofBackground=null){
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
    const body=captureExportBody(clone,"category");
-  const capture=await html2canvas(clone,{scale:width*scale/sourceWidth,width:sourceWidth,height:sourceHeight,backgroundColor:null,useCORS:true,logging:false,scrollX:0,scrollY:0});
+  const artwork=clone.querySelector(".tf-category-artwork img");
+   if(artwork)artwork.style.visibility="hidden";
+   const capture=await html2canvas(clone,{scale:width*scale/sourceWidth,width:sourceWidth,height:sourceHeight,backgroundColor:null,useCORS:true,logging:false,scrollX:0,scrollY:0});
   const canvas=document.createElement("canvas");canvas.width=width*scale;canvas.height=height*scale;
   canvas.getContext("2d").drawImage(capture,0,0,canvas.width,canvas.height);
   paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!clone.querySelector(".tf-category-artwork img");
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")));
   return canvas;
  }finally{stage.remove();}
 }

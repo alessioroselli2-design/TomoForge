@@ -1,3 +1,4 @@
+import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
 import { restoredFrontMaster } from "@/lib/frontCategoryLayouts";
 import { artworkUrl } from "@/lib/api";
@@ -91,7 +92,7 @@ export const CategoryCardFront=React.forwardRef(({card={},imgUrl,exportMode},ref
    {view.badgeLabel&&<span>{view.badgeLabel}</span>}
    <Fitted as="strong" className="tf-category-badge-value" value={view.badge} min={6} max={13} lines={2}/>
   </div>}
-  <section className="tf-category-artwork" aria-label="Illustrazione">
+  <section className="tf-category-artwork" style={artworkWindowStyle(card.type)} aria-label="Illustrazione">
    {src&&failed!==src&&<img src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)}/>}
   </section>
   <section className="tf-category-stats" aria-label="Valori della carta">

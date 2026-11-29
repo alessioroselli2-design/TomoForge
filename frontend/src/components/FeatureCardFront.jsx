@@ -1,3 +1,4 @@
+import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
 import {artworkUrl} from "@/lib/api";
 import {getFrontEmblem} from "@/lib/frontEmblems";
@@ -88,7 +89,7 @@ export const FeatureCardFront=React.forwardRef(
    {view.level&&<div className="tf-feature-level" aria-label={"Livello "+view.level}>
     <strong>{view.level}</strong><span>LIV.</span>
    </div>}
-   <section className="tf-feature-artwork" aria-label="Illustrazione del privilegio">
+   <section className="tf-feature-artwork" style={artworkWindowStyle("feature")} aria-label="Illustrazione del privilegio">
     {src&&!artError&&<img src={src} data-artwork-src={src} alt={view.name}
       crossOrigin="anonymous" draggable={false} onError={()=>setArtError(true)}/>}
    </section>
