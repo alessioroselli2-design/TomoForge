@@ -148,6 +148,12 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -156,10 +162,10 @@ describe("CardEditor preload dashboard", () => {
     expect(container.querySelector('[data-testid="preload-dashboard"]')).not.toBeNull();
     expect(container.textContent).toContain("Manuale del Giocatore");
     expect(container.textContent).toContain("COMPLETATO");
-    expect(container.textContent).toContain("Non devi selezionare pagine o confermare passaggi");
+    expect(container.textContent).toContain("Avvia il precaricamento quando serve");
   });
 
-  it("starts a Spanish manual automatically without rendering a consent step", async () => {
+  it("starts a Spanish manual only on explicit request", async () => {
     api.get.mockImplementation((path) => {
       if (path === "/library/manuals") {
         return Promise.resolve({
@@ -193,12 +199,23 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
 
     expect(container.querySelector('[data-testid="grant-translation-consent-manuale_es.pdf"]')).toBeNull();
     expect(container.textContent).not.toContain("CONSENSO RICHIESTO");
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="start-library-preload"]').click();
+      await Promise.resolve();
+    });
     expect(api.post).toHaveBeenCalledWith("/library/preload");
   });
 
@@ -239,6 +256,12 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -296,6 +319,12 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -346,6 +375,12 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -397,6 +432,12 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -404,7 +445,7 @@ describe("CardEditor preload dashboard", () => {
     expect(container.querySelector('[data-testid="translation-retry-countdown"]')).toBeNull();
   });
 
-  it("fires preload immediately for a non-Italian manual requiring OCR without any translation consent gate", async () => {
+  it("starts OCR only on explicit request", async () => {
     api.get.mockImplementation((path) => {
       if (path === "/library/manuals") {
         return Promise.resolve({
@@ -438,6 +479,12 @@ describe("CardEditor preload dashboard", () => {
       await Promise.resolve();
     });
 
+    expect(api.get.mock.calls.some(([path])=>path==="/library/manuals")).toBe(false);
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-library-diagnostics"]').click();
+      await Promise.resolve();
+    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -445,7 +492,12 @@ describe("CardEditor preload dashboard", () => {
     // No consent gate must block the import flow
     expect(container.querySelector('[data-testid="grant-translation-consent-scansione_es.pdf"]')).toBeNull();
     expect(container.textContent).not.toContain("CONSENSO RICHIESTO");
-    // Preload fires automatically — the flow does not stop for user confirmation
+    // Preload starts only after the dedicated action.
+    expect(api.post).not.toHaveBeenCalledWith("/library/preload");
+    await act(async () => {
+      container.querySelector('[data-testid="start-library-preload"]').click();
+      await Promise.resolve();
+    });
     expect(api.post).toHaveBeenCalledWith("/library/preload");
     // Dashboard is rendered — the user sees status immediately
     expect(container.querySelector('[data-testid="preload-dashboard"]')).not.toBeNull();
@@ -503,7 +555,9 @@ describe("CardEditor preload dashboard", () => {
       );
     });
 
-    // Flush microtasks so the initial loadLibraryManuals and preload POST settle
+    expect(manualsCallCount).toBe(0);
+    await act(async () => {container.querySelector('[data-testid="toggle-library-diagnostics"]').click();});
+    // Flush the explicitly requested status.
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await Promise.resolve(); });
     await act(async () => { await Promise.resolve(); });
