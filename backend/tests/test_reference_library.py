@@ -610,7 +610,7 @@ def test_spell_payload_derives_damage_and_card_action_from_imported_text():
     assert payload["attributes"]["azione"] == "1 azione aggiuntiva"
     assert payload["attributes"]["tempo_lancio"] == "1 azione aggiuntiva"
     assert payload["attributes"]["danno"] == "3d6 danni da fuoco"
-    assert payload["story"] == payload["description"]
+    assert payload["story"] == ""
 
 
 def test_spell_payload_extracts_higher_level_rule_from_full_text_not_short_description():
