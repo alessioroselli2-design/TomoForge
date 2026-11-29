@@ -64,7 +64,9 @@ describe("Class v2: one static printable composition",()=>{
    const layouts=readFileSync(resolve(__dirname,"./frontCategoryLayouts.js"),"utf8");
    expect(layouts).toContain('master:"/card-art/master-classe-5x7-senza-muscolo-e-anello-20261118.jpg"');
    const exporter=readFileSync(resolve(__dirname,"./cardExport.js"),"utf8");
-   expect(exporter).toContain('data.type==="class"?{x:19,y:84,w:303,h:138}:MASTER_REGIONS.art');
+   expect(exporter).toContain("paintWindowArtwork(canvas,art,artworkWindowFor(data.type))");
+   expect(component).toContain("artworkWindowStyle(data.type,true)");
+   expect(finalMaster).toContain("width:var(--tf-art-width)!important;height:var(--tf-art-height)!important");
    expect(layouts).not.toContain('class-interior-v17.webp');
  });
 

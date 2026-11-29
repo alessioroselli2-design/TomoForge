@@ -10,6 +10,7 @@ import {
   renderCardBackCanvas,
   renderCardCanvas,
 } from "./cardExport";
+import {artworkWindowFor} from "./cardArtworkWindows";
 
 const abilities = {
   for: "18",
@@ -375,13 +376,16 @@ describe("card export renderers", () => {
   });
 
 
-  it("keeps the artwork dimensions in preview-aligned cover-cropping", async () => {
+  it.each(["spell","monster","class","character","feature","race","feat","item","weapon","armor"])("keeps %s artwork dimensions in preview-aligned cover-cropping", async (type) => {
     const artwork = { complete: true, naturalWidth: 270, naturalHeight: 200 };
     const element = {querySelectorAll: () => [artwork], querySelector: sel => (sel === "img" || sel === ".tf-v3-picture img") ? artwork : null};
-    const front = await renderCardCanvas(element, { type: "spell", name: "Tempesta", attributes: { livello: "3" } });
+    const front = await renderCardCanvas(element, { type, name: "Tempesta", attributes: { livello: "3" } });
     const op = front.operations.find(e => e.name === "drawImage" && e.args[0] === artwork);
     expect(op.args).toHaveLength(9);
-    expect(op.args.slice(-4)).toEqual([18, 72, 304, 117]);
+    const box=artworkWindowFor(type);
+    const expected=[box.x*front.width,box.y*front.height,box.w*front.width,box.h*front.height];
+    op.args.slice(-4).forEach((v,i)=>expect(v).toBeCloseTo(expected[i]));
+    expect(op.args[3]/op.args[4]).toBeCloseTo(expected[2]/expected[3]);
     expect(front.artworkDrawn).toBe(true);
   });
 
