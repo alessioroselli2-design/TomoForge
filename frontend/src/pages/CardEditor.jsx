@@ -16,6 +16,7 @@ import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
+import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -1523,6 +1524,7 @@ export default function CardEditor() {
                 </Button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={onUpload} data-testid="file-input" />
               </div>
+              {card.artwork_path && <div className="mt-3"><OriginalArtworkViewer key={card.artwork_path} card={card} /></div>}
               <p data-testid="artwork-model-status" className="mt-2 text-xs text-gold">Modello richiesto: Nano Banana 2.1 · {imageRun?.path === card.artwork_path && imageRun ? `Modello restituito: ${imageRun.model || "non comunicato dal server"}${Number.isFinite(imageRun.providerSeconds) ? ` · immagini ${imageRun.providerSeconds}s` : ""}${Number.isFinite(imageRun.briefSeconds) ? ` · preparazione ${imageRun.briefModel || "testo"} ${imageRun.briefSeconds}s` : ""}` : "Modello effettivo da verificare alla prossima generazione."}</p>
               {genImg && <p role="status" className="mt-2 text-xs text-gold">Il servizio immagini sta elaborando la richiesta. {cleanupArtwork ? "È prevista anche la pulizia AI." : "Non serve premere di nuovo."}</p>}
               <p className="font-body text-[11px] text-muted-foreground mt-2 italic">I dati della biblioteca e la preparazione dell’artwork non richiedono API testuali a pagamento. Solo la generazione dell’immagine usa crediti Segmind. Il caricamento immagine è gratuito.</p>

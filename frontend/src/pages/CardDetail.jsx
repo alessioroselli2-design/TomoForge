@@ -13,6 +13,7 @@ import { typeLabel, attrLabel, DEFAULT_APPEARANCE } from "@/lib/cardTypes";
 import Navbar from "@/components/Navbar";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import { Button } from "@/components/ui/button";
+import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
 import { ReferenceUpdatesPanel } from "@/components/ReferenceUpdatesPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { addCharacterSheetPdfPages, addSingleCardA4PdfPages, addSingleCardPdfPages, createCardPng, createCardBackPng } from "@/lib/cardExport";
@@ -508,6 +509,7 @@ export default function CardDetail() {
               </button>
             </div>
 
+            {card.artwork_path && <div className="mt-3"><OriginalArtworkViewer key={card.artwork_path} card={card} /></div>}
             <div className="grid grid-cols-2 gap-2 mt-5">
               <Button data-testid="edit-btn" onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline"
                 className="rounded-none border-gold-deep/50 bg-transparent text-foreground hover:bg-secondary hover:text-gold font-label text-[11px] tracking-wide transition-colors">
