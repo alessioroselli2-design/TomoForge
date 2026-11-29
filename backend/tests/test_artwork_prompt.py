@@ -27,7 +27,7 @@ def test_spell_artwork_is_wide_and_effect_first():
     request = artwork_brief_request(artwork_context_data(body, []))
     assert "not the caster" in request["systemInstruction"]["parts"][0]["text"]
     assert nano_banana_payload("spell")["aspect_ratio"] == "21:9"
-    assert nano_banana_payload("monster")["aspect_ratio"] == "2:3"
+    assert all(nano_banana_payload(category)["aspect_ratio"] == "21:9" for category in ("monster", "class", "race", "feature", "item", "weapon", "armor", "character", "feat", "subclass"))
 
 
 

@@ -11,6 +11,7 @@ import { getBackCrop, frontMasterSlices, drawCutGuides } from "@/lib/cardPrintGe
 import { colorFrontExterior , prepareFrontBackground, paintNativeFrontBackground} from "@/lib/frontExterior";
 import { resolveFrontLayers } from "@/lib/frameColorProof";
 import html2canvas from "html2canvas";
+import {artworkFraming,artworkPlacement} from "@/lib/artworkFraming";
 import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
 import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
 import { setA4PrintPreferences } from "@/lib/printFormats";
@@ -146,7 +147,7 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
  const art=element.querySelector(".tf-v3-picture img");
  const artworkDrawn=art?.getAttribute?.("data-is-placeholder")!=="true" &&
    !art?.getAttribute?.("src")?.includes("artwork-placeholder") &&
-   paintWindowArtwork(canvas,art,artworkWindowFor(data.type));
+   paintWindowArtwork(canvas,art,artworkWindowFor(data.type),card.appearance);
  // The card image, header badge and stat icons all use the same engraved
  // master coordinates as the CSS preview; never offset the source artwork.
  const icon=(data.type==="monster" || data.type==="character") ? null : await loadFrontEmblem(data.emblem);
@@ -365,7 +366,7 @@ export function coverCrop(iw,ih,w,h){
  const fit=Math.max(w/iw,h/ih),sw=w/fit,sh=h/fit;
  return {sx:(iw-sw)/2,sy:(ih-sh)/2,sw,sh};
 }
-function paintWindowArtwork(canvas,image,box){
+function paintWindowArtwork(canvas,image,box,appearance){
  if(!image?.complete||!box)return false;
  const x=box.x*canvas.width,y=box.y*canvas.height,w=box.w*canvas.width,h=box.h*canvas.height;
  const crop=coverCrop(image.naturalWidth,image.naturalHeight,w,h);
@@ -376,9 +377,24 @@ function paintWindowArtwork(canvas,image,box){
   traceArtworkWindow(ctx,box,x,y,w,h);
   ctx.clip();
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-  ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);
+  const frame=artworkFraming(appearance);
+  if(frame.zoom===100&&frame.x===50&&frame.y===50){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);return true;}
+  const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance);
+  if(placement.background){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(x,y,w,h);}
+  ctx.drawImage(image,x+placement.x,y+placement.y,placement.width,placement.height);
   return true;
  }catch{return false;}finally{ctx.restore();}
+}
+function paintDynamicQR(canvas,source){
+ const qr=source.querySelector?.("[data-card-qr] canvas");
+ const bounds=source.getBoundingClientRect?.(),rect=qr?.getBoundingClientRect?.();
+ if(!qr||!bounds?.width||!bounds?.height||!rect?.width)return;
+ const ctx=canvas.getContext("2d");ctx.save();
+ try{ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
+ const x=(rect.left-bounds.left)/bounds.width*canvas.width,y=(rect.top-bounds.top)/bounds.height*canvas.height;
+ const w=rect.width/bounds.width*canvas.width,h=rect.height/bounds.height*canvas.height;
+ ctx.fillStyle="#fff";ctx.fillRect(x-1,y-1,w+2,h+2);ctx.drawImage(qr,x,y,w,h);
+ }finally{ctx.restore();}
 }
 async function renderApprovedSpell(element, card,proofBackground=null) {
  const source=element.matches?.('[data-front-category="spell"]')
@@ -414,6 +430,7 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    const picture=clone.querySelector(".tf-spell-picture"),artwork=picture?.querySelector("img");
    const box=picture?SPELL_ARTWORK_WINDOW:null;
    if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,
      scrollX:0,scrollY:0,
@@ -422,7 +439,8 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box);
+   canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box,card.appearance);
+   paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
 }
@@ -458,6 +476,7 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    const badge=captureExportBadge(clone);
    const artwork=clone.querySelector(".tf-feature-artwork img");
    if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,
      scrollX:0,scrollY:0,
@@ -465,7 +484,8 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"));
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"),card.appearance);
+   paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
 }
@@ -490,17 +510,19 @@ async function renderApprovedRace(element,card,proofBackground=null){
    const badge=captureExportBadge(clone);
   const artwork=clone.querySelector(".tf-race-illustration img");
    if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
    const canvas=await html2canvas(clone,{scale,width,height,backgroundColor:null,
     useCORS:true,logging:false,scrollX:0,scrollY:0});
   paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"));
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"),card.appearance);
+   paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
 }
 // Capture the same dedicated DOM for these four categories; no legacy atlas or QR.
-async function renderApprovedCategory(element,proofBackground=null){
+async function renderApprovedCategory(element,card,proofBackground=null){
  const selector='[data-category-master="approved"]';
  const source=element.matches?.(selector)?element:element.querySelector?.(selector);
  if(!source)throw new Error("Anteprima categoria non disponibile");
@@ -523,6 +545,7 @@ async function renderApprovedCategory(element,proofBackground=null){
    const body=captureExportBody(clone,"category");
   const artwork=clone.querySelector(".tf-category-artwork img");
    if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
    const capture=await html2canvas(clone,{scale:width*scale/sourceWidth,width:sourceWidth,height:sourceHeight,backgroundColor:null,useCORS:true,logging:false,scrollX:0,scrollY:0});
   const canvas=document.createElement("canvas");canvas.width=width*scale;canvas.height=height*scale;
   canvas.getContext("2d").drawImage(capture,0,0,canvas.width,canvas.height);
@@ -530,7 +553,8 @@ async function renderApprovedCategory(element,proofBackground=null){
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")));
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")),card.appearance);
+   paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
 }
@@ -552,7 +576,7 @@ async function renderRawCardCanvas(element,card,frontLayers){
    return renderApprovedRace(element,card,frontLayers?.background);
  if(["feat","item","weapon","armor"].includes(card?.type) &&
    (element.matches?.('[data-category-master="approved"]')||element.querySelector?.('[data-category-master="approved"]')))
-   return renderApprovedCategory(element,frontLayers?.background);
+   return renderApprovedCategory(element,card,frontLayers?.background);
  return renderApprovedMaster(element,card,frontLayers?.background);
 }
 

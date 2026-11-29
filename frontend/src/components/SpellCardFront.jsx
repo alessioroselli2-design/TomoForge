@@ -1,9 +1,11 @@
+import {DynamicCardQR} from "@/components/DynamicCardQR";
+import {FramedArtwork} from "@/components/FramedArtwork";
 import React from 'react';
-import {QRCodeCanvas} from 'qrcode.react';
+
 import {Hourglass, Crosshair, Clock3, Shapes, ShieldCheck, Scan, Sparkles} from 'lucide-react';
 import {buildSpellCardView} from '@/lib/spellCardView';
 const SPELL_PREVIEW_MASTER = '/card-art/front-restored-v18/master-incantesimo-5x7-v1.webp';
-import {publicDescriptionUrl} from '@/lib/cardDescription';
+
 import {artworkUrl} from '@/lib/api';
 import {spellArtworkWindowStyle} from '@/lib/spellArtworkWindow';
 import './SpellCardFront.css';
@@ -24,7 +26,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
   const hasArtwork=Boolean(imgUrl||card.artwork_path);
   const src=imgUrl||(card.artwork_path?artworkUrl(card.artwork_path):'');
   React.useEffect(()=>setImageError(false),[src]);
-  const detailsLink=publicDescriptionUrl(card);
+
   return <div ref={ref} data-testid="card-front" data-front-version="7"
     data-front-category="spell" data-front-layout="spell-5x7-v1" data-category-layout="spell-5x7-v1"
     className={`tf-spell-master ${exportMode?'tf-export-card':''}`}
@@ -40,7 +42,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
       <strong>{v.level}</strong><span>{v.levelLabel}</span>
     </div>}
     <section className="tf-spell-picture" style={spellArtworkWindowStyle} aria-label="Illustrazione dell'incantesimo">
-      {hasArtwork&&!imageError&&<img src={src} alt={v.name} crossOrigin="anonymous"
+      {hasArtwork&&!imageError&&<FramedArtwork card={card} src={src} alt={v.name} crossOrigin="anonymous"
         data-artwork-src={src} onError={()=>setImageError(true)} draggable={false}/>}
       {editorMode&&!hasArtwork&&<span className="tf-spell-art-hint">Illustrazione da caricare</span>}
     </section>
@@ -51,7 +53,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
       {v.combat.map(item=><Info item={item} kind="combat" key={item.label}/>)}
     </section>
     <section className={`tf-spell-description ${v.damageFormula?'tf-spell-description-with-die':''}`}>
-      <p>{v.description||'La descrizione dell’incantesimo non è presente nel record.'}</p>
+      <p data-qr-full={v.description}>{v.description||'La descrizione dell’incantesimo non è presente nel record.'}</p>
     </section>
     {v.dieAsset&&<div className="tf-spell-damage" data-die={v.damageFormula}
        aria-label={`Danno ${v.damageFormula}`}>
@@ -59,13 +61,9 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
     </div>}
     {v.footTitle&&<section className="tf-spell-footnote" data-testid="spell-upcast"
       title={v.footTextFull} aria-label={`${v.footTitle}: ${v.footTextFull}`}>
-      <strong>{v.footTitle}</strong><p>{v.footText}</p>
+      <strong>{v.footTitle}</strong><p data-qr-full={v.footTextFull}>{v.footText}</p>
     </section>}
-    {detailsLink&&<a className="tf-spell-qr" data-card-qr href={detailsLink}
-      target="_blank" rel="noopener noreferrer" title="Apri descrizione completa">
-      <QRCodeCanvas value={detailsLink} size={46} level="M" marginSize={1}
-        bgColor="#ffffff" fgColor="#10131c"/>
-    </a>}
+    <DynamicCardQR card={card} className="tf-spell-qr"/>
   </div>;
 });
 SpellCardFront.displayName='SpellCardFront';

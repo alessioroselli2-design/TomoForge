@@ -1,3 +1,5 @@
+import {DynamicCardQR} from "@/components/DynamicCardQR";
+import {FramedArtwork} from "@/components/FramedArtwork";
 import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import {artworkUrl} from "@/lib/api";
 import React from "react";
@@ -40,7 +42,7 @@ const useFit=(ref,value,{min=6,max=8.5,step=.5}={})=>{
 const Fitted=({value,as:Tag="span",settings,className,...props})=>{
  const ref=React.useRef(null);
  useFit(ref,value,settings);
- return <Tag ref={ref} className={className} {...props}>{value}</Tag>;
+ return <Tag ref={ref} className={className} data-qr-full={value} {...props}>{value}</Tag>;
 };
 
 // Measure actual multi-paragraph layout, not character counts. Only COMPLETE
@@ -93,7 +95,7 @@ const useCompleteTraits=(ref,traits)=>{
 const Traits=({traits})=>{
  const ref=React.useRef(null);
  const fit=useCompleteTraits(ref,traits);
- return <div ref={ref} className="tf-race-traits" aria-label="Tratti razziali">
+ return <div ref={ref} className="tf-race-traits" data-qr-full={traits.map(t=>[t.name,t.description].filter(Boolean).join(" ")).join(" ")} aria-label="Tratti razziali">
   <div className="tf-race-traits-inner" style={{fontSize:fit.size+"px"}}>
    {traits.slice(0,fit.count).map((trait,i)=><p key={i} className="tf-race-trait">
     {trait.name&&<><strong>{trait.name}{/[.!?]$/.test(trait.name)?"":"."}</strong>{trait.description&&" "}</>}
@@ -148,7 +150,7 @@ export const RaceCardFront=React.forwardRef(({card={},imgUrl},ref)=>{
     settings={{min:6,max:13,step:.5}}/>
   </div>
   <div className="tf-race-illustration" style={artworkWindowStyle("race")} aria-label="Illustrazione della razza">
-   {src&&failed!==src&&<img src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)} style={{display:"block",width:"100%",height:"100%",objectFit:"cover",objectPosition:"center"}}/>}
+   {src&&failed!==src&&<FramedArtwork card={card} src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)} style={{display:"block",width:"100%",height:"100%",objectFit:"cover",objectPosition:"center"}}/>}
   </div>
   <section className="tf-race-stats" data-testid="race-stats" aria-label="Valori della razza">
    {COLS.map(col=><div key={col.field} data-race-field={col.field}
@@ -162,6 +164,7 @@ export const RaceCardFront=React.forwardRef(({card={},imgUrl},ref)=>{
    {view.lineages&&<Fitted as="p" className="tf-race-lineages-text" value={view.lineages}
     title={view.lineages} settings={{min:6,max:9,step:.5}}/>}
   </section>
+  <DynamicCardQR card={card}/>
  </div>;
 });
 RaceCardFront.displayName="RaceCardFront";

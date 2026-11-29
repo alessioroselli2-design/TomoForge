@@ -13,7 +13,7 @@ const DETAIL_KEYS = [
   "abilita","effetto","effetti","descrizione_completa","testo_completo","benefici",
   "proprieta","proprietà","prerequisiti","prerequisito","componenti","durata",
   "a_livelli_superiori","livelli_superiori","potenziamento","incremento_livello",
-  "privilegi","competenze","attunement","sintonia",
+  "privilegi","competenze","attunement","sintonia","tratti_razziali","traits",
 ];
 const visible = (value) => {
   if (value === null || value === undefined || value === "") return false;

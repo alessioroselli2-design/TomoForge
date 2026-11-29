@@ -1224,3 +1224,10 @@ body {
   width:38px!important;max-width:38px!important;
   transform:translateY(-50%)!important;
 }
+
+/* Optional QR only when the printed card omits meaningful content. Reserve its corner. */
+.tf-dynamic-qr{position:absolute;left:87%;top:87.8%;width:7.4%;aspect-ratio:1;display:block;background:#fff;padding:1px;z-index:15;}
+.tf-dynamic-qr canvas{display:block;width:100%!important;height:100%!important;}
+.tf-category-master:has(.tf-dynamic-qr) .tf-category-footer,
+.tf-race-master:has(.tf-dynamic-qr) .tf-race-lineages,
+.tf-feature-master:has(.tf-dynamic-qr) .tf-feature-progression{width:76%;}

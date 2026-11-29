@@ -48,7 +48,7 @@ def artwork_brief_request(context):
 
 def nano_banana_payload(category=None):
     return {
-        "image_urls": [], "aspect_ratio": "21:9" if category == "spell" else "2:3", "output_resolution": "1K",
+        "image_urls": [], "aspect_ratio": "21:9", "output_resolution": "1K",
         "output_format": "png", "web_search": False,
         "response_modalities": "IMAGE", "thinking_level": "medium",
     }
@@ -80,7 +80,7 @@ def local_artwork_prompt(context):
         "Prioritize verified summaries, exact subject name and category; depict recognizable visual traits. "
         "Do not invent game rules or official lore. " + direction +
         " Rich details, dramatic cinematic light, sharp focus, subject-appropriate colors, "
-        "centered composition with generous margins, artwork only, no card frame, text, logos or watermark. "
+        "Wide horizontal 21:9 card illustration, camera pulled back, subject fully visible head to feet or complete object when practical. Keep the entire head, silhouette and essential equipment inside the central 70 percent of the image, generous clear margins on all sides; no extreme close-up, no cropped head or limbs. Center the subject, fill surrounding space with a coherent scenic background. Artwork only, no card frame, text, logos or watermark. "
         "The reference data may be Italian; interpret its meaning accurately. Reference data: "
         + json.dumps(context, ensure_ascii=False)
     )

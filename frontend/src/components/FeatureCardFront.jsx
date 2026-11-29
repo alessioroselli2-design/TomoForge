@@ -1,3 +1,5 @@
+import {DynamicCardQR} from "@/components/DynamicCardQR";
+import {FramedArtwork} from "@/components/FramedArtwork";
 import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
 import {artworkUrl} from "@/lib/api";
@@ -64,7 +66,7 @@ const useFittedText=(ref,value,settings)=>{
 const FittedText=({as:Tag="span",value,settings,className,children,...props})=>{
  const ref=React.useRef(null);
  useFittedText(ref,value,settings);
- return <Tag ref={ref} className={className} {...props}>{children??value}</Tag>;
+ return <Tag ref={ref} className={className} data-qr-full={value} {...props}>{children??value}</Tag>;
 };
 export const FeatureCardFront=React.forwardRef(
  ({card={},imgUrl,exportMode},ref)=>{
@@ -90,7 +92,7 @@ export const FeatureCardFront=React.forwardRef(
     <strong>{view.level}</strong><span>LIV.</span>
    </div>}
    <section className="tf-feature-artwork" style={artworkWindowStyle("feature")} aria-label="Illustrazione del privilegio">
-    {src&&!artError&&<img src={src} data-artwork-src={src} alt={view.name}
+    {src&&!artError&&<FramedArtwork card={card} src={src} data-artwork-src={src} alt={view.name}
       crossOrigin="anonymous" draggable={false} onError={()=>setArtError(true)}/>}
    </section>
    <section className="tf-feature-stats" data-testid="feature-stats" aria-label="Valori del privilegio">
@@ -112,6 +114,7 @@ export const FeatureCardFront=React.forwardRef(
        value={view.progression} title={view.progression}
        settings={{max:10,min:6,step:.5}}/>}
    </section>
+  <DynamicCardQR card={card}/>
   </div>;
  });
 FeatureCardFront.displayName="FeatureCardFront";

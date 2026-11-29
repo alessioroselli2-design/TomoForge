@@ -1,7 +1,8 @@
+import {DynamicCardQR} from "@/components/DynamicCardQR";
+import {FramedArtwork} from "@/components/FramedArtwork";
 import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
-import { QRCodeCanvas } from "qrcode.react";
-import { publicDescriptionUrl } from "@/lib/cardDescription";
+
 import { categoryFrontLayout, frontBackground, restoredFrontMaster } from "@/lib/frontCategoryLayouts";
 import { MONSTER_EMBLEM_BOUNDS, CHARACTER_EMBLEM_BOUNDS } from "@/lib/frontMaster";
 import { artworkUrl } from "@/lib/api";
@@ -47,7 +48,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
  const hasCharacterEmblem = data.type === "character" && symbol?.sprite === "class-original";
  const fullOverlay = hasMonsterEmblem || hasCharacterEmblem;
  const emblemStyle = hasCharacterEmblem ? Object.fromEntries(Object.entries(CHARACTER_EMBLEM_BOUNDS).map(([key,value])=>[key,`${value*100}%`])) : monsterEmblemStyle;
- const detailsLink=publicDescriptionUrl(card);
+
  const descriptionRef=React.useRef(null);
  const [printedClassDescription,setPrintedClassDescription]=React.useState(data.description);
  React.useLayoutEffect(()=>{
@@ -120,7 +121,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
      <section className="tf-v3-picture" style={artworkWindowStyle(data.type,true)}>
        {data.type==="class"&&(!hasArtwork||artworkError)
          ? <span data-testid="front-artwork-empty" aria-hidden="true"/>
-         : <img src={img} data-artwork-src={img} data-is-placeholder={!hasArtwork||artworkError} alt={data.name} crossOrigin="anonymous" onError={handleError} draggable={false}/>}
+         : <FramedArtwork card={card} src={img} data-artwork-src={img} data-is-placeholder={!hasArtwork||artworkError} alt={data.name} crossOrigin="anonymous" onError={handleError} draggable={false}/>}
        {editorMode&&data.type!=="class"&&!hasArtwork&&<span className="tf-v3-art-hint">CARICA O GENERA L'ILLUSTRAZIONE</span>}
        {artworkError&&!exportMode&&<span role="alert" className="tf-v3-art-warning"><span aria-hidden="true">⚠</span> Artwork non disponibile</span>}
      </section>
@@ -163,7 +164,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
          {data.details.slice(0,2).map((item,i)=><div className="tf-v5-detail-cell" key={item.key||i}><b>{item.label}</b><span>{item.value}</span></div>)}
        </div>}
        {data.showDescriptionLabel&&<span className="tf-v7-description-label">Descrizione</span>}
-       <p ref={data.type==="class"?descriptionRef:undefined} className="tf-v3-desc">{(data.type==="class"?printedClassDescription:data.description)||"I dettagli appariranno dopo la selezione di un record."}</p>
+       <p ref={data.type==="class"?descriptionRef:undefined} className="tf-v3-desc" data-qr-full={data.type==="class"?data.fullDescription:card.description}>{(data.type==="class"?printedClassDescription:data.description)||"I dettagli appariranno dopo la selezione di un record."}</p>
        {data.dice&&(data.type==="spell"&&data.spellDieAsset
          ? <div className="tf-v3-spell-dice" data-die={data.spellDie} aria-label={`Danni ${data.dice}`}>
              <img src={data.spellDieAsset} alt="" aria-hidden="true" draggable={false}/>
@@ -172,12 +173,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
              }}>{data.dice}</strong>
            </div>
          : <div className={`tf-v3-dice ${data.type==="class"?"tf-class-hit-die":""}`} data-die={data.dice} style={data.classDieAsset?{backgroundImage:`url("${data.classDieAsset}")`}:undefined} aria-label={data.type==="class"?`Dado vita ${data.dice}`:`Formula dado ${data.dice}`}>{data.classDieAsset?<span className="sr-only">{data.dice}</span>:data.dice}</div>)}
-       {detailsLink&&<a className="tf-v3-qr" data-card-qr href={detailsLink}
-           target="_blank" rel="noopener noreferrer" title="Apri la descrizione completa"
-           aria-label={`Apri la descrizione completa di ${data.name}`}>
-         <QRCodeCanvas value={detailsLink} size={46} level="M" marginSize={1}
-            bgColor="#ffffff" fgColor="#10131c" />
-       </a>}
+       <DynamicCardQR card={card} className="tf-v3-qr"/>
      </section>
    </div>
    {monsterFrame}
