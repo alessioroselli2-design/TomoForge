@@ -68,7 +68,7 @@ function SafeRoutes() {
 function AppRouter() {
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={new URLSearchParams(window.location.hash.slice(1)).has("access_token") ? <OAuthCallback /> : <Landing />} />
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route path="/p/:id" element={<PublicCard />} />
       <Route path="/d/:id" element={<PublicDescription />} />
@@ -159,7 +159,7 @@ function OAuthCallback() {
 function App() {
   return (
     <div className="App tf-noise">
-      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705 V5</div>}
+      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705 V6</div>}
       <BrowserRouter>
         <AuthProvider>
           <LanguageProvider>
