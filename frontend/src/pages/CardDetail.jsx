@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -206,6 +207,15 @@ export default function CardDetail() {
   const [refreshingReferenceId, setRefreshingReferenceId] = useState(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const exportFrontRef = useRef(null);
+  const mobile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  const startFrontExport = () => {
+    if (busy) return false;
+    flushSync(() => setBusy(true));
+    if (exportFrontRef.current) return true;
+    setBusy(false);
+    toast.error("Anteprima di stampa non disponibile");
+    return false;
+  };
 
   const load = useCallback(async () => {
     try {
@@ -321,8 +331,7 @@ export default function CardDetail() {
   };
 
   const shareImage = async () => {
-    if (!exportFrontRef.current) return;
-    setBusy(true);
+    if (!startFrontExport()) return;
     try {
       const canvas = await createCardPng(exportFrontRef.current, card);
       warnIfArtworkMissing(canvas);
@@ -351,8 +360,7 @@ export default function CardDetail() {
   };
 
   const exportPDF = async () => {
-    if (!exportFrontRef.current) return;
-    setBusy(true);
+    if (!startFrontExport()) return;
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: [63.5, 88.9] });
       const exportResult = await addSingleCardPdfPages(pdf, exportFrontRef.current, card);
@@ -365,8 +373,7 @@ export default function CardDetail() {
   };
 
   const exportPress = async () => {
-    if (!exportFrontRef.current) return;
-    setBusy(true);
+    if (!startFrontExport()) return;
     try {
       const pdf = new jsPDF({orientation:"portrait",unit:"mm",format:[PRESS_SPEC.pageWidth,PRESS_SPEC.pageHeight],compress:true});
       const result = await addPressCardPages(pdf,exportFrontRef.current,card);
@@ -379,8 +386,7 @@ export default function CardDetail() {
   };
 
   const exportSheet = async () => {
-    if (!exportFrontRef.current) return;
-    setBusy(true);
+    if (!startFrontExport()) return;
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const exportResult = await addSingleCardA4PdfPages(pdf, exportFrontRef.current, card);
@@ -476,7 +482,9 @@ export default function CardDetail() {
           {/* Card + actions */}
             <div className="lg:sticky lg:top-24 h-fit">
               <div className="mx-auto w-full max-w-[320px]" style={{ perspective: "1600px" }}>
-              <motion.div
+              {mobile ? <div className="relative" style={{width:"100%",aspectRatio:"2.5/3.5"}}>
+                {flipped ? <CardBack card={card} /> : <CardFront card={card} />}
+              </div> : <motion.div
                 className="relative preserve-3d"
                   style={{ width: "100%", aspectRatio: "2.5/3.5", transformStyle: "preserve-3d" }}
                 animate={{ rotateY: flipped ? 180 : 0 }}
@@ -488,7 +496,7 @@ export default function CardDetail() {
                 <div className="absolute inset-0 backface-hidden rotate-y-180">
                   <CardBack card={card} />
                 </div>
-              </motion.div>
+              </motion.div>}
             </div>
 
             <div className="flex justify-center mt-5">
@@ -659,11 +667,11 @@ export default function CardDetail() {
       </main>
 
       {/* Off-screen clean front render used only to load artwork and QR export assets. */}
-      <div style={{ position: "fixed", left: -99999, top: 0 }} aria-hidden="true">
+      {(!mobile || busy) && <div style={{ position: "fixed", left: -99999, top: 0 }} aria-hidden="true">
         <div ref={exportFrontRef} style={{ width: 340, height: 476 }}>
           <CardFront card={card} exportMode />
         </div>
-      </div>
+      </div>}
 
     </div>
   );
