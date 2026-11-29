@@ -20,7 +20,7 @@ logger = logging.getLogger("tomeforge")
 
 async def save_file(path: str, data: bytes, content_type: str, user_id: str, original_filename: Optional[str] = None, *, db=None) -> str:
     _db = db if db is not None else _singleton_db
-    stored_path = put_object(path, data, content_type)
+    stored_path = await asyncio.to_thread(put_object, path, data, content_type)
     await _db.files.insert_one({
         "id": str(uuid.uuid4()), "storage_path": stored_path, "user_id": user_id,
         "original_filename": original_filename, "content_type": content_type,

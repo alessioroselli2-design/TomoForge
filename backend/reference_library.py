@@ -1271,11 +1271,7 @@ def reference_to_card_payload(record: dict) -> dict:
         "rule_source": reference_rule_source(record),
         "name": record.get("name", ""),
         "description": compact_text(record.get("description") or record.get("full_text", "")),
-        "story": (
-            compact_text(record.get("description") or record.get("full_text", ""))
-            if card_type == "spell"
-            else f"Dati regolamentari dalla biblioteca privata · {record.get('reference_type', 'contenuto')}."
-        ),
+        "story": compact_text(record.get("lore") or record.get("story") or ""),
         "attributes": attributes,
         "card_type": card_type,
         "source": "biblioteca_privata",

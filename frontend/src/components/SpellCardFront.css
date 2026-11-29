@@ -43,8 +43,7 @@
   transform:translateY(-2px);}
 .tf-spell-level span{font:700 clamp(7px,2.45cqw,9px)/1.1 Georgia,serif;
   transform:translateY(1px);}
-.tf-spell-picture{position:absolute;left:4.8%;top:18.8%;width:90.4%;height:27.6%;
-  overflow:hidden;border-radius:4px;background:transparent;}
+.tf-spell-picture{position:absolute;overflow:hidden;background:transparent;}
 .tf-spell-picture img{display:block;width:100%;height:100%;object-fit:cover;}
 .tf-spell-art-hint{position:absolute;inset:0;display:flex;align-items:center;
   justify-content:center;text-align:center;color:#805a36;font:italic 11px Georgia,serif;}
@@ -130,3 +129,8 @@
 .tf-spell-cell-copy span{white-space:normal;text-align:center;line-height:1.12;}
 .tf-spell-cell-copy strong{line-height:1.12;}
 .tf-spell-basic-grid .tf-spell-cell-copy,.tf-spell-combat-grid .tf-spell-cell-copy{gap:2px;}
+
+/* Keep the artwork inside the engraved window and the title below the divider. */
+.tf-spell-picture{overflow:hidden;}
+.tf-spell-picture img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center;}
+.tf-spell-footnote{top:86.6%;height:6%;gap:2px;}

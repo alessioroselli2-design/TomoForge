@@ -103,6 +103,9 @@ async def ensure_manual_preload_jobs(user_id: str, body: ManualPreloadInput, *, 
             status = "failed"
         elif changed_source or (body.filename == filename and (body.enable_translation or body.enable_ocr or body.retry)):
             status = "queued"
+        # Routine editor visits must not rewrite every unchanged job or reset its lease.
+        if existing and not body.filename and not changed_source and not duplicate_of and status in {"queued", "processing", "completed", "failed"} and existing.get("translation_processing_confirmed") and existing.get("external_processing_confirmed"):
+            continue
         page_count = manual_page_count(path)
         payload = {
             "user_id": user_id,

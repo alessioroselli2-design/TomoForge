@@ -1,46 +1,76 @@
 import "@/App.css";
 import React from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import Landing from "@/pages/Landing";
-import Collection from "@/pages/Collection";
-import CardEditor from "@/pages/CardEditor";
-import CardDetail from "@/pages/CardDetail";
-import CharacterSheet from "@/pages/CharacterSheet";
-import PublicCard from "@/pages/PublicCard";
-import PublicDescription from "@/pages/PublicDescription";
-import PaymentSuccess from "@/pages/PaymentSuccess";
-import PaymentCancel from "@/pages/PaymentCancel";
-import Admin from "@/pages/Admin";
-import ReferenceReview from "@/pages/ReferenceReview";
-import DiceMasterPreview from "@/pages/DiceMasterPreview";
-import ClassAbilityPreview from "@/pages/ClassAbilityPreview";
-import SpellCardPreview from "@/pages/SpellCardPreview";
-import FeatureCardPreview from "@/pages/FeatureCardPreview";
-import RaceCardPreview from "@/pages/RaceCardPreview";
-import CategoryCardPreview from "@/pages/CategoryCardPreview";
-import PrintPressPreview from "@/pages/PrintPressPreview";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import { LanguageProvider } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import { isTemporaryAuthError } from "@/lib/authRead";
+import EditorErrorBoundary from "@/components/EditorErrorBoundary";
+import DeploymentBanner from "@/components/DeploymentBanner";
+const Collection=React.lazy(()=>import("@/pages/Collection"));
+const CardEditor=React.lazy(()=>import("@/pages/CardEditor"));
+const CardDetail=React.lazy(()=>import("@/pages/CardDetail"));
+const CharacterSheet=React.lazy(()=>import("@/pages/CharacterSheet"));
+const PublicCard=React.lazy(()=>import("@/pages/PublicCard"));
+const PublicDescription=React.lazy(()=>import("@/pages/PublicDescription"));
+const PaymentSuccess=React.lazy(()=>import("@/pages/PaymentSuccess"));
+const PaymentCancel=React.lazy(()=>import("@/pages/PaymentCancel"));
+const Admin=React.lazy(()=>import("@/pages/Admin"));
+const ReferenceReview=React.lazy(()=>import("@/pages/ReferenceReview"));
+const DiceMasterPreview=React.lazy(()=>import("@/pages/DiceMasterPreview"));
+const ClassAbilityPreview=React.lazy(()=>import("@/pages/ClassAbilityPreview"));
+const SpellCardPreview=React.lazy(()=>import("@/pages/SpellCardPreview"));
+const FeatureCardPreview=React.lazy(()=>import("@/pages/FeatureCardPreview"));
+const RaceCardPreview=React.lazy(()=>import("@/pages/RaceCardPreview"));
+const CategoryCardPreview=React.lazy(()=>import("@/pages/CategoryCardPreview"));
+const PrintPressPreview=React.lazy(()=>import("@/pages/PrintPressPreview"));
 
 const Protected = ({ children }) => {
-  const { user, loading } = useAuth();
-  if (loading) {
+  const { user, loading, authError, checkAuth } = useAuth();
+  if (loading && !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-obsidian">
         <p className="font-label text-gold tracking-widest animate-pulse">APERTURA DEL TOMO…</p>
       </div>
     );
   }
+  if (authError&&!user)return <div className="min-h-screen flex flex-col gap-4 items-center justify-center bg-obsidian px-6 text-center">
+    <p className="text-gold">Connessione temporaneamente non disponibile.</p>
+    <button type="button" onClick={checkAuth} className="border border-gold px-4 py-2 text-gold">RIPROVA</button>
+  </div>;
   if (!user) return <Navigate to="/" replace />;
   return children;
 };
 
+function SafeRoutes() {
+  const location = useLocation();
+  return <EditorErrorBoundary section="navigation" resetKey={location.pathname}><AppRouter /></EditorErrorBoundary>;
+}
+
 function AppRouter() {
+  const location = useLocation();
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={new URLSearchParams(location.hash.slice(1)).has("access_token") ? <OAuthCallback /> : <Landing />} />
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route path="/p/:id" element={<PublicCard />} />
       <Route path="/d/:id" element={<PublicDescription />} />
@@ -52,9 +82,9 @@ function AppRouter() {
       <Route path="/prova-categorie" element={<CategoryCardPreview />} />
       <Route path="/prova-stampa" element={<PrintPressPreview />} />
       <Route path="/collezione" element={<Protected><Collection /></Protected>} />
-      <Route path="/crea" element={<Protected><CardEditor /></Protected>} />
+      <Route path="/crea" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
       <Route path="/revisioni" element={<Protected><ReferenceReview /></Protected>} />
-      <Route path="/carta/:id/modifica" element={<Protected><CardEditor /></Protected>} />
+      <Route path="/carta/:id/modifica" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
       <Route path="/carta/:id/scheda" element={<Protected><CharacterSheet /></Protected>} />
       <Route path="/carta/:id" element={<Protected><CardDetail /></Protected>} />
       <Route path="/payment/success" element={<Protected><PaymentSuccess /></Protected>} />
@@ -69,29 +99,40 @@ function OAuthCallback() {
   const navigate = useNavigate();
   const { loginWithToken } = useAuth();
   const [error, setError] = React.useState("");
+  const [retryable,setRetryable]=React.useState(false);
+  const exchange=React.useRef(null);
+  const tokenRef=React.useRef(null);
+  const [attempt,setAttempt]=React.useState(0);
 
   React.useEffect(() => {
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const queryParams = new URLSearchParams(window.location.search);
-    const accessToken = hashParams.get("access_token");
-    const providerError = hashParams.get("error_description")
-      || queryParams.get("error_description")
-      || hashParams.get("error")
-      || queryParams.get("error");
-    window.history.replaceState(null, "", "/oauth/callback");
-    if (!accessToken) {
-      setError(providerError || "Google non ha restituito una sessione valida. Riprova l'accesso.");
-      return;
+    let active=true;
+    if (!tokenRef.current) {
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const queryParams = new URLSearchParams(window.location.search);
+      const accessToken = hashParams.get("access_token");
+      const providerError = hashParams.get("error_description") || queryParams.get("error_description") || hashParams.get("error") || queryParams.get("error");
+      window.history.replaceState(null, "", "/oauth/callback");
+      if (!accessToken) {
+        setError(providerError || "Google non ha restituito una sessione valida. Riprova l'accesso.");
+        return;
+      }
+      tokenRef.current=accessToken;
     }
-    api.post("/auth/supabase-session", { access_token: accessToken })
-      .then(({ data }) => {
-        loginWithToken(data.token, data.user);
-        navigate("/collezione", { replace: true });
-      })
-      .catch((requestError) => {
-        setError(requestError.response?.data?.detail || "Impossibile completare l'accesso Google. Riprova.");
-      });
-  }, [loginWithToken, navigate]);
+    if(!exchange.current)exchange.current=api.post("/auth/supabase-session",{access_token:tokenRef.current},{timeout:35000});
+    exchange.current.then(({data})=>{
+      if(!active)return;
+      tokenRef.current=null;
+      loginWithToken(data.token,data.user);
+      navigate("/collezione",{replace:true});
+    }).catch(requestError=>{
+      if(!active)return;
+      exchange.current=null;
+      const temporary=isTemporaryAuthError(requestError);
+      setRetryable(temporary);
+      setError(temporary?"Connessione temporaneamente non disponibile. Puoi riprovare senza tornare al login.":(requestError.response?.data?.detail||"Impossibile completare l'accesso Google. Riprova."));
+    });
+    return()=>{active=false;};
+  }, [loginWithToken, navigate, attempt]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-obsidian">
@@ -102,6 +143,7 @@ function OAuthCallback() {
         {error && (
           <>
             <p className="mt-4 font-body text-sm leading-relaxed text-foreground/75">{error}</p>
+            {retryable&&<button type="button" onClick={()=>{setError("");setRetryable(false);setAttempt(n=>n+1);}} className="mt-6 block mx-auto border border-gold px-4 py-2 text-gold">RIPROVA CONNESSIONE</button>}
             <button
               type="button"
               onClick={() => navigate("/", { replace: true })}
@@ -119,11 +161,12 @@ function OAuthCallback() {
 function App() {
   return (
     <div className="App tf-noise">
+      <DeploymentBanner />
       <BrowserRouter>
         <AuthProvider>
           <LanguageProvider>
             <Toaster position="top-center" theme="dark" toastOptions={{ style: { background: "#151311", border: "1px solid #9a7d2e", color: "#e5e0d8", fontFamily: "'Spectral', serif" } }} />
-            <AppRouter />
+            <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-obsidian"><p className="font-label text-gold animate-pulse">APERTURA DEL TOMO…</p></div>}><SafeRoutes /></React.Suspense>
           </LanguageProvider>
         </AuthProvider>
       </BrowserRouter>

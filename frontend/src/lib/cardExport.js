@@ -11,6 +11,9 @@ import { getBackCrop, frontMasterSlices, drawCutGuides } from "@/lib/cardPrintGe
 import { colorFrontExterior , prepareFrontBackground, paintNativeFrontBackground} from "@/lib/frontExterior";
 import { resolveFrontLayers } from "@/lib/frameColorProof";
 import html2canvas from "html2canvas";
+import {artworkFraming,artworkPlacement,artworkAmbientColors} from "@/lib/artworkFraming";
+import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
+import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
 import { setA4PrintPreferences } from "@/lib/printFormats";
 import {captureExportHeading,paintExportHeading} from "@/lib/exportHeading";
 import {captureExportBadge,paintExportBadge} from "@/lib/exportBadge";
@@ -142,14 +145,9 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
  const layout=categoryFrontLayout(data.type);
  // V17 is clean already. The old repair would misalign and blur the new artwork.
  const art=element.querySelector(".tf-v3-picture img");
- const g=data.type==="class"?{x:19,y:84,w:303,h:138}:MASTER_REGIONS.art;
- let artworkDrawn=false;
- if (art?.complete&&art.naturalWidth>0&&!art.getAttribute?.("src")?.includes("artwork-placeholder")) try {
-   const iw=art.naturalWidth,ih=art.naturalHeight||iw;
-   const fit=Math.max(g.w/iw,g.h/ih),sw=g.w/fit,sh=g.h/fit;
-   ctx.drawImage(art,(iw-sw)/2,(ih-sh)/2,sw,sh,g.x,g.y,g.w,g.h);
-   artworkDrawn=true;
- } catch {}
+ const artworkDrawn=art?.getAttribute?.("data-is-placeholder")!=="true" &&
+   !art?.getAttribute?.("src")?.includes("artwork-placeholder") &&
+   paintWindowArtwork(canvas,art,artworkWindowFor(data.type),card.appearance);
  // The card image, header badge and stat icons all use the same engraved
  // master coordinates as the CSS preview; never offset the source artwork.
  const icon=(data.type==="monster" || data.type==="character") ? null : await loadFrontEmblem(data.emblem);
@@ -362,6 +360,42 @@ const canvasBox=(ctx,x,y,w,h,fill,stroke="#a3773f")=>{
 // Take the approved Spell DOM as the source of truth, not the old v17 raster.
 // Clone into a fixed 5:7 box so exports work even when the source is offscreen.
 // All other categories stay on their existing dedicated canvas renderer.
+// Canvas cover avoids the html2canvas object-fit limitation on Safari.
+export function coverCrop(iw,ih,w,h){
+ if(!(iw>0&&ih>0&&w>0&&h>0))return null;
+ const fit=Math.max(w/iw,h/ih),sw=w/fit,sh=h/fit;
+ return {sx:(iw-sw)/2,sy:(ih-sh)/2,sw,sh};
+}
+function paintWindowArtwork(canvas,image,box,appearance){
+ if(!image?.complete||!box)return false;
+ const x=box.x*canvas.width,y=box.y*canvas.height,w=box.w*canvas.width,h=box.h*canvas.height;
+ const crop=coverCrop(image.naturalWidth,image.naturalHeight,w,h);
+ if(!crop)return false;
+ const ctx=canvas.getContext("2d");ctx.save();
+ try{
+  ctx.setTransform(1,0,0,1,0,0);
+  traceArtworkWindow(ctx,box,x,y,w,h);
+  ctx.clip();
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  const frame=artworkFraming(appearance);
+  if(frame.zoom===100&&frame.x===50&&frame.y===50){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);return true;}
+  const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance);
+  if(placement.background){const colors=artworkAmbientColors(image);const gradient=ctx.createLinearGradient(x,y,x+w,y);colors.forEach((color,i)=>gradient.addColorStop(i/2,color));ctx.fillStyle=gradient;ctx.fillRect(x,y,w,h);}
+  ctx.drawImage(image,x+placement.x,y+placement.y,placement.width,placement.height);
+  return true;
+ }catch{return false;}finally{ctx.restore();}
+}
+function paintDynamicQR(canvas,source){
+ const qr=source.querySelector?.("[data-card-qr] canvas");
+ const bounds=source.getBoundingClientRect?.(),rect=qr?.getBoundingClientRect?.();
+ if(!qr||!bounds?.width||!bounds?.height||!rect?.width)return;
+ const ctx=canvas.getContext("2d");ctx.save();
+ try{ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
+ const x=(rect.left-bounds.left)/bounds.width*canvas.width,y=(rect.top-bounds.top)/bounds.height*canvas.height;
+ const w=rect.width/bounds.width*canvas.width,h=rect.height/bounds.height*canvas.height;
+ ctx.fillStyle="#fff";ctx.fillRect(x-1,y-1,w+2,h+2);ctx.drawImage(qr,x,y,w,h);
+ }finally{ctx.restore();}
+}
 async function renderApprovedSpell(element, card,proofBackground=null) {
  const source=element.matches?.('[data-front-category="spell"]')
    ? element : element.querySelector?.('[data-front-category="spell"]');
@@ -393,6 +427,10 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
    const body=captureExportBody(clone,"spell");
+   const picture=clone.querySelector(".tf-spell-picture"),artwork=picture?.querySelector("img");
+   const box=picture?SPELL_ARTWORK_WINDOW:null;
+   if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,
      scrollX:0,scrollY:0,
@@ -401,7 +439,8 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!(card?.artwork_path && clone.querySelector(".tf-spell-picture img"));
+   canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box,card.appearance);
+   paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
 }
@@ -435,6 +474,9 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    if(document.fonts?.ready)await document.fonts.ready;
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
+   const artwork=clone.querySelector(".tf-feature-artwork img");
+   if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
    const canvas=await html2canvas(clone,{
      scale,width,height,backgroundColor:null,useCORS:true,logging:false,
      scrollX:0,scrollY:0,
@@ -442,7 +484,8 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=!!(clone.querySelector(".tf-feature-artwork img"));
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"),card.appearance);
+   paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
 }
@@ -465,17 +508,21 @@ async function renderApprovedRace(element,card,proofBackground=null){
   if(document.fonts?.ready)await document.fonts.ready;
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
-  const canvas=await html2canvas(clone,{scale,width,height,backgroundColor:null,
+  const artwork=clone.querySelector(".tf-race-illustration img");
+   if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
+   const canvas=await html2canvas(clone,{scale,width,height,backgroundColor:null,
     useCORS:true,logging:false,scrollX:0,scrollY:0});
   paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=false;
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"),card.appearance);
+   paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
 }
 // Capture the same dedicated DOM for these four categories; no legacy atlas or QR.
-async function renderApprovedCategory(element,proofBackground=null){
+async function renderApprovedCategory(element,card,proofBackground=null){
  const selector='[data-category-master="approved"]';
  const source=element.matches?.(selector)?element:element.querySelector?.(selector);
  if(!source)throw new Error("Anteprima categoria non disponibile");
@@ -496,14 +543,18 @@ async function renderApprovedCategory(element,proofBackground=null){
    const heading=captureExportHeading(clone);
    const badge=captureExportBadge(clone);
    const body=captureExportBody(clone,"category");
-  const capture=await html2canvas(clone,{scale:width*scale/sourceWidth,width:sourceWidth,height:sourceHeight,backgroundColor:null,useCORS:true,logging:false,scrollX:0,scrollY:0});
+  const artwork=clone.querySelector(".tf-category-artwork img");
+   if(artwork)artwork.style.visibility="hidden";
+   clone.querySelectorAll("[data-artwork-fill]").forEach(el=>el.style.visibility="hidden");
+   const capture=await html2canvas(clone,{scale:width*scale/sourceWidth,width:sourceWidth,height:sourceHeight,backgroundColor:null,useCORS:true,logging:false,scrollX:0,scrollY:0});
   const canvas=document.createElement("canvas");canvas.width=width*scale;canvas.height=height*scale;
   canvas.getContext("2d").drawImage(capture,0,0,canvas.width,canvas.height);
   paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!clone.querySelector(".tf-category-artwork img");
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")),card.appearance);
+   paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
 }
@@ -525,7 +576,7 @@ async function renderRawCardCanvas(element,card,frontLayers){
    return renderApprovedRace(element,card,frontLayers?.background);
  if(["feat","item","weapon","armor"].includes(card?.type) &&
    (element.matches?.('[data-category-master="approved"]')||element.querySelector?.('[data-category-master="approved"]')))
-   return renderApprovedCategory(element,frontLayers?.background);
+   return renderApprovedCategory(element,card,frontLayers?.background);
  return renderApprovedMaster(element,card,frontLayers?.background);
 }
 
@@ -579,11 +630,9 @@ export const createCardPng = renderCardCanvas;
 export const createCardBackPng = (card) => renderCardBackCanvas(card);
 
 export async function addSingleCardPdfPages(pdf, element, card) {
-  const [front, back] = await Promise.all([
-    renderCardCanvas(element, card),
-    renderCardBackCanvas(card),
-  ]);
+  const front = await renderCardCanvas(element, card);
   pdf.addImage(front.toDataURL("image/png"), "PNG", 0, 0, 63.5, 88.9);
+  const back = await renderCardBackCanvas(card);
   pdf.addPage([63.5, 88.9], "portrait");
   pdf.addImage(back.toDataURL("image/png"), "PNG", 0, 0, 63.5, 88.9);
   return { front, back };

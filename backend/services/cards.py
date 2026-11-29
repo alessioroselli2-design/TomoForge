@@ -201,7 +201,7 @@ async def reference_records_by_id(user_id: str, reference_ids: list[str], *, db=
     requested = set(reference_ids)
     return {
         record["id"]: record
-        for record in await private_reference_records(user_id, db=db)
+        for record in await private_reference_records(user_id, db=db, reference_ids=set(requested))
         if record.get("id") in requested
     }
 
@@ -237,7 +237,7 @@ async def resolve_reference_provenance(user_id: str, reference_ids: list[str], *
         return [], []
     records_by_id = {
         record["id"]: record
-        for record in await private_reference_records(user_id, db=db)
+        for record in await private_reference_records(user_id, db=db, reference_ids=set(requested_ids))
         if record.get("id") in requested_ids
     }
     missing = [reference_id for reference_id in requested_ids if reference_id not in records_by_id]
@@ -283,7 +283,7 @@ async def normalize_generic_spell_links(
         return list(dict.fromkeys(reference_id for reference_id in reference_ids if reference_id)), []
     generic_spell_ids = {
         record["id"]
-        for record in await private_reference_records(user_id, db=db)
+        for record in await private_reference_records(user_id, db=db, reference_ids=set(requested_spell_ids))
         if record.get("id") in requested_spell_ids and record.get("reference_type") == "spell"
     }
     normalized_reference_ids = list(dict.fromkeys([
@@ -346,12 +346,12 @@ async def rule_sources_for_card(user_id: str, reference_ids: list[str], spell_id
     from services.library import private_reference_records
     references = {
         record["id"]: record
-        for record in await private_reference_records(user_id, db=db)
+        for record in await private_reference_records(user_id, db=db, reference_ids=set(reference_ids))
         if record.get("id") in reference_ids
     }
     spells = {
         spell["id"]: spell
-        for spell in await private_spell_records(user_id, db=db)
+        for spell in (await private_spell_records(user_id, db=db) if spell_ids else [])
         if spell.get("id") in spell_ids
     }
     return [

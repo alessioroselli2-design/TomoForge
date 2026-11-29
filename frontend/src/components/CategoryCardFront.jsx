@@ -1,3 +1,6 @@
+import {DynamicCardQR} from "@/components/DynamicCardQR";
+import {FramedArtwork} from "@/components/FramedArtwork";
+import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
 import { restoredFrontMaster } from "@/lib/frontCategoryLayouts";
 import { artworkUrl } from "@/lib/api";
@@ -69,7 +72,7 @@ function Fitted({value,units,as:Tag="div",className,min=6,max=8.5,lines,mode="te
   return()=>{alive=false;observer?.disconnect();if(typeof frame==="number"&&typeof cancelAnimationFrame==="function")cancelAnimationFrame(frame);};
  },[full,units,min,max,lines,mode]);
  const shown=fit.source===full?fit.text:full;
- return <Tag ref={ref} className={className} title={full} style={{fontSize:fit.size+"px"}} {...props}>{shown}</Tag>;
+ return <Tag ref={ref} className={className} data-qr-full={full} title={full} style={{fontSize:fit.size+"px"}} {...props}>{shown}</Tag>;
 }
 export const CategoryCardFront=React.forwardRef(({card={},imgUrl,exportMode},ref)=>{
  const view=React.useMemo(()=>categoryCardView(card),[card]);
@@ -91,8 +94,8 @@ export const CategoryCardFront=React.forwardRef(({card={},imgUrl,exportMode},ref
    {view.badgeLabel&&<span>{view.badgeLabel}</span>}
    <Fitted as="strong" className="tf-category-badge-value" value={view.badge} min={6} max={13} lines={2}/>
   </div>}
-  <section className="tf-category-artwork" aria-label="Illustrazione">
-   {src&&failed!==src&&<img src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)}/>}
+  <section className="tf-category-artwork" style={artworkWindowStyle(card.type)} aria-label="Illustrazione">
+   {src&&failed!==src&&<FramedArtwork card={card} src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)}/>}
   </section>
   <section className="tf-category-stats" aria-label="Valori della carta">
    {COLS.map((col,i)=><div className="tf-category-stat" key={config.fields[i]} style={{left:col.left+"%",width:col.width+"%"}}>
@@ -105,6 +108,7 @@ export const CategoryCardFront=React.forwardRef(({card={},imgUrl,exportMode},ref
   <section className="tf-category-footer" aria-label={config.footer}>
    <Fitted className="tf-category-footer-text" value={view.footer} min={6} max={9} lines={2}/>
   </section>
+  <DynamicCardQR card={card}/>
  </div>;
 });
 CategoryCardFront.displayName="CategoryCardFront";

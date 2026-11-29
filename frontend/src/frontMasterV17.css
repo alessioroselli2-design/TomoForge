@@ -529,3 +529,11 @@
 .tf-front-master-v17[data-front-category="class"] .tf-v3-stats .tf-class-static-row{
  padding-left:30px!important;padding-right:4px!important;
 }
+
+/* Shared measured window geometry overrides only the illustration box. */
+.tf-front-master-v17 .tf-v3-picture,.tf-front-master-v17[data-front-category="class"] .tf-v3-picture{
+ left:var(--tf-art-left)!important;top:var(--tf-art-top)!important;
+ width:var(--tf-art-width)!important;height:var(--tf-art-height)!important;
+ border-radius:0!important;background:transparent!important;overflow:hidden;
+}
+.tf-front-master-v17 .tf-v3-picture img{object-position:center;}

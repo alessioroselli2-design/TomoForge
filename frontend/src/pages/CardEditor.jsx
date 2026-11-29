@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from "react";
+import { displayText, displayClasses, displaySources, searchRecords } from "@/lib/librarySearchView";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { Wand2, ImagePlus, Upload, Save, ArrowLeft, Loader2, Palette, PenLine, Crown, BookOpen, Search, Link2, X, CheckCircle2, XCircle, AlertTriangle, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
@@ -14,7 +14,11 @@ import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { useAuth } from "@/context/AuthContext";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
+import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
+import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
+import { ArtworkFramingControls } from "@/components/ArtworkFramingControls";
+import { defaultArtworkFraming } from "@/lib/artworkFraming";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -46,6 +50,23 @@ const DEFAULT_ATTRS = {
   },
   custom: {},
 };
+
+// Mobile previews mount only when near the viewport, avoiding concurrent HD decoding on entry.
+function EditorPreview({children}) {
+  const host = useRef(null);
+  const [visible,setVisible] = useState(() => typeof IntersectionObserver === "undefined" || typeof window.matchMedia !== "function" || !window.matchMedia("(pointer: coarse)").matches);
+  useEffect(() => {
+    if (visible || !host.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+    }, {rootMargin:"160px"});
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  return <div ref={host} className="w-full h-full">{visible ? children : <div className="h-full border border-gold-deep/30 bg-card flex items-center justify-center text-xs text-gold">ANTEPRIMA DELLA CARTA</div>}</div>;
+}
+
+const validManuals = value => Array.isArray(value) ? value.filter(item => item && typeof item.filename === "string") : [];
 
 const inputCls = "bg-input border-border rounded-none font-body focus-visible:ring-gold";
 const LIBRARY_TYPES_BY_CARD = {
@@ -163,16 +184,31 @@ export default function CardEditor() {
   const fileRef = useRef(null);
   const [premiumOpen, setPremiumOpen] = useState(false);
 
-  const [card, setCard] = useState({
+  const draftKey = !isEdit && user?.user_id ? `tf_draft_v1:${user.user_id}` : null;
+  const [card, setCard] = useState(() => {
+    const initial = {
     type: "spell", custom_type: "", name: "", description: "", story: "",
     language: "it", attributes: { ...DEFAULT_ATTRS.spell }, artwork_path: null,
     frame: "gold", reference_ids: [], spell_ids: [], rule_sources: [], source_refs: [],
     appearance: { ...DEFAULT_APPEARANCE },
     back: { variant: "luminous" },
+    };
+    if (draftKey && !requestedType && !requestedReferenceId && !requestedReviewTypes) {
+      try {
+        const draft = JSON.parse(sessionStorage.getItem(draftKey) || "null");
+        if (draft && CARD_TYPES.some(t => t.id === draft.type) && typeof draft.name === "string") return {...initial,...draft,attributes:{...DEFAULT_ATTRS[draft.type],...draft.attributes}};
+      } catch { /* Storage may be unavailable in private browsing. */ }
+    }
+    return initial;
   });
+  useEffect(() => {
+    if (!draftKey || !(card.name || card.description || card.artwork_path)) return;
+    try { sessionStorage.setItem(draftKey, JSON.stringify(card)); } catch { /* Do not interrupt editing. */ }
+  }, [card,draftKey]);
   const [prompt, setPrompt] = useState("");
   const [genText, setGenText] = useState(false);
   const [genImg, setGenImg] = useState(false);
+  const [imageRun, setImageRun] = useState(null);
   const [cleanupArtwork, setCleanupArtwork] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -180,6 +216,7 @@ export default function CardEditor() {
   const [spellQuery, setSpellQuery] = useState("");
   const [spellResults, setSpellResults] = useState([]);
   const [searchingSpells, setSearchingSpells] = useState(false);
+  const [spellSearchError,setSpellSearchError]=useState("");
   const [applyingSpell, setApplyingSpell] = useState(null);
   const [referenceQuery, setReferenceQuery] = useState("");
   const [referenceClassFilter, setReferenceClassFilter] = useState("");
@@ -309,7 +346,9 @@ export default function CardEditor() {
   const setBack = (patch) => setCard((c) => ({ ...c, back: { ...c.back, ...patch } }));
 
   const onTypeChange = (type) => {
-    set({ type, back: { variant: "luminous" }, attributes: isEdit ? card.attributes : { ...DEFAULT_ATTRS[type] } });
+    if (!CARD_TYPES.some((entry) => entry.id === type)) return;
+    setCard((current) => ({ ...current, type, back: { variant: "luminous" }, attributes: isEdit ? current.attributes : { ...DEFAULT_ATTRS[type] } }));
+    setShowBack(false);
   };
 
   const generateText = async () => {
@@ -354,30 +393,29 @@ export default function CardEditor() {
   };
 
   useEffect(() => {
-    if (card.type !== "spell" || !spellQuery.trim()) {
-      setSpellResults([]);
+    setSpellResults([]);
+    setSpellSearchError("");
+    if(card.type!=="spell"||spellQuery.trim().length<2){
       setSearchingSpells(false);
-      return undefined;
+      return;
     }
-    const timer = window.setTimeout(async () => {
-      setSearchingSpells(true);
-      try {
-        const res = await api.get("/library", {
-          params: {
-            q: spellQuery,
-            types: "spell",
-            include_unverified: true,
-          },
+    const controller=new AbortController();
+    setSearchingSpells(true);
+    const timer=window.setTimeout(async()=>{
+      try{
+        const res=await api.get("/library",{
+          params:{q:spellQuery.trim(),types:"spell",include_unverified:true},
+          signal:controller.signal,timeout:15000,
         });
-        setSpellResults(res.data.records || []);
-      } catch (error) {
-        setSpellResults([]);
-      } finally {
-        setSearchingSpells(false);
+        if(!controller.signal.aborted)setSpellResults(searchRecords(res.data?.records));
+      }catch(error){
+        if(!controller.signal.aborted)setSpellSearchError("Ricerca momentaneamente non disponibile. Modifica il testo per riprovare.");
+      }finally{
+        if(!controller.signal.aborted)setSearchingSpells(false);
       }
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [card.type, spellQuery]);
+    },350);
+    return()=>{window.clearTimeout(timer);controller.abort();};
+  },[card.type,spellQuery]);
 
   const applySpell = async (spellId) => {
     setApplyingSpell(spellId);
@@ -408,38 +446,41 @@ export default function CardEditor() {
     const types = LIBRARY_TYPES_BY_CARD[card.type];
     if (
       (!types && !reviewTypes)
-      || (!referenceQuery.trim() && !reviewTypes && !referenceClassFilter.trim() && !referenceLevelFilter.trim())
+      || (referenceQuery.trim().length<2 && !reviewTypes && !referenceClassFilter.trim() && !referenceLevelFilter.trim())
     ) {
       setReferenceResults([]);
       setReferenceSearchError("");
       setSearchingReferences(false);
       return undefined;
     }
+    const controller=new AbortController();
+    setReferenceResults([]);
+    setSearchingReferences(true);
+    setReferenceSearchError("");
     const timer = window.setTimeout(async () => {
-      setSearchingReferences(true);
-      setReferenceSearchError("");
       try {
         const res = await api.get("/library", {
           params: {
-            ...(referenceQuery.trim() ? { q: referenceQuery } : {}),
+            ...(referenceQuery.trim().length>=2 ? { q: referenceQuery.trim() } : {}),
             types: reviewTypes || types,
             ...(referenceClassFilter.trim() ? { parent_class: referenceClassFilter.trim() } : {}),
             ...(referenceLevelFilter.trim() ? { level: referenceLevelFilter.trim() } : {}),
             ...(reviewTypes ? { review_only: true, include_unverified: true } : {}),
             ...(reviewManual ? { source_filename: reviewManual } : {}),
           },
+          signal:controller.signal,timeout:15000,
         });
-        setReferenceResults(res.data.records || []);
+        if(!controller.signal.aborted)setReferenceResults(searchRecords(res.data?.records));
       } catch (error) {
-        setReferenceResults([]);
-        setReferenceSearchError(
-          error.response?.data?.detail || "La ricerca non è riuscita. Riprova: i record della biblioteca non sono stati cancellati."
-        );
+        if(!controller.signal.aborted){
+          setReferenceResults([]);
+          setReferenceSearchError(displayText(error.response?.data?.detail)||"La ricerca non è riuscita. Riprova: i record della biblioteca non sono stati cancellati.");
+        }
       } finally {
-        setSearchingReferences(false);
+        if(!controller.signal.aborted)setSearchingReferences(false);
       }
-    }, 220);
-    return () => window.clearTimeout(timer);
+    }, 350);
+    return()=>{window.clearTimeout(timer);controller.abort();};
   }, [
     card.type,
     referenceClassFilter,
@@ -676,17 +717,23 @@ export default function CardEditor() {
     }
   };
 
+  const manualRequest=useRef(null);
   const loadLibraryManuals = useCallback(async () => {
     if (!user?.is_premium) return;
+    if(manualRequest.current)return manualRequest.current;
     setLoadingManuals(true);
+    const pending=(async()=>{
     try {
-      const res = await api.get("/library/manuals");
-      setLibraryManuals(res.data.manuals || []);
+      const res = await api.get("/library/manuals", { timeout: 30000 });
+      setLibraryManuals(validManuals(res.data?.manuals));
     } catch {
-      setLibraryManuals([]);
+      // Preserve the last good manual status on a transient error.
     } finally {
       setLoadingManuals(false);
     }
+    })();
+    manualRequest.current=pending;
+    try{return await pending;}finally{if(manualRequest.current===pending)manualRequest.current=null;}
   }, [user?.is_premium]);
 
   useEffect(() => { loadLibraryManuals(); }, [loadLibraryManuals]);
@@ -696,15 +743,16 @@ export default function CardEditor() {
     if (!user?.is_premium || preloadFired || loadingManuals) return;
     if (libraryManuals.length === 0) return;
     setPreloadFired(true);
+    if(libraryManuals.every(manual=>manual.job?.status==="completed"))return;
     api.post("/library/preload")
       .then((response) => {
         if (Array.isArray(response.data?.manuals)) {
-          setLibraryManuals(response.data.manuals);
+          setLibraryManuals(validManuals(response.data.manuals));
           setCoverageRefreshKey((current) => current + 1);
         }
       })
       .catch(() => {});
-  }, [user?.is_premium, preloadFired, loadingManuals, libraryManuals.length]);
+  }, [user?.is_premium, preloadFired, loadingManuals, libraryManuals]);
 
   // Poll while any manual job is active OR has unresolved pending translations
   // (so the badge disappears as soon as the user verifies the last pending record).
@@ -715,8 +763,9 @@ export default function CardEditor() {
         (m.records_translation_pending > 0)
     );
     if (!active) return undefined;
-    const id = window.setTimeout(() => { loadLibraryManuals(); }, 3000);
-    return () => window.clearTimeout(id);
+    const running=libraryManuals.some(m=>["queued","processing"].includes(m.job?.status));
+    const id=window.setInterval(()=>{if(document.visibilityState!=="hidden")loadLibraryManuals();},running?60000:120000);
+    return () => window.clearInterval(id);
   }, [libraryManuals, loadLibraryManuals]);
 
   useEffect(() => {
@@ -738,25 +787,43 @@ export default function CardEditor() {
     }
   };
 
+  const isPlaceholderLore = (value) => /^(Dati regolamentari (dalla biblioteca privata|dal Grimorio privato)|Le origini di .+ si perdono tra le pagine ingiallite di antichi tomi)/i.test(String(value || "").trim());
+
   const generateImage = async () => {
     if (!user?.is_premium) { setPremiumOpen(true); return; }
-    const p = card.description.trim() || prompt.trim() || card.story.trim();
+    const p = String(card.name || "").trim() || String(prompt || "").trim() || String(card.description || "").trim();
     if (!p) { toast.error("Aggiungi un nome o una descrizione prima"); return; }
+    setImageRun(null);
     setGenImg(true);
     try {
       const res = await api.post("/ai/generate-image", {
         prompt: p,
+        name: card.name || "",
         type: card.type,
-        cleanup: cleanupArtwork,
-      });
-      set({ artwork_path: res.data.artwork_path });
+        description: card.description || "",
+        story: isPlaceholderLore(card.story) ? "" : (card.story || ""),
+        attributes: card.attributes || {},
+        reference_ids: card.reference_ids || [],
+        language: card.language || "it",
+        artwork_context: true,
+        cleanup: false,
+      }, { timeout: 150000 });
+      if (!res.data?.artwork_path) throw new Error("Artwork mancante");
+      setImageRun({ path: res.data.artwork_path, model: res.data.image_model || null, providerSeconds: res.data.generation_seconds, briefSeconds: res.data.brief_seconds, briefModel: res.data.brief_model });
+      setCard((current) => current.name !== card.name || current.type !== card.type ? current : ({
+        ...current,
+        artwork_path: res.data.artwork_path,
+        appearance:{...current.appearance,...defaultArtworkFraming},
+        story: (!current.story?.trim() || isPlaceholderLore(current.story)) && res.data.lore
+          ? res.data.lore : current.story,
+      }));
       if (res.data.cleanup_notice) {
         toast.warning(res.data.cleanup_notice);
       } else {
-        toast.success("Artwork evocato");
+        toast.success(res.data.image_model ? `Artwork evocato · ${res.data.image_model}` : "Artwork evocato");
       }
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Generazione immagine fallita");
+      toast.error(e.code === "ECONNABORTED" || e.code === "ETIMEDOUT" ? "La generazione ha superato il tempo di attesa. Controlla la carta prima di riprovare." : (e.response?.data?.detail || "Generazione immagine fallita"));
     } finally {
       setGenImg(false);
     }
@@ -878,9 +945,7 @@ export default function CardEditor() {
       return;
     }
     const patch = { description };
-    if (!card.story.trim()) {
-      patch.story = `Le origini di ${name} si perdono tra le pagine ingiallite di antichi tomi, tramandate da generazioni di avventurieri.`;
-    }
+    if (isPlaceholderLore(card.story)) patch.story = "";
     set(patch);
     toast.success("Descrizione composta gratis (nessun credito usato)");
   };
@@ -895,7 +960,7 @@ export default function CardEditor() {
       const fd = new FormData();
       fd.append("file", file);
       const res = await api.post("/upload", fd);
-      set({ artwork_path: res.data.artwork_path });
+      set({ artwork_path: res.data.artwork_path,appearance:{...card.appearance,...defaultArtworkFraming} });
       toast.success("Immagine caricata");
     } catch (err) {
       const detail = err.response?.data?.detail;
@@ -912,20 +977,21 @@ export default function CardEditor() {
     try {
       const payload = {
         type: card.type, custom_type: card.custom_type, name: card.name,
-        description: card.description, story: card.story, language: card.language,
+        description: card.description, story: isPlaceholderLore(card.story) ? "" : card.story, language: card.language,
         attributes: card.attributes, artwork_path: card.artwork_path, frame: card.frame,
         appearance: card.appearance, back: card.type === "character" ? { variant: card.back?.variant === "silver" ? "silver" : "luminous" } : {},
         reference_ids: card.reference_ids || [], spell_ids: card.spell_ids || [], rule_sources: card.rule_sources || [], source_refs: card.source_refs || [],
         version: card.version,
       };
       if (isEdit) {
-        await api.put(`/cards/${id}`, payload);
+        const res = await api.put(`/cards/${id}`, payload);
         toast.success("Carta aggiornata");
-        navigate(`/carta/${id}`);
+        navigate(`/carta/${id}`, { state: { savedCard: res.data } });
       } else {
         const res = await api.post("/cards", payload);
+        if (draftKey) { try { sessionStorage.removeItem(draftKey); } catch {} }
         toast.success("Carta forgiata");
-        navigate(`/carta/${res.data.id}`);
+        navigate(`/carta/${res.data.id}`, { state: { savedCard: res.data } });
       }
     } catch (e) {
       if (e.response?.status === 409) {
@@ -944,7 +1010,7 @@ export default function CardEditor() {
       <Navbar />
       <PremiumDialog open={premiumOpen} onOpenChange={setPremiumOpen} />
       <main className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
-        <button data-testid="back-btn" onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-muted-foreground hover:text-gold font-label text-xs tracking-widest mb-6 transition-colors">
+        <button data-testid="back-btn" onClick={() => navigate(isEdit ? `/carta/${id}` : "/collezione")} className="flex items-center gap-1.5 text-muted-foreground hover:text-gold font-label text-xs tracking-widest mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4" /> INDIETRO
         </button>
 
@@ -973,14 +1039,18 @@ export default function CardEditor() {
              <div id="editor-identity" className="grid scroll-mt-28 grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label className="font-label text-xs tracking-widest text-gold/80">TIPO DI CARTA</Label>
-                <Select value={card.type} onValueChange={onTypeChange}>
+                {typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches ? (
+                  <select aria-label="Tipo di carta" data-testid="type-select" value={card.type} onChange={(event) => onTypeChange(event.target.value)} className={`${inputCls} mt-2 h-10 w-full border px-3 text-base text-foreground`}>
+                    {CARD_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                ) : <Select value={card.type} onValueChange={onTypeChange}>
                   <SelectTrigger data-testid="type-select" className={`${inputCls} mt-2`}><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-gold-deep/40 rounded-none">
                     {CARD_TYPES.map((t) => (
                       <SelectItem key={t.id} value={t.id} className="font-body">{t.label}</SelectItem>
                     ))}
                   </SelectContent>
-                </Select>
+                </Select>}
               </div>
               <div>
                 <Label className="font-label text-xs tracking-widest text-gold/80">LINGUA CONTENUTO</Label>
@@ -1023,16 +1093,17 @@ export default function CardEditor() {
                    />
                    {searchingSpells && <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin text-gold" />}
                  </div>
-                 {spellQuery.trim() && !searchingSpells && spellResults.length === 0 && (
+                 {spellSearchError&&<p role="alert" className="mt-3 text-xs text-red-300">{spellSearchError}</p>}
+                 {spellQuery.trim().length>=2 && !searchingSpells && !spellSearchError && spellResults.length === 0 && (
                    <p className="mt-3 font-body text-xs text-muted-foreground">Nessun incantesimo corrispondente nel tuo Grimorio.</p>
                  )}
                  {spellResults.length > 0 && (
                    <div className="mt-3 divide-y divide-border border border-border">
                       {spellResults.map((spell) => {
                         const attributes = spell.attributes || {};
-                        const level = spell.level || attributes.livello || "";
-                        const school = spell.school || attributes.scuola || "";
-                        const classes = spell.classes || attributes.classi || [];
+                        const level = displayText(spell.level || attributes.livello);
+                        const school = displayText(spell.school || attributes.scuola);
+                        const classes = displayClasses(spell.classes || attributes.classi);
                         return (
                         <button
                          key={spell.id}
@@ -1043,12 +1114,12 @@ export default function CardEditor() {
                          className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-secondary disabled:opacity-60"
                        >
                          <span>
-                           <span className="block font-heading text-base text-foreground">{spell.name}</span>
+                           <span className="block font-heading text-base text-foreground">{displayText(spell.name)||"Incantesimo"}</span>
                            <span className="mt-0.5 block font-body text-[11px] text-muted-foreground">
-                              {level === "Trucchetto" ? level : `${level || "?"}° livello`} · {school || "Scuola non rilevata"}{classes.length > 0 && ` · ${classes.join(", ")}`}
+                              {level === "Trucchetto" ? level : `${level || "?"}° livello`} · {school || "Scuola non rilevata"}{classes && ` · ${classes}`}
                            </span>
                            <span className="mt-1 block font-body text-[11px] text-sky-100/75">
-                             {(spell.source_refs || []).map((ref) => `${ref.filename || "Manuale"} p.${ref.page || "?"}`).join(" · ")}
+                             {displaySources(spell.source_refs)}
                              {spell.is_trusted === false && ` · BLOCCATO: ${spell.review_reason || "da verificare"}`}
                            </span>
                          </span>
@@ -1102,17 +1173,19 @@ export default function CardEditor() {
               )}
 
               {user?.is_premium && (
-                 <ManualPreloadDashboard
+                 <EditorErrorBoundary inline section="manuals" resetKey={libraryManuals}>
+                  <ManualPreloadDashboard
                    manuals={libraryManuals}
                    loading={loadingManuals}
                    retryingPreload={retryingPreload}
                    onRetry={firePreloadForManual}
                    onOpenReviews={openCoverageReviews}
                  />
+                 </EditorErrorBoundary>
                )}
 
               {user?.is_premium && (
-                <LibraryCoverageReadiness onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} />
+                <EditorErrorBoundary inline section="coverage" resetKey={coverageRefreshKey}><LibraryCoverageReadiness defer={loadingManuals} onOpenReviews={openCoverageReviews} refreshKey={coverageRefreshKey} /></EditorErrorBoundary>
               )}
 
               {LIBRARY_TYPES_BY_CARD[card.type] && (
@@ -1183,7 +1256,7 @@ export default function CardEditor() {
                   {referenceSearchError && !searchingReferences && (
                     <p role="alert" className="mt-3 font-body text-xs text-red-300">{referenceSearchError}</p>
                   )}
-                  {(referenceQuery.trim() || reviewTypes) && !searchingReferences && !referenceSearchError && referenceResults.length === 0 && (
+                  {(referenceQuery.trim().length>=2 || reviewTypes) && !searchingReferences && !referenceSearchError && referenceResults.length === 0 && (
                     <p className="mt-3 font-body text-xs text-muted-foreground">
                       {reviewTypes ? "Nessun record da verificare per queste categorie." : "Nessun contenuto corrispondente nella tua biblioteca."}
                     </p>
@@ -1199,15 +1272,15 @@ export default function CardEditor() {
                             onClick={() => applyReference(record.id)}
                             className="min-w-0 flex-1 text-left disabled:opacity-60"
                           >
-                            <span className="block font-heading text-base text-foreground">{record.name}</span>
+                            <span className="block font-heading text-base text-foreground">{displayText(record.name)||"Contenuto"}</span>
                              {privilegeProgressionLabel(record) && (
                                <span className="mt-0.5 block font-label text-[10px] tracking-wide text-gold/90">
                                  {privilegeProgressionLabel(record)}
                                </span>
                              )}
                             <span className="mt-0.5 block font-body text-[11px] text-muted-foreground">
-                              {LIBRARY_TYPE_LABELS[record.reference_type] || "Contenuto"} · {(record.source_refs || []).map((ref) => `${ref.language === "es" ? "Fonte spagnola" : ref.filename} p.${ref.page}`).join(", ")}
-                              {record.source_language === "es" && record.source_name ? ` · Originale: ${record.source_name}` : ""}
+                              {LIBRARY_TYPE_LABELS[record.reference_type] || "Contenuto"} · {displaySources(record.source_refs,true)}
+                              {record.source_language === "es" && record.source_name ? ` · Originale: ${displayText(record.source_name)}` : ""}
                               {record.is_trusted === false ? ` · BLOCCATO: ${record.review_reason || "da verificare"}` : " · Fonte verificata"}
                             </span>
                           </button>
@@ -1423,7 +1496,7 @@ export default function CardEditor() {
                     PULISCI FIRME E FILIGRANE
                   </Label>
                   <p className="mt-1 font-body text-[11px] leading-relaxed text-muted-foreground">
-                    Richiede un passaggio AI aggiuntivo per rimuovere eventuali firme, loghi o testo dall’artwork.
+                    Disattivata in questa anteprima per evitare costi AI aggiuntivi.
                   </p>
                 </div>
                 <Switch
@@ -1431,7 +1504,7 @@ export default function CardEditor() {
                   data-testid="artwork-cleanup-switch"
                   checked={cleanupArtwork}
                   onCheckedChange={setCleanupArtwork}
-                  disabled={genImg}
+                  disabled
                   aria-label="Richiedi la pulizia di firme e filigrane"
                   className="mt-1 data-[state=checked]:bg-gold"
                 />
@@ -1445,7 +1518,7 @@ export default function CardEditor() {
                 <Button data-testid="gen-image-btn" onClick={generateImage} disabled={genImg} variant="outline"
                   className="rounded-none border-gold-deep/50 bg-transparent text-gold hover:bg-secondary font-label text-xs tracking-wide transition-colors">
                   {genImg ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <ImagePlus className="w-4 h-4 mr-1.5" />}
-                  GENERA ARTWORK
+                  {genImg ? "GENERAZIONE IN CORSO…" : "GENERA ARTWORK"}
                 </Button>
                 <Button data-testid="upload-btn" onClick={() => fileRef.current?.click()} disabled={uploading} variant="outline"
                   className="rounded-none border-border bg-transparent text-foreground hover:bg-secondary font-label text-xs tracking-wide transition-colors">
@@ -1454,7 +1527,10 @@ export default function CardEditor() {
                 </Button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={onUpload} data-testid="file-input" />
               </div>
-              <p className="font-body text-[11px] text-muted-foreground mt-2 italic">GENERA CONTENUTO e GENERA ARTWORK sono funzioni Premium e consumano crediti AI. Il caricamento immagine è gratuito.</p>
+              {card.artwork_path && <div className="mt-3 space-y-2"><OriginalArtworkViewer key={card.artwork_path} card={card} /><ArtworkFramingControls card={card} onChange={patch=>setCard(current=>({...current,appearance:{...current.appearance,...patch}}))}/></div>}
+              <p data-testid="artwork-model-status" className="mt-2 text-xs text-gold">Modello richiesto: Nano Banana 2.1 · {imageRun?.path === card.artwork_path && imageRun ? `Modello restituito: ${imageRun.model || "non comunicato dal server"}${Number.isFinite(imageRun.providerSeconds) ? ` · immagini ${imageRun.providerSeconds}s` : ""}${Number.isFinite(imageRun.briefSeconds) ? ` · preparazione ${imageRun.briefModel || "testo"} ${imageRun.briefSeconds}s` : ""}` : "Modello effettivo da verificare alla prossima generazione."}</p>
+              {genImg && <p role="status" className="mt-2 text-xs text-gold">Il servizio immagini sta elaborando la richiesta. {cleanupArtwork ? "È prevista anche la pulizia AI." : "Non serve premere di nuovo."}</p>}
+              <p className="font-body text-[11px] text-muted-foreground mt-2 italic">I dati della biblioteca e la preparazione dell’artwork non richiedono API testuali a pagamento. Solo la generazione dell’immagine usa crediti Segmind. Il caricamento immagine è gratuito.</p>
             </div>
 
             {/* Free (no-AI) composer */}
@@ -1464,7 +1540,7 @@ export default function CardEditor() {
                 <span className="font-label text-xs tracking-widest text-emerald-300">COMPONI GRATIS (SENZA AI)</span>
               </div>
               <p className="font-body text-[12px] text-foreground/70 mb-3">
-                Compila nome e statistiche qui sotto, poi crea automaticamente descrizione e storia dai campi inseriti. Nessun credito consumato.
+                Compila nome e statistiche qui sotto, poi crea automaticamente la descrizione. Nessun credito consumato.
               </p>
               <Button data-testid="compose-free-btn" onClick={composeFree}
                 className="rounded-none bg-emerald-700 text-white hover:bg-emerald-600 font-label text-xs tracking-wide transition-colors">
@@ -1484,7 +1560,8 @@ export default function CardEditor() {
               </div>
               <div>
                 <Label className="font-label text-xs tracking-widest text-gold/80">STORIA / LORE</Label>
-                <Textarea data-testid="story-field" value={card.story} onChange={(e) => set({ story: e.target.value })} className={`${inputCls} mt-2 min-h-[80px]`} />
+                <Textarea data-testid="story-field" value={isPlaceholderLore(card.story) ? "" : card.story} onChange={(e) => set({ story: e.target.value })} placeholder="Storia autentica o approfondimento narrativo IA (non ufficiale)" className={`${inputCls} mt-2 min-h-[80px]`} />
+                <p className="mt-1 text-xs text-muted-foreground">La fonte regolamentare è separata dal Lore. Genera Artwork può completare il Lore mancante con un approfondimento non ufficiale.</p>
               </div>
             </div>
 
@@ -1546,10 +1623,12 @@ export default function CardEditor() {
           {/* PREVIEW */}
             <div className="lg:sticky lg:top-24 h-fit lg:max-h-[calc(100vh-7rem)]">
             <p className="font-label text-xs tracking-widest text-gold/70 mb-3 text-center">ANTEPRIMA</p>
-            <motion.div layout className="mx-auto" style={{ width: 280, aspectRatio: "2.5/3.5" }}>
+            <div className="mx-auto" style={{ width: 280, aspectRatio: "2.5/3.5" }}>
+              <EditorPreview><EditorErrorBoundary inline section="card-preview" resetKey={card.type}>
               {showBack ? <CardBack card={card} /> : <CardFront card={card} editorMode spellcasting={card.type==="spell" && spellCastingPb!=="" && spellCastingAbility!==""?
                 {bonusCompetenza:Number(spellCastingPb),modificatoreIncantatore:Number(spellCastingAbility)}:undefined} />}
-            </motion.div>
+              </EditorErrorBoundary></EditorPreview>
+            </div>
             <div className="flex justify-center mt-4">
               <button data-testid="preview-flip" onClick={() => setShowBack((s) => !s)}
                 className="font-label text-[11px] tracking-widest text-gold hover:text-gold-deep border border-gold-deep/50 px-4 py-2 transition-colors">
@@ -1627,7 +1706,7 @@ function preloadFailureMessage(lastError) {
   if (String(lastError || "").startsWith("manual_source_duplicate:")) {
     return "Il file fornito non è il Manuale dei Mostri: è una copia del Manuale del Giocatore. Sostituiscilo con il PDF corretto; il precaricamento ripartirà automaticamente.";
   }
-  return lastError || "Errore durante il precaricamento. Riprova.";
+  return typeof lastError === "string" && lastError ? lastError : "Errore durante il precaricamento. Riprova.";
 }
 
 function ManualPreloadDashboard({ manuals, loading, retryingPreload, onRetry, onOpenReviews }) {
@@ -1681,7 +1760,7 @@ function ManualPreloadDashboard({ manuals, loading, retryingPreload, onRetry, on
                 </div>
                 {job.status && (
                   <span className={`font-label text-[10px] tracking-widest ${JOB_STATUS_COLOR[job.status] || "text-muted-foreground"}`}>
-                    {JOB_STATUS_LABEL[job.status] || job.status.toUpperCase()}
+                    {JOB_STATUS_LABEL[job.status] || String(job.status).toUpperCase()}
                   </span>
                 )}
               </div>

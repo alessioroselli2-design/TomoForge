@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from urllib.parse import urlencode
 
@@ -105,9 +106,14 @@ async def supabase_session(body: SupabaseSessionInput, db: SupabaseDatabase = De
     """Exchange a verified Supabase OAuth token for TomeForge's session token."""
     from fastapi import HTTPException
     try:
-        external_user = supabase_auth_client().auth.get_user(body.access_token).user
+        external_user = (await asyncio.to_thread(supabase_auth_client().auth.get_user, body.access_token)).user
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Sessione Supabase non valida") from exc
+        status = getattr(exc, "status", None) or getattr(exc, "status_code", None)
+        if status in (400, 401, 403, 422):
+            raise HTTPException(status_code=401, detail="Sessione Supabase non valida") from exc
+        raise HTTPException(status_code=503, detail="Verifica Google temporaneamente non disponibile") from exc
     if not external_user or not external_user.email:
         raise HTTPException(status_code=401, detail="L'account Google non contiene un'email verificata")
     email = external_user.email.lower()
@@ -116,18 +122,16 @@ async def supabase_session(body: SupabaseSessionInput, db: SupabaseDatabase = De
     existing = await db.users.find_one({"email": email})
     if existing:
         user_id = existing["user_id"]
-        await db.users.update_one({"user_id": user_id}, {"$set": {
+        profile = {
             "name": metadata.get("full_name") or metadata.get("name") or existing.get("name") or email,
             "picture": metadata.get("avatar_url") or existing.get("picture"),
             "auth_provider": "google",
             "supabase_auth_id": external_user.id,
             **({"is_admin": True, "premium_manual": True} if is_configured_admin else {}),
-        }})
-        existing.update({
-            "supabase_auth_id": external_user.id,
-            "auth_provider": "google",
-            **({"is_admin": True, "premium_manual": True} if is_configured_admin else {}),
-        })
+        }
+        if any(existing.get(key) != value for key, value in profile.items()):
+            await db.users.update_one({"user_id": user_id}, {"$set": profile})
+        existing.update(profile)
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
         existing = {

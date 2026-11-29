@@ -1,6 +1,8 @@
+import {DynamicCardQR} from "@/components/DynamicCardQR";
+import {FramedArtwork} from "@/components/FramedArtwork";
+import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
-import { QRCodeCanvas } from "qrcode.react";
-import { publicDescriptionUrl } from "@/lib/cardDescription";
+
 import { categoryFrontLayout, frontBackground, restoredFrontMaster } from "@/lib/frontCategoryLayouts";
 import { MONSTER_EMBLEM_BOUNDS, CHARACTER_EMBLEM_BOUNDS } from "@/lib/frontMaster";
 import { artworkUrl } from "@/lib/api";
@@ -8,7 +10,7 @@ import artworkPlaceholder from "@/assets/artwork-placeholder.svg";
 import { getApprovedBack } from "@/lib/cardBacks";
 import { backImageStyle, frontMasterSlices, frontMasterSliceStyle } from "@/lib/cardPrintGeometry";
 import { getFrontExteriorMask } from "@/lib/frontExterior";
-import { getMetalPresentation } from "@/lib/frameColorProof";
+import { getMetalPresentation, getStaticMetalPresentation } from "@/lib/frameColorProof";
 import { buildFrontBlueprint } from "@/lib/cardFrontBlueprint";
 import { getFrontStatIcon } from "@/lib/frontStatIcons";
 import { getClassPrimaryAbilityIcons } from "@/lib/classPrimaryAbilityIcons";
@@ -46,7 +48,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
  const hasCharacterEmblem = data.type === "character" && symbol?.sprite === "class-original";
  const fullOverlay = hasMonsterEmblem || hasCharacterEmblem;
  const emblemStyle = hasCharacterEmblem ? Object.fromEntries(Object.entries(CHARACTER_EMBLEM_BOUNDS).map(([key,value])=>[key,`${value*100}%`])) : monsterEmblemStyle;
- const detailsLink=publicDescriptionUrl(card);
+
  const descriptionRef=React.useRef(null);
  const [printedClassDescription,setPrintedClassDescription]=React.useState(data.description);
  React.useLayoutEffect(()=>{
@@ -116,10 +118,10 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
        </div>
        {data.badge&&<div className="tf-v3-badge"><small>{data.badge.top}</small><strong>{data.badge.value}</strong></div>}
      </header>
-     <section className="tf-v3-picture">
+     <section className="tf-v3-picture" style={artworkWindowStyle(data.type,true)}>
        {data.type==="class"&&(!hasArtwork||artworkError)
          ? <span data-testid="front-artwork-empty" aria-hidden="true"/>
-         : <img src={img} data-artwork-src={img} data-is-placeholder={!hasArtwork||artworkError} alt={data.name} crossOrigin="anonymous" onError={handleError} draggable={false}/>}
+         : <FramedArtwork card={card} src={img} data-artwork-src={img} data-is-placeholder={!hasArtwork||artworkError} alt={data.name} crossOrigin="anonymous" onError={handleError} draggable={false}/>}
        {editorMode&&data.type!=="class"&&!hasArtwork&&<span className="tf-v3-art-hint">CARICA O GENERA L'ILLUSTRAZIONE</span>}
        {artworkError&&!exportMode&&<span role="alert" className="tf-v3-art-warning"><span aria-hidden="true">⚠</span> Artwork non disponibile</span>}
      </section>
@@ -140,21 +142,21 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
                    {primaryIcons.length>0&&<span className="tf-class-primary-icons" aria-hidden="true">
                      {primaryIcons.map(({name,src})=><img key={name} src={src} alt="" draggable={false}/>)}
                    </span>}
-                   <strong>{item.value}</strong>
+                   <strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>
                  </div>
                : statIcon
                  ? <div className="tf-v6-stat-value-row">
                      <img className="tf-v6-stat-icon" src={statIcon} alt="" aria-hidden="true" draggable={false}/>
-                     <strong>{item.value}</strong>
+                     <strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>
                    </div>
-                 : <strong>{item.value}</strong>}
+                 : <strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>}
            </div>
          </div>;
        }):<div className="tf-v3-stat tf-v3-empty">I DATI COMPARRANNO QUI</div>}
      </div>
      {data.hasAbilities&&<div className="tf-v3-abilities" data-testid="front-abilities">
        {data.abilities.map(item=><div className="tf-v3-ability" key={item.label}>
-         <span>{item.label}</span><strong>{item.value}</strong>
+         <span>{item.label}</span><strong data-qr-full={item.fullValue||item.value}>{item.value}</strong>
        </div>)}
      </div>}
      <section className="tf-v3-parchment" aria-label="Dati della carta">
@@ -162,7 +164,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
          {data.details.slice(0,2).map((item,i)=><div className="tf-v5-detail-cell" key={item.key||i}><b>{item.label}</b><span>{item.value}</span></div>)}
        </div>}
        {data.showDescriptionLabel&&<span className="tf-v7-description-label">Descrizione</span>}
-       <p ref={data.type==="class"?descriptionRef:undefined} className="tf-v3-desc">{(data.type==="class"?printedClassDescription:data.description)||"I dettagli appariranno dopo la selezione di un record."}</p>
+       <p ref={data.type==="class"?descriptionRef:undefined} className="tf-v3-desc" data-qr-full={data.type==="class"?data.fullDescription:card.description}>{(data.type==="class"?printedClassDescription:data.description)||"I dettagli appariranno dopo la selezione di un record."}</p>
        {data.dice&&(data.type==="spell"&&data.spellDieAsset
          ? <div className="tf-v3-spell-dice" data-die={data.spellDie} aria-label={`Danni ${data.dice}`}>
              <img src={data.spellDieAsset} alt="" aria-hidden="true" draggable={false}/>
@@ -171,12 +173,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
              }}>{data.dice}</strong>
            </div>
          : <div className={`tf-v3-dice ${data.type==="class"?"tf-class-hit-die":""}`} data-die={data.dice} style={data.classDieAsset?{backgroundImage:`url("${data.classDieAsset}")`}:undefined} aria-label={data.type==="class"?`Dado vita ${data.dice}`:`Formula dado ${data.dice}`}>{data.classDieAsset?<span className="sr-only">{data.dice}</span>:data.dice}</div>)}
-       {detailsLink&&<a className="tf-v3-qr" data-card-qr href={detailsLink}
-           target="_blank" rel="noopener noreferrer" title="Apri la descrizione completa"
-           aria-label={`Apri la descrizione completa di ${data.name}`}>
-         <QRCodeCanvas value={detailsLink} size={46} level="M" marginSize={1}
-            bgColor="#ffffff" fgColor="#10131c" />
-       </a>}
+       <DynamicCardQR card={card} className="tf-v3-qr"/>
      </section>
    </div>
    {monsterFrame}
@@ -204,18 +201,20 @@ ApprovedCardFront.displayName="ApprovedCardFront";
 
 export const CardFront=React.forwardRef((props,ref)=>{
  const type=props.card?.type;
- const [mask,setMask]=React.useState(null);
+ const [dynamicMask,setMask]=React.useState(null);
+ const staticMask=props.exportMode?null:getStaticMetalPresentation(type);
+ const mask=staticMask||(dynamicMask?.type===type?dynamicMask.value:null);
  React.useEffect(()=>{
   let alive=true;setMask(null);
   // The offscreen exporter applies the same mask after rendering.
-  if(!props.exportMode)(async()=>{
+  if(!props.exportMode&&!staticMask)(async()=>{
    const approved=await getMetalPresentation(type);
-   if(approved){if(alive)setMask(approved);return;}
+   if(approved){if(alive)setMask({type,value:approved});return;}
    const c=await getFrontExteriorMask(type);
-   if(alive&&c)setMask({src:c.toDataURL("image/png"),background:c.frameBackground});
+   if(alive&&c)setMask({type,value:{src:c.toDataURL("image/png"),background:c.frameBackground}});
   })().catch(()=>{});
   return()=>{alive=false;};
- },[type,props.exportMode]);
+ },[type,props.exportMode,staticMask]);
  const frame = mask && <img src={mask.src} alt="" aria-hidden="true" draggable={false}
    style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:100}}/>;
  return <div className={"relative w-full h-full overflow-hidden"+(mask?.background?" tf-frame-corrected":"")} style={mask?.background?{"--tf-print-master":`url("${mask.background}")`}:undefined} data-front-edge="expanded-original-rail">
