@@ -205,6 +205,7 @@ export default function CardEditor() {
   const [prompt, setPrompt] = useState("");
   const [genText, setGenText] = useState(false);
   const [genImg, setGenImg] = useState(false);
+  const [imageRun, setImageRun] = useState(null);
   const [cleanupArtwork, setCleanupArtwork] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -789,6 +790,7 @@ export default function CardEditor() {
     if (!user?.is_premium) { setPremiumOpen(true); return; }
     const p = String(card.name || "").trim() || String(prompt || "").trim() || String(card.description || "").trim();
     if (!p) { toast.error("Aggiungi un nome o una descrizione prima"); return; }
+    setImageRun(null);
     setGenImg(true);
     try {
       const res = await api.post("/ai/generate-image", {
@@ -804,6 +806,7 @@ export default function CardEditor() {
         cleanup: cleanupArtwork,
       }, { timeout: 150000 });
       if (!res.data?.artwork_path) throw new Error("Artwork mancante");
+      setImageRun({ path: res.data.artwork_path, model: res.data.image_model || null, providerSeconds: res.data.generation_seconds, briefSeconds: res.data.brief_seconds });
       setCard((current) => current.name !== card.name || current.type !== card.type ? current : ({
         ...current,
         artwork_path: res.data.artwork_path,
@@ -1520,6 +1523,7 @@ export default function CardEditor() {
                 </Button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={onUpload} data-testid="file-input" />
               </div>
+              <p data-testid="artwork-model-status" className="mt-2 text-xs text-gold">Modello richiesto: Nano Banana 2.1 · {imageRun?.path === card.artwork_path && imageRun ? `Modello restituito: ${imageRun.model || "non comunicato dal server"}${Number.isFinite(imageRun.providerSeconds) ? ` · immagini ${imageRun.providerSeconds}s` : ""}${Number.isFinite(imageRun.briefSeconds) ? ` · preparazione ${imageRun.briefSeconds}s` : ""}` : "Modello effettivo da verificare alla prossima generazione."}</p>
               {genImg && <p role="status" className="mt-2 text-xs text-gold">Il servizio immagini sta elaborando la richiesta. {cleanupArtwork ? "È prevista anche la pulizia AI." : "Non serve premere di nuovo."}</p>}
               <p className="font-body text-[11px] text-muted-foreground mt-2 italic">GENERA CONTENUTO e GENERA ARTWORK sono funzioni Premium e consumano crediti AI. Il caricamento immagine è gratuito.</p>
             </div>

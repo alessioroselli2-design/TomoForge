@@ -25,6 +25,7 @@ import { LanguageProvider } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { isTemporaryAuthError } from "@/lib/authRead";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
+import DeploymentBanner from "@/components/DeploymentBanner";
 const Collection=React.lazy(()=>import("@/pages/Collection"));
 const CardEditor=React.lazy(()=>import("@/pages/CardEditor"));
 const CardDetail=React.lazy(()=>import("@/pages/CardDetail"));
@@ -160,7 +161,7 @@ function OAuthCallback() {
 function App() {
   return (
     <div className="App tf-noise">
-      {window.location.hostname.endsWith("-alessio-roselli-s-projects.vercel.app")&&<div data-testid="preview-build" className="bg-amber-950 text-amber-100 text-center text-xs px-2 py-1">ANTEPRIMA TEST · STABILITÀ 705 V6</div>}
+      <DeploymentBanner />
       <BrowserRouter>
         <AuthProvider>
           <LanguageProvider>

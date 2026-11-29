@@ -23,7 +23,7 @@ export default function Navbar() {
   const initials = (user?.name || "?").slice(0, 1).toUpperCase();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-gold-deep/30 bg-obsidian/90 backdrop-blur-sm">
+    <header className="tf-app-navbar sticky z-40 border-b border-gold-deep/30 bg-obsidian/90 backdrop-blur-sm">
       <PremiumDialog open={premiumOpen} onOpenChange={setPremiumOpen} />
       <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
         <Link to="/collezione" data-testid="nav-logo" className="flex shrink-0 items-center gap-2 sm:gap-3 group">

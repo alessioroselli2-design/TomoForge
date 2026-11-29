@@ -1,1 +1,9 @@
 .App { min-height: 100vh; position: relative; }
+
+/* Keep the environment label visible on every route; the app navbar sits below it. */
+.App { --tf-environment-height: 28px; }
+.tf-environment-banner { position: sticky; top: 0; z-index: 45; height: var(--tf-environment-height); display: flex; align-items: center; justify-content: center; padding: 0 8px; font-size: 11px; line-height: 1.1; font-weight: 700; letter-spacing: .035em; text-align: center; box-sizing: border-box; }
+.tf-environment-banner[data-environment="preview"] { background: #78350f; color: #fff4d6; }
+.tf-environment-banner[data-environment="production"] { background: #14532d; color: #dcfce7; }
+.tf-environment-banner[data-environment="unknown"] { background: #374151; color: #fff; }
+.tf-app-navbar { top: var(--tf-environment-height, 0px); }
