@@ -803,7 +803,7 @@ export default function CardEditor() {
         reference_ids: card.reference_ids || [],
         language: card.language || "it",
         artwork_context: true,
-        cleanup: cleanupArtwork,
+        cleanup: false,
       }, { timeout: 150000 });
       if (!res.data?.artwork_path) throw new Error("Artwork mancante");
       setImageRun({ path: res.data.artwork_path, model: res.data.image_model || null, providerSeconds: res.data.generation_seconds, briefSeconds: res.data.brief_seconds, briefModel: res.data.brief_model });
@@ -1492,7 +1492,7 @@ export default function CardEditor() {
                     PULISCI FIRME E FILIGRANE
                   </Label>
                   <p className="mt-1 font-body text-[11px] leading-relaxed text-muted-foreground">
-                    Richiede un passaggio AI aggiuntivo per rimuovere eventuali firme, loghi o testo dall’artwork.
+                    Disattivata in questa anteprima per evitare costi AI aggiuntivi.
                   </p>
                 </div>
                 <Switch
@@ -1500,7 +1500,7 @@ export default function CardEditor() {
                   data-testid="artwork-cleanup-switch"
                   checked={cleanupArtwork}
                   onCheckedChange={setCleanupArtwork}
-                  disabled={genImg}
+                  disabled
                   aria-label="Richiedi la pulizia di firme e filigrane"
                   className="mt-1 data-[state=checked]:bg-gold"
                 />
@@ -1525,7 +1525,7 @@ export default function CardEditor() {
               </div>
               <p data-testid="artwork-model-status" className="mt-2 text-xs text-gold">Modello richiesto: Nano Banana 2.1 · {imageRun?.path === card.artwork_path && imageRun ? `Modello restituito: ${imageRun.model || "non comunicato dal server"}${Number.isFinite(imageRun.providerSeconds) ? ` · immagini ${imageRun.providerSeconds}s` : ""}${Number.isFinite(imageRun.briefSeconds) ? ` · preparazione ${imageRun.briefModel || "testo"} ${imageRun.briefSeconds}s` : ""}` : "Modello effettivo da verificare alla prossima generazione."}</p>
               {genImg && <p role="status" className="mt-2 text-xs text-gold">Il servizio immagini sta elaborando la richiesta. {cleanupArtwork ? "È prevista anche la pulizia AI." : "Non serve premere di nuovo."}</p>}
-              <p className="font-body text-[11px] text-muted-foreground mt-2 italic">GENERA CONTENUTO e GENERA ARTWORK sono funzioni Premium e consumano crediti AI. Il caricamento immagine è gratuito.</p>
+              <p className="font-body text-[11px] text-muted-foreground mt-2 italic">I dati della biblioteca e la preparazione dell’artwork non richiedono API testuali a pagamento. Solo la generazione dell’immagine usa crediti Segmind. Il caricamento immagine è gratuito.</p>
             </div>
 
             {/* Free (no-AI) composer */}

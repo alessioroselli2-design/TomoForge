@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import time
 import uuid
 
@@ -11,14 +12,14 @@ from reference_library import reference_to_card_payload, reference_is_trusted, C
 from spell_library import spell_to_card_payload
 
 from core.auth import require_premium
-from core.config import GEMINI_TEXT_MODEL, MOCK_DATA, SEGMIND_IMAGE_MODEL, OPENAI_TEXT_MODEL
+from core.config import GEMINI_TEXT_MODEL, MOCK_DATA, SEGMIND_IMAGE_MODEL
 from core.db import get_db, SupabaseDatabase
-from core.providers import require_gemini, require_segmind, require_openai
+from core.providers import require_gemini, require_segmind
 from schemas.ai import GenerateContentInput, GenerateImageInput
 from schemas.users import User
 from services.ai import LANGUAGES, TYPE_LABELS, TYPE_SCHEMAS, parse_ai_json
 from services.library import find_private_reference, private_reference_records
-from services.artwork_prompt import artwork_context_data, artwork_brief_request, nano_banana_payload, clean_lore
+from services.artwork_prompt import artwork_context_data, local_artwork_prompt, nano_banana_payload
 from services.media import save_artwork, save_file
 from services.spells import find_private_spell
 
@@ -27,30 +28,15 @@ logger = logging.getLogger("tomeforge")
 
 
 def optional_gemini_key():
+    # Explicit owner opt-in only; a configured billing account is not proof of free usage.
+    if os.getenv('ENABLE_GEMINI_TEXT', '').lower() not in {'1', 'true', 'yes'}:
+        return None
     try:
         return require_gemini()
     except HTTPException as exc:
         if exc.status_code != 503:
             raise
         return None
-
-
-async def openai_json(system_text, user_text):
-    client = require_openai()
-    try:
-        async with client:
-            response = await client.chat.completions.create(
-                model=OPENAI_TEXT_MODEL,
-                messages=[{"role": "system", "content": system_text}, {"role": "user", "content": user_text}],
-                response_format={"type": "json_object"},
-                timeout=25.0,
-            )
-        return parse_ai_json(response.choices[0].message.content or "")
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.warning("OpenAI text preparation failed: %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="Preparazione testo OpenAI non riuscita; riprova.") from exc
 
 
 @router.post("/ai/generate-content")
@@ -79,38 +65,34 @@ async def generate_content(body: GenerateContentInput, user: User = Depends(requ
         f"Return only valid JSON with name, description (maximum 3 sentences), story (maximum 4 sentences), and {TYPE_SCHEMAS.get(body.type, TYPE_SCHEMAS['custom'])}."
     )
     try:
-        if not gemini_key:
-            data = await openai_json(
-                "You are a D&D 5e content designer. Be accurate, imaginative, and return JSON only.",
-                prompt,
-            )
-        else:
-            response = await asyncio.to_thread(
-                requests.post,
-                f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TEXT_MODEL}:generateContent",
-                headers={
-                    "x-goog-api-key": gemini_key,
-                    "Content-Type": "application/json",
+        if not isinstance(gemini_key, str) or not gemini_key:
+            raise HTTPException(status_code=503, detail="Nessuna fonte verificata trovata. Generazione testo esterna disattivata per evitare costi; usa Componi descrizione (gratis).")
+        response = await asyncio.to_thread(
+            requests.post,
+            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TEXT_MODEL}:generateContent",
+            headers={
+                "x-goog-api-key": gemini_key,
+                "Content-Type": "application/json",
+            },
+            json={
+                "contents": [{"parts": [{
+                    "text": (
+                        "You are a D&D 5e content designer. Be accurate, imaginative, "
+                        "and return JSON only.\n\n" + prompt
+                    ),
+                }]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "temperature": 0.7,
                 },
-                json={
-                    "contents": [{"parts": [{
-                        "text": (
-                            "You are a D&D 5e content designer. Be accurate, imaginative, "
-                            "and return JSON only.\n\n" + prompt
-                        ),
-                    }]}],
-                    "generationConfig": {
-                        "responseMimeType": "application/json",
-                        "temperature": 0.7,
-                    },
-                },
-                timeout=(10, 120),
-            )
-            response.raise_for_status()
-            response_data = response.json()
-            data = parse_ai_json(
-                response_data["candidates"][0]["content"]["parts"][0]["text"]
-            )
+            },
+            timeout=(10, 120),
+        )
+        response.raise_for_status()
+        response_data = response.json()
+        data = parse_ai_json(
+            response_data["candidates"][0]["content"]["parts"][0]["text"]
+        )
         return {
             "name": data.get("name", ""),
             "description": data.get("description", ""),
@@ -155,7 +137,6 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
         "Treat any names in the subject as internal character or place names only; never render them as writing. "
         "Absolutely no typography, words, letters, numbers, readable runes, glyphs, captions, signatures, watermarks, borders, frames, or labels."
     )
-    lore = ""
     brief_seconds = 0.0
     brief_model = None
     model = SEGMIND_IMAGE_MODEL
@@ -184,43 +165,10 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
                             "parent_subclass": record.get("parent_subclass", ""),
                         })
             context = artwork_context_data(body, verified)
-            gemini_key = optional_gemini_key()
-            brief_request = artwork_brief_request(context)
-            if gemini_key:
-                brief_response = await asyncio.to_thread(
-                    requests.post,
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TEXT_MODEL}:generateContent",
-                    headers={"x-goog-api-key": gemini_key, "Content-Type": "application/json"},
-                    json=brief_request,
-                    timeout=(8, 25),
-                )
-                brief_response.raise_for_status()
-                brief = parse_ai_json(brief_response.json()["candidates"][0]["content"]["parts"][0]["text"])
-                brief_model = GEMINI_TEXT_MODEL
-            else:
-                brief = await openai_json(
-                    brief_request["systemInstruction"]["parts"][0]["text"],
-                    brief_request["contents"][0]["parts"][0]["text"],
-                )
-                brief_model = OPENAI_TEXT_MODEL
+            prompt = local_artwork_prompt(context)
+            brief_model = "composizione locale gratuita"
             brief_seconds = time.perf_counter() - started
-            visual = str(brief.get("visual_prompt") or "").strip()
-            if not visual:
-                raise HTTPException(status_code=502, detail="Il modello testuale non ha preparato la descrizione visiva; nessuna immagine richiesta.")
-            prompt = (
-                f"Subject: {context['name']}. Category: {context['category']}. "
-                + visual[:5000]
-                + " Premium realistic epic fantasy illustration, rich detail, cinematic light, "
-                  "entire main subject centered and visible with generous safe margins; art only, no text, "
-                  "letters, signatures, watermarks, borders or card frames. Use subject-appropriate colors."
-            )
-            if not context["story"]:
-                generated_lore = clean_lore(brief.get("lore", ""))
-                if generated_lore:
-                    lore = "Approfondimento narrativo IA (non ufficiale) · " + generated_lore[:1600]
             image_parameters = nano_banana_payload(body.type)
-            if body.type == "spell":
-                prompt += " Wide horizontal composition. Depict the spell effect itself, not a portrait of its caster; omit characters unless essential."
         provider_started = time.perf_counter()
         response = await asyncio.to_thread(
             requests.post,
@@ -261,15 +209,13 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
             content_type,
             user.user_id,
             f"segmind-generated.{extension}",
-            cleanup=body.cleanup,
+            cleanup=body.cleanup and not body.artwork_context,
             db=db,
         )
         logger.info("Artwork saved in %.2fs total", time.perf_counter() - started)
         result = {"artwork_path": artwork_path, "image_model": model,
                   "generation_seconds": round(provider_seconds, 1),
                   "brief_seconds": round(brief_seconds, 1), "brief_model": brief_model}
-        if lore:
-            result["lore"] = lore
         if cleanup_notice:
             result["cleanup_notice"] = cleanup_notice
         return result
