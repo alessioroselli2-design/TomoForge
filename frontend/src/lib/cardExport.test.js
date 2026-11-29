@@ -376,6 +376,14 @@ describe("card export renderers", () => {
   });
 
 
+  it("prints a manually reduced artwork only once, with ambient color filling the sides", async () => {
+    const artwork={complete:true,naturalWidth:600,naturalHeight:900};
+    const element={querySelectorAll:()=>[artwork],querySelector:sel=>(sel==="img"||sel===".tf-v3-picture img")?artwork:null};
+    const front=await renderCardCanvas(element,{type:"race",name:"Hadozee",appearance:{artwork_zoom:0}});
+    expect(front.operations.filter(e=>e.name==="drawImage"&&e.args[0]===artwork)).toHaveLength(1);
+    expect(front.artworkDrawn).toBe(true);
+  });
+
   it.each(["spell","monster","class","character","feature","race","feat","item","weapon","armor"])("keeps %s artwork dimensions in preview-aligned cover-cropping", async (type) => {
     const artwork = { complete: true, naturalWidth: 270, naturalHeight: 200 };
     const element = {querySelectorAll: () => [artwork], querySelector: sel => (sel === "img" || sel === ".tf-v3-picture img") ? artwork : null};

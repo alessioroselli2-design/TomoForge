@@ -11,7 +11,7 @@ import { getBackCrop, frontMasterSlices, drawCutGuides } from "@/lib/cardPrintGe
 import { colorFrontExterior , prepareFrontBackground, paintNativeFrontBackground} from "@/lib/frontExterior";
 import { resolveFrontLayers } from "@/lib/frameColorProof";
 import html2canvas from "html2canvas";
-import {artworkFraming,artworkPlacement} from "@/lib/artworkFraming";
+import {artworkFraming,artworkPlacement,artworkAmbientColors} from "@/lib/artworkFraming";
 import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
 import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
 import { setA4PrintPreferences } from "@/lib/printFormats";
@@ -380,7 +380,7 @@ function paintWindowArtwork(canvas,image,box,appearance){
   const frame=artworkFraming(appearance);
   if(frame.zoom===100&&frame.x===50&&frame.y===50){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);return true;}
   const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance);
-  if(placement.background){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(x,y,w,h);}
+  if(placement.background){const colors=artworkAmbientColors(image);const gradient=ctx.createLinearGradient(x,y,x+w,y);colors.forEach((color,i)=>gradient.addColorStop(i/2,color));ctx.fillStyle=gradient;ctx.fillRect(x,y,w,h);}
   ctx.drawImage(image,x+placement.x,y+placement.y,placement.width,placement.height);
   return true;
  }catch{return false;}finally{ctx.restore();}
