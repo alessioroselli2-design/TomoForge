@@ -181,13 +181,27 @@ export default function CardEditor() {
   const fileRef = useRef(null);
   const [premiumOpen, setPremiumOpen] = useState(false);
 
-  const [card, setCard] = useState({
+  const draftKey = !isEdit && user?.user_id ? `tf_draft_v1:${user.user_id}` : null;
+  const [card, setCard] = useState(() => {
+    const initial = {
     type: "spell", custom_type: "", name: "", description: "", story: "",
     language: "it", attributes: { ...DEFAULT_ATTRS.spell }, artwork_path: null,
     frame: "gold", reference_ids: [], spell_ids: [], rule_sources: [], source_refs: [],
     appearance: { ...DEFAULT_APPEARANCE },
     back: { variant: "luminous" },
+    };
+    if (draftKey && !requestedType && !requestedReferenceId && !requestedReviewTypes) {
+      try {
+        const draft = JSON.parse(sessionStorage.getItem(draftKey) || "null");
+        if (draft && CARD_TYPES.some(t => t.id === draft.type) && typeof draft.name === "string") return {...initial,...draft,attributes:{...DEFAULT_ATTRS[draft.type],...draft.attributes}};
+      } catch { /* Storage may be unavailable in private browsing. */ }
+    }
+    return initial;
   });
+  useEffect(() => {
+    if (!draftKey || !(card.name || card.description || card.artwork_path)) return;
+    try { sessionStorage.setItem(draftKey, JSON.stringify(card)); } catch { /* Do not interrupt editing. */ }
+  }, [card,draftKey]);
   const [prompt, setPrompt] = useState("");
   const [genText, setGenText] = useState(false);
   const [genImg, setGenImg] = useState(false);
@@ -956,6 +970,7 @@ export default function CardEditor() {
         navigate(`/carta/${id}`);
       } else {
         const res = await api.post("/cards", payload);
+        if (draftKey) { try { sessionStorage.removeItem(draftKey); } catch {} }
         toast.success("Carta forgiata");
         navigate(`/carta/${res.data.id}`);
       }
