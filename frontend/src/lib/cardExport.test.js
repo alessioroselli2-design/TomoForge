@@ -397,6 +397,32 @@ describe("card export renderers", () => {
     expect(front.artworkDrawn).toBe(true);
   });
 
+  it("recovers saved artwork missing from the DOM before adding a PDF page",async()=>{
+    global.Image=class RecoveryImage {
+      complete=false;naturalWidth=0;naturalHeight=0;
+      set src(value){this._src=value;this.complete=true;this.naturalWidth=1200;this.naturalHeight=500;this.onload?.();}
+      get src(){return this._src;}
+    };
+    const element={querySelectorAll:()=>[],querySelector:()=>null};
+    const pdf={addImage:jest.fn(),setDrawColor:jest.fn(),setLineWidth:jest.fn(),line:jest.fn()};
+    const canvas=await addPrintSheetCard(pdf,element,{type:"item",name:"Spada",artwork_path:"artwork/a/original.webp"},{x:0,y:0,w:63.5,h:88.9});
+    expect(canvas.artworkDrawn).toBe(true);
+    expect(canvas.operations.some(op=>op.name==="drawImage"&&op.args[0]?.src?.includes("/files/artwork/a/original.webp"))).toBe(true);
+    expect(pdf.addImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("never adds a blank saved artwork to a PDF when recovery fails",async()=>{
+    global.Image=class RecoveryImage {
+      complete=false;naturalWidth=0;naturalHeight=0;
+      set src(value){this._src=value;this.complete=true;this.naturalWidth=value.includes("/files/")?0:750;this.naturalHeight=this.naturalWidth;this.onload?.();}
+      get src(){return this._src;}
+    };
+    const element={querySelectorAll:()=>[],querySelector:()=>null};
+    const pdf={addImage:jest.fn()};
+    await expect(addPrintSheetCard(pdf,element,{type:"item",name:"Spada",artwork_path:"artwork/a/missing.webp"},{x:0,y:0,w:63.5,h:88.9})).rejects.toThrow("Artwork non disponibile: Spada");
+    expect(pdf.addImage).not.toHaveBeenCalled();
+  });
+
   it("keeps the card and export functional when an artwork fails to load", async () => {
     const artwork = { complete: true, naturalWidth: 0 };
     const element = {querySelectorAll: () => [artwork], querySelector: sel => (sel === "img" || sel === ".tf-v3-picture img") ? artwork : null};
