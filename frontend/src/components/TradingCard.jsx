@@ -72,7 +72,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
      });
      document.body.appendChild(probe);
      try{
-       const fitted=fitClassDescription(data.fullDescription,text=>{
+       const fitted=fitClassDescription(data.displayFullDescription,text=>{
          probe.textContent=text;
          return probe.getBoundingClientRect().height<=height+.5;
        });
@@ -84,7 +84,7 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
    observer?.observe(node);
    if(document.fonts?.ready)document.fonts.ready.then(update).catch(()=>{});
    return ()=>{disposed=true;observer?.disconnect();};
- },[data.type,data.fullDescription,data.description]);
+ },[data.type,data.displayFullDescription,data.description]);
  // Every category shares the exact Monster v17 illustrated master.
  // Only data and inner content differ; never compose a second decorative plate.
  return <div ref={ref} data-testid="card-front" data-front-version="7"

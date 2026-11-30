@@ -1,3 +1,4 @@
+import {narrativeOnly} from "./cardNarrative";
 import {extractFeatureMetadata} from "./featureMetadata";
 // Privilegi: values are read from the selected TomoForge reference, never from
 // class rules guessed by the renderer. The source description is not mutated.
@@ -82,12 +83,13 @@ export const buildFeatureCardView=(card={})=>{
   "aumento_grado_sfida","aumento_gs","aumento_livello",
   "aumento_al_livello_superiore","livelli_successivi"])
   ||wildShapeProgression(a);
+ const narrative=narrativeOnly(stripFeatureProgressionDuplicates(metadata.cleanDescription,progression),[{label:"Tipo di attivazione",value:metadata.activation},{label:"Utilizzi disponibili",value:metadata.uses},{label:"Recupero utilizzi",value:metadata.recovery}]);
  return {
   name:text(card.name)||"Privilegio di classe",
   subtitle:[parent,"Privilegio di Classe"].filter(Boolean).join(" • "),
   level,description,activation:metadata.activation,uses:metadata.uses,recovery:metadata.recovery,progression,
-  displayDescription:stripFeatureProgressionDuplicates(metadata.cleanDescription,progression),
-  excerpt:stripFeatureProgressionDuplicates(metadata.cleanDescription,progression),
+  displayDescription:narrative,
+  excerpt:narrative,
   progressionExcerpt:progression,
   improvement:progression,improvementExcerpt:progression,
  };

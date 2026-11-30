@@ -1,3 +1,4 @@
+import {narrativeOnly} from "./cardNarrative";
 // Race cards are a read-only projection of their existing record; no rules are inferred.
 const isValue=v=>v!==undefined&&v!==null&&String(v).trim()!=="";
 const plain=value=>{
@@ -45,13 +46,15 @@ export const raceCardView=(card={})=>{
  const traits=raceTraits(card);
  const directDark=first(attrs,["scurovisione","visione_oscurita","scurovisione_m","scurovisione_metri","darkvision"]);
  const fromTrait=traits.find(x=>/^scurovisione$|^darkvision$/i.test(x.name));
+ const fields=[{label:"Taglia",value:first(attrs,["taglia","size"])},{label:"Velocità",value:first(attrs,["velocita","velocità","speed","velocita_base"])},{label:"Linguaggi",value:first(attrs,["linguaggi","lingue","languages","language"])}];
+ const displayTraits=traits.map(t=>({...t,description:narrativeOnly(t.description,fields)})).filter(t=>t.name||t.description);
  return {
   name:plain(card.name)||"Senza nome",
   size:first(attrs,["taglia","size"])||"—",
   speed:first(attrs,["velocita","velocità","speed","velocita_base"])||"—",
   darkvision:directDark||(fromTrait?.description||"—"),
   languages:first(attrs,["linguaggi","lingue","languages","language"])||"—",
-  traits,
+  traits:displayTraits,
   lineages:raceLineagesForCard(first(attrs,["sottorazze","sottorazza","lignaggi","lignaggio","subraces","subrace","lineages","lineage"])),
  };
 };

@@ -1,3 +1,4 @@
+import {narrativeOnly,spellNarrative} from "./cardNarrative";
 import { getFrontEmblem } from "./frontEmblems";
 
 // Presentation-only model for the independent Incantesimo card.
@@ -73,10 +74,12 @@ export const splitSpellDescription = source => {
  return {narrative:visual.join(' ').trim(),fullEffect:narrative,fields,upcast};
 };
 const inferredSave = text => {
- const m=text.match(/\b(?:tiro|tiri)\s+(?:di\s+)?salvezza\s+(?:su|di|sulla|in)\s+(Forza|Destrezza|Costituzione|Intelligenza|Saggezza|Carisma)\b/i);
+ const m=text.match(/\b(?:tiro|tiri)\s+(?:di\s+)?salvezza\s+(?:(?:su|di|sulla|in)\s+)?(Forza|Destrezza|Costituzione|Intelligenza|Saggezza|Carisma)\b/i);
  return m?.[1]||'';
 };
 const inferredArea = text => {
+ const line=text.match(/\blinea(?: di [a-zà-ù]+)? lunga (\d+(?:[.,]\d+)?)\s*(?:metri|m)\s+e larga (\d+(?:[.,]\d+)?)\s*(?:metri|m)\b/i);
+ if(line)return "Linea "+line[1]+" × "+line[2]+" m";
  const m=text.match(/\b(sfera|cono|cubo|cilindro)\b.{0,65}?\b(raggio|lato|lunghezza|altezza)\s+(?:di\s+)?(\d+(?:[.,]\d+)?)\s*(?:metri|metro|m)\b/i);
  const fallback=m||text.match(/\b(sfera|cono|cubo|cilindro)\s+(?:di\s+)?(\d+(?:[.,]\d+)?)\s*(?:metri|metro|m)\s+di\s+(raggio|lato|lunghezza|altezza)\b/i);
  return fallback?fallback[1][0].toUpperCase()+fallback[1].slice(1).toLowerCase()+', '+(m?fallback[2]:fallback[3]).toLowerCase()+' '+(m?fallback[3]:fallback[2])+' m':'';
@@ -117,6 +120,7 @@ const saveOutcome = (raw,desc) => {
   if (/meta|dimezz|half/.test(s))return 'metà';
   if (/nega|annull|evita|nessun|no effect|negat/.test(s))return 'nega';
   if (s)return shrink(raw,28);
+  if (/tiro\s+salvezza[^.;]{0,75}\b(?:per dimezzare|dimezza)\b/i.test(desc))return 'metà';
   // Infer only when the verified description explicitly states the outcome.
   if (/\b(?:la\s+)?metà(?=\s|[.,;]|$)/i.test(desc)&&/\b(?:tiro\s+(?:salvezza|riuscito|superato)|se\s+lo\s+supera|tiro\s+fallito)\b/i.test(desc))return 'metà';
   if (/\b(?:nessun effetto|non subisce|evita completamente)\b/i.test(desc)&&/tiro\s+salvezza/i.test(desc))return 'nega';
@@ -137,10 +141,10 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
     /\(\s*rituale\s*\)/i.test(source.slice(0,180));
   const durationClean=duration.replace(/^(?:concentrazione[,;:]?\s*(?:fino\s+a\s*)?|concentration[,;:]?\s*(?:up\s+to\s*)?)/i,'').trim();
   const shownDuration=(concentration?'Conc. ':'')+(durationClean||'—');
-  const desc=parsed.narrative;
+  const originalNarrative=parsed.narrative;
   const save=normalSave(pick(a,['tiro_salvezza','tipo_tiro_salvezza','caratteristica_tiro_salvezza','ts','saving_throw','salvezza'])||inferredSave(fullEffect));
   const outcome=saveOutcome(pick(a,['esito_tiro_salvezza','effetto_tiro_salvezza','esito_ts','effetto_ts','salvezza_riuscita','successo_ts','save_success']),fullEffect);
-  const attack=pick(a,['tipo_attacco','attacco_incantesimo','attacco_magico','spell_attack','attacco']);
+  const attack=pick(a,['tipo_attacco','attacco_incantesimo','attacco_magico','spell_attack','attacco'])||(/attacco in mischia con incantesimo/i.test(fullEffect)?'Mischia magico':'');
   const pb=spellcasting?.bonusCompetenza, ability=spellcasting?.modificatoreIncantatore;
   const hasCasting=Number.isInteger(Number(pb))&&Number.isInteger(Number(ability))
     &&pb!=null&&ability!=null&&Number(pb)>=1&&Number(pb)<=6
@@ -177,7 +181,7 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
     name:simple(card.name)||'Incantesimo',school,
     subtitle:school?`Incantesimo di ${school}`:'Incantesimo',
     level:level === '0'?'0':level,levelLabel:level==='0'?'TRUC.':'LIV.',
-    schoolAsset:spellSchoolAsset(school),basics,combat,description:desc,fullDescription:source,quickEffect,
+    schoolAsset:spellSchoolAsset(school),basics,combat,description:spellNarrative(narrativeOnly(originalNarrative,[...basics,...combat]),{dice,duration:shownDuration,damageType:dtype,save,outcome,area,upcast}),fullDescription:source,quickEffect,
     concentration,ritual,spellDC,attackBonus,footTitle,footText,footTextFull,damageFormula:dice,dieAsset,
   };
 };
