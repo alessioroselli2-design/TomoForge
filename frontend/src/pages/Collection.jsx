@@ -7,6 +7,8 @@ import { api } from "@/lib/api";
 import { CARD_TYPES } from "@/lib/cardTypes";
 import Navbar from "@/components/Navbar";
 import { CardFront } from "@/components/TradingCard";
+import {PersonalDecksPanel,usePersonalDecks} from "@/components/PersonalDecks";
+import {deckCards} from "@/lib/personalDecks";
 import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -47,6 +49,11 @@ export default function Collection() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState("all");
+  const [deckPanel,setDeckPanel]=useState(false);
+  const [activeDeckId,setActiveDeckId]=useState(null);
+  const deckStore=usePersonalDecks(owner);
+  const activeDeck=deckStore.decks.find(d=>d.id===activeDeckId);
+  const [loadedKey,setLoadedKey]=useState(null);
   const [search, setSearch] = useState("");
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -62,14 +69,20 @@ export default function Collection() {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const selectAll = () => setSelected(cards.map((c) => c.id));
+  const visibleCards=deckCards(cards,activeDeck);
+  const selectAll = () => setSelected(visibleCards.map((c) => c.id));
 
   const exitSelectMode = () => {
     setSelectMode(false);
     setSelected([]);
   };
 
-  const chosenCards = cards.filter((c) => selected.includes(c.id));
+  const chosenCards = visibleCards.filter((c) => selected.includes(c.id));
+  const currentKey=JSON.stringify([owner,filter,search.trim()]);
+  const readyToPrint=!loading&&!loadFailed&&loadedKey===currentKey;
+  const openDeck=id=>{setActiveDeckId(id);setFilter("all");setSearch("");exitSelectMode();};
+  const printDeck=deck=>{setActiveDeckId(deck.id);setFilter("all");setSearch("");setSelectMode(true);setSelected(deck.cardIds);};
+  useEffect(()=>{setActiveDeckId(null);setSelected([]);setSelectMode(false);},[owner]);
   const totalSteps = chosenCards.length * (exportingPress || includeBack ? 2 : 1);
   const perPage = PRINT_FORMATS[format].cols * PRINT_FORMATS[format].rows;
 
@@ -82,7 +95,7 @@ export default function Collection() {
   },[navigate]);
 
   const exportPressDeck = async () => {
-    if (!chosenCards.length || exporting) return;
+    if (!chosenCards.length || exporting || !readyToPrint) return;
     setExporting(true);
     setExportingPress(true);
     setProgress(0);
@@ -103,6 +116,7 @@ export default function Collection() {
   };
 
   const exportPrintSheet = async () => {
+    if (!readyToPrint || exporting) return;
     if (!chosenCards.length) {
       toast.error("Seleziona almeno una carta");
       return;
@@ -154,6 +168,7 @@ export default function Collection() {
   const load = useCallback(async (signal) => {
     const cacheKey = JSON.stringify([filter, search.trim()]);
     const cached = cachedCards(owner, cacheKey);
+    setLoadedKey(null);
     if (cached) setCards(cached);
     else setCards([]);
     setLoading(!cached);
@@ -169,6 +184,7 @@ export default function Collection() {
           collectionCache.entries.set(cacheKey, res.data);
         }
         setCards(res.data);
+        setLoadedKey(JSON.stringify([owner,filter,search.trim()]));
       }
     } catch (e) {
       if(!signal.aborted) {
@@ -196,6 +212,9 @@ export default function Collection() {
         </motion.div>
 
         <Button data-testid="collection-gallery" variant="outline" className="mt-4 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/galleria")}>GALLERIA ARTWORK</Button>
+        <Button data-testid="toggle-decks" variant="outline" className="mt-4 ml-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>setDeckPanel(v=>!v)} disabled={exporting}><Layers className="w-4 h-4 mr-2"/> I MIEI MAZZI</Button>
+        {deckPanel&&<PersonalDecksPanel store={deckStore} activeId={activeDeckId} onOpen={openDeck} onPrint={printDeck} onSelect={()=>setSelectMode(true)} onRemoveSelection={()=>setSelected([])} selectedIds={chosenCards.map(c=>c.id)} disabled={exporting||!readyToPrint}/>}
+        {activeDeck&&<div className="mt-4 flex flex-wrap items-center gap-2 text-gold"><strong>MAZZO: {activeDeck.name}</strong><Button type="button" variant="outline" size="sm" onClick={()=>openDeck(null)} disabled={exporting}>MOSTRA TUTTE</Button>{readyToPrint&&filter==="all"&&!search.trim()&&visibleCards.length<activeDeck.cardIds.length&&<p className="w-full text-xs text-muted-foreground">Alcune carte non sono più disponibili nella collezione. La stampa usa soltanto quelle presenti.</p>}</div>}
         <section className="mt-6 border border-gold-deep/40 bg-card/65 p-5 sm:p-6" aria-label="Azioni rapide">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -206,8 +225,8 @@ export default function Collection() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-5 border-t border-border/70 pt-3 font-label text-[10px] tracking-widest text-muted-foreground lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : cards.length}</strong> CARTE</span>
-              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : new Set(cards.map((card) => card.type)).size}</strong> TIPI</span>
+              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : visibleCards.length}</strong> CARTE</span>
+              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : new Set(visibleCards.map((card) => card.type)).size}</strong> TIPI</span>
             </div>
           </div>
           <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-4">
@@ -265,7 +284,7 @@ export default function Collection() {
           <div data-testid="select-hint" className="mt-3 border border-gold-deep/40 bg-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-body text-sm text-foreground/80">
-                Tocca le carte da includere · <span className="text-gold">{selected.length}</span> selezionate
+                Tocca le carte da includere · <span className="text-gold">{chosenCards.length}</span> selezionate
               </span>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" data-testid="select-all-btn" onClick={selectAll}
@@ -294,7 +313,7 @@ export default function Collection() {
               </button>
             </div>
             <div className="border-t border-border/40 pt-3 space-y-2">
-              <Button data-testid="export-press-deck-btn" onClick={exportPressDeck} disabled={exporting || !chosenCards.length} variant="outline"
+              <Button data-testid="export-press-deck-btn" onClick={exportPressDeck} disabled={exporting || !chosenCards.length || !readyToPrint} variant="outline"
                 className="w-full justify-start rounded-none border-gold-deep/50 text-gold font-label text-[11px]">
                 <FileText className="w-4 h-4 mr-2" /> {exportingPress ? `TIPOGRAFIA ${progress}/${totalSteps}` : "ESPORTA MAZZO PER TIPOGRAFIA"}
               </Button>
@@ -302,7 +321,7 @@ export default function Collection() {
             </div>
             <p className="font-body text-xs text-muted-foreground/80 border-t border-border/40 pt-2">
               Il PDF mantiene le dimensioni fisiche selezionate: {PRINT_FORMATS[format].cols}×{PRINT_FORMATS[format].rows} carte per A4.
-              {selected.length < perPage && " Le posizioni non selezionate restano bianche: seleziona altre carte per riempire la griglia."}
+              {chosenCards.length < perPage && " Le posizioni non selezionate restano bianche: seleziona altre carte per riempire la griglia."}
               {includeBack && " Stampa sullo stesso foglio: fronte/retro, lato lungo, scala 100% (dimensioni effettive), senza adattamento alla pagina. Le pagine sono accoppiate e le posizioni dei dorsi speculari; verifica la registrazione della stampante con una prova."}
             </p>
           </div>
@@ -329,11 +348,11 @@ export default function Collection() {
               <p>Collezione temporaneamente non disponibile. Le carte salvate non sono state cancellate.</p>
               <Button onClick={() => setReloadKey((key) => key + 1)} variant="outline" className="mt-3">RIPROVA</Button>
             </div>
-          ) : cards.length === 0 ? (
-            <EmptyState navigate={navigate} search={search} filter={filter} />
+          ) : visibleCards.length === 0 ? (
+            activeDeck?<div className="p-6 border border-gold-deep/40 text-muted-foreground">Nessuna carta nel mazzo con questi filtri. Torna alla collezione, seleziona le carte e aggiungile dal pannello dei mazzi.</div>:<EmptyState navigate={navigate} search={search} filter={filter} />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
-              {cards.map((card, i) => {
+              {visibleCards.map((card, i) => {
                 const isSel = selected.includes(card.id);
                 return (
                   <motion.button
@@ -391,12 +410,12 @@ export default function Collection() {
       </main>
 
       {/* Floating export bar */}
-      {selectMode && selected.length > 0 && (
+      {selectMode && chosenCards.length > 0 && (
         <motion.div
           initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
           className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-card border border-gold-deep px-5 py-3 shadow-2xl shadow-black/60">
-          <span className="font-label text-xs tracking-widest text-gold">{selected.length} SELEZIONATE</span>
-          <Button data-testid="export-sheet-btn" onClick={exportPrintSheet} disabled={exporting}
+          <span className="font-label text-xs tracking-widest text-gold">{chosenCards.length} SELEZIONATE</span>
+          <Button data-testid="export-sheet-btn" onClick={exportPrintSheet} disabled={exporting||!readyToPrint}
             className="rounded-none bg-gold text-obsidian hover:bg-gold-deep font-label text-xs tracking-widest h-9 transition-colors">
             {exporting ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Printer className="w-4 h-4 mr-1.5" />}
             {exporting ? `${progress}/${totalSteps}` : t("exportPdf").toUpperCase()}
