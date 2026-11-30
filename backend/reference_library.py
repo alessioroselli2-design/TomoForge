@@ -1124,7 +1124,7 @@ def _spell_higher_level_from_full_text(source: str) -> str:
     The private manual text itself must not be sent back to card clients.
     """
     match = re.search(
-        r"\b(?:agli|ai|al|a)\s+livelli\s+(?:superiori|pi[uù]\s+alti)\s*[:.]\s*",
+        r"\b(?:agli|ai|al|a)\s+livelli\s+(?:superiori|pi[uù]\s+alti)\s*[:.,]\s*",
         source or "",
         flags=re.IGNORECASE,
     )
@@ -1177,6 +1177,23 @@ def reference_to_card_payload(record: dict) -> dict:
         full_text = record.get("full_text") or ""
         extracted_attributes = _attributes("spell", full_text)
         attributes = {**extracted_attributes, **attributes}
+        # Derive explicit mechanics from the complete record, not the
+        # truncated card description or the name of the spell.
+        evidence = clean_text(full_text)
+        saves = re.findall(r"\b(?:tiro|tiri)\s+(?:di\s+)?salvezza\s+(?:(?:su|di|sulla|in)\s+)?(Forza|Destrezza|Costituzione|Intelligenza|Saggezza|Carisma)\b", evidence, flags=re.I)
+        if len({value.casefold() for value in saves}) == 1:
+            if not any(attributes.get(k) for k in ("tiro_salvezza", "tipo_tiro_salvezza", "caratteristica_tiro_salvezza", "ts", "saving_throw", "salvezza")):
+                attributes["tiro_salvezza"] = saves[0].capitalize()
+            if not any(attributes.get(k) for k in ("esito_ts", "esito_tiro_salvezza", "effetto_tiro_salvezza", "save_success")) and re.search(r"\b(?:tiro|tiri)\s+(?:di\s+)?salvezza\b.{0,220}\b(?:la metà (?:del danno|dei danni|se lo supera)|altrimenti metà danni|per dimezzare|metà dei danni se)\b", evidence, flags=re.I):
+                attributes["esito_ts"] = "metà"
+        damage_type = re.search(r"\b\d+\s*d\s*\d+\s+danni\s+(?:da|di)\s+(fuoco|freddo|acido|fulmine|tuono|veleno|forza|radiosi?|necrotici?|psichici?|perforanti|contundenti|taglienti)\b", evidence, flags=re.I)
+        if damage_type and not any(attributes.get(k) for k in ("tipo_danno", "damage_type", "tipo_di_danno")):
+            attributes["tipo_danno"] = damage_type.group(1).capitalize()
+        # A summoned cloud and its strike radius are different facts.
+        cloud = re.search(r"\bnube\b[^.]{0,80}?\bcilindro\s+del\s+raggio\s+di\s+(\d+(?:[.,]\d+)?)\s*(?:metri|m)\s+e\s+alt[oa]\s+(\d+(?:[.,]\d+)?)\s*(?:metri|m)\b", evidence, flags=re.I)
+        strike = re.search(r"\bogni creatura entro\s+(\d+(?:[.,]\d+)?)\s*(?:metri|m)\s+da quel punto\b", evidence, flags=re.I)
+        if cloud and strike and not any(attributes.get(k) for k in ("area_effetto", "area", "forma_area", "area_di_effetto")):
+            attributes["area_effetto"] = f"Nube r{cloud[1]} h{cloud[2]} m; imp. r{strike[1]} m"
         # Flags belong to the imported rule, not to a manual editor switch.
         # Recognize ritual only in the casting/header section, not in narrative
         # examples about a character performing another ritual.

@@ -1,3 +1,4 @@
+import {SpellNarrativeText} from './SpellNarrativeText';
 import {DynamicCardQR} from "@/components/DynamicCardQR";
 import {FramedArtwork} from "@/components/FramedArtwork";
 import React from 'react';
@@ -53,7 +54,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
       {v.combat.map(item=><Info item={item} kind="combat" key={item.label}/>)}
     </section>
     <section className={`tf-spell-description ${v.damageFormula?'tf-spell-description-with-die':''}`}>
-      <p data-qr-full={v.fullDescription}>{v.description||'La descrizione dell’incantesimo non è presente nel record.'}</p>
+      <SpellNarrativeText key={v.description} value={v.description||'La descrizione dell’incantesimo non è presente nel record.'} full={v.fullDescription}/>
     </section>
     {v.dieAsset&&<div className="tf-spell-damage" data-die={v.damageFormula}
        aria-label={`Danno ${v.damageFormula}`}>

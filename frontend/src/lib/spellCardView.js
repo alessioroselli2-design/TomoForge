@@ -39,7 +39,7 @@ export const spellSchoolAsset = raw => {
 // This parser changes only presentation: imported source remains unmodified.
 export const splitSpellDescription = source => {
  const original=simple(source).replace(/\s+/g,' ').trim();
- const higher=/\b(?:Agli|Ai|Al|A)\s+Livelli\s+(?:Superiori|Pi[uù]\s+Alti)\s*[:.]\s*/i;
+ const higher=/\b(?:Agli|Ai|Al|A)\s+Livelli\s+(?:Superiori|Pi[uù]\s+Alti)\s*[:.,]\s*/i;
  const upcastAt=original.search(higher);
  const upcast=upcastAt<0?'':original.slice(upcastAt).replace(higher,'').trim();
  const unscaled=upcastAt<0?original:original.slice(0,upcastAt).trim();
@@ -92,6 +92,8 @@ const inferredDamageType = text => {
 export const compactSpellUpcast = raw => {
   const text=simple(raw).replace(/\s+/g,' ').trim();
   if(!text)return '';
+  const shorthand=text.match(/\b(?:dann[oi])\s+aument[ao](?:no)?\s+di\s+(\d+d\d+)\s+per\s+ogni\s+(due|2)\s+livell[oi]\s+(?:oltre|sopra)\s+(?:il\s+)?(\d+)/i);
+  if(shorthand)return "+"+shorthand[1]+" danni ogni 2 livelli oltre il "+shorthand[3]+"°";
   const increment=text.match(/\b(?:aumentano|aumenta|incrementano|incrementa)\s+(?:di\s+)?(\d+d(?:4|6|8|10|12|20))\b/i);
   const perLevel=/\bper\s+(?:ogni|ciascun)\s+[^.!?]{0,50}\blivello\b/i.test(text);
   const threshold=text.match(/\b(?:oltre|sopra|superiore)\s+(?:(?:al|a|il|lo|del|di)\s+)?(\d+)\s*[°º]?/i);
@@ -120,7 +122,7 @@ const saveOutcome = (raw,desc) => {
   if (/meta|dimezz|half/.test(s))return 'metà';
   if (/nega|annull|evita|nessun|no effect|negat/.test(s))return 'nega';
   if (s)return shrink(raw,28);
-  if (/tiro\s+salvezza[^.;]{0,75}\b(?:per dimezzare|dimezza)\b/i.test(desc))return 'metà';
+  if (/tiro\s+(?:di\s+)?salvezza[^.;]{0,75}\b(?:per dimezzare|dimezza)\b/i.test(desc)||/\b(?:altrimenti metà danni|metà dei danni se (?:lo supera|riesce))\b/i.test(desc))return 'metà';
   // Infer only when the verified description explicitly states the outcome.
   if (/\b(?:la\s+)?metà(?=\s|[.,;]|$)/i.test(desc)&&/\b(?:tiro\s+(?:salvezza|riuscito|superato)|se\s+lo\s+supera|tiro\s+fallito)\b/i.test(desc))return 'metà';
   if (/\b(?:nessun effetto|non subisce|evita completamente)\b/i.test(desc)&&/tiro\s+salvezza/i.test(desc))return 'nega';
@@ -156,7 +158,7 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
     :attack?`Att. ${shrink(attack,17)}${attackText}`:'—';
   const quickEffect=pick(a,['effetto_rapido','effetto_breve','sintesi_effetto','quick_effect']);
   const area=pick(a,['area_effetto','area','forma_area','area_di_effetto','bersagli','bersaglio','target'])||inferredArea(fullEffect)||'—';
-  const dtype=pick(a,['tipo_danno','damage_type','tipo_di_danno','condizione','effetto_tipo'])||inferredDamageType(fullEffect)||'—';
+  const dtype=pick(a,['tipo_danno','damage_type','tipo_di_danno','condizione','effetto_tipo'])||inferredDamageType(fullEffect)||inferredDamageType(pick(a,['formula_danno','danno','danni','damage']))||'—';
   const damageSource=pick(a,['formula_danno','danno','danni','damage'])||fullEffect;
   const dice=(damageSource.match(/\b\d+d(?:4|6|8|10|12|20)(?:\s*[+-]\s*\d+)?\b/i)||[])[0]?.replace(/\s+/g,'')||'';
   const die= (dice.match(/d(?:4|6|8|10|12|20)/i)||[])[0]?.toLowerCase()||'';
@@ -166,16 +168,18 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
   const footText=compactSpellUpcast(upcast);
   const footTextFull=upcast;
   const castTime=pick(a,['tempo_lancio','tempo_di_lancio','casting_time','azione'])||parsed.fields['tempo di lancio']||'—';
+  const rawRange=pick(a,['gittata','range','raggio_azione'])||parsed.fields.gittata||'—';
+  const range= /^Incantatore\s*\(/i.test(rawRange)&&/^Linea\b/i.test(area)?'Incantatore':rawRange;
   const basics=[
     {label:'Tempo',value:ritual?(castTime==='—'?'Rituale':castTime+' · Rit.'):castTime,icon:'tempo'},
-    {label:'Gittata',value:pick(a,['gittata','range','raggio_azione'])||parsed.fields.gittata||'—',icon:'gittata'},
+    {label:'Gittata',value:range,icon:'gittata'},
     {label:'Durata',value:shownDuration||'—',icon:'durata'},
     {label:'Componenti',value:compactComponents(pick(a,['componenti','components'])||parsed.fields.componenti)||'—',icon:'componenti'},
   ];
   const combat=[
     {label:'TS / Attacco',value:saveOrAttack,icon:'tiro'},
     {label:'Area / Bersaglio',value:shrink(area,37),icon:'area'},
-    {label:'Danno / Effetto',value:shrink(dtype!=='—'?dtype:quickEffect||dice||'—',33),icon:'danno'},
+    {label:'Danno / Effetto',value:shrink(dtype!=='—'&&dtype.replace(/\s+/g,'')!==dice?dtype:(quickEffect&&quickEffect.replace(/\s+/g,'')!==dice?quickEffect:'—'),33),icon:'danno'},
   ];
   return {
     name:simple(card.name)||'Incantesimo',school,

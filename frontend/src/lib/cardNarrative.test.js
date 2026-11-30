@@ -18,3 +18,17 @@ test("lightning puts dimensions and save in the tactical fields",()=>{
 test("does not drop an unrepresented rule",()=>{
  expect(spellNarrative("Infligge 2d6 danni da fuoco se il bersaglio si muove.",{dice:"2d6",damageType:"Fuoco"})).toContain("se il bersaglio si muove");
 });
+
+test("cloud geometry and damage are not repeated, while the source stays intact",()=>{
+ const source="Una nube tempestosa a forma di un cilindro del raggio di 18 metri e alto 3 metri compare sopra l'incantatore.";
+ const v=buildSpellCardView({description:source,attributes:{area_effetto:"Nube r18 h3 m; imp. r1,5 m",danno:"3d10 danni da fulmine",tiro_salvezza:"Destrezza",esito_ts:"metà"}});
+ expect(v.description).toBe("Una nube tempestosa compare sopra l'incantatore.");
+ expect(v.combat[0].value).toBe("TS Des · metà");
+ expect(v.combat[2].value).toBe("Fulmine");
+ expect(v.damageFormula).toBe("3d10");
+ expect(v.fullDescription).toBe(source);
+});
+test("unknown damage type never repeats the die in the effect well",()=>{
+ const v=buildSpellCardView({attributes:{danno:"3d10"}});
+ expect(v.combat[2].value).toBe("—");
+});

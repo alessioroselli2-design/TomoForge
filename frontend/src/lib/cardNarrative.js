@@ -22,6 +22,8 @@ export function spellNarrative(source,{dice="",duration="",damageType="",save=""
   if(!eq(formula,dice)||!eq(damageType,"fulmine")||save!=="Des"||outcome!=="metà"||!area.includes(length)||!area.includes(width)||!upcast.includes(increment))return all;
   return "Un fulmine si sprigiona dall'incantatore e attraversa ciò che incontra lungo una linea.";
  });
+ // Remove a dimensional qualifier only when both dimensions are printed.
+ text=text.replace(/\s+a forma di (?:un|una)\s+cilindro\s+del raggio di\s+(\d+(?:[.,]\d+)?)\s*(?:metri|m)\s+e\s+alt[oa]\s+(\d+(?:[.,]\d+)?)\s*(?:metri|m)\b/gi,(all,r,h)=>area.includes("r"+r+" h"+h)? "":all);
  if(dice&&damageType&&damageType!=="—"){
   const pieces=text.split(/(?<=[.!?])\s+/);
   const kept=pieces.filter(sentence=>{
