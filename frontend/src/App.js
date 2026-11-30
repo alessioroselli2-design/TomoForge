@@ -26,6 +26,7 @@ import { api } from "@/lib/api";
 import { isTemporaryAuthError } from "@/lib/authRead";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import DeploymentBanner from "@/components/DeploymentBanner";
+const ArtworkGalleryPage=React.lazy(()=>import("@/pages/ArtworkGalleryPage"));
 const Collection=React.lazy(()=>import("@/pages/Collection"));
 const CardEditor=React.lazy(()=>import("@/pages/CardEditor"));
 const CardDetail=React.lazy(()=>import("@/pages/CardDetail"));
@@ -81,6 +82,7 @@ function AppRouter() {
       <Route path="/prova-razze" element={<RaceCardPreview />} />
       <Route path="/prova-categorie" element={<CategoryCardPreview />} />
       <Route path="/prova-stampa" element={<PrintPressPreview />} />
+      <Route path="/galleria" element={<Protected><ArtworkGalleryPage /></Protected>} />
       <Route path="/collezione" element={<Protected><Collection /></Protected>} />
       <Route path="/crea" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
       <Route path="/revisioni" element={<Protected><ReferenceReview /></Protected>} />

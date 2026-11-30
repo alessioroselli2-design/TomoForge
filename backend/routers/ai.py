@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import re
 import time
 import uuid
 
@@ -203,12 +204,13 @@ async def generate_image(body: GenerateImageInput, user: User = Depends(require_
         extension = {"image/jpeg": "jpg", "image/webp": "webp", "image/png": "png"}.get(content_type, "png")
         path = f"artwork/{user.user_id}/{uuid.uuid4()}.{extension}"
         logger.info("Artwork bytes available in %.2fs; saving", time.perf_counter() - started)
+        artwork_title = re.sub(r"[^\w -]", "_", (body.name or "")[:80]).strip() or "segmind-generated"
         artwork_path, cleanup_notice = await save_artwork(
             path,
             artwork_data,
             content_type,
             user.user_id,
-            f"segmind-generated.{extension}",
+            f"{artwork_title}.{extension}",
             cleanup=body.cleanup and not body.artwork_context,
             db=db,
         )

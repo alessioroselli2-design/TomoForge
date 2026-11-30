@@ -76,6 +76,7 @@ export default function Navbar() {
                   <BookCheck className="w-4 h-4 mr-2" /> REVISIONI OCR
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem data-testid="nav-gallery" onClick={()=>navigate("/galleria")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold">GALLERIA ARTWORK</DropdownMenuItem>
               <DropdownMenuItem data-testid="nav-logout" onClick={doLogout}
                 className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-crimson">
                 <LogOut className="w-4 h-4 mr-2" /> ESCI DAL TOMO

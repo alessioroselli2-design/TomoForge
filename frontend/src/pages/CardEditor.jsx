@@ -16,6 +16,7 @@ import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
+import { ArtworkGalleryPicker } from "@/components/ArtworkGallery";
 import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
 import { ArtworkFramingControls } from "@/components/ArtworkFramingControls";
 import { defaultArtworkFraming } from "@/lib/artworkFraming";
@@ -1513,6 +1514,7 @@ export default function CardEditor() {
                   {uploading ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Upload className="w-4 h-4 mr-1.5" />}
                   CARICA IMMAGINE
                 </Button>
+                <ArtworkGalleryPicker disabled={genImg || uploading || saving} onSelect={item=>{setImageRun(null);setCard(current=>({...current,artwork_path:item.artwork_path,appearance:{...current.appearance,...defaultArtworkFraming}}));toast.success("Artwork recuperato dalla galleria");}}/>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={onUpload} data-testid="file-input" />
               </div>
               {card.artwork_path && <div className="mt-3 space-y-2"><OriginalArtworkViewer key={card.artwork_path} card={card} /><ArtworkFramingControls card={card} onChange={patch=>setCard(current=>({...current,appearance:{...current.appearance,...patch}}))}/></div>}

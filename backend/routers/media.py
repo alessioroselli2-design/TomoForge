@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 
 from core.auth import get_current_user
 from core.config import MIME_TYPES
@@ -30,3 +30,39 @@ async def download(path: str, user: User = Depends(get_current_user), db: Supaba
     if not record or record["user_id"] != user.user_id:
         raise HTTPException(status_code=404, detail="File non trovato")
     return Response(content=get_object(path), media_type=record.get("content_type", "application/octet-stream"))
+
+@router.get("/artworks")
+async def list_artworks(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(12, ge=1, le=24),
+    user: User = Depends(get_current_user),
+    db: SupabaseDatabase = Depends(get_db),
+):
+    """Private, paged index of existing file records; never download or copy blobs."""
+    rows = await db.files.find({"user_id": user.user_id, "is_deleted": False}).select_fields(
+        "id", "storage_path", "original_filename", "content_type", "created_at"
+    ).sort("created_at", -1).sort("id", -1).to_list(limit + 1, offset=offset)
+    page = [row for row in rows[:limit]
+            if str(row.get("content_type") or "").startswith("image/")
+            and str(row.get("storage_path") or "").startswith(
+                (f"artwork/{user.user_id}/", f"uploads/{user.user_id}/"))]
+    paths = [row["storage_path"] for row in page]
+    titles = {}
+    if paths:
+        linked = await db.cards.find({"user_id": user.user_id, "artwork_path": {"$in": paths}}).select_fields(
+            "id", "name", "artwork_path"
+        ).sort("id", 1).to_list(100)
+        for card in linked:
+            if card.get("name"):
+                titles.setdefault(card["artwork_path"], card["name"])
+    return {
+        "items": [{
+            "id": row["id"], "artwork_path": row["storage_path"],
+            "filename": row.get("original_filename") or "",
+            "created_at": row.get("created_at"),
+            "content_type": row.get("content_type"),
+            "source": "generated" if row["storage_path"].startswith("artwork/") else "uploaded",
+            "card_name": titles.get(row["storage_path"], ""),
+        } for row in page],
+        "next_offset": offset + limit if len(rows) > limit else None,
+    }

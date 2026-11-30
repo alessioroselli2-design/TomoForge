@@ -20,6 +20,11 @@ class SupabaseCursor:
         self.query = query
         self.projection = projection
         self.order_fields: list[tuple[str, bool]] = []
+        self.columns: tuple[str, ...] = ()
+
+    def select_fields(self, *columns: str) -> "SupabaseCursor":
+        self.columns = columns
+        return self
 
     def sort(self, field: str, direction: int) -> "SupabaseCursor":
         self.order_fields.append((field, direction < 0))
@@ -27,7 +32,7 @@ class SupabaseCursor:
 
     async def to_list(self, limit: int, offset: int = 0) -> list[dict]:
         client = self.collection.client
-        statement = client.table(self.collection.name).select("*")
+        statement = client.table(self.collection.name).select(",".join(self.columns) if self.columns else "*")
         statement = self.collection.apply_filters(statement, self.query)
         for field, descending in self.order_fields:
             statement = statement.order(field, desc=descending)
@@ -46,6 +51,11 @@ class MemoryCursor:
         self.rows = rows
         self.projection = projection
         self.order_fields: list[tuple[str, int]] = []
+        self.columns: tuple[str, ...] = ()
+
+    def select_fields(self, *columns: str) -> "MemoryCursor":
+        self.columns = columns
+        return self
 
     def sort(self, field: str, direction: int) -> "MemoryCursor":
         self.order_fields.append((field, direction))
@@ -55,7 +65,7 @@ class MemoryCursor:
         for field, direction in reversed(self.order_fields):
             self.rows.sort(key=lambda row: row.get(field, ""), reverse=direction < 0)
         return [
-            {key: value for key, value in row.items() if not self.projection or self.projection.get(key, 1) != 0}
+            {key: value for key, value in row.items() if (not self.columns or key in self.columns) and (not self.projection or self.projection.get(key, 1) != 0)}
             for row in self.rows[offset:offset + limit]
         ]
 
