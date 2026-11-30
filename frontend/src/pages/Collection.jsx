@@ -70,7 +70,7 @@ export default function Collection() {
   };
 
   const visibleCards=deckCards(cards,activeDeck);
-  const selectAll = () => setSelected(visibleCards.map((c) => c.id));
+  const selectAll = () => {if(!exporting)setSelected(visibleCards.map((c) => c.id));};
 
   const exitSelectMode = () => {
     setSelectMode(false);
@@ -111,7 +111,7 @@ export default function Collection() {
       pdf.save("tomeforge-mazzo-tipografia.pdf");
       toast.success(`PDF tipografia: ${chosenCards.length} carte`);
       exitSelectMode();
-    } catch (e) { toast.error("Generazione mazzo tipografia fallita"); }
+    } catch (e) { toast.error(e?.message?.startsWith("Artwork non disponibile:")?e.message:"Generazione mazzo tipografia fallita"); }
     finally { setExporting(false); setExportingPress(false); setProgress(0); }
   };
 
@@ -158,7 +158,7 @@ export default function Collection() {
       toast.success(`Foglio pronto: ${chosenCards.length} carte`);
       exitSelectMode();
     } catch (e) {
-      toast.error("Generazione foglio fallita");
+      toast.error(e?.message?.startsWith("Artwork non disponibile:")?e.message:"Generazione foglio fallita");
     } finally {
       setExporting(false);
       setProgress(0);
@@ -257,7 +257,7 @@ export default function Collection() {
         <div className="mt-8 flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input data-testid="search-input" value={search} onChange={(e) => setSearch(e.target.value)}
+            <Input data-testid="search-input" value={search} disabled={exporting} onChange={(e) => setSearch(e.target.value)}
               placeholder="Cerca per nome…"
               className="pl-9 bg-input border-border rounded-none font-body focus-visible:ring-gold" />
           </div>
@@ -272,7 +272,7 @@ export default function Collection() {
                 <Printer className="w-4 h-4 mr-1.5" /> {t("printSheet").toUpperCase()}
               </Button>
             ) : (
-              <Button data-testid="print-sheet-cancel" onClick={exitSelectMode} variant="outline"
+              <Button data-testid="print-sheet-cancel" disabled={exporting} onClick={exitSelectMode} variant="outline"
                 className="rounded-none border-border bg-transparent text-muted-foreground hover:text-crimson font-label text-[11px] tracking-widest h-9 transition-colors">
                 <X className="w-4 h-4 mr-1.5" /> ANNULLA
               </Button>
@@ -291,7 +291,7 @@ export default function Collection() {
                   className="rounded-none border-gold-deep/50 bg-transparent text-gold hover:bg-secondary font-label text-[10px] tracking-widest h-8 transition-colors">
                   <CheckCheck className="w-3.5 h-3.5 mr-1" /> {t("selectAll").toUpperCase()}
                 </Button>
-                <Button size="sm" variant="outline" data-testid="deselect-all-btn" onClick={() => setSelected([])}
+                <Button size="sm" variant="outline" data-testid="deselect-all-btn" disabled={exporting} onClick={() => setSelected([])}
                   className="rounded-none border-border bg-transparent text-muted-foreground hover:text-crimson font-label text-[10px] tracking-widest h-8 transition-colors">
                   <X className="w-3.5 h-3.5 mr-1" /> {t("deselectAll").toUpperCase()}
                 </Button>
@@ -329,9 +329,9 @@ export default function Collection() {
 
         {/* Type filters */}
         <div className="mt-4 flex flex-wrap gap-2">
-          <FilterChip active={filter === "all"} onClick={() => setFilter("all")} label="Tutte" testid="filter-all" />
+          <FilterChip active={filter === "all"} onClick={() => {if(!exporting)setFilter("all");}} label="Tutte" testid="filter-all" />
           {CARD_TYPES.map((t) => (
-            <FilterChip key={t.id} active={filter === t.id} onClick={() => setFilter(t.id)} label={t.label} Icon={t.icon} testid={`filter-${t.id}`} />
+            <FilterChip key={t.id} active={filter === t.id} onClick={() => {if(!exporting)setFilter(t.id);}} label={t.label} Icon={t.icon} testid={`filter-${t.id}`} />
           ))}
         </div>
 
@@ -358,6 +358,7 @@ export default function Collection() {
                   <motion.button
                     key={card.id}
                     data-testid={`card-${card.id}`}
+                    disabled={exporting}
                     onClick={() => (selectMode ? toggleSelect(card.id) : navigate(`/carta/${card.id}`))}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}

@@ -11,6 +11,8 @@ import { getBackCrop, frontMasterSlices, drawCutGuides } from "@/lib/cardPrintGe
 import { colorFrontExterior , prepareFrontBackground, paintNativeFrontBackground} from "@/lib/frontExterior";
 import { resolveFrontLayers } from "@/lib/frameColorProof";
 import html2canvas from "html2canvas";
+import { artworkUrl } from "@/lib/api";
+import { waitForExportImage, loadExportArtwork } from "@/lib/exportArtwork";
 import {artworkFraming,artworkPlacement,artworkAmbientColors} from "@/lib/artworkFraming";
 import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
 import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
@@ -23,13 +25,7 @@ const ABILITIES = ["for", "des", "cos", "int", "sag", "car"];
 
 const waitForImages = async (element) => {
   const images = Array.from(element?.querySelectorAll("img") || []);
-  await Promise.all(images.map((img) => {
-    if (img.complete) return Promise.resolve();
-    return new Promise((resolve) => {
-      img.addEventListener("load", resolve, { once: true });
-      img.addEventListener("error", resolve, { once: true });
-    });
-  }));
+  await Promise.all(images.map(img=>waitForExportImage(img)));
 };
 
 // A single data blueprint drives both the interactive card and every physical export.
@@ -584,7 +580,19 @@ export async function renderCardCanvas(element,card,frontLayers){
  const canRender=frontLayers===undefined&&typeof document.createElement("canvas").getContext("2d")?.getImageData==="function";
  frontLayers=await resolveFrontLayers(card?.type,frontLayers,canRender);
  if(frontLayers && frontLayers.type!==card?.type)throw new Error("Master di prova incompatibile con la categoria");
- const canvas=await colorFrontExterior(await renderRawCardCanvas(element,card,frontLayers),card?.type,frontLayers?.trim);
+ const raw=await renderRawCardCanvas(element,card,frontLayers);
+ // A saved artwork must never silently disappear from an export. The DOM
+ // preview may have removed its failed <img> or Safari may have failed to
+ // decode a clone. Recover the original from its authenticated file URL.
+ if(card?.artwork_path && raw.artworkDrawn!==true){
+   try{
+     const original=await loadExportArtwork(artworkUrl(card.artwork_path));
+     raw.artworkDrawn=paintWindowArtwork(raw,original,artworkWindowFor(card.type),card.appearance);
+   }catch{raw.artworkDrawn=false;}
+   if(!raw.artworkDrawn)throw new Error(`Artwork non disponibile: ${card.name||"carta"}. Riprova l'esportazione.`);
+ }
+ const canvas=await colorFrontExterior(raw,card?.type,frontLayers?.trim);
+ canvas.artworkDrawn=raw.artworkDrawn;
  if (["monster","character"].includes(card?.type)) {
    const emblem = getFrontEmblem(card);
    if (emblem) {
