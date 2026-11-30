@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { buildSpellCardView } from "@/lib/spellCardView";
+import { replaceSingleReference } from "@/lib/replaceSingleReference";
 import { Switch } from "@/components/ui/switch"; // used by other card editor controls
 
 const DEFAULT_ATTRS = {
@@ -302,18 +303,7 @@ export default function CardEditor() {
         const res = await api.post(`/library/${requestedReferenceId}/apply`);
         if (!active) return;
         const nextType = res.data.card_type || "custom";
-        setCard((current) => ({
-          ...current,
-          type: nextType,
-          name: res.data.name || current.name,
-          description: res.data.description || current.description,
-          story: res.data.story || current.story,
-          language: res.data.content_language || current.language,
-          attributes: { ...(DEFAULT_ATTRS[nextType] || {}), ...(res.data.attributes || {}) },
-          reference_ids: Array.from(new Set([...(current.reference_ids || []), ...(res.data.reference_ids || [])])),
-          rule_sources: mergeRuleSources(current.rule_sources, [res.data.rule_source]),
-          source_refs: mergeSourceReferences(current.source_refs, res.data.source_refs || []),
-        }));
+        setCard(current=>({...current,...replaceSingleReference(current,res.data,requestedReferenceId,DEFAULT_ATTRS[nextType],nextType)}));
         toast.success("Contenuto della biblioteca pronto per la carta");
       } catch (error) {
         if (active) toast.error(error.response?.data?.detail || "Impossibile preparare il contenuto della biblioteca");
@@ -424,15 +414,8 @@ export default function CardEditor() {
       const res = await api.post(`/library/${spellId}/apply`);
       // Choosing a different spell must not inherit the previous spell's
       // concentration, ritual, duration, damage or upcasting rule.
-      set({
-        name: res.data.name || card.name,
-        description: res.data.description || "",
-        story: res.data.story || "",
-        attributes: { ...DEFAULT_ATTRS.spell, ...(res.data.attributes || {}) },
-        reference_ids: [res.data.reference_id || spellId],
-        rule_sources: [res.data.rule_source].filter(Boolean),
-        source_refs: res.data.source_refs || [],
-      });
+      setCard(current=>({...current,...replaceSingleReference(current,res.data,spellId,DEFAULT_ATTRS.spell,"spell")}));
+      if(card.artwork_path && card.name && card.name!==res.data.name) toast.warning("Illustrazione precedente conservata: cambiala se non corrisponde al nuovo incantesimo.");
       setSpellQuery(res.data.name || "");
       setSpellResults([]);
       toast.success("Incantesimo applicato dal Grimorio privato");
@@ -524,16 +507,8 @@ export default function CardEditor() {
             source_refs: res.data.source_refs || [],
           }]);
       } else {
-        set({
-          name: card.name || res.data.name,
-          description: card.description || res.data.description,
-          story: card.story || res.data.story,
-          attributes: mergeMissingValues(card.attributes, { ...(DEFAULT_ATTRS[card.type] || {}), ...(res.data.attributes || {}) }),
-          reference_ids: referenceIds,
-          rule_sources: ruleSources,
-          source_refs: sourceRefs,
-          language: res.data.content_language || card.language,
-        });
+        setCard(current=>({...current,...replaceSingleReference(current,res.data,referenceId,DEFAULT_ATTRS[current.type])}));
+        if(card.artwork_path && card.name && card.name!==res.data.name) toast.warning("Illustrazione precedente conservata: cambiala se non corrisponde al nuovo contenuto.");
       }
       setReferenceQuery(res.data.name || "");
       setReferenceResults([]);
@@ -1108,7 +1083,7 @@ export default function CardEditor() {
                          key={spell.id}
                          type="button"
                          data-testid={`apply-spell-${spell.id}`}
-                         disabled={applyingSpell === spell.id || spell.is_trusted === false}
+                         disabled={!!applyingSpell || !!applyingReference || genImg || uploading || saving || spell.is_trusted === false}
                          onClick={() => applySpell(spell.id)}
                          className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-secondary disabled:opacity-60"
                        >
@@ -1281,7 +1256,7 @@ export default function CardEditor() {
                           <button
                             type="button"
                             data-testid={`apply-reference-${record.id}`}
-                            disabled={applyingReference === record.id || record.is_trusted === false}
+                            disabled={!!applyingReference || !!applyingSpell || genImg || uploading || saving || record.is_trusted === false}
                             onClick={() => applyReference(record.id)}
                             className="min-w-0 flex-1 text-left disabled:opacity-60"
                           >
@@ -1626,7 +1601,7 @@ export default function CardEditor() {
                )}
              </Accordion>
 
-            <Button data-testid="save-btn" onClick={save} disabled={saving}
+            <Button data-testid="save-btn" onClick={save} disabled={saving || !!applyingReference || !!applyingSpell}
               className="w-full sm:w-auto rounded-none bg-gold text-obsidian hover:bg-gold-deep font-label tracking-widest h-12 px-10 transition-colors">
               {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
               {isEdit ? "SALVA MODIFICHE" : "FORGIA LA CARTA"}

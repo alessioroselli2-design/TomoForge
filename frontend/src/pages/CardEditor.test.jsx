@@ -1020,6 +1020,32 @@ describe("CardEditor review scope", () => {
     expect(applyLabel).not.toContain("BLOCCATO");
   });
 
+  it("replaces a previous spell through the general library without leaving the forge", async () => {
+    api.get.mockImplementation((path,config)=>{
+      if(path==="/library"){
+        const q=config?.params?.q||"";
+        return Promise.resolve({data:{records:[{id:q.startsWith("Palla")?"fireball":"burning",name:q.startsWith("Palla")?"Palla di Fuoco":"Mani Infuocate",reference_type:"spell",is_trusted:true}]}});
+      }
+      return Promise.resolve({data:{}});
+    });
+    api.post.mockImplementation(path=>Promise.resolve({data:path.includes("/fireball/")?{name:"Palla di Fuoco",description:"Esplosione",attributes:{livello:"3",danno:"8d6"},reference_id:"fireball"}:{name:"Mani Infuocate",description:"Cono",attributes:{livello:"1",danno:"3d6"},reference_id:"burning"}}));
+    await act(async()=>{root.render(<MemoryRouter initialEntries={["/crea?type=spell"]}><Routes><Route path="/crea" element={<CardEditor/>}/></Routes></MemoryRouter>);});
+    const input=container.querySelector('[data-testid="reference-search"]');
+    const setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,"value").set;
+    const search=async value=>{
+      await act(async()=>{setter.call(input,value);input.dispatchEvent(new Event("input",{bubbles:true}));});
+      await act(async()=>{await new Promise(resolve=>setTimeout(resolve,420));});
+    };
+    await search("Mani");
+    await act(async()=>{container.querySelector('[data-testid="apply-reference-burning"]').click();});
+    expect(container.querySelector('[data-testid="name-field"]').value).toBe("Mani Infuocate");
+    await search("Palla");
+    await act(async()=>{container.querySelector('[data-testid="apply-reference-fireball"]').click();});
+    expect(container.querySelector('[data-testid="name-field"]').value).toBe("Palla di Fuoco");
+    expect(container.querySelector('[data-testid="desc-field"]').value).toBe("Esplosione");
+    expect(api.post).not.toHaveBeenCalledWith("/cards",expect.anything());
+  });
+
   it("clicking APPLICA on a verified+failed record calls POST /library/{id}/apply and succeeds", async () => {
     api.get.mockImplementation((path) => {
       if (path === "/library/manuals") {

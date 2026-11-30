@@ -283,7 +283,7 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    ctx.font="9px Spectral,Georgia,serif";
    drawWrappedText(ctx,d.value,x,MASTER_REGIONS.detail.y+27,detailW,11,2);
  });
- const desc=(data.type==="class"?data.fullDescription:data.description)||"I dettagli appariranno dopo la selezione di un record.";
+ const desc=(data.type==="class"?data.displayFullDescription:data.description)||"I dettagli appariranno dopo la selezione di un record.";
  if(data.type==="class"){
    // Print exactly the maximum number of complete sentences that fit.
    // No scrollable text and no sentence cut at an arbitrary character count.

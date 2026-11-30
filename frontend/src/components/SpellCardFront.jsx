@@ -1,3 +1,4 @@
+import {SpellNarrativeText} from './SpellNarrativeText';
 import {DynamicCardQR} from "@/components/DynamicCardQR";
 import {FramedArtwork} from "@/components/FramedArtwork";
 import React from 'react';
@@ -14,9 +15,9 @@ const ICONS={tempo:Hourglass,gittata:Crosshair,durata:Clock3,componenti:Shapes,
   tiro:ShieldCheck,area:Scan,danno:Sparkles};
 const Info = ({item,kind}) => {
   const Icon=ICONS[item.icon]||Sparkles;
-  return <div className={`tf-spell-cell tf-spell-cell-${kind}`} title={`${item.label}: ${item.value}`}>
+  return <div className={`tf-spell-cell tf-spell-cell-${kind} tf-spell-cell-${item.icon}`} title={`${item.label}: ${item.value}`}>
     <Icon className="tf-spell-field-icon" size={16} strokeWidth={2.3} aria-hidden="true"/>
-    <div className="tf-spell-cell-copy"><span>{item.label}</span><strong>{item.value}</strong></div>
+    <div className="tf-spell-cell-copy"><span>{item.label}</span><strong data-qr-full={item.value} className={item.icon==="gittata"&&/^incantatore$/i.test(item.value)?"tf-spell-self-range":undefined}>{item.value}</strong></div>
   </div>;
 };
 
@@ -53,7 +54,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
       {v.combat.map(item=><Info item={item} kind="combat" key={item.label}/>)}
     </section>
     <section className={`tf-spell-description ${v.damageFormula?'tf-spell-description-with-die':''}`}>
-      <p data-qr-full={v.description}>{v.description||'La descrizione dell’incantesimo non è presente nel record.'}</p>
+      <SpellNarrativeText key={v.description} value={v.description||'La descrizione dell’incantesimo non è presente nel record.'} full={v.fullDescription}/>
     </section>
     {v.dieAsset&&<div className="tf-spell-damage" data-die={v.damageFormula}
        aria-label={`Danno ${v.damageFormula}`}>
