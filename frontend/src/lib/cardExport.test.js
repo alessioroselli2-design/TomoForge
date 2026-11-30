@@ -404,7 +404,7 @@ describe("card export renderers", () => {
       get src(){return this._src;}
     };
     const element={querySelectorAll:()=>[],querySelector:()=>null};
-    const pdf={addImage:jest.fn(),setDrawColor:jest.fn(),setLineWidth:jest.fn(),line:jest.fn()};
+    const pdf={addImage:jest.fn(),setDrawColor:jest.fn(),setLineWidth:jest.fn(),setLineDashPattern:jest.fn(),line:jest.fn()};
     const canvas=await addPrintSheetCard(pdf,element,{type:"item",name:"Spada",artwork_path:"artwork/a/original.webp"},{x:0,y:0,w:63.5,h:88.9});
     expect(canvas.artworkDrawn).toBe(true);
     expect(canvas.operations.some(op=>op.name==="drawImage"&&op.args[0]?.src?.includes("/files/artwork/a/original.webp"))).toBe(true);
