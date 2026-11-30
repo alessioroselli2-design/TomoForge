@@ -21,3 +21,11 @@ test("invalid storage is not silently replaced",()=>{
  expect(()=>readDecks("a",storage)).toThrow();
  expect(()=>createDeck([],"x"," ")).toThrow();
 });
+
+test("direct add excludes existing cards and retains selection across filters",()=>{
+ const {availableDeckCards,mergeDeckSelection}=require("./personalDecks");
+ const deck={id:"d",name:"Druido",cardIds:["a"]};
+ expect(availableDeckCards([{id:"a"},{id:"b"}],deck)).toEqual([{id:"b"}]);
+ expect(mergeDeckSelection(["b"],[{id:"c"},{id:"b"}])).toEqual(["b","c"]);
+ expect(changeDeck([deck],"d",{add:["b","c","a"]})[0].cardIds).toEqual(["a","b","c"]);
+});

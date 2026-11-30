@@ -25,7 +25,7 @@ export function usePersonalDecks(owner){
  return {decks:state.owner===owner?state.decks:[],ready,error:state.owner===owner&&state.error,update};
 }
 
-export function PersonalDecksPanel({store,activeId,onOpen,onPrint,onSelect,onRemoveSelection,selectedIds,disabled=false}){
+export function PersonalDecksPanel({store,activeId,onOpen,onPrint,onAdd,onSelect,onRemoveSelection,selectedIds,disabled=false}){
  const [name,setName]=React.useState("");
  const [editing,setEditing]=React.useState(null);
  const [rename,setRename]=React.useState("");
@@ -56,8 +56,9 @@ export function PersonalDecksPanel({store,activeId,onOpen,onPrint,onSelect,onRem
       <button type="button" disabled={disabled} onClick={()=>onOpen(deck.id)} className="text-left min-w-0"><strong className="text-gold break-words">{deck.name}</strong><span className="block text-xs text-muted-foreground">{deck.cardIds.length} carte nel mazzo</span></button>
       <div className="flex flex-wrap gap-2">
        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={()=>onOpen(deck.id)}>APRI</Button>
-       <Button type="button" size="sm" variant="outline" data-testid={"print-deck-"+deck.id} disabled={disabled||!deck.cardIds.length} onClick={()=>onPrint(deck)}>STAMPA</Button>
-       {!!selectedIds.length&&<Button type="button" size="sm" variant="outline" disabled={disabled} onClick={()=>{if(store.update(ds=>changeDeck(ds,deck.id,{add:selectedIds})))toast.success("Carte aggiunte al mazzo");}}>AGGIUNGI</Button>}
+       <Button type="button" size="sm" data-testid={"add-deck-"+deck.id} disabled={disabled||!store.ready} onClick={()=>onAdd(deck)} className="bg-gold text-obsidian">+ AGGIUNGI CARTE</Button>
+       <Button type="button" size="sm" variant="outline" data-testid={"print-deck-"+deck.id} disabled={disabled||!deck.cardIds.length} onClick={()=>onPrint(deck)}>STAMPA MAZZO</Button>
+       {!!selectedIds.length&&<Button type="button" size="sm" variant="outline" disabled={disabled} onClick={()=>{if(store.update(ds=>changeDeck(ds,deck.id,{add:selectedIds})))toast.success("Carte aggiunte al mazzo");}}>AGGIUNGI SELEZIONATE</Button>}
        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={()=>{setEditing(deck.id);setRename(deck.name);}}>RINOMINA</Button>
        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={()=>setConfirmId(deck.id)}>ELIMINA</Button>
       </div>

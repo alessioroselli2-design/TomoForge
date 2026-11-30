@@ -8,7 +8,7 @@ import { CARD_TYPES } from "@/lib/cardTypes";
 import Navbar from "@/components/Navbar";
 import { CardFront } from "@/components/TradingCard";
 import {PersonalDecksPanel,usePersonalDecks} from "@/components/PersonalDecks";
-import {deckCards} from "@/lib/personalDecks";
+import {deckCards,changeDeck,availableDeckCards,mergeDeckSelection} from "@/lib/personalDecks";
 import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -51,8 +51,11 @@ export default function Collection() {
   const [filter, setFilter] = useState("all");
   const [deckPanel,setDeckPanel]=useState(false);
   const [activeDeckId,setActiveDeckId]=useState(null);
+  const [addingDeckId,setAddingDeckId]=useState(null);
+  const gridRef=useRef(null);
   const deckStore=usePersonalDecks(owner);
   const activeDeck=deckStore.decks.find(d=>d.id===activeDeckId);
+  const addingDeck=deckStore.decks.find(d=>d.id===addingDeckId);
   const [loadedKey,setLoadedKey]=useState(null);
   const [search, setSearch] = useState("");
   const [selectMode, setSelectMode] = useState(false);
@@ -69,8 +72,8 @@ export default function Collection() {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const visibleCards=deckCards(cards,activeDeck);
-  const selectAll = () => {if(!exporting)setSelected(visibleCards.map((c) => c.id));};
+  const visibleCards=addingDeck?availableDeckCards(cards,addingDeck):deckCards(cards,activeDeck);
+  const selectAll = () => {if(!exporting)setSelected(prev=>addingDeck?mergeDeckSelection(prev,visibleCards):visibleCards.map(c=>c.id));};
 
   const exitSelectMode = () => {
     setSelectMode(false);
@@ -80,9 +83,12 @@ export default function Collection() {
   const chosenCards = visibleCards.filter((c) => selected.includes(c.id));
   const currentKey=JSON.stringify([owner,filter,search.trim()]);
   const readyToPrint=!loading&&!loadFailed&&loadedKey===currentKey;
-  const openDeck=id=>{setActiveDeckId(id);setFilter("all");setSearch("");exitSelectMode();};
+  const openDeck=id=>{setAddingDeckId(null);setActiveDeckId(id);setFilter("all");setSearch("");exitSelectMode();};
+  const startAdd=deck=>{setActiveDeckId(null);setAddingDeckId(deck.id);setFilter("all");setSearch("");setSelected([]);setSelectMode(true);};
+  const confirmAdd=()=>{if(!addingDeck||!selected.length||!readyToPrint)return;const id=addingDeck.id;if(deckStore.update(ds=>changeDeck(ds,id,{add:selected}))){toast.success("Carte aggiunte al mazzo");openDeck(id);}};
+  useEffect(()=>{if(addingDeckId)gridRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[addingDeckId]);
   const printDeck=deck=>{setActiveDeckId(deck.id);setFilter("all");setSearch("");setSelectMode(true);setSelected(deck.cardIds);};
-  useEffect(()=>{setActiveDeckId(null);setSelected([]);setSelectMode(false);},[owner]);
+  useEffect(()=>{setActiveDeckId(null);setAddingDeckId(null);setSelected([]);setSelectMode(false);},[owner]);
   const totalSteps = chosenCards.length * (exportingPress || includeBack ? 2 : 1);
   const perPage = PRINT_FORMATS[format].cols * PRINT_FORMATS[format].rows;
 
@@ -213,9 +219,9 @@ export default function Collection() {
 
         <Button data-testid="collection-gallery" variant="outline" className="mt-4 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/galleria")}>GALLERIA ARTWORK</Button>
         <Button data-testid="toggle-decks" variant="outline" className="mt-4 ml-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>setDeckPanel(v=>!v)} disabled={exporting}><Layers className="w-4 h-4 mr-2"/> I MIEI MAZZI</Button>
-        {deckPanel&&<PersonalDecksPanel store={deckStore} activeId={activeDeckId} onOpen={openDeck} onPrint={printDeck} onSelect={()=>setSelectMode(true)} onRemoveSelection={()=>setSelected([])} selectedIds={chosenCards.map(c=>c.id)} disabled={exporting||!readyToPrint}/>}
+        {deckPanel&&!addingDeck&&<PersonalDecksPanel store={deckStore} activeId={activeDeckId} onOpen={openDeck} onPrint={printDeck} onAdd={startAdd} onSelect={()=>setSelectMode(true)} onRemoveSelection={()=>setSelected([])} selectedIds={chosenCards.map(c=>c.id)} disabled={exporting||!readyToPrint}/>}
         {activeDeck&&<div className="mt-4 flex flex-wrap items-center gap-2 text-gold"><strong>MAZZO: {activeDeck.name}</strong><Button type="button" variant="outline" size="sm" onClick={()=>openDeck(null)} disabled={exporting}>MOSTRA TUTTE</Button>{readyToPrint&&filter==="all"&&!search.trim()&&visibleCards.length<activeDeck.cardIds.length&&<p className="w-full text-xs text-muted-foreground">Alcune carte non sono più disponibili nella collezione. La stampa usa soltanto quelle presenti.</p>}</div>}
-        <section className="mt-6 border border-gold-deep/40 bg-card/65 p-5 sm:p-6" aria-label="Azioni rapide">
+        {!addingDeck&&<section className="mt-6 border border-gold-deep/40 bg-card/65 p-5 sm:p-6" aria-label="Azioni rapide">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="font-label text-[10px] tracking-[0.25em] text-gold/70">IL LABORATORIO DEL TOMO</p>
@@ -251,9 +257,10 @@ export default function Collection() {
               <Printer className="h-5 w-5 text-gold transition-transform group-hover:-translate-y-1" />
             </button>
           </div>
-        </section>
+        </section>}
 
                 {/* Controls */}
+        {addingDeck&&<div ref={gridRef} className="mt-6 scroll-mt-24 border border-gold-deep/50 bg-card p-4 space-y-3" data-testid="deck-add-mode"><h2 className="font-heading text-xl text-gold">Aggiungi carte a {addingDeck.name}</h2><p className="text-sm text-muted-foreground">Tocca le carte da aggiungere. Puoi cambiare categoria o cercare per nome senza perdere la selezione. Le carte già nel mazzo non sono mostrate.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>openDeck(addingDeck.id)}>ANNULLA</Button><Button type="button" data-testid="confirm-deck-add-top" disabled={!selected.length||!readyToPrint} onClick={confirmAdd} className="bg-gold text-obsidian">CONFERMA AGGIUNTA ({selected.length})</Button></div></div>}
         <div className="mt-8 flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -261,7 +268,7 @@ export default function Collection() {
               placeholder="Cerca per nome…"
               className="pl-9 bg-input border-border rounded-none font-body focus-visible:ring-gold" />
           </div>
-          <div className="flex items-center gap-2">
+          {!addingDeck&&<div className="flex items-center gap-2">
             <Button data-testid="collection-create" onClick={() => navigate("/crea")}
               className="rounded-none bg-gold text-obsidian hover:bg-gold-deep font-label text-[11px] tracking-widest h-9 transition-colors">
               <Plus className="w-4 h-4 mr-1.5" /> NUOVA CARTA
@@ -277,10 +284,11 @@ export default function Collection() {
                 <X className="w-4 h-4 mr-1.5" /> ANNULLA
               </Button>
             )}
-          </div>
+          </div>}
         </div>
 
-        {selectMode && (
+        {addingDeck&&<div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={!readyToPrint} onClick={selectAll}>SELEZIONA TUTTE VISIBILI</Button><Button size="sm" variant="outline" onClick={()=>setSelected([])}>AZZERA SELEZIONE</Button></div>}
+        {selectMode && !addingDeck && (
           <div data-testid="select-hint" className="mt-3 border border-gold-deep/40 bg-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-body text-sm text-foreground/80">
@@ -349,7 +357,7 @@ export default function Collection() {
               <Button onClick={() => setReloadKey((key) => key + 1)} variant="outline" className="mt-3">RIPROVA</Button>
             </div>
           ) : visibleCards.length === 0 ? (
-            activeDeck?<div className="p-6 border border-gold-deep/40 text-muted-foreground">Nessuna carta nel mazzo con questi filtri. Torna alla collezione, seleziona le carte e aggiungile dal pannello dei mazzi.</div>:<EmptyState navigate={navigate} search={search} filter={filter} />
+            addingDeck?<div className="p-6 border border-gold-deep/40 text-muted-foreground">Nessun’altra carta da aggiungere con questi filtri.</div>:activeDeck?<div className="p-6 border border-gold-deep/40 text-muted-foreground">Nessuna carta nel mazzo con questi filtri. Torna alla collezione, seleziona le carte e aggiungile dal pannello dei mazzi.</div>:<EmptyState navigate={navigate} search={search} filter={filter} />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
               {visibleCards.map((card, i) => {
@@ -358,7 +366,8 @@ export default function Collection() {
                   <motion.button
                     key={card.id}
                     data-testid={`card-${card.id}`}
-                    disabled={exporting}
+                    disabled={exporting||!!addingDeck&&!readyToPrint}
+                    aria-pressed={selectMode?isSel:undefined}
                     onClick={() => (selectMode ? toggleSelect(card.id) : navigate(`/carta/${card.id}`))}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -411,7 +420,8 @@ export default function Collection() {
       </main>
 
       {/* Floating export bar */}
-      {selectMode && chosenCards.length > 0 && (
+      {addingDeck&&selected.length>0&&<div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-card border border-gold-deep p-3 shadow-xl"><Button data-testid="confirm-deck-add" disabled={!readyToPrint} onClick={confirmAdd} className="bg-gold text-obsidian whitespace-nowrap">CONFERMA AGGIUNTA ({selected.length})</Button></div>}
+      {selectMode && !addingDeck && chosenCards.length > 0 && (
         <motion.div
           initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
           className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 bg-card border border-gold-deep px-5 py-3 shadow-2xl shadow-black/60">
@@ -426,7 +436,7 @@ export default function Collection() {
 
       {/* Off-screen render of selected cards for capture */}
       <div ref={sheetContainerRef} style={{ position: "fixed", left: -99999, top: 0 }} aria-hidden="true">
-        {chosenCards.map((card) => (
+        {!addingDeck&&chosenCards.map((card) => (
           <div key={card.id}>
             <div ref={(el) => { if (el) cardRefs.current[card.id] = el; }} style={{ width: 340, height: 476, marginBottom: 8 }}>
               <CardFront card={card} exportMode />

@@ -32,3 +32,12 @@ export function deckCards(cards,deck){
  const lookup=new Map(cards.map(c=>[c.id,c]));
  return deck.cardIds.map(id=>lookup.get(id)).filter(Boolean);
 }
+
+ // Only cards not already in the target deck can be added.
+ export function availableDeckCards(cards,deck){
+  const existing=new Set(deck?.cardIds||[]);
+  return cards.filter(card=>!existing.has(card.id));
+ }
+ export function mergeDeckSelection(previous,visible){
+  return Array.from(new Set([...previous,...visible.map(card=>card.id)]));
+ }
