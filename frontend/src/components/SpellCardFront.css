@@ -137,3 +137,13 @@
 
 /* Complete sentences are measured by SpellNarrativeText, never CSS ellipses. */
 .tf-spell-description p{display:block;-webkit-line-clamp:unset;line-clamp:unset;}
+
+/* The printed second well starts just left of its engraved divider.
+   Inset its crosshair and keep the full self-range word on one line.
+   Container-relative sizes remain proportional in preview and export. */
+.tf-spell-basic-grid .tf-spell-cell-gittata{padding-inline-start:2.4cqw;padding-inline-end:1cqw;gap:.7cqw;}
+.tf-spell-cell-gittata .tf-spell-field-icon{width:3.4cqw;height:3.4cqw;}
+.tf-spell-basic-grid .tf-spell-cell-copy strong.tf-spell-self-range{
+ display:block;white-space:nowrap;overflow-wrap:normal;word-break:normal;
+ font-size:1.95cqw;line-height:1.12;max-width:100%;
+}

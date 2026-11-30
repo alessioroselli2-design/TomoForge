@@ -171,3 +171,18 @@ describe('compact upcasting and automatic ritual/concentration',()=>{
   expect(plain.basics[2].value).toBe('Istantanea');
  });
 });
+
+describe('spell timing and range well legibility',()=>{
+ it('normalizes the imported bonus-action terminology without changing an ordinary action',()=>{
+  const view=buildSpellCardView({attributes:{tempo_lancio:'1 azione aggiuntiva',gittata:'Incantatore'}});
+  expect(view.basics[0].value).toBe('1 azione bonus');
+  expect(view.basics[1].value).toBe('Incantatore');
+  expect(buildSpellCardView({attributes:{tempo_lancio:'1 azione'}}).basics[0].value).toBe('1 azione');
+ });
+ it('keeps the range icon inset and the self-range word unbroken in the shared renderer',()=>{
+  const css=readFileSync(resolve(__dirname,'../components/SpellCardFront.css'),'utf8');
+  expect(css).toContain('.tf-spell-basic-grid .tf-spell-cell-gittata{padding-inline-start:2.4cqw');
+  expect(css).toContain('white-space:nowrap;overflow-wrap:normal;word-break:normal');
+  expect(css).toContain('font-size:1.95cqw');
+ });
+});

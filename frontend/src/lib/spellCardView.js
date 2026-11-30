@@ -167,7 +167,8 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
   const footTitle=upcast?'Aumento di livello':'';
   const footText=compactSpellUpcast(upcast);
   const footTextFull=upcast;
-  const castTime=pick(a,['tempo_lancio','tempo_di_lancio','casting_time','azione'])||parsed.fields['tempo di lancio']||'—';
+  const rawCastTime=pick(a,['tempo_lancio','tempo_di_lancio','casting_time','azione'])||parsed.fields['tempo di lancio']||'—';
+  const castTime=rawCastTime.replace(/\bazione\s+aggiuntiva\b/gi,'azione bonus');
   const rawRange=pick(a,['gittata','range','raggio_azione'])||parsed.fields.gittata||'—';
   const range= /^Incantatore\s*\(/i.test(rawRange)&&/^Linea\b/i.test(area)?'Incantatore':rawRange;
   const basics=[
