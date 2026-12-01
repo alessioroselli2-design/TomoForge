@@ -52,7 +52,7 @@ const fieldLabel = (field) => ({
 
 const displayValue = (value) => {
   if (value === undefined || value === null || value === "") return "—";
-  if (Array.isArray(value)) return value.map((entry) => (typeof entry === "object" ? entry.nome || entry.name || "voce" : entry)).join(", ") || "—";
+  if (Array.isArray(value)) return value.map((entry) => (entry && typeof entry === "object" ? entry.nome || entry.name || (entry.livello!==undefined&&entry.totale!==undefined?`Liv. ${entry.livello}: ${entry.totale} slot`:"voce") : entry)).join(", ") || "—";
   return String(value);
 };
 
@@ -64,7 +64,7 @@ const ValueList = ({ title, values, empty = "Nessun dato inserito." }) => (
         {values.map((item, index) => (
           <li key={`${String(item)}-${index}`} className="tf-wrap-anywhere border-l-2 border-gold-deep/60 pl-3 font-body text-sm leading-relaxed text-foreground/90">
             {typeof item === "object"
-              ? <><strong className="text-gold">{item.nome || item.name || "Voce"}</strong>{item.descrizione || item.description ? ` — ${item.descrizione || item.description}` : ""}</>
+              ? <><strong className="text-gold">{item.nome || item.name || "Voce"}</strong>{item.livello ? ` (liv. ${item.livello})` : ""}{item.descrizione || item.description ? ` — ${item.descrizione || item.description}` : ""}{item.source_refs?.length>0&&<span className="block text-xs text-muted-foreground mt-1">{item.source_refs.map(ref=>`${ref.source_title||ref.filename||"Manuale"} p.${ref.page||ref.physical_page_start||"?"}`).join(" · ")}</span>}</>
               : item}
           </li>
         ))}
@@ -82,6 +82,8 @@ export default function CharacterSheet() {
   const [completing, setCompleting] = useState(false);
   const [libraryNotice, setLibraryNotice] = useState("");
   const [manualPreview, setManualPreview] = useState(null);
+  const [completionNotice,setCompletionNotice]=useState("");
+  const manualPreviewRef=useRef(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [previewingManual, setPreviewingManual] = useState(false);
   const [gameDraft,setGameDraft]=useState(null);
@@ -107,6 +109,7 @@ export default function CharacterSheet() {
   useEffect(() => { setGameDraft(null);setGameConflict(false);load(); }, [load]);
   useEffect(()=>{if(!gameDraft)return;const warn=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[gameDraft]);
 
+  useEffect(()=>{if(manualPreview)manualPreviewRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[manualPreview]);
   const attributes = card?.attributes || {};
   const gameAttributes={...attributes,...(gameDraft||{})};
   const gameDirty=gameDraft!==null;
@@ -169,7 +172,6 @@ export default function CharacterSheet() {
   ].filter(Boolean).join(" · ");
   const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
-  const trustedLinkedRecords = linkedRecords.filter((record) => record.is_trusted !== false);
 
   const changeGame=patch=>{if(saveLock.current||gameConflict||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
   const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");}finally{saveLock.current=false;setGameSaving(false);}};
@@ -179,14 +181,17 @@ export default function CharacterSheet() {
   const previewManualCompletion = async () => {
     if(gameLocked)return;
     setPreviewingManual(true);
+    setCompletionNotice("");
     try {
       const { data } = await api.get(`/cards/${id}/manual-completion-preview`);
       if (!(data.changes || []).length) {
+        setCompletionNotice("Nessun nuovo dato certo disponibile. I valori già compilati non vengono sovrascritti.");
         toast.message("Non ci sono nuovi dati certi da applicare dai manuali disponibili");
         return;
       }
       setManualPreview(data);
     } catch (error) {
+      setCompletionNotice("Impossibile calcolare l’aggiornamento. Riprova con la connessione attiva.");
       toast.error(error.response?.data?.detail || "Impossibile calcolare l’aggiornamento dai manuali");
     } finally {
       setPreviewingManual(false);
@@ -200,6 +205,7 @@ export default function CharacterSheet() {
       const { data } = await api.post(`/cards/${id}/manual-completion`, { version: manualPreview.version });
       setCard(data);
       setManualPreview(null);
+      setCompletionNotice("Completamento applicato. PF, slot già configurati e scelte manuali sono rimasti protetti.");
       toast.success("Applicati i dati certi: tiri, PF e scelte restano protetti");
     } catch (error) {
       if (error.response?.status === 409) {
@@ -379,11 +385,12 @@ export default function CharacterSheet() {
             </div>
             <div className="flex items-center gap-2">
               {loadingLinks && <Loader2 className="h-4 w-4 animate-spin text-sky-200" />}
-              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={gameLocked || loadingLinks || completing || previewingManual || !trustedLinkedRecords.length} className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
+              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={gameLocked || loadingLinks || completing || previewingManual } className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
                 {(completing || previewingManual) ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <BookOpen className="mr-1 h-3 w-3" />} COMPLETA DAI MANUALI
               </Button>
             </div>
           </div>
+          {completionNotice&&<p role="status" className="mt-3 border border-sky-700/50 p-3 text-sm text-sky-100">{completionNotice}</p>}
           {linkedRecords.length ? (
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {linkedRecords.map((record) => (
@@ -417,7 +424,7 @@ export default function CharacterSheet() {
         </section>
 
         {manualPreview && (
-          <section data-testid="manual-update-preview" className="no-print mt-6 border border-sky-600/65 bg-sky-950/25 p-5">
+          <section ref={manualPreviewRef} data-testid="manual-update-preview" className="no-print scroll-mt-24 mt-6 border border-sky-600/65 bg-sky-950/25 p-5">
             <p className="font-label text-[10px] tracking-[0.2em] text-sky-200">ANTEPRIMA AGGIORNAMENTO NORMATIVO</p>
             <h2 className="mt-1 font-heading text-2xl text-foreground">Verifica cosa cambierà</h2>
             <p className="mt-1 font-body text-xs leading-relaxed text-muted-foreground">
@@ -432,7 +439,7 @@ export default function CharacterSheet() {
                   <span className="text-foreground">{displayValue(change.after)}</span>
                   {change.rule_source && (
                     <span className="mt-1 block text-sky-100/75">
-                      Fonte verificata per {change.rule_source.name}: {(change.rule_source.source_refs || []).map((ref) => `${ref.filename || "Manuale"} p.${ref.page || "?"}`).join(" · ")}
+                      {change.rule_source.derived_rule||"Fonte verificata"} · {change.rule_source.name}: {(change.rule_source.source_refs || []).map((ref) => `${ref.filename || "Manuale"} p.${ref.page || "?"}`).join(" · ")}
                     </span>
                   )}
                 </li>

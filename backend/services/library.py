@@ -426,7 +426,8 @@ def translate_spanish_reference_batch(records: list[dict]) -> tuple[dict[str, di
 
 
 async def private_reference_records(
-    user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False, reference_ids: set[str] | None = None
+    user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False, reference_ids: set[str] | None = None,
+    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None
 ) -> list[dict]:
     """Return the owner's references without silent PostgREST result truncation.
 
@@ -453,6 +454,13 @@ async def private_reference_records(
                 ))
             return records
         query["id"] = {"$in": ids}
+    if normalized_names is not None:
+        if not normalized_names:
+            return []
+        query["normalized_name"] = {"$in": sorted(normalized_names)}
+    if attribute_equals and isinstance(collection, SupabaseCollection):
+        key, value = attribute_equals
+        query[f"attributes->>{key}"] = value
     page_size = 500
     records: list[dict] = []
     try:
@@ -468,6 +476,9 @@ async def private_reference_records(
                 )
             records.extend(page)
             if len(page) < page_size:
+                if attribute_equals and not isinstance(collection, SupabaseCollection):
+                    key, value = attribute_equals
+                    return [record for record in records if (record.get("attributes") or {}).get(key) == value]
                 return records
     except Exception as exc:
         if "private_reference_records" in str(exc):

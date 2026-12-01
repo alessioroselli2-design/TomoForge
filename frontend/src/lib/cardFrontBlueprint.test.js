@@ -289,3 +289,9 @@ describe("subclass uses the approved class presentation",()=>{
   expect(bp.emblem.src).toBe("/emblemi/classi-hd/cls-05-guerriero-hd.png");
  });
 });
+
+test("character card uses combat values instead of repeating class and level",()=>{
+ const front=buildFrontBlueprint({type:"character",attributes:{classe:"Druido",livello:"6",classe_armatura:"13",punti_ferita:"40",cd_incantesimi:"15"}});
+ expect(front.highlights.map(({label,value})=>[label,value])).toEqual([["CA","13"],["PF","40"],["CD Inc.","15"]]);
+ expect(front.subtitle).toContain("Druido");
+});

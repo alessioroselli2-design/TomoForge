@@ -384,15 +384,18 @@ async def manual_completion_preview_for_card(card: dict, user_id: str, *, db=Non
     )
     records: list[dict] = []
     seen_ids: set[str] = set()
-    available = await private_reference_records(user_id, db=db)
+    from services.character_rules import casting_defaults, eligible_subclass_features, SUBCLASS_KEYS
     linked_ids = set(card.get("reference_ids") or [])
-    if linked_ids:
-        records = [
-            record for record in available
-            if record.get("id") in linked_ids and reference_is_trusted(record)
-        ]
-        seen_ids = {record["id"] for record in records}
-    for query, allowed_types in (() if linked_ids else lookups):
+    linked = await private_reference_records(user_id, db=db, reference_ids=linked_ids) if linked_ids else []
+    # Resolve saved identity even when other links are already attached. Do not scan the spell/monster catalogue.
+    names = {normalize_reference_name(str(query or "")) for query, _ in lookups}
+    names.discard("")
+    available = await private_reference_records(
+        user_id, db=db, reference_types={"class", "subclass", "race", "subrace"}, normalized_names=names,
+    )
+    records = [record for record in linked if reference_is_trusted(record)]
+    seen_ids = {record["id"] for record in records}
+    for query, allowed_types in lookups:
         normalized_query = normalize_reference_name(str(query or ""))
         if not normalized_query:
             continue
@@ -405,6 +408,22 @@ async def manual_completion_preview_for_card(card: dict, user_id: str, *, db=Non
             ):
                 records.append(record)
                 seen_ids.add(record["id"])
+    # Resolve only the saved subclass, with its exact parent class and attained level.
+    cls_name = normalize_reference_name(str(attributes.get("classe") or ""))
+    subclass_name = normalize_reference_name(str(attributes.get("sottoclasse") or ""))
+    from services.character_rules import feature_parent, CLASS_KEYS
+    subclasses = [r for r in records if r.get("reference_type") == "subclass"
+                  and r.get("normalized_name") == subclass_name
+                  and feature_parent(r, CLASS_KEYS) == cls_name]
+    feature_candidates = {}
+    for subclass in subclasses:
+        for key in SUBCLASS_KEYS:
+            for feature in await private_reference_records(
+                user_id, db=db, reference_types={"class_feature"}, attribute_equals=(key, subclass["name"]),
+            ):
+                if reference_is_trusted(feature):
+                    feature_candidates[feature["id"]] = feature
+    features = eligible_subclass_features(list(feature_candidates.values()), attributes)
     completed = copy.deepcopy(attributes)
     field_sources: dict[str, dict] = {}
     for record in records:
@@ -412,6 +431,40 @@ async def manual_completion_preview_for_card(card: dict, user_id: str, *, db=Non
             if _is_empty_card_value(completed.get(field)) and not _is_empty_card_value(value):
                 completed[field] = copy.deepcopy(value)
                 field_sources[field] = reference_rule_source(record)
+    # Derived mechanics are suggestions from a trusted 2014 class, not a copied slot table from OCR.
+    for record in records:
+        if record.get("reference_type") != "class":
+            continue
+        for field, value in casting_defaults(completed, record).items():
+            if _is_empty_card_value(completed.get(field)) and not _is_empty_card_value(value):
+                completed[field] = copy.deepcopy(value)
+                field_sources[field] = reference_rule_source(record)
+                field_sources[field]["derived_rule"] = "D&D Basic Rules 2014 — progressione e formule"
+                field_sources[field]["rules_url"] = "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes"
+    if features:
+        original = completed.get("abilita_sottoclasse")
+        entries = copy.deepcopy(original) if isinstance(original, list) else ([original] if original else [])
+        existing_ids = {entry.get("reference_id") for entry in entries if isinstance(entry, dict)}
+        def entry_name(entry):
+            return normalize_reference_name(str((entry.get("nome") or entry.get("name") or "") if isinstance(entry, dict) else entry))
+        existing_names = {entry_name(entry) for entry in entries}
+        for feature in features:
+            name = normalize_reference_name(feature["name"])
+            if feature["id"] in existing_ids or any(n == name or n.startswith(name + " ") for n in existing_names):
+                continue
+            attrs = feature.get("attributes") or {}
+            description = feature.get("description") or ""
+            benefits = attrs.get("benefici")
+            if isinstance(benefits, list) and all(isinstance(item, str) for item in benefits):
+                description = "\n".join(benefits) or description
+            entries.append({"reference_id": feature["id"], "nome": feature["name"],
+                            "descrizione": description, "livello": attrs.get("livello"),
+                            "source_refs": copy.deepcopy(feature.get("source_refs") or [])})
+            existing_names.add(name)
+        if entries != original:
+            completed["abilita_sottoclasse"] = entries
+            field_sources["abilita_sottoclasse"] = reference_rule_source(subclasses[0])
+    records.extend(feature for feature in features if feature["id"] not in seen_ids)
     changes = [
         {
             "field": field,
