@@ -47,6 +47,7 @@ export const ATTR_LABELS = {
   caratteristica_incantatore: "Caratteristica da incantatore", modificatore_incantatore: "Modificatore da incantatore",
   bonus_attacco_incantesimi: "Bonus di attacco con incantesimi", denari: "Denari", sintonia: "Sintonia",
   pf_attuali: "PF attuali", pf_temporanei: "PF temporanei", dadi_vita: "Dadi vita", ispirazione: "Ispirazione",
+  risorse_gioco: "Risorse di gioco", recupero: "Recupero",
   slot_incantesimi: "Slot incantesimi", nome: "Nome", descrizione: "Descrizione",
   totale: "Totale", usati: "Usati",
 };

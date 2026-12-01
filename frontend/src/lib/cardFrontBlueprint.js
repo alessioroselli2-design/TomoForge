@@ -31,7 +31,7 @@ const KEYS = {
   weapon: [["danno", "danni", "Danno"], ["tipo_danno", "categoria", "Tipo"], ["proprieta", "proprietà", "Proprietà"]],
   armor: [["classe_armatura", "ca", "CA"], ["forza_minima", "forza", "Forza"], ["categoria", "tipo", "Tipo"]],
   item: [["rarita", "rarità", "Rarità"], ["sintonia", "richiede_sintonia", "Sintonia"], ["categoria", "tipo", "Tipo"]],
-  character: [["classe", "class", "Classe"], ["livello", "level", "Liv."], ["classe_armatura", "ca", "CA"]],
+  character: [["classe_armatura", "ca", "CA"], ["punti_ferita", "pf", "PF"], ["cd_incantesimi", "spell_save_dc", "CD Inc."]],
   custom: [["livello", "level", "Liv."], ["categoria", "tipo", "Tipo"]],
 };
 const DETAIL_KEYS = {

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, FileText, Loader2, Pencil, Printer, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import Navbar from "@/components/Navbar";
+import CharacterPlayPanel from "@/components/CharacterPlayPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { Button } from "@/components/ui/button";
 
@@ -51,7 +52,7 @@ const fieldLabel = (field) => ({
 
 const displayValue = (value) => {
   if (value === undefined || value === null || value === "") return "—";
-  if (Array.isArray(value)) return value.map((entry) => (typeof entry === "object" ? entry.nome || entry.name || "voce" : entry)).join(", ") || "—";
+  if (Array.isArray(value)) return value.map((entry) => (entry && typeof entry === "object" ? entry.nome || entry.name || (entry.livello!==undefined&&entry.totale!==undefined?`Liv. ${entry.livello}: ${entry.totale} slot`:"voce") : entry)).join(", ") || "—";
   return String(value);
 };
 
@@ -63,7 +64,7 @@ const ValueList = ({ title, values, empty = "Nessun dato inserito." }) => (
         {values.map((item, index) => (
           <li key={`${String(item)}-${index}`} className="tf-wrap-anywhere border-l-2 border-gold-deep/60 pl-3 font-body text-sm leading-relaxed text-foreground/90">
             {typeof item === "object"
-              ? <><strong className="text-gold">{item.nome || item.name || "Voce"}</strong>{item.descrizione || item.description ? ` — ${item.descrizione || item.description}` : ""}</>
+              ? <><strong className="text-gold">{item.nome || item.name || "Voce"}</strong>{item.livello ? ` (liv. ${item.livello})` : ""}{item.descrizione || item.description ? ` — ${item.descrizione || item.description}` : ""}{item.source_refs?.length>0&&<span className="block text-xs text-muted-foreground mt-1">{item.source_refs.map(ref=>`${ref.source_title||ref.filename||"Manuale"} p.${ref.page||ref.physical_page_start||"?"}`).join(" · ")}</span>}</>
               : item}
           </li>
         ))}
@@ -81,8 +82,14 @@ export default function CharacterSheet() {
   const [completing, setCompleting] = useState(false);
   const [libraryNotice, setLibraryNotice] = useState("");
   const [manualPreview, setManualPreview] = useState(null);
+  const [completionNotice,setCompletionNotice]=useState("");
+  const manualPreviewRef=useRef(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [previewingManual, setPreviewingManual] = useState(false);
+  const [gameDraft,setGameDraft]=useState(null);
+  const [gameSaving,setGameSaving]=useState(false);
+  const [gameConflict,setGameConflict]=useState(false);
+  const saveLock=useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -99,9 +106,16 @@ export default function CharacterSheet() {
     }
   }, [id, navigate]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setGameDraft(null);setGameConflict(false);load(); }, [load]);
+  useEffect(()=>{if(!gameDraft)return;const warn=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[gameDraft]);
 
+  useEffect(()=>{if(manualPreview)manualPreviewRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[manualPreview]);
   const attributes = card?.attributes || {};
+  const gameAttributes={...attributes,...(gameDraft||{})};
+  const gameDirty=gameDraft!==null;
+  const gameLocked=gameDirty||gameSaving||gameConflict;
+  const savedCardId=card?.id;
+  const linkedIdsKey=JSON.stringify(card?.reference_ids||[]);
   const lookups = useMemo(() => [
     { query: attributes.classe, types: "class,subclass,class_feature" },
     { query: attributes.sottoclasse, types: "subclass,class_feature" },
@@ -110,14 +124,14 @@ export default function CharacterSheet() {
   ].filter((entry) => String(entry.query || "").trim()), [attributes.classe, attributes.sottoclasse, attributes.razza, attributes.sottorazza]);
 
   useEffect(() => {
-    if (!card || (!lookups.length && !(card.reference_ids || []).length)) {
+    const linkedIds=JSON.parse(linkedIdsKey);
+    if (!savedCardId || (!lookups.length && !linkedIds.length)) {
       setLinkedRecords([]);
       setLibraryNotice("");
       return;
     }
     let active = true;
     setLoadingLinks(true);
-    const linkedIds = card.reference_ids || [];
     const requests = linkedIds.length
       ? linkedIds.map((referenceId) => api.get(`/library/${referenceId}`))
       : lookups.map((entry) => api.get("/library", {
@@ -143,7 +157,7 @@ export default function CharacterSheet() {
       })
       .finally(() => { if (active) setLoadingLinks(false); });
     return () => { active = false; };
-  }, [card, lookups]);
+  }, [savedCardId, linkedIdsKey, lookups]);
 
   if (!card) {
     return (
@@ -158,18 +172,26 @@ export default function CharacterSheet() {
   ].filter(Boolean).join(" · ");
   const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
-  const trustedLinkedRecords = linkedRecords.filter((record) => record.is_trusted !== false);
 
+  const changeGame=patch=>{if(saveLock.current||gameConflict||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
+  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");}finally{saveLock.current=false;setGameSaving(false);}};
+  const discardGame=()=>{if(!window.confirm("Annullare le modifiche non salvate della sessione?"))return;setGameDraft(null);};
+  const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
+  const leaveGame=path=>{if(gameSaving)return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
   const previewManualCompletion = async () => {
+    if(gameLocked)return;
     setPreviewingManual(true);
+    setCompletionNotice("");
     try {
       const { data } = await api.get(`/cards/${id}/manual-completion-preview`);
       if (!(data.changes || []).length) {
+        setCompletionNotice("Nessun nuovo dato certo disponibile. I valori già compilati non vengono sovrascritti.");
         toast.message("Non ci sono nuovi dati certi da applicare dai manuali disponibili");
         return;
       }
       setManualPreview(data);
     } catch (error) {
+      setCompletionNotice("Impossibile calcolare l’aggiornamento. Riprova con la connessione attiva.");
       toast.error(error.response?.data?.detail || "Impossibile calcolare l’aggiornamento dai manuali");
     } finally {
       setPreviewingManual(false);
@@ -177,12 +199,13 @@ export default function CharacterSheet() {
   };
 
   const completeFromManuals = async () => {
-    if (!manualPreview) return;
+    if (!manualPreview||gameLocked) return;
     setCompleting(true);
     try {
       const { data } = await api.post(`/cards/${id}/manual-completion`, { version: manualPreview.version });
       setCard(data);
       setManualPreview(null);
+      setCompletionNotice("Completamento applicato. PF, slot già configurati e scelte manuali sono rimasti protetti.");
       toast.success("Applicati i dati certi: tiri, PF e scelte restano protetti");
     } catch (error) {
       if (error.response?.status === 409) {
@@ -197,6 +220,7 @@ export default function CharacterSheet() {
   };
 
   const restoreHistory = async (action) => {
+    if(gameLocked)return;
     setHistoryBusy(true);
     try {
       const { data } = await api.post(`/cards/${id}/history/${action}`, { version: card.version });
@@ -220,19 +244,20 @@ export default function CharacterSheet() {
       <Navbar />
       <main data-testid="character-sheet" className="character-sheet-page mx-auto max-w-6xl px-4 py-8 sm:px-8">
         <div className="no-print flex flex-wrap items-center justify-between gap-3">
-          <button onClick={() => navigate(`/carta/${id}`)} className="flex items-center gap-1.5 font-label text-xs tracking-widest text-muted-foreground transition-colors hover:text-gold">
+          <button onClick={() => leaveGame(`/carta/${id}`)} className="flex items-center gap-1.5 font-label text-xs tracking-widest text-muted-foreground transition-colors hover:text-gold">
             <ArrowLeft className="h-4 w-4" /> TORNA AL PERSONAGGIO
           </button>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline" className="rounded-none border-gold-deep/50 bg-transparent font-label text-[11px] tracking-wide text-gold hover:bg-secondary">
+            <Button disabled={gameSaving} onClick={() => leaveGame(`/carta/${id}/modifica`)} variant="outline" className="rounded-none border-gold-deep/50 bg-transparent font-label text-[11px] tracking-wide text-gold hover:bg-secondary">
               <Pencil className="mr-1.5 h-3.5 w-3.5" /> MODIFICA DATI
             </Button>
-            <Button data-testid="print-character-sheet" onClick={() => window.print()} className="rounded-none bg-gold font-label text-[11px] tracking-wide text-obsidian hover:bg-gold-deep">
+            <Button data-testid="print-character-sheet" disabled={gameLocked} onClick={() => window.print()} className="rounded-none bg-gold font-label text-[11px] tracking-wide text-obsidian hover:bg-gold-deep">
               <Printer className="mr-1.5 h-3.5 w-3.5" /> STAMPA / SALVA PDF
             </Button>
           </div>
         </div>
 
+        <CharacterPlayPanel key={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>
@@ -360,11 +385,12 @@ export default function CharacterSheet() {
             </div>
             <div className="flex items-center gap-2">
               {loadingLinks && <Loader2 className="h-4 w-4 animate-spin text-sky-200" />}
-              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={loadingLinks || completing || previewingManual || !trustedLinkedRecords.length} className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
+              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={gameLocked || loadingLinks || completing || previewingManual } className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
                 {(completing || previewingManual) ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <BookOpen className="mr-1 h-3 w-3" />} COMPLETA DAI MANUALI
               </Button>
             </div>
           </div>
+          {completionNotice&&<p role="status" className="mt-3 border border-sky-700/50 p-3 text-sm text-sky-100">{completionNotice}</p>}
           {linkedRecords.length ? (
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {linkedRecords.map((record) => (
@@ -398,7 +424,7 @@ export default function CharacterSheet() {
         </section>
 
         {manualPreview && (
-          <section data-testid="manual-update-preview" className="no-print mt-6 border border-sky-600/65 bg-sky-950/25 p-5">
+          <section ref={manualPreviewRef} data-testid="manual-update-preview" className="no-print scroll-mt-24 mt-6 border border-sky-600/65 bg-sky-950/25 p-5">
             <p className="font-label text-[10px] tracking-[0.2em] text-sky-200">ANTEPRIMA AGGIORNAMENTO NORMATIVO</p>
             <h2 className="mt-1 font-heading text-2xl text-foreground">Verifica cosa cambierà</h2>
             <p className="mt-1 font-body text-xs leading-relaxed text-muted-foreground">
@@ -413,14 +439,14 @@ export default function CharacterSheet() {
                   <span className="text-foreground">{displayValue(change.after)}</span>
                   {change.rule_source && (
                     <span className="mt-1 block text-sky-100/75">
-                      Fonte verificata per {change.rule_source.name}: {(change.rule_source.source_refs || []).map((ref) => `${ref.filename || "Manuale"} p.${ref.page || "?"}`).join(" · ")}
+                      {change.rule_source.derived_rule||"Fonte verificata"} · {change.rule_source.name}: {(change.rule_source.source_refs || []).map((ref) => `${ref.filename || "Manuale"} p.${ref.page || "?"}`).join(" · ")}
                     </span>
                   )}
                 </li>
               ))}
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button data-testid="confirm-manual-update" onClick={completeFromManuals} disabled={completing} className="rounded-none bg-sky-700 font-label text-[10px] tracking-wide text-white hover:bg-sky-600">
+              <Button data-testid="confirm-manual-update" onClick={completeFromManuals} disabled={completing||gameLocked} className="rounded-none bg-sky-700 font-label text-[10px] tracking-wide text-white hover:bg-sky-600">
                 {completing && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} APPLICA MODIFICHE
               </Button>
               <Button data-testid="cancel-manual-update" variant="outline" onClick={() => setManualPreview(null)} disabled={completing} className="rounded-none border-sky-700/60 bg-transparent font-label text-[10px] tracking-wide text-sky-100 hover:bg-sky-950">
@@ -433,7 +459,7 @@ export default function CharacterSheet() {
         <div className="no-print mt-6">
           <CardHistoryPanel
             history={card.change_history || []}
-            busy={historyBusy}
+            busy={historyBusy||gameLocked}
             onUndo={() => restoreHistory("undo")}
             onRedo={() => restoreHistory("redo")}
           />
