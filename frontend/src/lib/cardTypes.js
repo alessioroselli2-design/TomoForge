@@ -41,6 +41,7 @@ export const ATTR_LABELS = {
   classe: "Classe", sottoclasse: "Sottoclasse", razza: "Razza", sottorazza: "Sottorazza", background: "Background",
   allineamento: "Allineamento", aspetto: "Aspetto", taglia: "Taglia", iniziativa: "Iniziativa", percezione_passiva: "Percezione passiva",
   bonus_competenza: "Bonus competenza", velocita: "Velocità", linguaggi: "Linguaggi",
+  descrizione_sottoclasse: "Descrizione della sottoclasse",
   cd_incantesimi: "CD incantesimi", abilita_sottoclasse: "Abilità sottoclasse",
   privilegi: "Privilegi", tratti_razza: "Tratti della razza", incantesimi: "Incantesimi", equipaggiamento: "Equipaggiamento", talenti: "Talenti",
   armi_trucchi: "Armi e trucchi", competenza_armature: "Competenze armature", competenze_armi: "Competenze armi", strumenti: "Strumenti",

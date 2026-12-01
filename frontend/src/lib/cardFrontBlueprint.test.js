@@ -295,3 +295,11 @@ test("character card uses combat values instead of repeating class and level",()
  expect(front.highlights.map(({label,value})=>[label,value])).toEqual([["CA","13"],["PF","40"],["CD Inc.","15"]]);
  expect(front.subtitle).toContain("Druido");
 });
+
+test("character uses sourced subclass description or personal background and never prints hit die badge",()=>{
+ const card={type:"character",description:"I dettagli appariranno dopo la selezione di un record.",attributes:{sottoclasse:"Circolo delle Stelle",dadi_vita:"1d8",descrizione_sottoclasse:{nome:"Circolo delle Stelle",testo:"Il circolo trae potere dalle costellazioni."}}};
+ expect(buildFrontBlueprint(card).description).toBe("Il circolo trae potere dalle costellazioni.");
+ expect(buildFrontBlueprint(card).dice).toBe("");
+ expect(buildFrontBlueprint({...card,story:"Thalindor protegge le foreste."})).toMatchObject({descriptionLabel:"Background",description:"Thalindor protegge le foreste."});
+ expect(buildFrontBlueprint({...card,attributes:{...card.attributes,sottoclasse:"Circolo della Luna"}}).description).toBe("");
+});

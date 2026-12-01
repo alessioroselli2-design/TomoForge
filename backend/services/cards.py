@@ -431,6 +431,14 @@ async def manual_completion_preview_for_card(card: dict, user_id: str, *, db=Non
             if _is_empty_card_value(completed.get(field)) and not _is_empty_card_value(value):
                 completed[field] = copy.deepcopy(value)
                 field_sources[field] = reference_rule_source(record)
+    # Keep a sourced subclass summary separate from editable narrative text.
+    if subclasses:
+        record = subclasses[0]
+        summary = str(record.get("description") or "").strip()
+        previous = completed.get("descrizione_sottoclasse")
+        if summary and (not isinstance(previous, dict) or previous.get("nome") != record.get("name") or not previous.get("testo")):
+            completed["descrizione_sottoclasse"] = {"nome": record["name"], "testo": summary, "source_id": record["id"]}
+            field_sources["descrizione_sottoclasse"] = reference_rule_source(record)
     # Derived mechanics are suggestions from a trusted 2014 class, not a copied slot table from OCR.
     for record in records:
         if record.get("reference_type") != "class":

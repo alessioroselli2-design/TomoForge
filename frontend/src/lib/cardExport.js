@@ -279,7 +279,7 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    ctx.font="9px Spectral,Georgia,serif";
    drawWrappedText(ctx,d.value,x,MASTER_REGIONS.detail.y+27,detailW,11,2);
  });
- const desc=(data.type==="class"?data.displayFullDescription:data.description)||"I dettagli appariranno dopo la selezione di un record.";
+ const desc=(data.type==="class"?data.displayFullDescription:data.description)||(data.type==="character"?"":"I dettagli appariranno dopo la selezione di un record.");
  if(data.type==="class"){
    // Print exactly the maximum number of complete sentences that fit.
    // No scrollable text and no sentence cut at an arbitrary character count.
@@ -301,7 +301,7 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    }
  } else {
    ctx.fillStyle="#2d190e";ctx.textAlign="left";ctx.font="700 10px Georgia,serif";
-   if(data.showDescriptionLabel)ctx.fillText("Descrizione",MASTER_REGIONS.description.x+8,MASTER_REGIONS.description.y+11);
+   if(data.showDescriptionLabel)ctx.fillText(data.descriptionLabel||"Descrizione",MASTER_REGIONS.description.x+8,MASTER_REGIONS.description.y+11);
    ctx.font="10px Spectral,Georgia,serif";
    drawWrappedText(ctx,desc,MASTER_REGIONS.description.x+8,
      MASTER_REGIONS.description.y+(data.showDescriptionLabel?27:17),
