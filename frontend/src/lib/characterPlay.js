@@ -1,0 +1,71 @@
+// Gameplay changes are explicit and use the existing character attributes.
+export function gameNumber(value,max=9999){
+ const raw=String(value??"").trim();
+ if(!/^\d+$/.test(raw))return null;
+ const n=Number(raw);
+ return Number.isSafeInteger(n)&&n<=max?n:null;
+}
+export function gameVitals(attrs={}){
+ const max=gameNumber(attrs.punti_ferita);
+ const stored=gameNumber(attrs.pf_attuali);
+ return {max,current:max===null?stored:Math.min(max,stored??max),temporary:gameNumber(attrs.pf_temporanei)??0,assumed:stored===null&&max!==null};
+}
+export function changeVitals(attrs,kind,amount){
+ const n=gameNumber(amount);
+ const hp=gameVitals(attrs);
+ if(n===null)throw Error("Inserisci un numero intero valido");
+ if(kind==="temporary")return {pf_temporanei:String(n)};
+ if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
+ if(kind==="damage"){
+  const absorbed=Math.min(hp.temporary,n);
+  return {pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)};
+ }
+ if(kind==="heal")return {pf_attuali:String(Math.min(hp.max,hp.current+n))};
+ if(kind==="current")return {pf_attuali:String(Math.min(hp.max,n))};
+ throw Error("Operazione non valida");
+}
+const recoverType=value=>["breve","lungo","manuale"].includes(value)?value:"manuale";
+export function gameSlots(attrs={}){
+ return (Array.isArray(attrs.slot_incantesimi)?attrs.slot_incantesimi:[]).map((slot,index)=>({slot,index})).filter(({slot})=>slot&&typeof slot==="object"&&gameNumber(slot.totale,99)>0).map(({slot,index})=>{
+  const total=gameNumber(slot.totale,99);
+  return {index,level:slot.livello||index+1,total,used:Math.min(total,gameNumber(slot.usati,99)??0),recovery:slot.recupero===undefined||slot.recupero===""?"lungo":recoverType(slot.recupero)};
+ });
+}
+export function changeSlot(attrs,index,change){
+ const row=gameSlots(attrs).find(s=>s.index===index);
+ if(!row)return {};
+ return {slot_incantesimi:attrs.slot_incantesimi.map((s,i)=>i!==index?s:{...s,...(typeof change==="number"?{usati:Math.min(row.total,Math.max(0,row.used+change))}:{recupero:recoverType(change)})})};
+}
+export function gameResources(attrs={}){
+ return (Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).map((r,index)=>({r,index})).filter(({r})=>r&&typeof r==="object"&&String(r.nome||"").trim()&&gameNumber(r.totale,99)>0).map(({r,index})=>({index,id:String(r.id||index),name:String(r.nome),total:gameNumber(r.totale,99),used:Math.min(gameNumber(r.totale,99),gameNumber(r.usati,99)??0),recovery:recoverType(r.recupero)}));
+}
+export function addGameResource(attrs,{id,name,total,recovery}){
+ const n=gameNumber(total,99),title=String(name||"").trim().slice(0,80);
+ if(!title||!n)throw Error("Inserisci nome e numero di utilizzi (1–99)");
+ const list=Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[];
+ if(list.length>=50)throw Error("Massimo 50 risorse per personaggio");
+ return {risorse_gioco:[...list,{id,nome:title,totale:n,usati:0,recupero:recoverType(recovery)}]};
+}
+export function changeResource(attrs,index,delta){
+ const row=gameResources(attrs).find(r=>r.index===index);
+ if(!row)return {};
+ return {risorse_gioco:attrs.risorse_gioco.map((r,i)=>i===index?{...r,usati:Math.max(0,Math.min(row.total,row.used+delta))}:r)};
+}
+export function removeGameResource(attrs,index){
+ return {risorse_gioco:(Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).filter((_,i)=>i!==index)};
+}
+export function restGame(attrs,rest){
+ if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
+ const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
+ const patch={};
+ const hp=gameVitals(attrs);
+ if(rest==="lungo"){
+  if(hp.max!==null&&hp.max>0)patch.pf_attuali=String(hp.max);
+  patch.pf_temporanei="0";
+ }
+ const slots=gameSlots(attrs);
+ if(slots.length)patch.slot_incantesimi=attrs.slot_incantesimi.map((s,i)=>slots.some(row=>row.index===i&&restores(row.recovery))?{...s,usati:0}:s);
+ const resources=gameResources(attrs);
+ if(resources.length)patch.risorse_gioco=attrs.risorse_gioco.map((r,i)=>resources.some(row=>row.index===i&&restores(row.recovery))?{...r,usati:0}:r);
+ return patch;
+}
