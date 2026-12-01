@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
+import { markOfflineOwner } from "@/lib/offlineDecks";
 import { readAuth, isTemporaryAuthError } from "@/lib/authRead";
 
 const AuthContext = createContext(null);
@@ -18,17 +19,19 @@ export const AuthProvider = ({ children }) => {
     setAuthError(false);
     const token = localStorage.getItem("tf_token");
     if (!token) {
+      markOfflineOwner(null);
       setUser(null);
       setLoading(false);
       return;
     }
     try {
       const res = await readAuth(api,"/auth/me");
-      if(current===generation.current)setUser(res.data);
+      if(current===generation.current){markOfflineOwner(res.data?.user_id);setUser(res.data);}
     } catch (e) {
       if(current!==generation.current)return;
       if(isTemporaryAuthError(e) || e.response?.status !== 401)setAuthError(true);
       else {
+        markOfflineOwner(null);
         setUser(null);
         if(e.response?.status===401&&localStorage.getItem("tf_token")===token)localStorage.removeItem("tf_token");
       }
@@ -48,7 +51,9 @@ export const AuthProvider = ({ children }) => {
 
   const loginWithToken = useCallback((token, userData) => {
     ++generation.current;
+    markOfflineOwner(null);
     if (token) localStorage.setItem("tf_token", token);
+    markOfflineOwner(userData?.user_id);
     setUser(userData);
     setAuthError(false);
     setLoading(false);
@@ -56,6 +61,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     ++generation.current;
+    markOfflineOwner(null);
     try { await api.post("/auth/logout",{}, {timeout:12000}); } catch (e) {}
     if (user?.user_id) { try { sessionStorage.removeItem(`tf_draft_v1:${user.user_id}`); } catch {} }
     localStorage.removeItem("tf_token");

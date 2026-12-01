@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#100e0d"><title>TomoForge · Mazzi offline</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100e0d;color:#eee7d7;font:16px Georgia,serif}main{max-width:680px;margin:auto;padding:20px 16px 40px}h1,h2{color:#d7b86d;margin:12px 0}h1{font-size:28px}h2{font-size:21px}p{line-height:1.45}a{color:#d7b86d}button,select{font:inherit;color:#eee7d7;background:#221d18;border:1px solid #8a7140;border-radius:4px;padding:12px;min-height:44px}button:disabled{opacity:.45}button.gold{background:#d7b86d;color:#1b140b;font-weight:bold}select{width:100%;margin:8px 0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}.row>*{flex:1}.muted{color:#b6ab98;font-size:14px}img{display:block;width:min(100%,440px);height:auto;margin:12px auto;border-radius:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5}.panel{border:1px solid #544529;padding:14px;background:#1a1613;margin:16px 0}[hidden]{display:none!important}.count{text-align:center}.danger{color:#eaa3a3}
+</style></head>
+<body><main id="tf-offline-reader"><a href="/collezione">← Torna all’app online</a><h1>Il tuo grimorio offline</h1><p class="muted">Mazzi scaricati su questo dispositivo · sola consultazione</p><p id="status" role="status">Apertura archivio…</p>
+<section id="library" hidden><label for="decks">Scegli un mazzo</label><select id="decks"></select><p class="muted" id="meta"></p><div class="row"><button id="remove" class="danger">Rimuovi copia offline</button></div><section id="card" class="panel" hidden><label for="cards">Scegli una carta</label><select id="cards"></select><div class="row"><button id="prev">← Precedente</button><span class="count" id="count"></span><button id="next">Successiva →</button></div><img id="face" alt=""><button id="flip" class="gold" style="width:100%">Mostra retro</button><h2 id="name"></h2><details open><summary>Descrizione salvata</summary><pre id="description"></pre><pre id="story"></pre></details></section></section>
+<p class="muted">Le copie restano locali e non si aggiornano automaticamente. Puoi riscaricarle online. La cancellazione dei dati del browser può rimuoverle. La forgia e il login richiedono Internet.</p></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let db,owner,decks=[],current=null,index=0,back=false,objectURL=null;
+function revoke(){if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}}
+function valid(){try{return owner&&localStorage.getItem("tf_offline_owner_v1")===owner&&!!localStorage.getItem("tf_token");}catch{return false;}}
+function lock(message){revoke();$("face").removeAttribute("src");$("name").textContent="";$("description").textContent="";$("story").textContent="";$("decks").replaceChildren();$("cards").replaceChildren();$("library").hidden=true;$("status").textContent=message;decks=[];current=null;db?.close();}
+function option(value,label){const node=document.createElement("option");node.value=value;node.textContent=label;return node;}
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open("tf-offline-decks-v1",1);r.onupgradeneeded=()=>{const s=r.result.createObjectStore("decks",{keyPath:"key"});s.createIndex("owner","owner");};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Archivio occupato"));});}
+function list(){return new Promise((resolve,reject)=>{const r=db.transaction("decks").objectStore("decks").index("owner").getAll(owner);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+function renderCard(){
+ if(!valid()){lock("Accedi online per riaprire i tuoi mazzi.");return;}
+ const card=current?.cards[index];$("card").hidden=!card;if(!card)return;
+ revoke();const blob=back?card.back:card.front;
+ if(blob){objectURL=URL.createObjectURL(blob);$("face").src=objectURL;}else $("face").removeAttribute("src");
+ $("face").alt=card.name+(back?" — retro":" — fronte");$("name").textContent=card.name;
+ $("description").textContent=card.description||"Nessuna descrizione salvata.";$("story").textContent=card.story||"";
+ $("cards").value=String(index);$("count").textContent=(index+1)+" / "+current.cards.length;
+ $("prev").disabled=index===0;$("next").disabled=index>=current.cards.length-1;$("flip").textContent=back?"Mostra fronte":"Mostra retro";
+}
+function choose(){current=decks.find(d=>d.key===$("decks").value)||null;index=0;back=false;$("cards").replaceChildren();if(!current)return;
+ current.cards.forEach((card,i)=>$("cards").append(option(String(i),card.name)));
+ $("meta").textContent=current.cards.length+" carte · "+new Date(current.savedAt).toLocaleString("it-IT")+" · "+(current.bytes/1048576).toFixed(1)+" MB";renderCard();
+}
+async function refresh(){if(!valid()){lock("Accedi online per riaprire i tuoi mazzi.");return;}decks=await list();if(!valid()){lock("Sessione cambiata.");return;}
+ $("decks").replaceChildren();decks.forEach(deck=>$("decks").append(option(deck.key,deck.name)));
+ $("library").hidden=!decks.length;$("status").textContent=decks.length?"Pronto anche senza connessione.":"Nessun mazzo scaricato. Scaricane uno dalla collezione quando sei online.";if(decks.length)choose();else{revoke();current=null;$("face").removeAttribute("src");$("card").hidden=true;}
+}
+$("decks").onchange=choose;$("cards").onchange=()=>{index=Number($("cards").value);back=false;renderCard();};
+$("prev").onclick=()=>{if(index>0){index--;back=false;renderCard();}};$("next").onclick=()=>{if(index<current.cards.length-1){index++;back=false;renderCard();}};$("flip").onclick=()=>{back=!back;renderCard();};
+$("remove").onclick=async()=>{if(!valid()||!current||!confirm("Rimuovere soltanto la copia offline? Il mazzo e le carte online restano intatti."))return;try{await new Promise((resolve,reject)=>{const tx=db.transaction("decks","readwrite");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);tx.objectStore("decks").delete(current.key);});await refresh();}catch{$("status").textContent="Impossibile rimuovere la copia.";}};
+window.addEventListener("storage",()=>{if(!valid())lock("Sessione cambiata. Accedi online.");});
+window.addEventListener("pageshow",()=>{if(owner&&!valid())lock("Accedi online per riaprire i tuoi mazzi.");});
+(async()=>{try{owner=localStorage.getItem("tf_offline_owner_v1");if(!valid()){lock("Accedi online e scarica un mazzo prima di usare la modalità offline.");return;}db=await openDB();await refresh();}catch{lock("Archivio offline non disponibile su questo dispositivo.");}})();
+</script></body></html>
