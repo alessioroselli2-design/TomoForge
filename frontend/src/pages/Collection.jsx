@@ -50,6 +50,8 @@ export default function Collection() {
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState("all");
   const [deckPanel,setDeckPanel]=useState(false);
+  const [offlineProgress,setOfflineProgress]=useState(null);
+  const offlineBusy=useRef(false);
   const [activeDeckId,setActiveDeckId]=useState(null);
   const [addingDeckId,setAddingDeckId]=useState(null);
   const gridRef=useRef(null);
@@ -87,6 +89,7 @@ export default function Collection() {
   const startAdd=deck=>{setActiveDeckId(null);setAddingDeckId(deck.id);setFilter("all");setSearch("");setSelected([]);setSelectMode(true);};
   const confirmAdd=()=>{if(!addingDeck||!selected.length||!readyToPrint)return;const id=addingDeck.id;if(deckStore.update(ds=>changeDeck(ds,id,{add:selected}))){toast.success("Carte aggiunte al mazzo");openDeck(id);}};
   useEffect(()=>{if(addingDeckId)gridRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[addingDeckId]);
+  const downloadOffline=async deck=>{if(offlineBusy.current)return;offlineBusy.current=true;setOfflineProgress({done:0,total:deck.cardIds.length});try{const {downloadDeckOffline}=await import("@/components/OfflineDeckDownload");await downloadDeckOffline(owner,deck,(done,total)=>setOfflineProgress({done,total}));toast.success("Mazzo disponibile offline");}catch(e){toast.error(e?.message||"Scaricamento offline non riuscito");}finally{offlineBusy.current=false;setOfflineProgress(null);}};
   const printDeck=deck=>{setActiveDeckId(deck.id);setFilter("all");setSearch("");setSelectMode(true);setSelected(deck.cardIds);};
   useEffect(()=>{setActiveDeckId(null);setAddingDeckId(null);setSelected([]);setSelectMode(false);},[owner]);
   const totalSteps = chosenCards.length * (exportingPress || includeBack ? 2 : 1);
@@ -219,7 +222,9 @@ export default function Collection() {
 
         <Button data-testid="collection-gallery" variant="outline" className="mt-4 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/galleria")}>GALLERIA ARTWORK</Button>
         <Button data-testid="toggle-decks" variant="outline" className="mt-4 ml-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>setDeckPanel(v=>!v)} disabled={exporting}><Layers className="w-4 h-4 mr-2"/> I MIEI MAZZI</Button>
-        {deckPanel&&!addingDeck&&<PersonalDecksPanel store={deckStore} activeId={activeDeckId} onOpen={openDeck} onPrint={printDeck} onAdd={startAdd} onSelect={()=>setSelectMode(true)} onRemoveSelection={()=>setSelected([])} selectedIds={chosenCards.map(c=>c.id)} disabled={exporting||!readyToPrint}/>}
+        <a href="/offline.html" data-testid="offline-reader" className="inline-flex items-center mt-4 ml-2 border border-gold-deep/50 px-3 py-2 text-gold font-label text-xs">MAZZI OFFLINE</a>
+        {offlineProgress&&<div role="status" className="mt-4 border border-gold-deep/50 p-3 text-gold">Scaricamento mazzo: {offlineProgress.done}/{offlineProgress.total} carte. Mantieni aperta questa pagina.</div>}
+        {deckPanel&&!addingDeck&&<PersonalDecksPanel store={deckStore} activeId={activeDeckId} onOpen={openDeck} onPrint={printDeck} onAdd={startAdd} onOffline={downloadOffline} onSelect={()=>setSelectMode(true)} onRemoveSelection={()=>setSelected([])} selectedIds={chosenCards.map(c=>c.id)} disabled={exporting||!!offlineProgress||!readyToPrint}/>}
         {activeDeck&&<div className="mt-4 flex flex-wrap items-center gap-2 text-gold"><strong>MAZZO: {activeDeck.name}</strong><Button type="button" variant="outline" size="sm" onClick={()=>openDeck(null)} disabled={exporting}>MOSTRA TUTTE</Button>{readyToPrint&&filter==="all"&&!search.trim()&&visibleCards.length<activeDeck.cardIds.length&&<p className="w-full text-xs text-muted-foreground">Alcune carte non sono più disponibili nella collezione. La stampa usa soltanto quelle presenti.</p>}</div>}
         {!addingDeck&&<section className="mt-6 border border-gold-deep/40 bg-card/65 p-5 sm:p-6" aria-label="Azioni rapide">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
