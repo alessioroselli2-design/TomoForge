@@ -273,11 +273,12 @@ export default function Collection() {
               placeholder="Cerca per nome…"
               className="pl-9 bg-input border-border rounded-none font-body focus-visible:ring-gold" />
           </div>
-          {!addingDeck&&<div className="flex items-center gap-2">
+          {!addingDeck&&<div className="flex flex-wrap items-center gap-2">
             <Button data-testid="collection-create" onClick={() => navigate("/crea")}
               className="rounded-none bg-gold text-obsidian hover:bg-gold-deep font-label text-[11px] tracking-widest h-9 transition-colors">
               <Plus className="w-4 h-4 mr-1.5" /> NUOVA CARTA
             </Button>
+            {!selectMode&&!exporting&&<Button data-testid="batch-create" onClick={()=>navigate("/creazione-multipla")} variant="outline" className="rounded-none border-gold-deep/50 text-gold font-label text-[11px] h-9">CREA PIÙ CARTE</Button>}
             {!selectMode ? (
               <Button data-testid="print-sheet-toggle" onClick={() => setSelectMode(true)} variant="outline"
                 className="rounded-none border-gold-deep/50 bg-transparent text-gold hover:bg-secondary font-label text-[11px] tracking-widest h-9 transition-colors">

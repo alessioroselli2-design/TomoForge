@@ -28,6 +28,7 @@ import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import DeploymentBanner from "@/components/DeploymentBanner";
 const ArtworkGalleryPage=React.lazy(()=>import("@/pages/ArtworkGalleryPage"));
 const Collection=React.lazy(()=>import("@/pages/Collection"));
+const BatchCards=React.lazy(()=>import("@/pages/BatchCards"));
 const CardEditor=React.lazy(()=>import("@/pages/CardEditor"));
 const CardDetail=React.lazy(()=>import("@/pages/CardDetail"));
 const CharacterSheet=React.lazy(()=>import("@/pages/CharacterSheet"));
@@ -84,6 +85,7 @@ function AppRouter() {
       <Route path="/prova-stampa" element={<PrintPressPreview />} />
       <Route path="/galleria" element={<Protected><ArtworkGalleryPage /></Protected>} />
       <Route path="/collezione" element={<Protected><Collection /></Protected>} />
+      <Route path="/creazione-multipla" element={<Protected><BatchCards /></Protected>} />
       <Route path="/crea" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
       <Route path="/revisioni" element={<Protected><ReferenceReview /></Protected>} />
       <Route path="/carta/:id/modifica" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
