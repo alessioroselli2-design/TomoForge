@@ -278,6 +278,7 @@ export default function Collection() {
               className="rounded-none bg-gold text-obsidian hover:bg-gold-deep font-label text-[11px] tracking-widest h-9 transition-colors">
               <Plus className="w-4 h-4 mr-1.5" /> NUOVA CARTA
             </Button>
+            {!selectMode&&!exporting&&<Button data-testid="dm-mode" onClick={()=>navigate("/dungeon-master")} variant="outline" className="rounded-none border-gold-deep/50 text-gold font-label text-[11px] h-9">DUNGEON MASTER</Button>}
             {!selectMode&&!exporting&&<Button data-testid="batch-create" onClick={()=>navigate("/creazione-multipla")} variant="outline" className="rounded-none border-gold-deep/50 text-gold font-label text-[11px] h-9">CREA PIÙ CARTE</Button>}
             {!selectMode ? (
               <Button data-testid="print-sheet-toggle" onClick={() => setSelectMode(true)} variant="outline"
