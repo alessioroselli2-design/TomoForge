@@ -163,8 +163,8 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
        {layout.showDetails&&data.details.length>0&&<div className={`tf-v3-details ${data.type==="monster"?"tf-v5-monster-details":""}`}>
          {data.details.slice(0,2).map((item,i)=><div className="tf-v5-detail-cell" key={item.key||i}><b>{item.label}</b><span>{item.value}</span></div>)}
        </div>}
-       {data.showDescriptionLabel&&<span className="tf-v7-description-label">Descrizione</span>}
-       <p ref={data.type==="class"?descriptionRef:undefined} className="tf-v3-desc" data-qr-full={data.type==="class"?data.fullDescription:card.description}>{(data.type==="class"?printedClassDescription:data.description)||"I dettagli appariranno dopo la selezione di un record."}</p>
+       {data.showDescriptionLabel&&<span className="tf-v7-description-label">{data.descriptionLabel}</span>}
+       <p ref={data.type==="class"?descriptionRef:undefined} className="tf-v3-desc" data-qr-full={data.type==="class"?data.fullDescription:data.type==="character"?data.displayFullDescription:card.description}>{(data.type==="class"?printedClassDescription:data.description)||(data.type==="character"?"":"I dettagli appariranno dopo la selezione di un record.")}</p>
        {data.dice&&(data.type==="spell"&&data.spellDieAsset
          ? <div className="tf-v3-spell-dice" data-die={data.spellDie} aria-label={`Danni ${data.dice}`}>
              <img src={data.spellDieAsset} alt="" aria-hidden="true" draggable={false}/>

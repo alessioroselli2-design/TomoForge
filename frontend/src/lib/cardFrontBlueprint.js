@@ -1,4 +1,5 @@
 import {narrativeOnly} from "./cardNarrative";
+import {characterCardDescription} from "./characterCardDescription";
 // The v2 front is a presentation of existing verified card data, never a new
 // source of game rules. One blueprint drives preview, PNG and both PDF modes.
 import { typeLabel, attrLabel } from "./cardTypes";
@@ -223,25 +224,27 @@ export const buildFrontBlueprint = (card = {}) => {
   const spellDie = type === "spell" && match
     ? normalizeClassHitDie((match[0].match(/d(4|6|8|10|12|20)\b/i) || [])[0])
     : "";
-  const fullSource=String((type==="class"?classLegacyText:"")||card.description||"").trim();
+  const characterDescription=type==="character"?characterCardDescription(card):null;
+  const fullSource=characterDescription?characterDescription.text:String((type==="class"?classLegacyText:"")||card.description||"").trim();
   const displayedSource=narrativeOnly(fullSource,[...readableStats,...abilities,...details.slice(0,2),...(badge?[{label:badge.top,value:badge.value}]:[]),...(classDie?[{label:"Dado Vita",value:classDie}]:[])]);
   return {
     badge, emblem:isSubclass ? (parent ? getFrontEmblem({...card, attributes:attrs}) : null) : getFrontEmblem(card),
     ...(isSubclass ? {recordType:"subclass"} : {}),
     type, heading, name: card.name || "Senza nome", subtitle, crest,
     ...THEMES[type], highlights:readableStats, abilities, details,
-    dice: type === "class" ? classDie : (match ? match[0].replace(/\s+/g, "") : ""),
+    dice: type === "character" ? "" : type === "class" ? classDie : (match ? match[0].replace(/\s+/g, "") : ""),
     classDieAsset: type === "class" ? classHitDieAsset(classDie) : "",
     spellDie, spellDieAsset: type === "spell" && spellDie
       ? `/card-art/spell-dice/${spellDie}-${["d12","d20"].includes(spellDie)?"clean-v32":"blank-v31"}.webp` : "",
     description: type === "class"
       ? classExcerpt(displayedSource,390)
-      : shortText(displayedSource,235),
+      : type === "character" ? classExcerpt(displayedSource,390) : shortText(displayedSource,235),
     displayFullDescription:displayedSource,
     classLegacyText,
     // Unlike the historical preview teaser, the class interior displays the full
     // verified description. Never add ellipses or drop sentences from the source.
     fullDescription: type==="class" ? String(classLegacyText||card.description||"").trim() : "",
+    descriptionLabel: characterDescription?.label||"Descrizione",
     showDescriptionLabel: type !== "class",
     hasAbilities: abilities.length > 0,
   };

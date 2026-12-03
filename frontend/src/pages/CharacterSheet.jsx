@@ -53,6 +53,7 @@ const fieldLabel = (field) => ({
 const displayValue = (value) => {
   if (value === undefined || value === null || value === "") return "—";
   if (Array.isArray(value)) return value.map((entry) => (entry && typeof entry === "object" ? entry.nome || entry.name || (entry.livello!==undefined&&entry.totale!==undefined?`Liv. ${entry.livello}: ${entry.totale} slot`:"voce") : entry)).join(", ") || "—";
+  if (typeof value === "object") return value.testo || value.descrizione || value.nome || "—";
   return String(value);
 };
 
