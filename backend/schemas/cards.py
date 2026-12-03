@@ -124,3 +124,7 @@ class ManualCompletionInput(BaseModel):
 
 class CardVersionInput(BaseModel):
     version: int = Field(..., ge=0)
+
+
+class BatchCardInput(BaseModel):
+    reference_ids: list[str] = Field(min_length=1, max_length=20)

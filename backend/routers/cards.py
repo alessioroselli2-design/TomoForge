@@ -1,5 +1,6 @@
 import copy
 import logging
+import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from core.config import utc_now
 from core.db import get_db, SupabaseDatabase
 from schemas.cards import (
     Card, CardCreate, CardUpdate, CardVersionInput,
-    LinkedCardInput, ManualCompletionInput, ReferenceUpdateInput, approved_back_payload,
+    BatchCardInput, LinkedCardInput, ManualCompletionInput, ReferenceUpdateInput, approved_back_payload,
 )
 from schemas.users import User
 from services.cards import (
@@ -67,6 +68,59 @@ async def create_card(body: CardCreate, user: User = Depends(get_current_user), 
     card = Card(user_id=user.user_id, **data)
     await db.cards.insert_one(card.model_dump())
     return card_response(card.model_dump())
+
+
+@router.post("/cards/batch")
+async def create_batch_cards(body: BatchCardInput, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    """Create a small verified set, without AI or an artwork upload."""
+    ids = list(dict.fromkeys(body.reference_ids))
+    if any(not isinstance(value, str) or not value.strip() or len(value) > 160 for value in ids):
+        raise HTTPException(status_code=400, detail="Riferimento non valido")
+    allowed = {"spell", "class", "subclass", "feature", "race", "monster", "feat", "item", "weapon", "armor"}
+    records = await private_reference_records(user.user_id, db=db, reference_ids=set(ids))
+    by_id = {record["id"]: record for record in records}
+    if set(by_id) != set(ids):
+        raise HTTPException(status_code=404, detail="Uno o più riferimenti non sono disponibili nella tua biblioteca")
+    if any(not reference_is_trusted(record) for record in records):
+        raise HTTPException(status_code=409, detail="Sono consentiti soltanto riferimenti verificati")
+    prepared = []
+    for rid in ids:
+        record = by_id[rid]
+        payload = reference_to_card_payload(record)
+        if payload["card_type"] not in allowed:
+            raise HTTPException(status_code=400, detail="Uno o più riferimenti non appartengono alle categorie supportate")
+        # A stable ID for batch-created cards means a repeat or interrupted
+        # response cannot create a second batch copy of the same reference.
+        card_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"tomeforge:batch:v1:{user.user_id}:{rid}"))
+        prepared.append(Card(
+            id=card_id, user_id=user.user_id, type=payload["card_type"],
+            name=payload["name"], description=payload["description"], story=payload["story"],
+            language=payload["content_language"], attributes=payload["attributes"],
+            reference_ids=[rid], source_refs=payload["source_refs"],
+            rule_sources=[reference_rule_source(record)],
+            reference_snapshots=[reference_snapshot_for_card(record, payload["card_type"], utc_now())],
+        ))
+    target_ids = [card.id for card in prepared]
+
+    async def existing_rows():
+        rows = await db.cards.find({"user_id": user.user_id, "id": {"$in": target_ids}}).to_list(20)
+        return {row["id"]: row for row in rows}
+
+    before = await existing_rows()
+    missing = [card for card in prepared if card.id not in before]
+    if missing:
+        try:
+            # One PostgreSQL multi-row insert. Do not delete rows on a retry
+            # or conflict, because another request may have already saved them.
+            await db.cards.insert_many([card.model_dump() for card in missing])
+        except Exception:
+            recovered = await existing_rows()
+            if not all(card.id in recovered for card in prepared):
+                raise HTTPException(status_code=409, detail="Salvataggio non confermato. Riprova: le carte già create non saranno duplicate.")
+            return {"created": 0, "reused": len(prepared),
+                    "cards": [{"id": card.id, "name": recovered[card.id].get("name", card.name), "type": recovered[card.id].get("type", card.type)} for card in prepared]}
+    return {"created": len(missing), "reused": len(before),
+            "cards": [{"id": card.id, "name": before.get(card.id, {}).get("name", card.name), "type": before.get(card.id, {}).get("type", card.type)} for card in prepared]}
 
 
 @router.get("/cards", response_model=List[Card])

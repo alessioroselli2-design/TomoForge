@@ -4950,3 +4950,29 @@ def test_subclass_card_rejects_untrusted_foreign_and_conflicting_parent_values()
     assert attrs["dado_vita"] == ""
     assert attrs["abilita_primaria"] == ""
     assert attrs["tiri_salvezza"] == ""
+
+
+def test_batch_cards_owner_scope_trust_and_retry():
+    from routers.cards import create_batch_cards
+    from schemas.cards import BatchCardInput
+    cards = server.MemoryCollection()
+    refs = server.MemoryCollection()
+    one = make_reference("Incantesimo di prova", reference_type="spell", review_status="verified")
+    two = make_reference("Talento di prova", reference_type="feat", review_status="verified")
+    foreign = make_reference("Altra fonte", reference_type="spell", review_status="verified", user_id="owner-2")
+    refs.rows.extend([one, two, foreign])
+    db = SimpleNamespace(cards=cards, private_reference_records=refs)
+    owner = server.User(user_id="owner-1", email="owner@example.com", name="Owner")
+    request = BatchCardInput(reference_ids=[one["id"], two["id"], one["id"]])
+    first = asyncio.run(create_batch_cards(request, owner, db))
+    assert first["created"] == 2 and len(cards.rows) == 2
+    assert all(not card["artwork_path"] and card["user_id"] == owner.user_id for card in cards.rows)
+    again = asyncio.run(create_batch_cards(request, owner, db))
+    assert again["reused"] == 2 and len(cards.rows) == 2
+    assert again["cards"] == first["cards"]
+    try:
+        asyncio.run(create_batch_cards(BatchCardInput(reference_ids=[one["id"], foreign["id"]]), owner, db))
+        assert False, "Foreign reference was accepted"
+    except server.HTTPException as error:
+        assert error.status_code == 404
+    assert len(cards.rows) == 2
