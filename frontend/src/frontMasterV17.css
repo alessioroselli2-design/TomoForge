@@ -537,3 +537,12 @@
  border-radius:0!important;background:transparent!important;overflow:hidden;
 }
 .tf-front-master-v17 .tf-v3-picture img{object-position:center;}
+
+/* Character only: fit complete narrative sentences in the existing parchment,
+   reserving the right-hand QR column even when a short text needs no QR. */
+.tf-front-master-v17[data-front-category="character"] .tf-v3-parchment .tf-v3-desc{
+ width:79%!important;height:48%!important;max-height:48%!important;
+ box-sizing:border-box!important;padding:0!important;display:block!important;
+ -webkit-line-clamp:unset!important;line-clamp:unset!important;
+ overflow:hidden!important;overflow-wrap:break-word;
+}

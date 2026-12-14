@@ -59,7 +59,7 @@ const StatBlock = ({ card }) => {
           <div className="font-label text-xs tracking-widest text-gold uppercase mb-2">{attrLabel(k)}</div>
           <ul className="list-disc list-inside space-y-1">
             {a[k].filter((x) => String(x).trim()).map((item, i) => (
-              <li key={i} className="font-body text-sm text-foreground/90">{item}</li>
+              <li key={i} className="font-body text-sm text-foreground/90">{typeof item==="object"&&item ? [item.nome||item.name,item.descrizione||item.description].filter(Boolean).join(" — ") : item}</li>
             ))}
           </ul>
         </div>
