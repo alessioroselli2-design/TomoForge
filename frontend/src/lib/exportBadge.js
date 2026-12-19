@@ -22,7 +22,7 @@ export function paintExportBadge(canvas,badge){
  const x=badge.x*canvas.width,y=badge.y*canvas.height-2*scale;
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.textAlign="center";ctx.textBaseline="middle";
  const hasLabel=!!badge.label?.text;
- const gap=hasLabel?2*scale:0;
+ const gap=hasLabel?(badge.level?4:2)*scale:0;
  const label=hasLabel?fitExportHeading(ctx,badge.label.text,w,Math.min(h*.32,11*scale),badge.label.family,badge.label.weight,8*scale,1):null;
  const value=fitExportHeading(ctx,badge.value.text,w,h-(label?label.lineHeight+gap:0),badge.value.family,badge.value.weight,(badge.level?23:14)*scale,badge.level?1:2);
  const total=value.lines.length*value.lineHeight+(label?label.lineHeight+gap:0);

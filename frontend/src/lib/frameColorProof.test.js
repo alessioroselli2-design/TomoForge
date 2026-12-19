@@ -44,3 +44,16 @@ test("the app and exports default to the approved bronze finish; explicit origin
  expect(await resolveFrontLayers("armor",explicit,true,load)).toBe(explicit);
  expect(load).toHaveBeenCalledTimes(METAL_PROOF_TYPES.length);
 });
+
+import {getStaticMetalPresentation} from "./frameColorProof";
+test("all approved front types use v2 screen masters with the unchanged approved trim",()=>{
+ const files=new Set();
+ for(const type of METAL_PROOF_TYPES){
+  const {background,src}=getStaticMetalPresentation(type);
+  expect(background).toMatch(/\/screen-bronze-v2\//);
+  expect(src).toMatch(/\/screen-bronze-v1\//);
+  for(const file of [background,src])expect(fs.existsSync(path.resolve(process.cwd(),"public"+file))).toBe(true);
+  files.add(background);
+ }
+ expect(files.size).toBe(9);
+});

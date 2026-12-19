@@ -35,7 +35,7 @@ describe("TomoForge v2 front blueprint", () => {
       expect(data.heading).toBeTruthy();
       expect(data.highlights.length).toBeLessThanOrEqual(3);
       expect(data.details.length).toBeLessThanOrEqual(3);
-      expect(data.dice).toBe(["class","subclass"].includes(type) ? "" : "1d8+2");
+      expect(data.dice).toBe(["class","subclass","character"].includes(type) ? "" : "1d8+2");
     }
   );
   it("ignores previous color, foil, motto and custom front style settings", () => {
@@ -294,4 +294,24 @@ test("character card uses combat values instead of repeating class and level",()
  const front=buildFrontBlueprint({type:"character",attributes:{classe:"Druido",livello:"6",classe_armatura:"13",punti_ferita:"40",cd_incantesimi:"15"}});
  expect(front.highlights.map(({label,value})=>[label,value])).toEqual([["CA","13"],["PF","40"],["CD Inc.","15"]]);
  expect(front.subtitle).toContain("Druido");
+});
+
+test("character uses sourced subclass description or personal background and never prints hit die badge",()=>{
+ const card={type:"character",description:"I dettagli appariranno dopo la selezione di un record.",attributes:{sottoclasse:"Circolo delle Stelle",dadi_vita:"1d8",descrizione_sottoclasse:{nome:"Circolo delle Stelle",testo:"Il circolo trae potere dalle costellazioni."}}};
+ expect(buildFrontBlueprint(card).description).toBe("Il circolo trae potere dalle costellazioni.");
+ expect(buildFrontBlueprint(card).dice).toBe("");
+ expect(buildFrontBlueprint({...card,story:"Thalindor protegge le foreste."})).toMatchObject({descriptionLabel:"Background",description:"Thalindor protegge le foreste."});
+ expect(buildFrontBlueprint({...card,attributes:{...card.attributes,sottoclasse:"Circolo della Luna"}}).description).toBe("");
+});
+
+test("Stars character narrative mentions only attained privileges and background takes priority",()=>{
+ const card={type:"character",name:"Thalindor",description:"I dettagli appariranno dopo la selezione di un record.",attributes:{sottoclasse:"Circolo delle Stelle",abilita_sottoclasse:[{nome:"Carta Celeste"},{nome:"Forma Siderale"},{nome:"Profezia Cosmica"}],dadi_vita:"1d8"}};
+ const result=buildFrontBlueprint(card);
+ expect(result.description).toContain("costellazioni celesti");
+ expect(result.description).toContain("Profezia Cosmica");
+ expect(result.description).not.toContain("Privilegi di sottoclasse:");
+ expect(result.dice).toBe("");
+ expect(buildFrontBlueprint({...card,attributes:{...card.attributes,abilita_sottoclasse:[{nome:"Forma Siderale"}]}}).description).not.toContain("Profezia Cosmica");
+ expect(buildFrontBlueprint({...card,story:"Custodisce una foresta antica."})).toMatchObject({descriptionLabel:"Background",description:"Custodisce una foresta antica."});
+ expect(buildFrontBlueprint({...card,description:"Un viandante solitario."}).description).toBe("Un viandante solitario.");
 });

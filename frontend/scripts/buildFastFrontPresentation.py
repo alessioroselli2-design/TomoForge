@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 PUBLIC=ROOT/"public"
 LIB=ROOT/"src/lib"
-DEST=PUBLIC/"card-art/screen-bronze-v1"
+DEST=PUBLIC/"card-art/screen-bronze-v2"
 DEST.mkdir(parents=True,exist_ok=True)
 
 class Handler(SimpleHTTPRequestHandler):
@@ -64,6 +64,12 @@ try:
             }""",kind)
             files={}
             for label,url in zip(("background","src"),result):
+                if label=="src":
+                    # No trim geometry or metallic finish was changed in v19.
+                    # Retain the approved exterior rail exactly as shipped.
+                    files[label]="/card-art/screen-bronze-v1/"+kind+"-trim.webp"
+                    assert (PUBLIC/files[label].lstrip("/")).is_file()
+                    continue
                 im=Image.open(io.BytesIO(base64.b64decode(url.split(",",1)[1]))).convert("RGBA")
                 assert im.size==(1020,1428)
                 name=f"{kind}-{'master' if label=='background' else 'trim'}.webp"
@@ -71,7 +77,7 @@ try:
                 im.save(target,format="WEBP",lossless=True,method=4,exact=True)
                 decoded=Image.open(target).convert("RGBA")
                 assert decoded.tobytes()==im.tobytes(),name
-                files[label]="/card-art/screen-bronze-v1/"+name
+                files[label]="/card-art/screen-bronze-v2/"+name
             manifest[key]=files
             print(kind, sum((PUBLIC/v.lstrip("/")).stat().st_size for v in files.values()),flush=True)
         browser.close()
