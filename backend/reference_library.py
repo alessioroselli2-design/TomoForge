@@ -212,6 +212,17 @@ def reference_content_fingerprint(record: dict) -> str:
     return sha256(serialized.encode("utf-8")).hexdigest()
 
 
+def reference_is_source_only(record: dict) -> bool:
+    """Preserve historical source copies without treating them as playable rules."""
+    marker = (record.get("attributes") or {}).get("source_copy_only_20261028")
+    return (
+        record.get("reference_type") == "spell"
+        and isinstance(marker, dict)
+        and marker.get("not_a_playable_card") is True
+        and bool(marker.get("canonical_Italian_spell_id"))
+    )
+
+
 def reference_review_state(record: dict) -> str:
     """Classify a record as safe to automate, pending review, or unavailable.
 
@@ -220,10 +231,12 @@ def reference_review_state(record: dict) -> str:
     explicitly mark those records as verified before they can complete a
     character sheet or answer a manual-content request.
 
-    An explicit human verification (review_status="verified") always overrides
-    automatic status checks — including a failed translation — because the
-    reviewer has personally confirmed the content is correct.
+    Except for explicitly archived source copies, a human verification
+    (review_status="verified") overrides automatic status checks, including a
+    failed translation, because the reviewer has confirmed the content.
     """
+    if reference_is_source_only(record):
+        return "source_only"
     translation_status = record.get("translation_status", "not_required")
     review_status = record.get("review_status", "pending")
     if review_status == "verified":
@@ -233,6 +246,9 @@ def reference_review_state(record: dict) -> str:
     if translation_status == "translated":
         return "review"
     if record.get("review_flags") or review_status == "needs_review":
+        return "review"
+    # Generic imported fragments need an explicit classification/review.
+    if record.get("reference_type") == "other":
         return "review"
     return "valid"
 
@@ -247,6 +263,8 @@ REVIEW_FLAG_MESSAGES = {
 
 def reference_review_reason(record: dict) -> str:
     """Return a user-facing explanation for why a reference cannot be used."""
+    if reference_is_source_only(record):
+        return "Copia storica della fonte: usa la versione italiana canonica nel Grimorio."
     translation_status = record.get("translation_status", "not_required")
     if translation_status == "processing":
         return "Traduzione automatica ancora in corso: attendi la verifica prima di usare questa regola."
@@ -257,7 +275,7 @@ def reference_review_reason(record: dict) -> str:
     for flag in record.get("review_flags") or []:
         if flag in REVIEW_FLAG_MESSAGES:
             return REVIEW_FLAG_MESSAGES[flag]
-    if record.get("review_status") == "needs_review":
+    if record.get("review_status") == "needs_review" or record.get("reference_type") == "other":
         return "Questo contenuto richiede una verifica prima di poter essere usato."
     return ""
 
@@ -1131,11 +1149,75 @@ def _spell_higher_level_from_full_text(source: str) -> str:
     return (source[match.end():].strip() if match else "")
 
 
+# Normalized starting proficiencies from the 2014 Player's Handbook records,
+# cross-checked against the D&D Basic Rules (2014), Classes / Proficiencies.
+# Do not apply these to homebrew, revised editions or unverified records.
+# https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes
+PHB_2014_CLASS_PROFICIENCIES = {
+    "druido": (
+        "Armature leggere e medie e scudi, tutti non metallici; armi: bastoni, dardi, fionde, "
+        "falcetti, giavellotti, lance, mazze, pugnali, scimitarre, randelli; kit da erborista; "
+        "2 abilità a scelta: Addestrare Animali, Arcano, Intuizione, Medicina, Natura, "
+        "Percezione, Religione, Sopravvivenza"
+    ),
+    "guerriero": (
+        "Tutte le armature, scudi; armi semplici e marziali; nessuno strumento; 2 abilità a scelta: "
+        "Acrobazia, Addestrare Animali, Atletica, Intimidire, Intuizione, Percezione, Sopravvivenza, Storia"
+    ),
+    "ladro": (
+        "Armature leggere; armi semplici, balestre a mano, spade corte e lunghe, stocchi; "
+        "attrezzi da scasso; 4 abilità a scelta: Acrobazia, Atletica, Furtività, Indagare, Inganno, "
+        "Intimidire, Intrattenere, Intuizione, Percezione, Persuasione, Rapidità di Mano"
+    ),
+    "mago": (
+        "Armi: pugnali, dardi, fionde, bastoni e balestre leggere; nessuna armatura o strumento; "
+        "2 abilità a scelta: Arcano, Indagare, Intuizione, Medicina, Religione, Storia"
+    ),
+    "monaco": (
+        "Armi semplici e spade corte; nessuna armatura; uno strumento da artigiano o musicale a "
+        "scelta; 2 abilità a scelta: Acrobazia, Atletica, Furtività, Intuizione, Religione, Storia"
+    ),
+    "paladino": (
+        "Tutte le armature, scudi; armi semplici e marziali; nessuno strumento; 2 abilità a scelta: "
+        "Atletica, Intimidire, Intuizione, Medicina, Persuasione, Religione"
+    ),
+    "stregone": (
+        "Armi: pugnali, dardi, fionde, bastoni e balestre leggere; nessuna armatura o strumento; "
+        "2 abilità a scelta: Arcano, Inganno, Intimidire, Intuizione, Persuasione, Religione"
+    ),
+    "warlock": (
+        "Armature leggere; armi semplici; nessuno strumento; 2 abilità a scelta: "
+        "Arcano, Indagare, Inganno, Intimidire, Natura, Religione, Storia"
+    ),
+}
+
+
+def class_proficiency_fallback(record: dict) -> str:
+    """Supply only verified, explicitly identified original PHB class data."""
+    if record.get("reference_type") != "class" or record.get("review_status") != "verified":
+        return ""
+    attributes = record.get("attributes") or {}
+    if any(attributes.get(key) for key in ("competenze", "competenza_armature", "proficiencies")):
+        return ""
+    refs = [ref for ref in record.get("source_refs") or [] if isinstance(ref, dict)]
+    rulesets = {str(ref.get("ruleset") or "").strip() for ref in refs} - {""}
+    if rulesets != {"2014"} or not any(
+        ref.get("logical_source_id") == "phb_2014_it" and ref.get("ruleset") == "2014"
+        for ref in refs
+    ):
+        return ""
+    if str(attributes.get("regolamento") or "").strip() not in ("", "2014", "D&D 5e 2014"):
+        return ""
+    return PHB_2014_CLASS_PROFICIENCIES.get(normalize_reference_name(record.get("name") or ""), "")
+
+
 def reference_to_card_payload(record: dict) -> dict:
     reference_type = record.get("reference_type", "other")
     attributes = dict(record.get("attributes") or {})
     card_type = CARD_TYPE_BY_REFERENCE_TYPE.get(reference_type, "custom")
     if card_type == "class":
+        if proficiencies := class_proficiency_fallback(record):
+            attributes["competenze"] = proficiencies
         attributes = {
             "dado_vita": attributes.get("dado_vita", ""),
             "abilita_primaria": attributes.get("abilita_primaria", ""),
@@ -1349,7 +1431,7 @@ def subclass_card_payload(record: dict, class_records: list[dict]) -> dict:
             continue
         values = []
         for item in candidates:
-            base_attrs = item.get("attributes") or {}
+            base_attrs = reference_to_card_payload(item)["attributes"]
             value = next((base_attrs.get(alias) for alias in aliases if base_attrs.get(alias)), None)
             if value is not None and value not in values:
                 values.append(value)

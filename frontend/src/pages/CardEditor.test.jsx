@@ -1423,6 +1423,11 @@ describe("CardEditor spell apply guard", () => {
               attributes: { livello: "3", scuola: "Evocazione", classi: "Mago, Stregone" },
               source_refs: [{ filename: "manuale.pdf", page: 55 }],
               is_trusted: true,
+            }, {
+              id: "spell-source-copy",
+              name: "Palla di Fuoco (fonte storica)",
+              is_trusted: false,
+              review_state: "source_only",
             }],
           },
         });
@@ -1475,6 +1480,7 @@ describe("CardEditor spell apply guard", () => {
     const applyBtn = container.querySelector('[data-testid="apply-spell-spell-trusted-1"]');
     expect(applyBtn).not.toBeNull();
     expect(applyBtn.disabled).toBe(false);
+    expect(container.querySelector('[data-testid="apply-spell-spell-source-copy"]')).toBeNull();
     expect(container.textContent).toContain("Mago, Stregone");
     expect(container.textContent).toContain("APPLICA");
 

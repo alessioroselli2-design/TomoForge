@@ -9,6 +9,8 @@ from reference_library import (
     normalize_reference_name,
     reference_is_trusted,
     reference_review_state,
+    reference_review_reason,
+    reference_is_source_only,
     reference_to_card_payload,
     subclass_card_payload,
 )
@@ -239,7 +241,7 @@ async def read_only_class_preview_records(
             continue
         if not reference_is_trusted(record):
             continue
-        attrs = record.get("attributes") or {}
+        attrs = reference_to_card_payload(record)["attributes"]
         # Preserve existing presentation fields and verified text, not raw OCR
         # source pages or the imported manual itself.
         desc = record.get("description") or record.get("full_text") or ""
@@ -282,7 +284,8 @@ async def apply_private_reference(reference_id: str, user: User = Depends(get_cu
     if not reference_is_trusted(record):
         raise HTTPException(
             status_code=409,
-            detail="Questo contenuto è da verificare e non può essere usato come dato certo.",
+            detail=(reference_review_reason(record) if reference_is_source_only(record)
+                    else "Questo contenuto è da verificare e non può essere usato come dato certo."),
         )
     if record.get("reference_type") == "subclass":
         classes = await private_reference_records(user.user_id, db=db, reference_types={"class"})

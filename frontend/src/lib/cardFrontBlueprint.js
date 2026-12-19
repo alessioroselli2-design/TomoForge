@@ -81,7 +81,7 @@ const classWellText=(label,raw)=>{
   const value=String(raw||"").replace(/\s+/g," ").trim();
   if(label==="Competenze"){
     const groups=[
-      /\barmatur[ae]\b/i.test(value)?"Armature":null,
+      /\barmatur[ae]\b/i.test(value)&&!/(?:nessun[ae] armatur[ae]|armatur[ae]\s*:\s*nessun[ae])/i.test(value)?"Armature":null,
       /\bscud[io]\b/i.test(value)?"scudi":null,
       /\barmi\b/i.test(value)?"armi":null,
     ].filter(Boolean);

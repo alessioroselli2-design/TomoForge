@@ -220,6 +220,12 @@ describe("Class v40 compact printed values only",()=>{
    expect(data.highlights[2].fullValue).toBe(full);
    expect(source.attributes.competenze).toBe(full);
  });
+ it("does not advertise armor for a class that explicitly lacks armor proficiency",()=>{
+   const full="Armi: pugnali, dardi, fionde, bastoni e balestre leggere; nessuna armatura; 2 abilità a scelta";
+   const value=buildFrontBlueprint({type:"class",name:"Mago",attributes:{competenze:full}}).highlights[0];
+   expect(value.value).not.toContain("Armature");
+   expect(value.fullValue).toBe(full);
+ });
  it("shortens unfamiliar class proficiencies at a word boundary rather than spilling over",()=>{
    const full="Strumenti artigianali specifici e una lunga serie di abilità specialistiche";
    const item=buildFrontBlueprint({type:"class",name:"Prova",attributes:{competenze:full}}).highlights[0];

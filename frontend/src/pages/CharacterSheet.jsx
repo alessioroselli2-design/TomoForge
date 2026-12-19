@@ -8,6 +8,11 @@ import CharacterPlayPanel from "@/components/CharacterPlayPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { Button } from "@/components/ui/button";
 
+// Bound only manual lookup/updates; artwork and imports can legitimately take longer.
+const MANUAL_TIMEOUT = 30_000;
+const manualRequest = { timeout: MANUAL_TIMEOUT };
+const isTimeout = (error) => ["ECONNABORTED", "ETIMEDOUT"].includes(error?.code);
+
 const ABILITIES = [
   ["for", "FOR", "Forza"],
   ["des", "DES", "Destrezza"],
@@ -87,6 +92,9 @@ export default function CharacterSheet() {
   const manualPreviewRef=useRef(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [previewingManual, setPreviewingManual] = useState(false);
+  const [manualReloadNeeded, setManualReloadNeeded] = useState(false);
+  const [manualReloading, setManualReloading] = useState(false);
+  const manualLock = useRef(false);
   const [gameDraft,setGameDraft]=useState(null);
   const [gameSaving,setGameSaving]=useState(false);
   const [gameConflict,setGameConflict]=useState(false);
@@ -114,7 +122,7 @@ export default function CharacterSheet() {
   const attributes = card?.attributes || {};
   const gameAttributes={...attributes,...(gameDraft||{})};
   const gameDirty=gameDraft!==null;
-  const gameLocked=gameDirty||gameSaving||gameConflict;
+  const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded;
   const savedCardId=card?.id;
   const linkedIdsKey=JSON.stringify(card?.reference_ids||[]);
   const lookups = useMemo(() => [
@@ -129,13 +137,17 @@ export default function CharacterSheet() {
     if (!savedCardId || (!lookups.length && !linkedIds.length)) {
       setLinkedRecords([]);
       setLibraryNotice("");
+      setLoadingLinks(false);
       return;
     }
     let active = true;
+    const controller = new AbortController();
+    const request = { ...manualRequest, signal: controller.signal };
     setLoadingLinks(true);
     const requests = linkedIds.length
-      ? linkedIds.map((referenceId) => api.get(`/library/${referenceId}`))
+      ? linkedIds.map((referenceId) => api.get(`/library/${referenceId}`, request))
       : lookups.map((entry) => api.get("/library", {
+        ...request,
         params: { q: entry.query, types: entry.types, include_unverified: true },
       }));
     Promise.all(requests)
@@ -150,14 +162,17 @@ export default function CharacterSheet() {
           .find(Boolean);
         setLibraryNotice(unavailable || "");
       })
-      .catch(() => {
+      .catch((error) => {
         if (active) {
+          controller.abort();
           setLinkedRecords([]);
-          setLibraryNotice("La biblioteca non è disponibile in questo momento: nessun dato è stato applicato.");
+          setLibraryNotice(isTimeout(error)
+            ? "La biblioteca non ha risposto entro 30 secondi. Puoi riprovare con Completa dai manuali."
+            : "La biblioteca non è disponibile in questo momento: nessun dato è stato applicato.");
         }
       })
       .finally(() => { if (active) setLoadingLinks(false); });
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [savedCardId, linkedIdsKey, lookups]);
 
   if (!card) {
@@ -180,11 +195,13 @@ export default function CharacterSheet() {
   const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
   const leaveGame=path=>{if(gameSaving)return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
   const previewManualCompletion = async () => {
-    if(gameLocked)return;
+    if (gameLocked || manualReloadNeeded || manualLock.current) return;
+    manualLock.current = true;
+    setManualPreview(null);
     setPreviewingManual(true);
     setCompletionNotice("");
     try {
-      const { data } = await api.get(`/cards/${id}/manual-completion-preview`);
+      const { data } = await api.get(`/cards/${id}/manual-completion-preview`, manualRequest);
       if (!(data.changes || []).length) {
         setCompletionNotice("Nessun nuovo dato certo disponibile. I valori già compilati non vengono sovrascritti.");
         toast.message("Non ci sono nuovi dati certi da applicare dai manuali disponibili");
@@ -192,31 +209,62 @@ export default function CharacterSheet() {
       }
       setManualPreview(data);
     } catch (error) {
-      setCompletionNotice("Impossibile calcolare l’aggiornamento. Riprova con la connessione attiva.");
+      setCompletionNotice(isTimeout(error)
+        ? "I manuali non hanno risposto entro 30 secondi. Nessun aggiornamento è stato applicato: puoi riprovare."
+        : "Impossibile calcolare l’aggiornamento. Riprova con la connessione attiva.");
       toast.error(error.response?.data?.detail || "Impossibile calcolare l’aggiornamento dai manuali");
     } finally {
+      manualLock.current = false;
       setPreviewingManual(false);
     }
   };
 
   const completeFromManuals = async () => {
-    if (!manualPreview||gameLocked) return;
+    if (!manualPreview || gameLocked || manualReloadNeeded || manualLock.current) return;
+    manualLock.current = true;
+    setCompletionNotice("");
     setCompleting(true);
     try {
-      const { data } = await api.post(`/cards/${id}/manual-completion`, { version: manualPreview.version });
+      const { data } = await api.post(`/cards/${id}/manual-completion`, { version: manualPreview.version }, manualRequest);
       setCard(data);
       setManualPreview(null);
       setCompletionNotice("Completamento applicato. PF, slot già configurati e scelte manuali sono rimasti protetti.");
       toast.success("Applicati i dati certi: tiri, PF e scelte restano protetti");
     } catch (error) {
-      if (error.response?.status === 409) {
-        await load();
-        toast.error("La scheda era cambiata in un’altra schermata: ho ricaricato la versione salvata. Verifica i dati prima di riprovare.");
+      if (error.response?.status === 409 || isTimeout(error) || !error.response || error.response.status >= 500) {
+        // The server might already have committed the write. Never resend it
+        // automatically or allow editing with an old version.
+        setManualPreview(null);
+        setManualReloadNeeded(true);
+        setCompletionNotice(error.response?.status === 409
+          ? "La scheda è cambiata altrove. Ricarica la versione salvata prima di riprovare."
+          : "Non è stato possibile confermare il salvataggio. Ricarica la scheda per verificare se le modifiche sono state applicate.");
+        toast.error("Ricarica la scheda prima di riprovare.");
       } else {
         toast.error(error.response?.data?.detail || "Impossibile aggiornare la scheda");
       }
     } finally {
+      manualLock.current = false;
       setCompleting(false);
+    }
+  };
+
+  const reloadAfterManualUpdate = async () => {
+    if (manualLock.current) return;
+    manualLock.current = true;
+    setManualReloading(true);
+    try {
+      const { data } = await api.get(`/cards/${id}`, manualRequest);
+      if (data.type !== "character") throw new Error("Scheda non disponibile");
+      setCard(data);
+      setManualPreview(null);
+      setManualReloadNeeded(false);
+      setCompletionNotice("Scheda ricaricata. Verifica i dati salvati prima di un nuovo completamento.");
+    } catch {
+      setCompletionNotice("Ricaricamento non riuscito. Riprova quando la connessione è disponibile.");
+    } finally {
+      manualLock.current = false;
+      setManualReloading(false);
     }
   };
 
@@ -258,7 +306,7 @@ export default function CharacterSheet() {
           </div>
         </div>
 
-        <CharacterPlayPanel key={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
+        <CharacterPlayPanel key={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>
@@ -392,6 +440,12 @@ export default function CharacterSheet() {
             </div>
           </div>
           {completionNotice&&<p role="status" className="mt-3 border border-sky-700/50 p-3 text-sm text-sky-100">{completionNotice}</p>}
+          {manualReloadNeeded && (
+            <Button size="sm" data-testid="reload-manual-update" onClick={reloadAfterManualUpdate} disabled={manualReloading}
+              className="mt-3 rounded-none bg-sky-700 text-xs text-white hover:bg-sky-600">
+              {manualReloading && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} RICARICA SCHEDA
+            </Button>
+          )}
           {linkedRecords.length ? (
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {linkedRecords.map((record) => (
@@ -447,7 +501,7 @@ export default function CharacterSheet() {
               ))}
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button data-testid="confirm-manual-update" onClick={completeFromManuals} disabled={completing||gameLocked} className="rounded-none bg-sky-700 font-label text-[10px] tracking-wide text-white hover:bg-sky-600">
+              <Button data-testid="confirm-manual-update" onClick={completeFromManuals} disabled={completing||gameLocked||previewingManual} className="rounded-none bg-sky-700 font-label text-[10px] tracking-wide text-white hover:bg-sky-600">
                 {completing && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} APPLICA MODIFICHE
               </Button>
               <Button data-testid="cancel-manual-update" variant="outline" onClick={() => setManualPreview(null)} disabled={completing} className="rounded-none border-sky-700/60 bg-transparent font-label text-[10px] tracking-wide text-sky-100 hover:bg-sky-950">

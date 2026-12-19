@@ -12,6 +12,8 @@ import server
 import services.library as lib_mod
 import services.preload as preload_mod
 from reference_library import (
+    PHB_2014_CLASS_PROFICIENCIES,
+    class_proficiency_fallback,
     merge_reference_records,
     normalize_reference_name,
     parse_reference_page,
@@ -4976,3 +4978,79 @@ def test_batch_cards_owner_scope_trust_and_retry():
     except server.HTTPException as error:
         assert error.status_code == 404
     assert len(cards.rows) == 2
+
+
+@pytest.mark.parametrize("name", sorted(PHB_2014_CLASS_PROFICIENCIES))
+def test_verified_phb_class_missing_proficiencies_get_sourced_card_payload(name):
+    record = make_reference(
+        name.title(), "class", review_status="verified",
+        attributes={"competenze": "", "regolamento": "D&D 5e 2014"},
+        source_refs=[{"logical_source_id": "phb_2014_it", "ruleset": "2014", "filename": "PHB.pdf"}],
+    )
+    expected = PHB_2014_CLASS_PROFICIENCIES[name]
+    assert class_proficiency_fallback(record) == expected
+    assert reference_to_card_payload(record)["attributes"]["competenze"] == expected
+    assert record["attributes"]["competenze"] == ""  # no database/source mutation
+    sub = make_reference("Specializzazione", "subclass", parent_class=record["name"])
+    assert subclass_card_payload(sub, [record])["attributes"]["competenze"] == expected
+
+
+@pytest.mark.parametrize("changes", [
+    {"review_status": "pending"},
+    {"source_refs": [{"ruleset": "2024", "logical_source_id": "phb_2024_it"}]},
+    {"source_refs": [{"ruleset": "2014"}]},
+    {"source_refs": [{"ruleset": "2014", "logical_source_id": "phb_2014_it"}, {"ruleset": "2024"}]},
+    {"attributes": {"regolamento": "D&D 5e 2024"}},
+    {"attributes": {"competenze": "Scelta personalizzata"}},
+    {"attributes": {"proficiencies": "Scelta personalizzata"}},
+    {"attributes": {"competenza_armature": "Scelta personalizzata"}},
+])
+def test_phb_class_repair_does_not_override_other_editions_unverified_or_custom_records(changes):
+    record = make_reference("Druido", "class", review_status="verified",
+                            source_refs=[{"ruleset": "2014", "logical_source_id": "phb_2014_it"}])
+    record.update(changes)
+    assert class_proficiency_fallback(record) == ""
+    assert reference_to_card_payload(record)["attributes"].get("competenze") == record["attributes"].get("competenze", "")
+
+
+
+def test_archived_spanish_spell_is_verified_source_not_playable_rule():
+    from reference_library import reference_review_reason
+    canonical = make_reference("Incantesimo", "spell", review_status="verified")
+    archived = make_reference(
+        "Incantesimo", "spell", id="archived", review_status="verified", source_language="es",
+        translation_status="translated", review_flags=["sezione_potenzialmente_continua"],
+        attributes={"source_copy_only_20261028": {
+            "not_a_playable_card": True, "canonical_Italian_spell_id": canonical["id"],
+        }},
+    )
+    assert reference_review_state(archived) == "source_only"
+    assert not reference_is_trusted(archived)
+    assert "versione italiana" in reference_review_reason(archived)
+    assert reference_is_trusted(canonical)
+    assert archived["review_flags"] == ["sezione_potenzialmente_continua"]
+    assert archived["review_status"] == "verified"
+    assert lib_mod.reference_summary(archived)["needs_review"] is False
+    assert lib_mod.reference_summary(archived)["is_trusted"] is False
+
+
+
+def test_archived_spell_apply_is_blocked_without_altering_the_canonical_record():
+    record = make_reference("Incantesimo", "spell", review_status="verified",
+                            attributes={"source_copy_only_20261028": {
+                                "not_a_playable_card": True, "canonical_Italian_spell_id": "ref-it",
+                            }})
+    db = SimpleNamespace(private_reference_records=MemoryReferences([record]))
+    user = server.User(user_id="owner-1", email="owner@example.com", name="Owner")
+    with pytest.raises(server.HTTPException, match="versione italiana") as error:
+        asyncio.run(server.apply_private_reference(record["id"], user, db=db))
+    assert error.value.status_code == 409
+    assert record["review_status"] == "verified"
+
+
+
+def test_pending_generic_native_fragment_requires_review_even_without_ocr_flags():
+    fragment = make_reference("Frammento", "other", review_flags=[], review_status="pending")
+    assert reference_review_state(fragment) == "review"
+    assert not reference_is_trusted(fragment)
+    assert reference_is_trusted({**fragment, "review_status": "verified"})

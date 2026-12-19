@@ -9,7 +9,7 @@ import CharacterSheet from "./CharacterSheet";
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock("@/lib/api", () => ({
-  api: { get: jest.fn(), put: jest.fn() },
+  api: { get: jest.fn(), put: jest.fn(), post: jest.fn() },
 }));
 
 jest.mock("@/components/Navbar", () => () => <nav />);
@@ -133,6 +133,41 @@ describe("CharacterSheet printable layout", () => {
     }
     expect(sectionsAfterBack).not.toHaveLength(0);
     expect(sectionsAfterBack.every((section) => section.classList.contains("no-print"))).toBe(true);
+  });
+
+  const click = async (testId) => {
+    const button = container.querySelector(`[data-testid="${testId}"]`);
+    expect(button).not.toBeNull();
+    await act(async () => { button.click(); });
+  };
+
+  it("bounds manual lookups and releases the preview button after a timeout", async () => {
+    await renderSheet(typicalCharacter);
+    expect(api.get).toHaveBeenCalledWith("/library", expect.objectContaining({ timeout: 30000 }));
+    api.get.mockRejectedValueOnce({ code: "ECONNABORTED" });
+    await click("complete-sheet-from-manuals");
+    expect(api.get).toHaveBeenCalledWith(`/cards/${typicalCharacter.id}/manual-completion-preview`, { timeout: 30000 });
+    expect(container.textContent).toContain("entro 30 secondi");
+    expect(container.querySelector('[data-testid="complete-sheet-from-manuals"]').disabled).toBe(false);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("does not retry a possibly committed update before reloading the saved version", async () => {
+    await renderSheet({ ...typicalCharacter, version: 3 });
+    api.get.mockResolvedValueOnce({ data: { version: 3, changes: [{ field: "dadi_vita", before: "", after: "d6" }] } });
+    await click("complete-sheet-from-manuals");
+    api.post.mockRejectedValueOnce({ code: "ECONNABORTED" });
+    await click("confirm-manual-update");
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith(`/cards/${typicalCharacter.id}/manual-completion`, { version: 3 }, { timeout: 30000 });
+    expect(container.querySelector('[data-testid="manual-update-preview"]')).toBeNull();
+    expect(container.querySelector('[data-testid="complete-sheet-from-manuals"]').disabled).toBe(true);
+    api.get.mockResolvedValueOnce({ data: { ...typicalCharacter, version: 4 } });
+    await click("reload-manual-update");
+    expect(api.get).toHaveBeenCalledWith(`/cards/${typicalCharacter.id}`, { timeout: 30000 });
+    expect(container.querySelector('[data-testid="reload-manual-update"]')).toBeNull();
+    expect(container.querySelector('[data-testid="complete-sheet-from-manuals"]').disabled).toBe(false);
+    expect(api.post).toHaveBeenCalledTimes(1);
   });
 
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
