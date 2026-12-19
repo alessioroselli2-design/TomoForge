@@ -178,8 +178,9 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
  }
  if(data.badge){
    ctx.fillStyle="#fff2db";ctx.font="700 8px Georgia,serif";
-   ctx.fillText(data.badge.top,MASTER_REGIONS.badge.x,37);
-   drawFittedText(ctx,data.badge.value,MASTER_REGIONS.badge.x,51,44,22,"Georgia,serif","700");
+   const isLevel=data.badge.top==="LIV.";
+   ctx.fillText(data.badge.top,MASTER_REGIONS.badge.x,isLevel?31:37);
+   drawFittedText(ctx,data.badge.value,MASTER_REGIONS.badge.x,isLevel?54:51,44,22,"Georgia,serif","700");
  }
  const statY=data.type==="class"?height*.483:MASTER_REGIONS.stats.y;
  const statImages=await Promise.all(data.highlights.map(async it=>{
@@ -304,7 +305,7 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    if(data.showDescriptionLabel)ctx.fillText(data.descriptionLabel||"Descrizione",MASTER_REGIONS.description.x+8,MASTER_REGIONS.description.y+11);
    ctx.font="10px Spectral,Georgia,serif";
    if(data.type==="character"){
-     const x=MASTER_REGIONS.description.x+8,y=MASTER_REGIONS.description.y+27,w=240,h=78,lineHeight=12;
+     const x=MASTER_REGIONS.description.x+6,y=MASTER_REGIONS.description.y+30,w=249,h=81,lineHeight=11.8;
      const fitted=fitClassDescription(desc,value=>wrapTextLines(ctx,value,w).length*lineHeight<=h);
      wrapTextLines(ctx,fitted,w).forEach((line,i)=>ctx.fillText(line,x,y+i*lineHeight,w));
    }else{
