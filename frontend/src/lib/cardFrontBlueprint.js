@@ -1,4 +1,5 @@
 import {narrativeOnly} from "./cardNarrative";
+import { classNarrativeReplacement } from "./classCardNarrative";
 import {characterCardDescription} from "./characterCardDescription";
 // The v2 front is a presentation of existing verified card data, never a new
 // source of game rules. One blueprint drives preview, PNG and both PDF modes.
@@ -225,7 +226,8 @@ export const buildFrontBlueprint = (card = {}) => {
     ? normalizeClassHitDie((match[0].match(/d(4|6|8|10|12|20)\b/i) || [])[0])
     : "";
   const characterDescription=type==="character"?characterCardDescription(card):null;
-  const fullSource=characterDescription?characterDescription.text:String((type==="class"?classLegacyText:"")||card.description||"").trim();
+  const classNarrative = type === "class" ? (classLegacyText || classNarrativeReplacement(card)) : "";
+  const fullSource=characterDescription?characterDescription.text:String(classNarrative||card.description||"").trim();
   const displayedSource=narrativeOnly(fullSource,[...readableStats,...abilities,...details.slice(0,2),...(badge?[{label:badge.top,value:badge.value}]:[]),...(classDie?[{label:"Dado Vita",value:classDie}]:[])]);
   return {
     badge, emblem:isSubclass ? (parent ? getFrontEmblem({...card, attributes:attrs}) : null) : getFrontEmblem(card),
@@ -243,7 +245,7 @@ export const buildFrontBlueprint = (card = {}) => {
     classLegacyText,
     // Unlike the historical preview teaser, the class interior displays the full
     // verified description. Never add ellipses or drop sentences from the source.
-    fullDescription: type==="class" ? String(classLegacyText||card.description||"").trim() : "",
+    fullDescription: type==="class" ? String(classNarrative||card.description||"").trim() : "",
     descriptionLabel: characterDescription?.label||"Descrizione",
     showDescriptionLabel: type !== "class",
     hasAbilities: abilities.length > 0,
