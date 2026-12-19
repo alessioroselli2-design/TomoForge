@@ -353,9 +353,9 @@ describe("One Monster master for all cards, with category-specific data",()=>{
    expect(m.dataset.frontLayout).toBe("unified-monster-master-v17");
    expect(c.dataset.frontLayout).toBe(m.dataset.frontLayout);
    expect(c.dataset.categoryLayout).toBe("class-5x7-finale");
-   expect(c.style.backgroundImage).toContain("/card-art/front-restored-v18/master-classe-5x7-senza-muscolo-e-anello-20261118.webp");
+   expect(c.style.backgroundImage).toContain("/card-art/front-restored-v19/master-classe-5x7-senza-muscolo-e-anello-20261118.webp");
    expect(c.style.backgroundImage).not.toBe(m.style.backgroundImage);
-   expect(c.style.backgroundImage).toContain("/card-art/front-restored-v18/master-classe-5x7-senza-muscolo-e-anello-20261118.webp");
+   expect(c.style.backgroundImage).toContain("/card-art/front-restored-v19/master-classe-5x7-senza-muscolo-e-anello-20261118.webp");
    expect(c.querySelectorAll(".tf-v3-layout")).toHaveLength(1);
    expect(c.querySelectorAll(".tf-class-v40-master,.tf-v39-class-master")).toHaveLength(0);
    expect([...c.querySelectorAll(".tf-v3-stat")].map(el=>el.dataset.statLabel))
@@ -387,7 +387,7 @@ describe("One Monster master for all cards, with category-specific data",()=>{
    const {mount,close}=await mountCard({type:"class",name:"Druido",
      artwork_path:"druid.jpg",attributes:{dado_vita:"d8",abilita_primaria:"Saggezza"}});
    const c=mount.querySelector("[data-testid='card-front']");
-   expect(c.style.backgroundImage).toContain("/card-art/front-restored-v18/master-classe-5x7-senza-muscolo-e-anello-20261118.webp");
+   expect(c.style.backgroundImage).toContain("/card-art/front-restored-v19/master-classe-5x7-senza-muscolo-e-anello-20261118.webp");
    expect(c.querySelector(".tf-v3-picture img").getAttribute("src"))
      .toBe("https://cdn.example.com/druid.jpg");
    expect(c.querySelector(".tf-v3-medallion")).not.toBeNull();
@@ -399,7 +399,7 @@ describe("One Monster master for all cards, with category-specific data",()=>{
    const item=await mountCard({type:"item",name:"Anello",attributes:{rarita:"Raro"}});
    const approved=spell.mount.querySelector("[data-testid='card-front']");
    expect(approved.dataset.frontLayout).toBe("spell-5x7-v1");
-   expect(approved.style.backgroundImage).toContain("/card-art/front-restored-v18/master-incantesimo-5x7-v1.webp");
+   expect(approved.style.backgroundImage).toContain("/card-art/front-restored-v19/master-incantesimo-5x7-v1.webp");
    expect(approved.querySelector(".tf-spell-level")?.textContent).toContain("3");
    expect(approved.querySelector(".tf-spell-school-emblem")?.getAttribute("src"))
      .toBe("/emblemi/scuole-hd/scl-06-invocazione-hd.png");

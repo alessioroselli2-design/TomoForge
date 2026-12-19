@@ -5,7 +5,7 @@ import React from 'react';
 
 import {Hourglass, Crosshair, Clock3, Shapes, ShieldCheck, Scan, Sparkles} from 'lucide-react';
 import {buildSpellCardView} from '@/lib/spellCardView';
-const SPELL_PREVIEW_MASTER = '/card-art/front-restored-v18/master-incantesimo-5x7-v1.webp';
+const SPELL_PREVIEW_MASTER = '/card-art/front-restored-v19/master-incantesimo-5x7-v1.webp';
 
 import {artworkUrl} from '@/lib/api';
 import {spellArtworkWindowStyle} from '@/lib/spellArtworkWindow';

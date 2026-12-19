@@ -537,3 +537,16 @@
  border-radius:0!important;background:transparent!important;overflow:hidden;
 }
 .tf-front-master-v17 .tf-v3-picture img{object-position:center;}
+
+/* Character only: fit complete narrative sentences in the existing parchment,
+   reserving the right-hand QR column even when a short text needs no QR. */
+.tf-front-master-v17[data-front-category="character"] .tf-v3-parchment .tf-v3-desc{
+ width:82%!important;height:50%!important;max-height:50%!important;
+ text-align:left!important;line-height:1.18!important;
+ box-sizing:border-box!important;padding:0!important;display:block!important;
+ -webkit-line-clamp:unset!important;line-clamp:unset!important;
+ overflow:hidden!important;overflow-wrap:break-word;
+}
+
+/* Separate the level label from its numeral, also in the print preview. */
+.tf-front-master-v17[data-front-category="character"] .tf-v3-badge{gap:4px!important;}

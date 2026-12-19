@@ -1549,16 +1549,16 @@ export default function CardEditor() {
                 <Textarea data-testid="desc-field" value={card.description} onChange={(e) => set({ description: e.target.value })} className={`${inputCls} mt-2 min-h-[80px]`} />
               </div>
               <div>
-                <Label className="font-label text-xs tracking-widest text-gold/80">STORIA / LORE</Label>
-                <Textarea data-testid="story-field" value={isPlaceholderLore(card.story) ? "" : card.story} onChange={(e) => set({ story: e.target.value })} placeholder="Storia autentica o approfondimento narrativo IA (non ufficiale)" className={`${inputCls} mt-2 min-h-[80px]`} />
-                <p className="mt-1 text-xs text-muted-foreground">La fonte regolamentare è separata dal Lore. Genera Artwork può completare il Lore mancante con un approfondimento non ufficiale.</p>
+                <Label className="font-label text-xs tracking-widest text-gold/80">{card.type==="character"?"BACKGROUND NARRATIVO (FACOLTATIVO)":"STORIA / LORE"}</Label>
+                <Textarea data-testid="story-field" value={isPlaceholderLore(card.story) ? "" : card.story} onChange={(e) => set({ story: e.target.value })} placeholder={card.type==="character"?"Scrivi la storia del personaggio per mostrarla sulla carta":"Storia autentica o approfondimento narrativo IA (non ufficiale)"} className={`${inputCls} mt-2 min-h-[80px]`} />
+                <p className="mt-1 text-xs text-muted-foreground">{card.type==="character"?"Se lasci vuoto il background narrativo, la carta mostra la descrizione personale o quella della sottoclasse recuperata con Completa dai manuali.":"La fonte regolamentare è separata dal Lore. Genera Artwork può completare il Lore mancante con un approfondimento non ufficiale."}</p>
               </div>
             </div>
 
             {/* Attributes */}
              <div id="editor-stats" className="scroll-mt-28 border-t border-border pt-6">
               <h2 className="font-heading text-2xl text-foreground mb-4">Statistiche & Attributi</h2>
-              <AttributeEditor attributes={card.attributes} onChange={(a) => set({ attributes: a })} allowCustomFields={card.type === "custom"} />
+              <AttributeEditor attributes={card.type==="character"?Object.fromEntries(Object.entries(card.attributes||{}).filter(([k])=>k!=="descrizione_sottoclasse")):card.attributes} onChange={(a) => set({ attributes: card.type==="character"&&card.attributes?.descrizione_sottoclasse?{...a,descrizione_sottoclasse:card.attributes.descrizione_sottoclasse}:a })} allowCustomFields={card.type === "custom"} />
             </div>
 
              <Accordion type="multiple" defaultValue={["appearance", "back"]} className="border-y border-border">
