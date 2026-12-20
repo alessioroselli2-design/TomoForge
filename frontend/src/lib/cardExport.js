@@ -143,7 +143,7 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
  const art=element.querySelector(".tf-v3-picture img");
  const artworkDrawn=art?.getAttribute?.("data-is-placeholder")!=="true" &&
    !art?.getAttribute?.("src")?.includes("artwork-placeholder") &&
-   paintWindowArtwork(canvas,art,artworkWindowFor(data.type),card.appearance);
+   paintWindowArtwork(canvas,art,artworkWindowFor(data.type),card.appearance,data.type);
  // The card image, header badge and stat icons all use the same engraved
  // master coordinates as the CSS preview; never offset the source artwork.
  const icon=(data.type==="monster" || data.type==="character") ? null : await loadFrontEmblem(data.emblem);
@@ -369,7 +369,7 @@ export function coverCrop(iw,ih,w,h){
  const fit=Math.max(w/iw,h/ih),sw=w/fit,sh=h/fit;
  return {sx:(iw-sw)/2,sy:(ih-sh)/2,sw,sh};
 }
-function paintWindowArtwork(canvas,image,box,appearance){
+function paintWindowArtwork(canvas,image,box,appearance,type){
  if(!image?.complete||!box)return false;
  const x=box.x*canvas.width,y=box.y*canvas.height,w=box.w*canvas.width,h=box.h*canvas.height;
  const crop=coverCrop(image.naturalWidth,image.naturalHeight,w,h);
@@ -382,7 +382,7 @@ function paintWindowArtwork(canvas,image,box,appearance){
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   const frame=artworkFraming(appearance);
   if(frame.mode==="manual"&&frame.zoom===100&&frame.x===50&&frame.y===50){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);return true;}
-  const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance,box.points);
+  const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance,type);
   if(placement.background){const colors=artworkAmbientColors(image,placement.direction);const gradient=placement.direction==="vertical"?ctx.createLinearGradient(x,y,x,y+h):ctx.createLinearGradient(x,y,x+w,y);colors.forEach((color,i)=>gradient.addColorStop(i/2,color));ctx.fillStyle=gradient;ctx.fillRect(x,y,w,h);}
   ctx.drawImage(image,x+placement.x,y+placement.y,placement.width,placement.height);
   return true;
@@ -442,7 +442,7 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box,card.appearance);
+   canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box,card.appearance,"spell");
    paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
@@ -487,7 +487,7 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"),card.appearance);
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"),card.appearance,"feature");
    paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
@@ -519,7 +519,7 @@ async function renderApprovedRace(element,card,proofBackground=null){
   paintNativeFrontBackground(canvas,background);
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
-   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"),card.appearance);
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"),card.appearance,"race");
    paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
@@ -556,7 +556,7 @@ async function renderApprovedCategory(element,card,proofBackground=null){
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
-   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")),card.appearance);
+   canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")),card.appearance,card.type);
    paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
@@ -594,7 +594,7 @@ export async function renderCardCanvas(element,card,frontLayers){
  if(card?.artwork_path && raw.artworkDrawn!==true){
    try{
      const original=await loadExportArtwork(artworkUrl(card.artwork_path));
-     raw.artworkDrawn=paintWindowArtwork(raw,original,artworkWindowFor(card.type),card.appearance);
+     raw.artworkDrawn=paintWindowArtwork(raw,original,artworkWindowFor(card.type),card.appearance,card.type);
    }catch{raw.artworkDrawn=false;}
    if(!raw.artworkDrawn)throw new Error(`Artwork non disponibile: ${card.name||"carta"}. Riprova l'esportazione.`);
  }

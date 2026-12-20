@@ -10,36 +10,32 @@ export function artworkFraming(appearance={}){
 }
 export const defaultArtworkFraming={artwork_mode:"auto",artwork_zoom:100,artwork_x:50,artwork_y:50};
 
-// Maximum centered, aspect-preserving rectangle that stays inside the
-// engraved window, including the inward tips of the decorative jewels.
-// The limiting scale is the minimum weighted L-infinity distance from the
-// center to each boundary segment (endpoints and changes of dominant axis).
-function safeContain(iw,ih,w,h,points){
- let fit=Math.min(w/iw,h/ih);
- if(!points?.length)return fit;
- const relative=([x,y])=>[(x-.5)*w*2/iw,(y-.5)*h*2/ih];
- points.forEach((point,i)=>{
-  const [ax,ay]=relative(point),[bx,by]=relative(points[(i+1)%points.length]);
-  const dx=bx-ax,dy=by-ay;
-  const candidates=[0,1];
-  for(const [numerator,denominator] of [[-ax,dx],[-ay,dy],[ay-ax,dx-dy],[-ay-ax,dx+dy]]){
-   if(denominator!==0){const t=numerator/denominator;if(t>0&&t<1)candidates.push(t);}
-  }
-  for(const t of candidates)fit=Math.min(fit,Math.max(Math.abs(ax+t*dx),Math.abs(ay+t*dy)));
- });
- return fit;
+// A panoramic card and a portrait have incompatible aspect ratios. Fill the
+// complete engraved window, with a top-biased crop for likely figure artwork
+// instead of cutting through the face at the vertical center. This is a
+// composition rule, not face detection; the original always remains available.
+const FIGURE_TYPES=new Set(["class","subclass","character","race","monster","feature","feat","custom"]);
+
+export function automaticArtworkFocus(iw,ih,w,h,type){
+ if(!(iw>0&&ih>0&&w>0&&h>0))return {x:50,y:50};
+ const ratio=iw/ih,windowRatio=w/h;
+ const visibleHeight=Math.min(1,ratio/windowRatio);
+ const figure=FIGURE_TYPES.has(type);
+ if(visibleHeight<.75&&figure)return {x:50,y:ratio<=1?8:22};
+ return {x:50,y:50};
 }
 
-// Auto is the largest uncut original in the engraved window. Manual zoom
-// retains its previous meaning: 0 = contain, 100 = cover, 150 = closer.
-export function artworkPlacement(iw,ih,w,h,appearance,points){
+// Auto always fills the complete window, with no background bands or stretch.
+// Manual zoom retains its previous meaning: 0 = contain, 100 = cover,
+// 150 = closer. Saved manual positions remain untouched.
+export function artworkPlacement(iw,ih,w,h,appearance,type){
  if(!(iw>0&&ih>0&&w>0&&h>0))return null;
  const {mode,zoom,x,y}=artworkFraming(appearance);
  const contain=Math.min(w/iw,h/ih),cover=Math.max(w/iw,h/ih);
- const scale=mode==="auto"?safeContain(iw,ih,w,h,points):zoom<=100?contain+(cover-contain)*zoom/100:cover*zoom/100;
+ const scale=mode==="auto"?cover:zoom<=100?contain+(cover-contain)*zoom/100:cover*zoom/100;
  const width=iw*scale,height=ih*scale;
- const horizontal=mode==="auto"?50:x,vertical=mode==="auto"?50:y;
- return {x:(w-width)*horizontal/100,y:(h-height)*vertical/100,width,height,background:width<w*(1-1e-8)||height<h*(1-1e-8),
+ const focus=mode==="auto"?automaticArtworkFocus(iw,ih,w,h,type):{x,y};
+ return {x:(w-width)*focus.x/100,y:(h-height)*focus.y/100,width,height,background:width<w*(1-1e-8)||height<h*(1-1e-8),
   direction:(w-width)/w>=(h-height)/h?"horizontal":"vertical"};
 }
 

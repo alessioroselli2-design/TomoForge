@@ -3,10 +3,9 @@ import {createRoot} from "react-dom/client";
 import {act} from "react";
 import {FramedArtwork} from "./FramedArtwork";
 import {ArtworkFramingControls} from "./ArtworkFramingControls";
-import {artworkPlacement,defaultArtworkFraming} from "@/lib/artworkFraming";
-import {artworkWindowFor} from "@/lib/cardArtworkWindows";
+import {defaultArtworkFraming} from "@/lib/artworkFraming";
 
-test("gallery portrait is fitted in the card, updates for another original and keeps explicit manual cover",async()=>{
+test("gallery portrait fills the card at an upper focus, wide originals stay centered, manual framing remains available",async()=>{
  const node=document.createElement("div");document.body.appendChild(node);
  const root=createRoot(node);
  const saved=global.IS_REACT_ACT_ENVIRONMENT;global.IS_REACT_ACT_ENVIRONMENT=true;
@@ -20,20 +19,23 @@ test("gallery portrait is fitted in the card, updates for another original and k
  };
  try{
   await render("/gallery/portrait.jpg",defaultArtworkFraming);
-  expect(node.querySelector("img").style.objectFit).toBe("contain");
+  expect(node.querySelector("img").style.objectFit).toBe("cover");
   const image=await load(600,900);
-  const box=artworkWindowFor("class");
-  const p=artworkPlacement(600,900,box.w*5,box.h*7,defaultArtworkFraming,box.points);
-  expect(parseFloat(image.style.width)).toBeCloseTo(p.width/(box.w*5)*100);
-  expect(parseFloat(image.style.height)).toBeCloseTo(p.height/(box.h*7)*100);
+  expect(image.style.objectFit).toBe("cover");
+  expect(image.style.objectPosition).toBe("50% 8%");
   expect(node.querySelectorAll("img")).toHaveLength(1);
-  expect(node.querySelector("[data-artwork-fill]")).not.toBeNull();
-  await render("/gallery/wide.jpg",defaultArtworkFraming);
-  expect(node.querySelector("img").style.objectFit).toBe("contain");
   expect(node.querySelector("[data-artwork-fill]")).toBeNull();
-  await load(2100,900);
+  await render("/gallery/portrait.jpg",{artwork_mode:"manual",artwork_zoom:0});
+  expect(node.querySelector("[data-artwork-fill]")).not.toBeNull();
+  expect(parseFloat(image.style.width)).toBeLessThan(100);
+  await render("/gallery/wide.jpg",defaultArtworkFraming);
+  expect(node.querySelector("img").style.objectFit).toBe("cover");
+  expect(node.querySelector("[data-artwork-fill]")).toBeNull();
+  const wide=await load(2100,900);
+  expect(wide.style.objectPosition).toBe("50% 50%");
   await render("/gallery/wide.jpg",{artwork_mode:"manual",artwork_zoom:100});
   expect(node.querySelector("img").style.objectFit).toBe("cover");
+  expect(node.querySelector("img").style.objectPosition).toBe("50% 50%");
   expect(node.querySelector("[data-artwork-fill]")).toBeNull();
  }finally{await act(async()=>root.unmount());node.remove();canvas.mockRestore();global.IS_REACT_ACT_ENVIRONMENT=saved;}
 });
