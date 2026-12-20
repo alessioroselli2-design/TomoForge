@@ -381,9 +381,9 @@ function paintWindowArtwork(canvas,image,box,appearance){
   ctx.clip();
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   const frame=artworkFraming(appearance);
-  if(frame.zoom===100&&frame.x===50&&frame.y===50){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);return true;}
-  const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance);
-  if(placement.background){const colors=artworkAmbientColors(image);const gradient=ctx.createLinearGradient(x,y,x+w,y);colors.forEach((color,i)=>gradient.addColorStop(i/2,color));ctx.fillStyle=gradient;ctx.fillRect(x,y,w,h);}
+  if(frame.mode==="manual"&&frame.zoom===100&&frame.x===50&&frame.y===50){ctx.drawImage(image,crop.sx,crop.sy,crop.sw,crop.sh,x,y,w,h);return true;}
+  const placement=artworkPlacement(image.naturalWidth,image.naturalHeight,w,h,appearance,box.points);
+  if(placement.background){const colors=artworkAmbientColors(image,placement.direction);const gradient=placement.direction==="vertical"?ctx.createLinearGradient(x,y,x,y+h):ctx.createLinearGradient(x,y,x+w,y);colors.forEach((color,i)=>gradient.addColorStop(i/2,color));ctx.fillStyle=gradient;ctx.fillRect(x,y,w,h);}
   ctx.drawImage(image,x+placement.x,y+placement.y,placement.width,placement.height);
   return true;
  }catch{return false;}finally{ctx.restore();}
