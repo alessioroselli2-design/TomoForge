@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { BookCheck, BookOpen, LogOut, Plus, Crown, ShieldCheck } from "lucide-react";
+import { BookCheck, BookOpen, Compass, LogOut, Plus, Crown, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { PremiumDialog } from "@/components/PremiumDialog";
@@ -76,6 +76,7 @@ export default function Navbar() {
                   <BookCheck className="w-4 h-4 mr-2" /> REVISIONI OCR
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem data-testid="nav-campaigns" onClick={()=>navigate("/campagne")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold"><Compass className="w-4 h-4 mr-2"/> CAMPAGNE</DropdownMenuItem>
               <DropdownMenuItem data-testid="nav-dm" onClick={()=>navigate("/dungeon-master")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold">DUNGEON MASTER</DropdownMenuItem>
               <DropdownMenuItem data-testid="nav-gallery" onClick={()=>navigate("/galleria")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold">GALLERIA ARTWORK</DropdownMenuItem>
               <DropdownMenuItem data-testid="nav-logout" onClick={doLogout}
