@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Search, Plus, Printer, Check, CheckCheck, Layers, RotateCw, X, Loader2, Wand2, Sparkles, FileText } from "lucide-react";
+import { Search, Plus, Printer, Compass, Check, CheckCheck, Layers, RotateCw, X, Loader2, Wand2, Sparkles, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { CARD_TYPES } from "@/lib/cardTypes";
@@ -220,6 +220,7 @@ export default function Collection() {
           <h1 className="font-display text-4xl sm:text-5xl tf-gold-text tf-title-3d">{t("collection")}</h1>
         </motion.div>
 
+        <Button data-testid="collection-campaigns" variant="outline" className="mt-4 mr-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/campagne")}><Compass className="w-4 h-4 mr-2"/> CAMPAGNE</Button>
         <Button data-testid="collection-gallery" variant="outline" className="mt-4 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/galleria")}>GALLERIA ARTWORK</Button>
         <Button data-testid="toggle-decks" variant="outline" className="mt-4 ml-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>setDeckPanel(v=>!v)} disabled={exporting}><Layers className="w-4 h-4 mr-2"/> I MIEI MAZZI</Button>
         <a href="/offline.html" data-testid="offline-reader" className="inline-flex items-center mt-4 ml-2 border border-gold-deep/50 px-3 py-2 text-gold font-label text-xs">MAZZI OFFLINE</a>
