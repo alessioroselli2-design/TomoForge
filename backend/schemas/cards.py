@@ -34,6 +34,8 @@ class CardAppearance(BaseModel):
     title_custom_color: str = "#f8d764"
     frame_custom_color_enabled: bool = False
     frame_custom_color: str = "#d4af37"
+    # None preserves historical non-default manual adjustments.
+    artwork_mode: Optional[Literal["auto", "manual"]] = None
     artwork_zoom: float = Field(default=100, ge=0, le=150)
     artwork_x: float = Field(default=50, ge=0, le=100)
     artwork_y: float = Field(default=50, ge=0, le=100)

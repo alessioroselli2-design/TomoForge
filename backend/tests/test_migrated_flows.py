@@ -43,6 +43,8 @@ def test_card_creation_keeps_owner_foil_frame_and_appearance(monkeypatch):
             name="Lancia di luce",
             frame="rainbow",
             appearance=server.CardAppearance(
+                artwork_mode="manual",
+                artwork_zoom=100,
                 title_effect="silver",
                 title_shadow=False,
                 description_opacity=0.8,
@@ -63,6 +65,9 @@ def test_card_creation_keeps_owner_foil_frame_and_appearance(monkeypatch):
 
     assert card.user_id == user.user_id
     assert card.frame == "rainbow"
+    assert card.appearance.artwork_mode == "manual"
+    assert card.appearance.artwork_zoom == 100
+    assert fake_db.cards.documents[0]["appearance"]["artwork_mode"] == "manual"
     assert card.appearance.title_effect == "silver"
     assert card.appearance.title_shadow is False
     assert card.appearance.description_opacity == 0.8
@@ -76,6 +81,16 @@ def test_card_creation_keeps_owner_foil_frame_and_appearance(monkeypatch):
     assert fake_db.cards.documents[0]["appearance"]["title_effect"] == "silver"
     assert fake_db.cards.documents[0]["appearance"]["text_color"] == "#dbeafe"
     assert fake_db.cards.documents[0]["appearance"]["front_background_gradient"] is True
+
+
+def test_legacy_and_auto_artwork_modes_roundtrip():
+    from schemas.cards import CardAppearance
+
+    legacy = CardAppearance(artwork_zoom=42, artwork_x=30)
+    assert legacy.artwork_mode is None
+    assert CardAppearance(**legacy.model_dump()) == legacy
+    automatic = CardAppearance(artwork_mode="auto")
+    assert CardAppearance(**automatic.model_dump()).artwork_mode == "auto"
 
 
 def test_file_record_is_created_after_storage_upload(monkeypatch):

@@ -399,7 +399,7 @@ export default function CardEditor() {
           params:{q:spellQuery.trim(),types:"spell",include_unverified:true},
           signal:controller.signal,timeout:15000,
         });
-        if(!controller.signal.aborted)setSpellResults(searchRecords(res.data?.records));
+        if(!controller.signal.aborted)setSpellResults(searchRecords(res.data?.records).filter(record => record.review_state !== "source_only"));
       }catch(error){
         if(!controller.signal.aborted)setSpellSearchError("Ricerca momentaneamente non disponibile. Modifica il testo per riprovare.");
       }finally{

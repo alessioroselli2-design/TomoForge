@@ -35,7 +35,8 @@ def artwork_brief_request(context):
             "For weapons or armor depict the complete item; for monsters emphasize "
             "distinctive anatomy; for classes, subclasses, races, characters, feats and features depict "
             "their distinctive visible traits or effects. Use subject-appropriate colors. Keep the central "
-            "subject fully inside the composition with generous crop margins. For spells use a wide horizontal scene. "
+            "subject fully inside the wide 21:9 composition with generous crop margins. Use believable physical scale and perspective, "
+            "matching the subject size and surroundings; no accidental giant proportions or miniature landscapes. "
             "Never include text, frames or watermarks. "
             "Return JSON with visual_prompt (English, specific visual details in 2-5 sentences) and "
             "lore (short original nonofficial narrative in requested language only if story is empty, "
@@ -70,6 +71,32 @@ CATEGORY_ART_DIRECTION = {
 }
 
 
+FIGURE_CATEGORIES = {"class", "subclass", "character", "race", "subrace", "monster"}
+
+
+def composition_direction(category):
+    if category in FIGURE_CATEGORIES:
+        return (
+            "For a full-body figure, frame a medium-wide environmental portrait at roughly 65 to 75 percent "
+            "of the image height, not a close-up and not a tiny distant silhouette. Preserve the subject's "
+            "natural size, anatomy, ancestry and any supplied size category: ordinary humanoids must not "
+            "look gigantic compared with nearby trees, buildings, rocks or other people; genuinely huge "
+            "creatures remain appropriately huge. Use realistic camera distance, ground-plane perspective "
+            "and foreground, midground and distant scenery at coherent scales. "
+            "Keep the whole head, boots, weapon and other essential equipment visible with breathing room. "
+        )
+    if category in {"weapon", "armor", "item"}:
+        return (
+            "Show the complete item's silhouette and essential details with realistic object scale and "
+            "appropriate environmental size cues. Leave room around both ends and all edges; do not make "
+            "a normal object look like an enormous prop. "
+        )
+    return (
+        "Frame the defining visual effect or action in its environment, with coherent perspective and "
+        "physical scale appropriate to the supplied subject; reserve space around its essential elements. "
+    )
+
+
 def local_artwork_prompt(context):
     """Compose the full brief locally; no text-model API, no invented lore."""
     category = context["category"]
@@ -80,7 +107,12 @@ def local_artwork_prompt(context):
         "Prioritize verified summaries, exact subject name and category; depict recognizable visual traits. "
         "Do not invent game rules or official lore. " + direction +
         " Rich details, dramatic cinematic light, sharp focus, subject-appropriate colors, "
-        "Wide horizontal 21:9 card illustration, camera pulled back, subject fully visible head to feet or complete object when practical. Keep the entire head, silhouette and essential equipment inside the central 70 percent of the image, generous clear margins on all sides; no extreme close-up, no cropped head or limbs. Center the subject, fill surrounding space with a coherent scenic background. Artwork only, no card frame, text, logos or watermark. "
+        "Wide horizontal 21:9 card illustration, with the camera pulled back and no extreme close-up. "
+        + composition_direction(category) +
+        "Keep the essential subject inside the central 70 percent of the image width and leave clear margins "
+        "above and below for the card frame and optional zoom. No cropped head or limbs when practical. "
+        "Use an immersive, continuous scenic background across the entire width, no empty bars or artificial "
+        "side panels. Artwork only, no card frame, text, logos or watermark. "
         "The reference data may be Italian; interpret its meaning accurately. Reference data: "
         + json.dumps(context, ensure_ascii=False)
     )

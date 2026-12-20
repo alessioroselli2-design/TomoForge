@@ -11,6 +11,7 @@ import {
   renderCardCanvas,
 } from "./cardExport";
 import {artworkWindowFor} from "./cardArtworkWindows";
+import {artworkPlacement} from "./artworkFraming";
 
 const abilities = {
   for: "18",
@@ -384,17 +385,56 @@ describe("card export renderers", () => {
     expect(front.artworkDrawn).toBe(true);
   });
 
-  it.each(["spell","monster","class","character","feature","race","feat","item","weapon","armor"])("keeps %s artwork dimensions in preview-aligned cover-cropping", async (type) => {
+  it.each(["spell","monster","class","subclass","character","feature","race","feat","item","weapon","armor","custom"])("fills the %s automatic window without bands, using the same focus as preview", async (type) => {
     const artwork = { complete: true, naturalWidth: 270, naturalHeight: 200 };
     const element = {querySelectorAll: () => [artwork], querySelector: sel => (sel === "img" || sel === ".tf-v3-picture img") ? artwork : null};
     const front = await renderCardCanvas(element, { type, name: "Tempesta", attributes: { livello: "3" } });
     const op = front.operations.find(e => e.name === "drawImage" && e.args[0] === artwork);
-    expect(op.args).toHaveLength(9);
+    expect(op.args).toHaveLength(5);
     const box=artworkWindowFor(type);
-    const expected=[box.x*front.width,box.y*front.height,box.w*front.width,box.h*front.height];
+    const p=artworkPlacement(270,200,box.w*front.width,box.h*front.height,{},type);
+    const expected=[box.x*front.width+p.x,box.y*front.height+p.y,p.width,p.height];
     op.args.slice(-4).forEach((v,i)=>expect(v).toBeCloseTo(expected[i]));
-    expect(op.args[3]/op.args[4]).toBeCloseTo(expected[2]/expected[3]);
+    expect(op.args[3]/op.args[4]).toBeCloseTo(270/200);
+    expect(front.operations.filter(e=>e.name==="drawImage"&&e.args[0]===artwork)).toHaveLength(1);
     expect(front.artworkDrawn).toBe(true);
+  });
+
+  it("uses the top-biased crop for a vertical Barbarian in print",async()=>{
+    const artwork={complete:true,naturalWidth:600,naturalHeight:900};
+    const element={querySelectorAll:()=>[artwork],querySelector:sel=>(sel==="img"||sel===".tf-v3-picture img")?artwork:null};
+    const front=await renderCardCanvas(element,{type:"class",name:"Barbaro"});
+    const op=front.operations.find(e=>e.name==="drawImage"&&e.args[0]===artwork);
+    const box=artworkWindowFor("class");
+    const [,x,y,w,h]=op.args;
+    expect(w).toBeCloseTo(box.w*front.width);
+    expect(y).toBeCloseTo(box.y*front.height+(box.h*front.height-h)*.08);
+    expect(y+h*.13).toBeGreaterThan(box.y*front.height);
+    expect(y+h*.13).toBeLessThan((box.y+box.h)*front.height);
+    expect(front.artworkDrawn).toBe(true);
+  });
+
+  it("prints auto zoom with its original focus and no uncovered margin",async()=>{
+    const artwork={complete:true,naturalWidth:2100,naturalHeight:900};
+    const element={querySelectorAll:()=>[artwork],querySelector:sel=>(sel==="img"||sel===".tf-v3-picture img")?artwork:null};
+    const appearance={artwork_mode:"auto",artwork_zoom:135};
+    const front=await renderCardCanvas(element,{type:"class",name:"Barbaro",appearance});
+    const op=front.operations.find(e=>e.name==="drawImage"&&e.args[0]===artwork);
+    const box=artworkWindowFor("class");
+    const p=artworkPlacement(2100,900,box.w*front.width,box.h*front.height,appearance,"class");
+    expect(p.background).toBe(false);
+    const expected=[box.x*front.width+p.x,box.y*front.height+p.y,p.width,p.height];
+    op.args.slice(-4).forEach((value,i)=>expect(value).toBeCloseTo(expected[i]));
+    expect(front.artworkDrawn).toBe(true);
+  });
+
+  it("honors deliberately centered manual cover in print",async()=>{
+    const artwork={complete:true,naturalWidth:600,naturalHeight:900};
+    const element={querySelectorAll:()=>[artwork],querySelector:sel=>(sel==="img"||sel===".tf-v3-picture img")?artwork:null};
+    const front=await renderCardCanvas(element,{type:"class",name:"Barbaro",appearance:{artwork_mode:"manual",artwork_zoom:100}});
+    const op=front.operations.find(e=>e.name==="drawImage"&&e.args[0]===artwork);
+    expect(op.args).toHaveLength(9);
+    expect(op.args[4]).toBeLessThan(900);
   });
 
   it("recovers saved artwork missing from the DOM before adding a PDF page",async()=>{

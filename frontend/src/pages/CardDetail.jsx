@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { typeLabel, attrLabel, DEFAULT_APPEARANCE } from "@/lib/cardTypes";
+import { classNarrativeReplacement } from "@/lib/classCardNarrative";
 import Navbar from "@/components/Navbar";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import { Button } from "@/components/ui/button";
@@ -491,6 +492,11 @@ export default function CardDetail() {
 
   const detailed = card.type === "monster" || card.type === "character";
   const appearance = { ...DEFAULT_APPEARANCE, ...(card.appearance || {}) };
+  const classDetailDescription = (card.type === "class" && (
+    card.attributes?._legacy_full_text_before_20261024 ||
+    card.attributes?.legacy_full_text_before_20261024 ||
+    classNarrativeReplacement(card)
+  )) || card.description;
   const textPanelStyle = {
     "--tf-detail-panel-color": appearance.text_panel_color,
     "--tf-detail-text-color": appearance.text_color,
@@ -628,10 +634,10 @@ export default function CardDetail() {
               <p className="font-label text-xs tracking-[0.3em] text-gold/70 mb-2">{typeLabel(card.type, card.custom_type).toUpperCase()}</p>
               <h1 className="font-display text-4xl sm:text-5xl tf-gold-text">{card.name}</h1>
             </div>
-            {(card.description || card.story || (card.type==="class" && card.attributes?._legacy_full_text_before_20261024)) && (
+            {(classDetailDescription || card.story) && (
               <div className="tf-detail-text-panel" style={textPanelStyle}>
-                {(card.type==="class" && card.attributes?._legacy_full_text_before_20261024 || card.description) && (
-                  <p className="font-body text-lg italic leading-relaxed whitespace-pre-line">{card.type==="class" && card.attributes?._legacy_full_text_before_20261024 || card.description}</p>
+                {classDetailDescription && (
+                  <p className="font-body text-lg italic leading-relaxed whitespace-pre-line">{classDetailDescription}</p>
                 )}
                 {card.story && (
                   <div className={card.description ? "mt-4 border-t border-gold-deep/40 pt-4" : ""}>
