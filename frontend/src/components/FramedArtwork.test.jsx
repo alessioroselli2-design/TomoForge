@@ -78,3 +78,62 @@ test("manual corrections explicitly persist their mode and can reset to automati
   expect(onChange).toHaveBeenLastCalledWith({artwork_mode:"manual",artwork_zoom:100,artwork_x:50,artwork_y:50});
  }finally{await act(async()=>root.unmount());node.remove();global.IS_REACT_ACT_ENVIRONMENT=saved;}
 });
+
+test("the open controls show the same crop and keep touch gestures synchronized with exact sliders",async()=>{
+ const node=document.createElement("div");document.body.appendChild(node);
+ const root=createRoot(node);
+ const saved=global.IS_REACT_ACT_ENVIRONMENT;global.IS_REACT_ACT_ENVIRONMENT=true;
+ const canvas=jest.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue(null);
+ const changes=jest.fn();
+ function Harness(){
+  const [appearance,setAppearance]=React.useState(defaultArtworkFraming);
+  return <ArtworkFramingControls card={{type:"class",artwork_path:"gallery/portrait.jpg",appearance}} onChange={patch=>{changes(patch);setAppearance(previous=>({...previous,...patch}));}}/>;
+ }
+ const slider=id=>node.querySelector('[data-testid="'+id+'"]');
+ const pointer=async(target,name,id,x,y)=>act(async()=>{
+  const event=new Event(name,{bubbles:true,cancelable:true});
+  Object.defineProperties(event,{pointerId:{value:id},clientX:{value:x},clientY:{value:y},button:{value:0},pointerType:{value:"touch"}});
+  target.dispatchEvent(event);
+ });
+ try{
+  await act(async()=>root.render(<Harness/>));
+  expect(node.querySelector("img")).toBeNull();
+  const details=node.querySelector("details");
+  await act(async()=>{details.open=true;details.dispatchEvent(new Event("toggle"));});
+  const preview=slider("artwork-gesture-preview");
+  expect(preview).not.toBeNull();
+  const image=preview.querySelector("img");
+  Object.defineProperties(image,{naturalWidth:{configurable:true,value:600},naturalHeight:{configurable:true,value:900}});
+  await act(async()=>image.dispatchEvent(new Event("load")));
+  preview.getBoundingClientRect=()=>({left:0,top:0,width:400,height:180});
+  expect(image.style.objectPosition).toBe("50% 8%");
+  await pointer(preview,"pointerdown",1,150,90);
+  await pointer(preview,"pointerup",1,150,90);
+  expect(changes).not.toHaveBeenCalled();
+  await pointer(preview,"pointerdown",1,150,90);
+  await pointer(preview,"pointermove",1,150,60);
+  expect(slider("artwork_y").value).toBe("15");
+  expect(slider("artwork_zoom").value).toBe("100");
+  await pointer(preview,"pointermove",1,150,90);
+  expect(slider("artwork_y").value).toBe("8");
+  await pointer(preview,"pointerdown",2,250,90);
+  await pointer(preview,"pointermove",2,280,90);
+  expect(slider("artwork_zoom").value).toBe("130");
+  expect(slider("artwork_zoom").step).toBe("1");
+  expect(slider("artwork_x").step).toBe("1");
+  expect(slider("artwork_y").step).toBe("1");
+  await pointer(preview,"pointerup",2,280,90);
+  await pointer(preview,"pointermove",1,150,70);
+  expect(slider("artwork_zoom").value).toBe("130");
+  await pointer(preview,"pointerup",1,150,70);
+  expect(image.style.width).toBe("130%");
+  expect(preview.querySelector("[data-artwork-fill]")).toBeNull();
+  const prior=changes.mock.calls.length;
+  await act(async()=>node.querySelectorAll("button")[1].click());
+  await pointer(preview,"pointerdown",1,150,90);
+  await pointer(preview,"pointermove",1,150,60);
+  await pointer(preview,"pointerup",1,150,60);
+  expect(changes).toHaveBeenCalledTimes(prior+1);
+  expect(slider("artwork_zoom")).toBeNull();
+ }finally{await act(async()=>root.unmount());node.remove();canvas.mockRestore();global.IS_REACT_ACT_ENVIRONMENT=saved;}
+});
