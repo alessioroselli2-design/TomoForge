@@ -251,6 +251,41 @@ async def complete_card_from_manuals(
     return card_response(card)
 
 
+@router.get("/cards/{card_id}/level-up-preview")
+async def character_level_up_preview(card_id: str, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    """Read-only suggestions from the existing trusted single-class progression."""
+    from reference_library import normalize_reference_name
+    from services.character_rules import casting_defaults, integer, is_2014
+
+    card = await db.cards.find_one({"id": card_id, "user_id": user.user_id})
+    if not card:
+        raise HTTPException(status_code=404, detail="Carta non trovata")
+    if card.get("type") != "character":
+        raise HTTPException(status_code=400, detail="Disponibile solo per i personaggi")
+    attributes = card.get("attributes") or {}
+    level = integer(attributes.get("livello"), 1, 19)
+    if level is None:
+        raise HTTPException(status_code=400, detail="Il livello deve essere compreso tra 1 e 19")
+    result = {"version": card.get("version", 0), "current": {}, "next": {}, "hit_die": None}
+    name = normalize_reference_name(str(attributes.get("classe") or ""))
+    if not name or any(attributes.get(key) for key in ("multiclasse", "multiclass", "classi_multiple", "livelli_classi")):
+        return result
+    records = await private_reference_records(user.user_id, db=db, reference_types={"class"}, normalized_names={name})
+    candidates = [r for r in records if r.get("reference_type") == "class"
+                  and r.get("normalized_name") == name and reference_is_trusted(r) and is_2014(r)]
+    if not candidates:
+        return result
+    # Compare every matching trusted source; conflicting suggestions are not applied.
+    proposals = []
+    for record in candidates:
+        current = casting_defaults(attributes, record)
+        following = casting_defaults({**attributes, "livello": str(level + 1)}, record)
+        proposals.append((current, following, (record.get("attributes") or {}).get("dado_vita")))
+    if all(proposal == proposals[0] for proposal in proposals):
+        result["current"], result["next"], result["hit_die"] = proposals[0]
+    return result
+
+
 @router.get("/cards/{card_id}/manual-completion-preview")
 async def card_manual_completion_preview(card_id: str, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
     """Calculate the exact trusted fields that a manual completion would add."""

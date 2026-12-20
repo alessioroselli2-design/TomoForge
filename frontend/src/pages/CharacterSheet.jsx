@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import CharacterPlayPanel from "@/components/CharacterPlayPanel";
+import CharacterLevelUpPanel from "@/components/CharacterLevelUpPanel";
+import { nextCharacterLevel } from "@/lib/characterLevelUp";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { Button } from "@/components/ui/button";
 
@@ -99,6 +101,9 @@ export default function CharacterSheet() {
   const [gameSaving,setGameSaving]=useState(false);
   const [gameConflict,setGameConflict]=useState(false);
   const saveLock=useRef(false);
+  const [levelUpOpen,setLevelUpOpen]=useState(false);
+  const [levelUpSaving,setLevelUpSaving]=useState(false);
+  const [levelUpNotice,setLevelUpNotice]=useState("");
 
   const load = useCallback(async () => {
     try {
@@ -115,14 +120,14 @@ export default function CharacterSheet() {
     }
   }, [id, navigate]);
 
-  useEffect(() => { setGameDraft(null);setGameConflict(false);load(); }, [load]);
+  useEffect(() => { setGameDraft(null);setGameConflict(false);setLevelUpOpen(false);setLevelUpNotice("");load(); }, [load]);
   useEffect(()=>{if(!gameDraft)return;const warn=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[gameDraft]);
 
   useEffect(()=>{if(manualPreview)manualPreviewRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[manualPreview]);
   const attributes = card?.attributes || {};
   const gameAttributes={...attributes,...(gameDraft||{})};
   const gameDirty=gameDraft!==null;
-  const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded;
+  const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded||levelUpOpen||levelUpSaving;
   const savedCardId=card?.id;
   const linkedIdsKey=JSON.stringify(card?.reference_ids||[]);
   const lookups = useMemo(() => [
@@ -189,11 +194,39 @@ export default function CharacterSheet() {
   const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
-  const changeGame=patch=>{if(saveLock.current||gameConflict||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
+  const changeGame=patch=>{if(saveLock.current||gameConflict||levelUpOpen||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
   const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");}finally{saveLock.current=false;setGameSaving(false);}};
   const discardGame=()=>{if(!window.confirm("Annullare le modifiche non salvate della sessione?"))return;setGameDraft(null);};
   const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
-  const leaveGame=path=>{if(gameSaving)return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
+  const leaveGame=path=>{if(gameSaving||levelUpSaving)return;if(levelUpOpen&&!window.confirm("Uscire senza salvare l’avanzamento di livello?"))return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
+  const openLevelUp=()=>{
+    if(gameLocked||saveLock.current||manualLock.current||historyBusy||manualPreview||!nextCharacterLevel(attributes))return;
+    setLevelUpNotice("");
+    setLevelUpOpen(true);
+  };
+  const saveLevelUp=async patch=>{
+    if(!levelUpOpen||levelUpSaving||saveLock.current||manualLock.current||gameDirty||gameConflict||manualReloadNeeded||historyBusy)return;
+    saveLock.current=true;
+    setLevelUpSaving(true);
+    try{
+      const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...patch},version:card.version},manualRequest);
+      setCard(data);
+      setManualPreview(null);
+      setLevelUpOpen(false);
+      setLevelUpNotice("Avanzamento salvato. Ora puoi verificare i nuovi privilegi con Completa dai manuali.");
+      toast.success("Livello aggiornato");
+    }catch(error){
+      if(error.response?.status===409||isTimeout(error)||!error.response||error.response.status>=500){
+        setLevelUpOpen(false);
+        setManualReloadNeeded(true);
+        setLevelUpNotice("Salvataggio non confermato. Ricarica la scheda prima di riprovare, per evitare un doppio avanzamento.");
+        toast.error("Ricarica la scheda prima di riprovare.");
+      }else toast.error(error.response?.data?.detail||"Avanzamento non salvato. Le modifiche restano in anteprima.");
+    }finally{
+      saveLock.current=false;
+      setLevelUpSaving(false);
+    }
+  };
   const previewManualCompletion = async () => {
     if (gameLocked || manualReloadNeeded || manualLock.current) return;
     manualLock.current = true;
@@ -259,6 +292,7 @@ export default function CharacterSheet() {
       setCard(data);
       setManualPreview(null);
       setManualReloadNeeded(false);
+      setLevelUpNotice("");
       setCompletionNotice("Scheda ricaricata. Verifica i dati salvati prima di un nuovo completamento.");
     } catch {
       setCompletionNotice("Ricaricamento non riuscito. Riprova quando la connessione è disponibile.");
@@ -269,7 +303,7 @@ export default function CharacterSheet() {
   };
 
   const restoreHistory = async (action) => {
-    if(gameLocked)return;
+    if(gameLocked||manualLock.current||historyBusy)return;
     setHistoryBusy(true);
     try {
       const { data } = await api.post(`/cards/${id}/history/${action}`, { version: card.version });
@@ -297,7 +331,7 @@ export default function CharacterSheet() {
             <ArrowLeft className="h-4 w-4" /> TORNA AL PERSONAGGIO
           </button>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={gameSaving} onClick={() => leaveGame(`/carta/${id}/modifica`)} variant="outline" className="rounded-none border-gold-deep/50 bg-transparent font-label text-[11px] tracking-wide text-gold hover:bg-secondary">
+            <Button disabled={gameSaving||levelUpSaving||levelUpOpen||manualReloadNeeded} onClick={() => leaveGame(`/carta/${id}/modifica`)} variant="outline" className="rounded-none border-gold-deep/50 bg-transparent font-label text-[11px] tracking-wide text-gold hover:bg-secondary">
               <Pencil className="mr-1.5 h-3.5 w-3.5" /> MODIFICA DATI
             </Button>
             <Button data-testid="print-character-sheet" disabled={gameLocked} onClick={() => window.print()} className="rounded-none bg-gold font-label text-[11px] tracking-wide text-obsidian hover:bg-gold-deep">
@@ -306,7 +340,14 @@ export default function CharacterSheet() {
           </div>
         </div>
 
-        <CharacterPlayPanel key={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
+        <div className="no-print mt-5 flex flex-wrap items-center gap-3">
+          <Button data-testid="open-level-up" type="button" disabled={gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={openLevelUp} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
+          {!nextCharacterLevel(attributes)&&<span className="text-sm text-muted-foreground">{Number(attributes.livello)===20?"Livello massimo raggiunto.":"Inserisci il livello del personaggio per proseguire."}</span>}
+          {levelUpNotice&&<p role="status" className="text-sm text-gold">{levelUpNotice}</p>}
+          {manualReloadNeeded&&levelUpNotice&&<Button type="button" variant="outline" disabled={manualReloading} onClick={reloadAfterManualUpdate}>RICARICA SCHEDA</Button>}
+        </div>
+        {levelUpOpen&&<CharacterLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>}
+        <CharacterPlayPanel key={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading||levelUpOpen||levelUpSaving} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>
