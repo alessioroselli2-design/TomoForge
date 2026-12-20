@@ -57,3 +57,20 @@ test("the optional manual whole-image background remains a color-only gradient",
  expect(artworkAmbientGradient(["#123456","#234567","#345678"],"vertical")).toContain("180deg");
  expect(artworkPlacement(3000,500,900,400,{artwork_zoom:0}).direction).toBe("vertical");
 });
+
+
+test.each(["class","monster","character","spell","weapon"])("automatic zoom retains full bleed and its focus for %s",type=>{
+ for(const [iw,ih] of [[600,900],[1000,1000],[2100,900]]){
+  const base=artworkPlacement(iw,ih,900,400,{artwork_mode:"auto",artwork_zoom:100},type);
+  const close=artworkPlacement(iw,ih,900,400,{artwork_mode:"auto",artwork_zoom:135},type);
+  const focus=automaticArtworkFocus(iw,ih,900,400,type);
+  expect(close.width).toBeCloseTo(base.width*1.35);
+  expect(close.height).toBeCloseTo(base.height*1.35);
+  expect(close.x).toBeCloseTo((900-close.width)*focus.x/100);
+  expect(close.y).toBeCloseTo((400-close.height)*focus.y/100);
+  expect(close.background).toBe(false);
+  expect(close.x+close.width).toBeGreaterThanOrEqual(900-1e-10);
+  expect(close.y+close.height).toBeGreaterThanOrEqual(400-1e-10);
+ }
+ expect(artworkFraming({artwork_mode:"auto",artwork_zoom:20}).zoom).toBe(100);
+});

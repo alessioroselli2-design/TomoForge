@@ -47,3 +47,26 @@ def test_local_prompt_contains_subject_rules_and_no_placeholder():
     assert "Esplosione di fiamme" in prompt
     assert "not a caster portrait" in prompt
     assert "Dati regolamentari" not in prompt
+
+
+def test_panorama_preserves_realistic_scale_and_subject_specific_composition():
+    from services.artwork_prompt import local_artwork_prompt
+
+    for category in ("class", "subclass", "race", "subrace", "monster", "character"):
+        body = GenerateImageInput(prompt="Subject", name="Subject", type=category)
+        prompt = local_artwork_prompt(artwork_context_data(body, []))
+        assert "65 to 75 percent" in prompt
+        assert "ground-plane perspective" in prompt
+        assert "genuinely huge creatures remain appropriately huge" in prompt
+        assert "21:9" in prompt
+        assert "no empty bars" in prompt
+    for category in ("weapon", "armor", "item"):
+        body = GenerateImageInput(prompt="Subject", type=category)
+        prompt = local_artwork_prompt(artwork_context_data(body, []))
+        assert "complete item's silhouette" in prompt
+        assert "65 to 75 percent" not in prompt
+    body = GenerateImageInput(prompt="Palla di Fuoco", type="spell")
+    prompt = local_artwork_prompt(artwork_context_data(body, []))
+    assert "not a caster portrait" in prompt
+    assert "defining visual effect" in prompt
+    assert "65 to 75 percent" not in prompt

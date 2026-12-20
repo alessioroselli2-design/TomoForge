@@ -6,7 +6,7 @@ export function artworkFraming(appearance={}){
  const zoom=clamp(appearance?.artwork_zoom,0,150,100),x=clamp(appearance?.artwork_x,0,100,50),y=clamp(appearance?.artwork_y,0,100,50);
  const mode=appearance?.artwork_mode==="manual"?"manual":appearance?.artwork_mode==="auto"?"auto":
   zoom===100&&x===50&&y===50?"auto":"manual";
- return {mode,zoom,x,y};
+ return {mode,zoom:mode==="auto"?Math.max(100,zoom):zoom,x,y};
 }
 export const defaultArtworkFraming={artwork_mode:"auto",artwork_zoom:100,artwork_x:50,artwork_y:50};
 
@@ -25,14 +25,15 @@ export function automaticArtworkFocus(iw,ih,w,h,type){
  return {x:50,y:50};
 }
 
-// Auto always fills the complete window, with no background bands or stretch.
+// Auto keeps its selected focus even during close-up zoom and always fills
+// the complete window, with no background bands or stretch.
 // Manual zoom retains its previous meaning: 0 = contain, 100 = cover,
 // 150 = closer. Saved manual positions remain untouched.
 export function artworkPlacement(iw,ih,w,h,appearance,type){
  if(!(iw>0&&ih>0&&w>0&&h>0))return null;
  const {mode,zoom,x,y}=artworkFraming(appearance);
  const contain=Math.min(w/iw,h/ih),cover=Math.max(w/iw,h/ih);
- const scale=mode==="auto"?cover:zoom<=100?contain+(cover-contain)*zoom/100:cover*zoom/100;
+ const scale=mode==="auto"?cover*zoom/100:zoom<=100?contain+(cover-contain)*zoom/100:cover*zoom/100;
  const width=iw*scale,height=ih*scale;
  const focus=mode==="auto"?automaticArtworkFocus(iw,ih,w,h,type):{x,y};
  return {x:(w-width)*focus.x/100,y:(h-height)*focus.y/100,width,height,background:width<w*(1-1e-8)||height<h*(1-1e-8),

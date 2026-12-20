@@ -414,6 +414,20 @@ describe("card export renderers", () => {
     expect(front.artworkDrawn).toBe(true);
   });
 
+  it("prints auto zoom with its original focus and no uncovered margin",async()=>{
+    const artwork={complete:true,naturalWidth:2100,naturalHeight:900};
+    const element={querySelectorAll:()=>[artwork],querySelector:sel=>(sel==="img"||sel===".tf-v3-picture img")?artwork:null};
+    const appearance={artwork_mode:"auto",artwork_zoom:135};
+    const front=await renderCardCanvas(element,{type:"class",name:"Barbaro",appearance});
+    const op=front.operations.find(e=>e.name==="drawImage"&&e.args[0]===artwork);
+    const box=artworkWindowFor("class");
+    const p=artworkPlacement(2100,900,box.w*front.width,box.h*front.height,appearance,"class");
+    expect(p.background).toBe(false);
+    const expected=[box.x*front.width+p.x,box.y*front.height+p.y,p.width,p.height];
+    op.args.slice(-4).forEach((value,i)=>expect(value).toBeCloseTo(expected[i]));
+    expect(front.artworkDrawn).toBe(true);
+  });
+
   it("honors deliberately centered manual cover in print",async()=>{
     const artwork={complete:true,naturalWidth:600,naturalHeight:900};
     const element={querySelectorAll:()=>[artwork],querySelector:sel=>(sel==="img"||sel===".tf-v3-picture img")?artwork:null};
