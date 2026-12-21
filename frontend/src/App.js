@@ -28,6 +28,7 @@ import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import DeploymentBanner from "@/components/DeploymentBanner";
 const ArtworkGalleryPage=React.lazy(()=>import("@/pages/ArtworkGalleryPage"));
 const Collection=React.lazy(()=>import("@/pages/Collection"));
+const Characters=React.lazy(()=>import("@/pages/Characters"));
 const BatchCards=React.lazy(()=>import("@/pages/BatchCards"));
 const Campaigns=React.lazy(()=>import("@/pages/Campaigns"));
 const DungeonMaster=React.lazy(()=>import("@/pages/DungeonMaster"));
@@ -87,6 +88,7 @@ function AppRouter() {
       <Route path="/prova-stampa" element={<PrintPressPreview />} />
       <Route path="/galleria" element={<Protected><ArtworkGalleryPage /></Protected>} />
       <Route path="/collezione" element={<Protected><Collection /></Protected>} />
+      <Route path="/personaggi" element={<Protected><Characters /></Protected>} />
       <Route path="/creazione-multipla" element={<Protected><BatchCards /></Protected>} />
       <Route path="/campagne" element={<Protected><Campaigns /></Protected>} />
       <Route path="/dungeon-master" element={<Protected><DungeonMaster /></Protected>} />

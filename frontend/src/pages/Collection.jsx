@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Search, Plus, Printer, Compass, Check, CheckCheck, Layers, RotateCw, X, Loader2, Wand2, Sparkles, FileText } from "lucide-react";
+import { Search, Plus, Printer, Compass, Check, CheckCheck, Layers, RotateCw, X, Loader2, Wand2, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { CARD_TYPES } from "@/lib/cardTypes";
 import Navbar from "@/components/Navbar";
+import TomeOverview from "@/components/TomeOverview";
 import { CardFront } from "@/components/TradingCard";
 import {PersonalDecksPanel,usePersonalDecks} from "@/components/PersonalDecks";
 import {deckCards,changeDeck,availableDeckCards,mergeDeckSelection} from "@/lib/personalDecks";
@@ -213,13 +214,14 @@ export default function Collection() {
 
   return (
     <div className="min-h-screen bg-obsidian">
-      <Navbar />
-      <main className="max-w-7xl mx-auto px-4 sm:px-8 py-10">
+      <Navbar hidePrimaryNav={selectMode || exporting || !!addingDeck || !!offlineProgress} />
+      <main className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10">
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-          <p className="font-label text-xs tracking-[0.3em] text-gold/70 mb-2">IL TUO GRIMORIO</p>
+          <p className="font-label text-xs tracking-[0.16em] text-gold mb-2">{user?.name ? `IL TOMO DI ${String(user.name).trim().split(/\s+/)[0]}` : "IL TUO GRIMORIO"}</p>
           <h1 className="font-display text-4xl sm:text-5xl tf-gold-text tf-title-3d">{t("collection")}</h1>
         </motion.div>
 
+        {!selectMode&&!activeDeck&&!addingDeck&&filter==="all"&&!search.trim()&&<TomeOverview cards={cards} ready={readyToPrint} owner={owner} navigate={navigate}/>}
         <Button data-testid="collection-campaigns" variant="outline" className="mt-4 mr-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/campagne")}><Compass className="w-4 h-4 mr-2"/> CAMPAGNE</Button>
         <Button data-testid="collection-gallery" variant="outline" className="mt-4 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>navigate("/galleria")}>GALLERIA ARTWORK</Button>
         <Button data-testid="toggle-decks" variant="outline" className="mt-4 ml-2 rounded-none border-gold-deep/50 text-gold font-label text-xs" onClick={()=>setDeckPanel(v=>!v)} disabled={exporting}><Layers className="w-4 h-4 mr-2"/> I MIEI MAZZI</Button>
@@ -227,41 +229,16 @@ export default function Collection() {
         {offlineProgress&&<div role="status" className="mt-4 border border-gold-deep/50 p-3 text-gold">Scaricamento mazzo: {offlineProgress.done}/{offlineProgress.total} carte. Mantieni aperta questa pagina.</div>}
         {deckPanel&&!addingDeck&&<PersonalDecksPanel store={deckStore} activeId={activeDeckId} onOpen={openDeck} onPrint={printDeck} onAdd={startAdd} onOffline={downloadOffline} onSelect={()=>setSelectMode(true)} onRemoveSelection={()=>setSelected([])} selectedIds={chosenCards.map(c=>c.id)} disabled={exporting||!!offlineProgress||!readyToPrint}/>}
         {activeDeck&&<div className="mt-4 flex flex-wrap items-center gap-2 text-gold"><strong>MAZZO: {activeDeck.name}</strong><Button type="button" variant="outline" size="sm" onClick={()=>openDeck(null)} disabled={exporting}>MOSTRA TUTTE</Button>{readyToPrint&&filter==="all"&&!search.trim()&&visibleCards.length<activeDeck.cardIds.length&&<p className="w-full text-xs text-muted-foreground">Alcune carte non sono più disponibili nella collezione. La stampa usa soltanto quelle presenti.</p>}</div>}
-        {!addingDeck&&<section className="mt-6 border border-gold-deep/40 bg-card/65 p-5 sm:p-6" aria-label="Azioni rapide">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="font-label text-[10px] tracking-[0.25em] text-gold/70">IL LABORATORIO DEL TOMO</p>
-              <h2 className="mt-1 font-heading text-2xl text-foreground sm:text-3xl">Dall’idea alla carta stampata.</h2>
-              <p className="mt-2 max-w-2xl font-body text-sm leading-relaxed text-muted-foreground">
-                Crea una nuova leggenda, evoca il contenuto con l’AI o prepara subito il tuo prossimo foglio A4.
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-5 border-t border-border/70 pt-3 font-label text-[10px] tracking-widest text-muted-foreground lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : visibleCards.length}</strong> CARTE</span>
-              <span><strong className="block text-lg text-gold">{loading || loadFailed ? "—" : new Set(visibleCards.map((card) => card.type)).size}</strong> TIPI</span>
-            </div>
+        {!addingDeck&&!selectMode&&<section className="mt-5 border border-gold-deep/40 bg-card/65 p-4" aria-label="Azioni rapide">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading text-xl text-gold">La fucina</h2>
+            <span className="text-sm text-foreground/75">{loading || loadFailed ? "Caricamento…" : `${visibleCards.length} carte visualizzate`}</span>
           </div>
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-4">
-            <button data-testid="quick-create" onClick={() => navigate("/crea")}
-              className="group flex items-center justify-between border border-gold-deep/50 bg-obsidian/50 px-4 py-3 text-left transition-colors hover:border-gold hover:bg-gold/10">
-              <span><strong className="block font-label text-[11px] tracking-widest text-gold">FORGIA UNA CARTA</strong><small className="mt-1 block font-body text-xs text-muted-foreground">Parti da un tipo e dai vita all’idea.</small></span>
-              <Plus className="h-5 w-5 text-gold transition-transform group-hover:rotate-90" />
-            </button>
-            <button data-testid="quick-ai" onClick={() => navigate("/crea")}
-              className="group flex items-center justify-between border border-gold-deep/50 bg-obsidian/50 px-4 py-3 text-left transition-colors hover:border-gold hover:bg-gold/10">
-              <span><strong className="block font-label text-[11px] tracking-widest text-gold">EVOCA CON L’AI</strong><small className="mt-1 block font-body text-xs text-muted-foreground">Contenuto e artwork in un solo laboratorio.</small></span>
-              <Wand2 className="h-5 w-5 text-gold transition-transform group-hover:-rotate-12" />
-            </button>
-            <button data-testid="quick-character" onClick={() => navigate("/crea?type=character")}
-              className="group flex items-center justify-between border border-sky-700/50 bg-sky-950/20 px-4 py-3 text-left transition-colors hover:border-sky-300 hover:bg-sky-900/30">
-              <span><strong className="block font-label text-[11px] tracking-widest text-sky-200">CREA PERSONAGGIO</strong><small className="mt-1 block font-body text-xs text-muted-foreground">Salva i dati per carta e scheda.</small></span>
-              <FileText className="h-5 w-5 text-sky-200 transition-transform group-hover:scale-110" />
-            </button>
-            <button data-testid="quick-print" onClick={() => setSelectMode(true)}
-              className="group flex items-center justify-between border border-gold-deep/50 bg-obsidian/50 px-4 py-3 text-left transition-colors hover:border-gold hover:bg-gold/10">
-              <span><strong className="block font-label text-[11px] tracking-widest text-gold">PREPARA LA STAMPA</strong><small className="mt-1 block font-body text-xs text-muted-foreground">Scegli carte, formato e retro A4.</small></span>
-              <Printer className="h-5 w-5 text-gold transition-transform group-hover:-translate-y-1" />
-            </button>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button type="button" data-testid="quick-create" onClick={()=>navigate("/crea")} className="flex min-h-12 items-center justify-center gap-2 border border-gold-deep/50 bg-gold/10 px-2 py-2 text-sm text-gold hover:bg-gold/20"><Plus className="w-4 h-4 shrink-0"/> Forgia carta</button>
+            <button type="button" data-testid="quick-ai" onClick={()=>navigate("/crea")} className="flex min-h-12 items-center justify-center gap-2 border border-gold-deep/50 px-2 py-2 text-sm text-gold hover:bg-gold/10"><Wand2 className="w-4 h-4 shrink-0"/> Genera con IA</button>
+            <button type="button" data-testid="quick-character" onClick={()=>navigate("/crea?type=character")} className="flex min-h-12 items-center justify-center gap-2 border border-gold-deep/50 px-2 py-2 text-sm text-gold hover:bg-gold/10"><FileText className="w-4 h-4 shrink-0"/> Crea personaggio</button>
+            <button type="button" data-testid="quick-print" onClick={()=>setSelectMode(true)} className="flex min-h-12 items-center justify-center gap-2 border border-gold-deep/50 px-2 py-2 text-sm text-gold hover:bg-gold/10"><Printer className="w-4 h-4 shrink-0"/> Prepara stampa</button>
           </div>
         </section>}
 
@@ -458,7 +435,7 @@ export default function Collection() {
 
 const FilterChip = ({ active, onClick, label, Icon, testid }) => (
   <button data-testid={testid} onClick={onClick}
-    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-none border font-label text-[11px] tracking-widest uppercase transition-colors ${active ? "bg-gold text-obsidian border-gold" : "bg-transparent text-muted-foreground border-border hover:border-gold-deep hover:text-gold"}`}>
+    className={`flex min-h-10 items-center gap-1.5 px-3 py-2 rounded-none border font-label text-[11px] tracking-wide uppercase transition-colors ${active ? "bg-gold text-obsidian border-gold" : "bg-transparent text-muted-foreground border-border hover:border-gold-deep hover:text-gold"}`}>
     {Icon && <Icon className="w-3.5 h-3.5" />} {label}
   </button>
 );
