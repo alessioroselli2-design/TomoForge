@@ -7,3 +7,59 @@
 .tf-environment-banner[data-environment="production"] { background: #14532d; color: #dcfce7; }
 .tf-environment-banner[data-environment="unknown"] { background: #374151; color: #fff; }
 .tf-app-navbar { top: var(--tf-environment-height, 0px); }
+
+/* Primary navigation: independent of the sticky header's backdrop-filter.
+   Only hub screens render the bottom navigation; print/selection controls
+   retain the full viewport and the safe area of the device. */
+.tf-desktop-nav { display: none; }
+.tf-mobile-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-height: 66px;
+  padding: 5px max(3px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(3px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid #786131;
+  background: #100e0c;
+  box-shadow: 0 -7px 28px rgba(0,0,0,.4);
+}
+.tf-primary-link {
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  color: #bfb6a7;
+  text-decoration: none;
+  border-radius: 6px;
+  transition: color .15s, background-color .15s;
+}
+.tf-primary-link:focus-visible { outline: 2px solid #e8ca76; outline-offset: -2px; }
+.tf-primary-link[aria-current="page"] { color: #f0d47a; background: rgba(212,175,55,.10); }
+.tf-primary-icon { display: grid; place-items: center; width: 30px; height: 27px; }
+.tf-primary-label { font-family: 'Spectral',serif; font-size: 11px; line-height: 1.15; font-weight: 600; white-space: nowrap; }
+.tf-primary-forge { color: #f3d87c; }
+.tf-primary-forge .tf-primary-icon { width: 31px; height: 28px; color: #15100b; background: #d4af37; border-radius: 5px; }
+@media (max-width: 1023px) {
+  .App:has(.tf-mobile-nav) { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) {
+  .tf-mobile-nav { display: none; }
+  .tf-desktop-nav { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  .tf-desktop-nav .tf-primary-link { flex-direction: row; gap: 4px; padding: 6px 8px; min-height: 40px; }
+  .tf-desktop-nav .tf-primary-icon { width: 22px; height: 22px; }
+  .tf-desktop-nav .tf-primary-label { font-size: 13px; }
+}
+@media (hover: hover) {
+  .tf-primary-link:hover { color: #f0d47a; background: rgba(212,175,55,.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-primary-link { transition: none; }
+}
+@media print {
+  .tf-mobile-nav, .tf-desktop-nav { display: none !important; }
+  .App:has(.tf-mobile-nav) { padding-bottom: 0 !important; }
+}
