@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { gameVitals,gameNumber,gameSlots,gameResources,changeVitals,changeSlot,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
 import { toast } from "sonner";
+import LivingCardsPanel from "@/components/LivingCardsPanel";
 
 const field="w-full rounded-none bg-input border-border";
 const recoveries=[["manuale","Manuale"],["breve","Riposo breve o lungo"],["lungo","Riposo lungo"]];
@@ -50,6 +51,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="text-xs text-muted-foreground">I PF temporanei vengono sostituiti, non sommati.</p>
   </div>
+  <LivingCardsPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange}/>
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Slot incantesimo</h3>
    {!slots.length&&<p className="text-sm text-muted-foreground">Nessuno slot configurato. Inseriscili in Modifica dati.</p>}
