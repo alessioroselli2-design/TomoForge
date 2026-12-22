@@ -11,7 +11,8 @@ from fastapi import HTTPException
 
 
 SHARED_ART_PREFIX = "shared-reward/"
-MAX_TOKEN = 2048
+MAX_TOKEN = 4096
+MAX_REWARDS = 5
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]+\.[0-9a-f]{64}")
 KINDS = {"weapon", "armor", "item"}
 
@@ -55,14 +56,35 @@ def make_invitation(card_id: str, version: int, *, now=None) -> tuple[str, int]:
     return _sign({"id": card_id, "version": version, "nonce": uuid.uuid4().hex, "exp": expires}, "invite"), expires
 
 
+def make_bundle_invitation(items: list[dict], issuer: str, *, now=None) -> tuple[str, int]:
+    expires = int(time.time() if now is None else now) + 24 * 60 * 60
+    return _sign({"items": items, "issuer": issuer, "nonce": uuid.uuid4().hex, "exp": expires}, "invite"), expires
+
+
+def valid_bundle_item(item):
+    if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not 0 < len(item["id"]) <= 160:
+        return False
+    if item.get("kind") == "card":
+        return set(item) == {"kind", "id", "version"} and type(item["version"]) is int and item["version"] >= 0
+    return item.get("kind") == "library" and set(item) == {"kind", "id", "fingerprint"} and isinstance(item["fingerprint"], str) and bool(re.fullmatch(r"[0-9a-f]{64}", item["fingerprint"]))
+
+
 def read_invitation(token: str, *, now=None) -> dict:
     payload = _verify(token, "invite")
-    if set(payload) != {"id", "version", "nonce", "exp"} or not (
-        isinstance(payload["id"], str) and 0 < len(payload["id"]) <= 160
-        and type(payload["version"]) is int and payload["version"] >= 0
-        and isinstance(payload["nonce"], str) and re.fullmatch(r"[0-9a-f]{32}", payload["nonce"])
-        and type(payload["exp"]) is int
-    ):
+    if not (isinstance(payload.get("nonce"), str) and re.fullmatch(r"[0-9a-f]{32}", payload["nonce"])
+            and type(payload.get("exp")) is int):
+        raise HTTPException(404, "Ricompensa non valida")
+    if set(payload) == {"id", "version", "nonce", "exp"}:
+        if not valid_bundle_item({"kind": "card", "id": payload["id"], "version": payload["version"]}):
+            raise HTTPException(404, "Ricompensa non valida")
+    elif set(payload) == {"items", "issuer", "nonce", "exp"}:
+        items = payload["items"]
+        if not (isinstance(payload["issuer"], str) and 0 < len(payload["issuer"]) <= 160
+                and isinstance(items, list) and 1 <= len(items) <= MAX_REWARDS
+                and all(valid_bundle_item(item) for item in items)
+                and len({(item["kind"], item["id"]) for item in items}) == len(items)):
+            raise HTTPException(404, "Ricompensa non valida")
+    else:
         raise HTTPException(404, "Ricompensa non valida")
     if payload["exp"] <= int(time.time() if now is None else now):
         raise HTTPException(410, "Ricompensa scaduta: chiedi un nuovo collegamento al Master")

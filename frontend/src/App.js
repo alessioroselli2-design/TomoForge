@@ -23,6 +23,7 @@ import Landing from "@/pages/Landing";
 
 import { LanguageProvider } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import {pendingRewardPath} from "@/lib/rewardLinks";
 import { isTemporaryAuthError } from "@/lib/authRead";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import DeploymentBanner from "@/components/DeploymentBanner";
@@ -135,7 +136,7 @@ function OAuthCallback() {
       if(!active)return;
       tokenRef.current=null;
       loginWithToken(data.token,data.user);
-      navigate("/collezione",{replace:true});
+      navigate(pendingRewardPath(),{replace:true});
     }).catch(requestError=>{
       if(!active)return;
       exchange.current=null;

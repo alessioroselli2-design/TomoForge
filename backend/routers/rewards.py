@@ -1,5 +1,9 @@
 """A Master can offer an independent reward copy to a player by a signed link."""
 import copy
+import hashlib
+import json
+from typing import Literal
+from reference_library import reference_is_trusted, reference_to_card_payload
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
@@ -8,7 +12,7 @@ from core.db import get_db, SupabaseDatabase
 from schemas.cards import Card
 from schemas.users import User
 from services.reward_tokens import (
-    KINDS, MAX_TOKEN, SHARED_ART_PREFIX, make_invitation, read_invitation,
+    KINDS, MAX_TOKEN, MAX_REWARDS, SHARED_ART_PREFIX, make_invitation, make_bundle_invitation, read_invitation,
     make_shared_artwork, read_shared_artwork, receipt_id,
 )
 
@@ -27,8 +31,14 @@ PUBLIC_FIELDS = (
 )
 
 
+class RewardSelection(BaseModel):
+    kind: Literal["card", "library"]
+    id: str = Field(min_length=1, max_length=160)
+
+
 class RewardOffer(BaseModel):
-    card_id: str = Field(min_length=1, max_length=160)
+    card_id: str | None = Field(default=None, min_length=1, max_length=160)
+    items: list[RewardSelection] = Field(default_factory=list, max_length=MAX_REWARDS)
 
 
 class RewardCode(BaseModel):
@@ -74,51 +84,119 @@ async def prepare_reward(source: dict, user_id: str, id_: str, db) -> Card:
     )
 
 
+LIBRARY_TYPES = {"weapon", "armor", "shield", "magic_item"}
+
+
+async def library_source(id_, issuer, db):
+    # The signed issuer scopes all reference reads; never look up another
+    # owner's private library using an unverified caller-provided identity.
+    record = await db.private_reference_records.find_one({"id": id_, "user_id": issuer})
+    if not record or record.get("reference_type") not in LIBRARY_TYPES:
+        raise HTTPException(404, "Riferimento non disponibile nella biblioteca del Master")
+    if not reference_is_trusted(record):
+        raise HTTPException(409, "Il riferimento della biblioteca deve essere verificato")
+    payload = reference_to_card_payload(record)
+    if payload["card_type"] not in KINDS or not payload["name"].strip():
+        raise HTTPException(422, "Riferimento non valido per il bottino")
+    return {"type": payload["card_type"], "name": payload["name"],
+            "description": payload["description"], "story": payload["story"],
+            "language": payload["content_language"],
+            "attributes": {k: v for k, v in payload["attributes"].items() if k in REWARD_FIELDS},
+            "user_id": issuer}
+
+
+def fingerprint(source):
+    visible = {k: v for k, v in source.items() if k != "user_id"}
+    return hashlib.sha256(json.dumps(visible, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+async def card_source(id_, db, owner=None):
+    query = {"id": id_}
+    if owner is not None:
+        query["user_id"] = owner
+    card = await db.cards.find_one(query)
+    if not card:
+        raise HTTPException(404, "Carta della ricompensa non disponibile")
+    if card.get("type") not in KINDS or not str(card.get("name") or "").strip():
+        raise HTTPException(422, "Scegli una carta di arma, armatura o oggetto con un nome")
+    return card
+
+
 async def read_offer(token, user_id, db):
     offer = read_invitation(token)
-    ident = receipt_id(user_id, offer["nonce"])
-    existing = await db.cards.find_one({"id": ident, "user_id": user_id})
-    if existing:
-        return existing, True
-    source = await db.cards.find_one({"id": offer["id"]})
-    if not source or source.get("type") not in KINDS:
-        raise HTTPException(404, "La carta della ricompensa non è più disponibile")
-    if int(source.get("version", 0) or 0) != offer["version"]:
-        raise HTTPException(409, "La carta è stata modificata: chiedi un nuovo collegamento al Master")
-    return (await prepare_reward(source, user_id, ident, db)).model_dump(), False
+    legacy = "items" not in offer
+    items = [{"kind": "card", "id": offer["id"], "version": offer["version"]}] if legacy else offer["items"]
+    cards, missing = [], []
+    for index, item in enumerate(items):
+        ident = receipt_id(user_id, offer["nonce"] if legacy else f'{offer["nonce"]}:{index}')
+        existing = await db.cards.find_one({"id": ident, "user_id": user_id})
+        if existing:
+            cards.append(existing)
+            continue
+        if item["kind"] == "library":
+            source = await library_source(item["id"], offer["issuer"], db)
+            if fingerprint(source) != item["fingerprint"]:
+                raise HTTPException(409, "Il riferimento è cambiato: chiedi un nuovo collegamento al Master")
+        else:
+            source = await card_source(item["id"], db, offer.get("issuer"))
+            if int(source.get("version", 0) or 0) != item["version"]:
+                raise HTTPException(409, "La carta è stata modificata: chiedi un nuovo collegamento al Master")
+        card = (await prepare_reward(source, user_id, ident, db)).model_dump()
+        cards.append(card)
+        missing.append(card)
+    return cards, missing
+
+
+def reward_response(cards, already_received):
+    views = [reward_view(card) for card in cards]
+    return {"cards": views, "card": views[0], "already_received": already_received}
 
 
 @router.post("/rewards/create")
 async def create_reward(body: RewardOffer, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
-    card = await db.cards.find_one({"id": body.card_id, "user_id": user.user_id})
-    if not card:
-        raise HTTPException(404, "Carta non trovata")
-    if card.get("type") not in KINDS or not str(card.get("name") or "").strip():
-        raise HTTPException(422, "Scegli una carta di arma, armatura o oggetto con un nome")
-    token, expires = make_invitation(card["id"], int(card.get("version", 0) or 0))
+    if body.card_id and not body.items:
+        card = await card_source(body.card_id, db, user.user_id)
+        token, expires = make_invitation(card["id"], int(card.get("version", 0) or 0))
+    elif not body.card_id and body.items:
+        if len({(item.kind, item.id) for item in body.items}) != len(body.items):
+            raise HTTPException(422, "Non selezionare due volte la stessa ricompensa")
+        entries = []
+        for item in body.items:
+            if item.kind == "card":
+                card = await card_source(item.id, db, user.user_id)
+                entries.append({"kind": "card", "id": item.id, "version": int(card.get("version", 0) or 0)})
+            else:
+                source = await library_source(item.id, user.user_id, db)
+                entries.append({"kind": "library", "id": item.id, "fingerprint": fingerprint(source)})
+        token, expires = make_bundle_invitation(entries, user.user_id)
+    else:
+        raise HTTPException(422, "Seleziona almeno una ricompensa")
     return {"token": token, "expires_at": expires}
 
 
 @router.post("/rewards/preview")
 async def preview_reward(body: RewardCode, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
-    card, received = await read_offer(body.token, user.user_id, db)
-    return {"card": reward_view(card), "already_received": received}
+    cards, missing = await read_offer(body.token, user.user_id, db)
+    return reward_response(cards, not missing)
 
 
 @router.post("/rewards/claim")
 async def claim_reward(body: RewardCode, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
-    card, received = await read_offer(body.token, user.user_id, db)
-    if not received:
+    cards, missing = await read_offer(body.token, user.user_id, db)
+    received = not missing
+    if missing:
         try:
-            await db.cards.insert_one(card)
+            # One atomic multi-row insert; IDs are stable across retries.
+            if len(missing) == 1:
+                await db.cards.insert_one(missing[0])
+            else:
+                await db.cards.insert_many(missing)
         except Exception as exc:
-            # A replay or simultaneous second request reuses the same recipient
-            # copy. Never delete existing cards to recover from a failed insert.
-            saved = await db.cards.find_one({"id": card["id"], "user_id": user.user_id})
-            if not saved:
+            saved = [await db.cards.find_one({"id": card["id"], "user_id": user.user_id}) for card in cards]
+            if not all(saved):
                 raise HTTPException(409, "Salvataggio non confermato: riprova la ricezione") from exc
-            card, received = saved, True
-    return {"card": reward_view(card), "already_received": received}
+            cards, received = saved, True
+    return reward_response(cards, received)

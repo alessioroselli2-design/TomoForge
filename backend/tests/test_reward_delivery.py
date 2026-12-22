@@ -107,3 +107,44 @@ def test_changed_card_and_character_cannot_be_shared(monkeypatch):
         assert changed.value.status_code == 409
         assert len(db.cards.rows) == 2
     asyncio.run(run())
+
+
+def test_bundle_from_library_and_collection_is_atomic_and_owner_scoped(monkeypatch):
+    from routers import rewards
+    monkeypatch.setattr(config, "JWT_SECRET", "test-reward-secret")
+    monkeypatch.setattr(rewards, "reference_is_trusted", lambda record: record.get("trusted") is True)
+    monkeypatch.setattr(rewards, "reference_to_card_payload", lambda record: {
+        "card_type": "armor", "name": record["name"], "description": "Scudo affidabile",
+        "story": "", "content_language": "it", "attributes": {"classe_armatura": "+2", "private_note": "secret"},
+    })
+    master, player, other = users()
+    db = SimpleNamespace(cards=MemoryCollection(), files=MemoryCollection(),
+                         private_reference_records=MemoryCollection())
+
+    async def run():
+        await db.cards.insert_one({"id": "sword", "user_id": "master", "type": "weapon", "name": "Spada", "version": 1})
+        await db.private_reference_records.insert_one({"id": "shield", "user_id": "master", "reference_type": "shield",
+                                                        "name": "Scudo", "trusted": True})
+        body = RewardOffer(items=[{"kind": "card", "id": "sword"}, {"kind": "library", "id": "shield"}])
+        with pytest.raises(HTTPException):
+            await create_reward(RewardOffer(items=[{"kind": "library", "id": "shield"}]), Response(), user=other, db=db)
+        offer = await create_reward(body, Response(), user=master, db=db)
+        code = RewardCode(token=offer["token"])
+        preview = await preview_reward(code, Response(), user=player, db=db)
+        assert [card["name"] for card in preview["cards"]] == ["Spada", "Scudo"]
+        assert preview["cards"][1]["attributes"] == {"classe_armatura": "+2"}
+        assert preview["cards"][1]["artwork_path"] is None
+        assert len(db.cards.rows) == 1
+        await db.private_reference_records.update_one({"id": "shield"}, {"$set": {"name": "Scudo modificato"}})
+        with pytest.raises(HTTPException) as changed:
+            await claim_reward(code, Response(), user=player, db=db)
+        assert changed.value.status_code == 409
+        assert len(db.cards.rows) == 1
+        await db.private_reference_records.update_one({"id": "shield"}, {"$set": {"name": "Scudo"}})
+        first = await claim_reward(code, Response(), user=player, db=db)
+        second = await claim_reward(code, Response(), user=player, db=db)
+        assert second["already_received"]
+        assert [card["id"] for card in first["cards"]] == [card["id"] for card in second["cards"]]
+        assert len(db.cards.rows) == 3
+        assert len(db.private_reference_records.rows) == 1
+    asyncio.run(run())

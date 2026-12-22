@@ -1,5 +1,6 @@
 import React from "react";
-import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords } from "lucide-react";
+import {useNavigate,useLocation} from "react-router-dom";
+import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { gameVitals,gameNumber,gameSlots,gameResources,changeVitals,changeSlot,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
@@ -17,6 +18,7 @@ function Counter({label,used,total,onChange,disabled}){
  </div>;
 }
 export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict}){
+ const navigate=useNavigate(),location=useLocation();
  const [amount,setAmount]=React.useState("1");
  const [name,setName]=React.useState("");
  const [total,setTotal]=React.useState("1");
@@ -31,6 +33,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  return <section data-testid="character-play" className="no-print mt-6 space-y-4 border border-gold-deep/65 bg-card/85 p-4 sm:p-6">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-label tracking-widest text-[10px] text-gold">MODALITÀ GIOCO</p><h2 className="font-heading text-2xl text-gold">Il tuo personaggio in sessione</h2></div><Swords className="w-7 h-7 text-gold" aria-hidden="true"/></div>
   <p className="text-sm text-muted-foreground">Usa i contatori durante il gioco e salva insieme tutte le modifiche. I valori massimi, la classe e le fonti della scheda non vengono cambiati.</p>
+  <Button type="button" data-testid="receive-reward-character" variant="outline" className="w-full border-gold-deep/60 text-gold" disabled={busy} onClick={()=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/ricompense?from="+encodeURIComponent(location.pathname));}}><Gift className="w-4 h-4 mr-2"/> RICEVI RICOMPENSA</Button>
   <div className="grid gap-3 sm:grid-cols-2">
    <div className="border border-border bg-obsidian/50 p-4">
     <h3 className="flex items-center gap-2 text-gold font-heading"><Heart className="w-5 h-5"/> Punti ferita</h3>
