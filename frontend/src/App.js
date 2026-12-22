@@ -32,6 +32,7 @@ const Characters=React.lazy(()=>import("@/pages/Characters"));
 const BatchCards=React.lazy(()=>import("@/pages/BatchCards"));
 const Campaigns=React.lazy(()=>import("@/pages/Campaigns"));
 const DungeonMaster=React.lazy(()=>import("@/pages/DungeonMaster"));
+const Rewards=React.lazy(()=>import("@/pages/Rewards"));
 const CardEditor=React.lazy(()=>import("@/pages/CardEditor"));
 const CardDetail=React.lazy(()=>import("@/pages/CardDetail"));
 const CharacterSheet=React.lazy(()=>import("@/pages/CharacterSheet"));
@@ -92,6 +93,7 @@ function AppRouter() {
       <Route path="/creazione-multipla" element={<Protected><BatchCards /></Protected>} />
       <Route path="/campagne" element={<Protected><Campaigns /></Protected>} />
       <Route path="/dungeon-master" element={<Protected><DungeonMaster /></Protected>} />
+      <Route path="/ricompense" element={<Rewards />} />
       <Route path="/crea" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
       <Route path="/revisioni" element={<Protected><ReferenceReview /></Protected>} />
       <Route path="/carta/:id/modifica" element={<Protected><EditorErrorBoundary><CardEditor /></EditorErrorBoundary></Protected>} />
