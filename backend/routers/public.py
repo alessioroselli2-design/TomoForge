@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from core.db import get_db, get_object, SupabaseDatabase
+from services.reward_tokens import SHARED_ART_PREFIX, read_shared_artwork
 
 router = APIRouter()
 
@@ -19,7 +20,10 @@ async def public_get_card(card_id: str, db: SupabaseDatabase = Depends(get_db)):
 
 @router.get("/public/files/{path:path}")
 async def public_download(path: str, db: SupabaseDatabase = Depends(get_db)):
+    shared = path.startswith(SHARED_ART_PREFIX)
+    if shared:
+        path = read_shared_artwork(path)
     record = await db.files.find_one({"storage_path": path, "is_deleted": False})
-    if not record:
+    if not record or (shared and not str(record.get("content_type") or "").startswith("image/")):
         raise HTTPException(status_code=404, detail="File non trovato")
     return Response(content=get_object(path), media_type=record.get("content_type", "application/octet-stream"))
