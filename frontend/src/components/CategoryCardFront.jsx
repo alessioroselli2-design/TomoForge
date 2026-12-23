@@ -2,6 +2,8 @@ import {DynamicCardQR} from "@/components/DynamicCardQR";
 import {FramedArtwork} from "@/components/FramedArtwork";
 import {artworkWindowStyle} from "@/lib/cardArtworkWindows";
 import React from "react";
+import {LockKeyhole} from "lucide-react";
+import {isSealedMystery} from "@/lib/rewardLinks";
 import { restoredFrontMaster } from "@/lib/frontCategoryLayouts";
 import { artworkUrl } from "@/lib/api";
 import { categoryCardView,completeUnits } from "@/lib/categoryCardView";
@@ -76,6 +78,7 @@ function Fitted({value,units,as:Tag="div",className,min=6,max=8.5,lines,mode="te
 }
 export const CategoryCardFront=React.forwardRef(({card={},imgUrl,exportMode},ref)=>{
  const view=React.useMemo(()=>categoryCardView(card),[card]);
+ const sealed=isSealedMystery(card);
  const src=imgUrl||(card.artwork_path?artworkUrl(card.artwork_path):"");
  const [failed,setFailed]=React.useState("");
  if(!view)return null;
@@ -88,14 +91,14 @@ export const CategoryCardFront=React.forwardRef(({card={},imgUrl,exportMode},ref
   </div>
   <header className="tf-category-heading">
    <Fitted as="h3" className="tf-category-name" value={view.name} mode="heading" min={6.5} max={20} lines={2}/>
-   <Fitted as="p" className="tf-category-subtitle" value={view.subtitle} mode="heading" min={6} max={10} lines={1}/>
+   <Fitted as="p" className="tf-category-subtitle" value={sealed?"Carta misteriosa":view.subtitle} mode="heading" min={6} max={10} lines={1}/>
   </header>
   {view.badge&&<div className="tf-category-badge" aria-label={view.badgeLabel+" "+view.badge}>
    {view.badgeLabel&&<span>{view.badgeLabel}</span>}
    <Fitted as="strong" className="tf-category-badge-value" value={view.badge} min={6} max={13} lines={2}/>
   </div>}
   <section className="tf-category-artwork" style={artworkWindowStyle(card.type)} aria-label="Illustrazione">
-   {src&&failed!==src&&<FramedArtwork card={card} src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)}/>}
+   {sealed?<div className="absolute inset-0 flex items-center justify-center" style={{background:"radial-gradient(ellipse at center,#674b25 0%,#241b17 48%,#100e0d 100%)"}} aria-label="Sigillo del mistero"><div className="flex items-center justify-center rounded-full" style={{width:"33%",aspectRatio:"1",border:"2px solid #c8a05f",boxShadow:"0 0 0 4px #302219,0 0 0 5px #8f6e3a,0 0 26px #a8834d80",background:"radial-gradient(circle,#503924,#1a1614)"}}><LockKeyhole aria-hidden="true" color="#e5c48a" style={{width:"45%",height:"45%"}} strokeWidth={1.4}/></div></div>:src&&failed!==src&&<FramedArtwork card={card} src={src} alt={view.name} crossOrigin="anonymous" draggable={false} onError={()=>setFailed(src)}/>}
   </section>
   <section className="tf-category-stats" aria-label="Valori della carta">
    {COLS.map((col,i)=><div className="tf-category-stat" key={config.fields[i]} style={{left:col.left+"%",width:col.width+"%"}}>

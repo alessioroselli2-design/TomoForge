@@ -1,3 +1,4 @@
+import {isSealedMystery} from "./rewardLinks";
 // The visual loadout is a view of existing cards and inventory, not an automatic rule engine.
 export const equipmentSlots=[
  {id:"armor",label:"Armatura",types:["armor","item"]},
@@ -11,7 +12,7 @@ const types=["weapon","armor","item"];
 const safeText=(v,max)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 const norm=v=>typeof v==="string"?v.trim().normalize("NFC").toLocaleLowerCase("it"):"";
 export function isEquipmentCard(card){
- return Boolean(card&&types.includes(card.type)&&safeText(card.id,160)&&safeText(card.name,300));
+ return Boolean(card&&types.includes(card.type)&&!isSealedMystery(card)&&safeText(card.id,160)&&safeText(card.name,300));
 }
 export function equipmentState(attributes={}){
  const rows=attributes.equipaggiamento_attivo;

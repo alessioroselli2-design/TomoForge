@@ -15,7 +15,7 @@ const potion={id:"potion",type:"item",name:"Pozione"};
 let host,root;
 beforeEach(()=>{jest.clearAllMocks();host=document.createElement("div");document.body.appendChild(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();});
-const click=async title=>{const btn=[...host.querySelectorAll("button")].find(b=>b.textContent===title);expect(btn).toBeTruthy();await act(async()=>btn.click());};
+const click=async title=>{const btn=[...host.querySelectorAll("button")].find(b=>b.textContent.trim()===title);expect(btn).toBeTruthy();await act(async()=>btn.click());};
 test("creates one link for selected equipment, with no automatic generation",async()=>{
  api.get.mockResolvedValue({data:[card,potion,{id:"char",type:"character",name:"PG"}]});
  api.post.mockResolvedValue({data:{token:code,expires_at:123456}});
@@ -36,4 +36,37 @@ test("opening a link previews automatically, then claims bundle only on confirma
  await click("RITIRA BOTTINO");
  expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/preview","/rewards/claim"]);
  expect(host.textContent).toContain("Il bottino è stato aggiunto alla tua collezione.");
+});
+test("opens mystery delivery without revealing secret, claims only on confirmation",async()=>{
+ const hidden={id:"mystery",type:"item",name:"Anello sconosciuto",attributes:{_tomeforge_mystery:{state:"sealed"}}};
+ api.post.mockResolvedValue({data:{cards:[hidden],already_received:false}});
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=mystery#"+code]}><Rewards/></MemoryRouter>));
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/mystery/preview"]);
+ expect(host.textContent).toContain("Anello sconosciuto");
+ await click("RITIRA CARTA MISTERIOSA");
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/mystery/preview","/rewards/mystery/claim"]);
+});
+test("reveals the existing card only after confirmation",async()=>{
+ const revealed={id:"mystery",type:"item",name:"Anello delle Stelle"};
+ api.post.mockResolvedValue({data:{cards:[revealed],already_received:false}});
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=reveal#"+code]}><Rewards/></MemoryRouter>));
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/mystery/reveal-preview"]);
+ await click("RIVELA LA CARTA");
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/mystery/reveal-preview","/rewards/mystery/reveal"]);
+ expect(host.textContent).toContain("La carta originale è stata rivelata");
+});
+test("Master creates a mystery and stores only his own release link",async()=>{
+ localStorage.clear();
+ api.get.mockResolvedValue({data:[card]});
+ const release="release."+"a".repeat(64);
+ api.post.mockResolvedValue({data:{token:code,reveal_token:release,expires_at:Date.now()/1000+3600,reveal_expires_at:Date.now()/1000+86400}});
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=send"]}><Rewards/></MemoryRouter>));
+ await click("MISTERIOSO");await click("COLLEZIONE");
+ await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+ const choice=[...host.querySelectorAll("button")].find(b=>b.textContent.includes("Spada"));
+ await act(async()=>choice.click());
+ await click("CREA CARTA MISTERIOSA");
+ expect(api.post).toHaveBeenCalledWith("/rewards/mystery/create",{item:{kind:"card",id:"card"},title:"Oggetto misterioso",hint:""},{timeout:20000});
+ expect(host.querySelector('textarea[aria-label="Collegamento della ricompensa"]').value).toContain("?mode=mystery#"+code);
+ expect(host.querySelector('textarea[aria-label="Link privato di rivelazione"]').value).toContain("?mode=reveal#"+release);
 });
