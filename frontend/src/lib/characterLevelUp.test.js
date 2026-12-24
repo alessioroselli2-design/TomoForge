@@ -1,0 +1,48 @@
+import { buildLevelUpPatch, hitPointSuggestion, nextCharacterLevel, suggestedSlots } from "./characterLevelUp";
+
+const character={livello:"5",punti_ferita:"40",pf_attuali:"28",cos:"16",dadi_vita:"5d8",bonus_competenza:"+3",pf_temporanei:"4",risorse_gioco:[{nome:"Forma selvatica",totale:2,usati:1}],slot_incantesimi:[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}]};
+const rules={current:{slot_incantesimi:character.slot_incantesimi.map(r=>({...r,usati:0}))},next:{slot_incantesimi:character.slot_incantesimi.map(r=>({...r,usati:0,totale:r.livello===3?3:r.totale}))}};
+const choices={gain:"8",increaseCurrent:true,applyProficiency:true,slotMode:"suggested"};
+
+describe("guided character level up",()=>{
+ it("preserves missing health, temporary HP, resources and slot use",()=>{
+  const patch=buildLevelUpPatch(character,choices,rules);
+  expect(patch).toMatchObject({livello:"6",punti_ferita:"48",pf_attuali:"36",dadi_vita:"6d8",bonus_competenza:"+3"});
+  expect(patch.slot_incantesimi.map(r=>[r.totale,r.usati])).toEqual([[4,2],[3,1],[3,2]]);
+  expect(patch).not.toHaveProperty("pf_temporanei");
+  expect(patch).not.toHaveProperty("risorse_gioco");
+  expect(character.slot_incantesimi[2].totale).toBe(2);
+ });
+ it("suggests the fixed gain from existing hit die and Constitution",()=>{
+  expect(hitPointSuggestion(character)).toEqual({die:"d8",gain:8});
+  expect(hitPointSuggestion({...character,multiclasse:true})).toBeNull();
+ });
+ it("does not revive a character or silently heal if current health is unchanged",()=>{
+  expect(buildLevelUpPatch({...character,pf_attuali:"0"},choices,rules).pf_attuali).toBe("0");
+  expect(buildLevelUpPatch(character,{...choices,increaseCurrent:false},rules).pf_attuali).toBe("28");
+ });
+ it("rejects malformed or maximum levels and invalid gain",()=>{
+  expect(nextCharacterLevel({livello:"20"})).toBeNull();
+  expect(nextCharacterLevel({livello:"5/2"})).toBeNull();
+  expect(()=>buildLevelUpPatch(character,{...choices,gain:"0"},rules)).toThrow();
+  expect(()=>buildLevelUpPatch({...character,pf_attuali:"99"},choices,rules)).toThrow();
+ });
+ it("updates matching spell casting formulas at a proficiency breakpoint, preserving overrides",()=>{
+  const source={...character,livello:"4",bonus_competenza:"+2",modificatore_incantatore:"+4",cd_incantesimi:"14",bonus_attacco_incantesimi:"+7"};
+  const patch=buildLevelUpPatch(source,{...choices,slotMode:"keep"},rules);
+  expect(patch).toMatchObject({bonus_competenza:"+3",cd_incantesimi:"15"});
+  expect(patch).not.toHaveProperty("bonus_attacco_incantesimi");
+  expect(buildLevelUpPatch({...source,bonus_competenza:"+5"},{...choices,applyProficiency:false,slotMode:"keep"},rules)).not.toHaveProperty("bonus_competenza");
+ });
+ it("preserves custom slots and handles pact progression without losing expended uses",()=>{
+  expect(suggestedSlots({...character,slot_incantesimi:[...character.slot_incantesimi,{livello:1,totale:1,usati:1,recupero:"manuale"}]},rules)).toBeNull();
+  const pact={livello:2,totale:2,usati:1,recupero:"breve",custom:"keep"};
+  expect(suggestedSlots({...character,slot_incantesimi:[pact]},{current:{slot_incantesimi:[{...pact,usati:0}]},next:{slot_incantesimi:[{...pact,livello:3,usati:0}]}})).toEqual([{...pact,livello:3}]);
+ });
+ it("allows additional manual slots but rejects duplicate or reduced totals",()=>{
+  const manual={...choices,slotMode:"manual",slotTotals:{0:"5"},newSlotLevel:"4",newSlotTotal:"1",newSlotRecovery:"lungo"};
+  expect(buildLevelUpPatch(character,manual).slot_incantesimi[3]).toEqual({livello:4,totale:1,usati:0,recupero:"lungo"});
+  expect(()=>buildLevelUpPatch(character,{...manual,newSlotLevel:"1"})).toThrow();
+  expect(()=>buildLevelUpPatch(character,{...manual,slotTotals:{0:"1"}})).toThrow();
+ });
+});

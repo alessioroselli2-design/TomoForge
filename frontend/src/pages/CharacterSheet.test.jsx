@@ -170,6 +170,35 @@ describe("CharacterSheet printable layout", () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it("reviews and saves a level increase once, preserving play data", async () => {
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:[{livello:1,totale:4,usati:2}]}};
+    await renderSheet(character);
+    api.get.mockResolvedValueOnce({data:{version:4,current:{},next:{},hit_die:"d6"}});
+    await click("open-level-up");
+    expect(api.put).not.toHaveBeenCalled();
+    await click("review-level-up");
+    expect(api.put).not.toHaveBeenCalled();
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
+    await click("confirm-level-up");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(api.put).toHaveBeenCalledWith(`/cards/${character.id}`,{version:4,attributes:{...character.attributes,livello:"6",punti_ferita:"37",pf_attuali:"25",bonus_competenza:"+3"}},{timeout:30000});
+    expect(container.querySelector('[data-testid="character-level-up"]')).toBeNull();
+    expect(container.textContent).toContain("Avanzamento salvato");
+  });
+
+  it("blocks another level advance after an uncertain save", async () => {
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6"}};
+    await renderSheet(character);
+    api.get.mockResolvedValueOnce({data:{version:4,current:{},next:{},hit_die:"d6"}});
+    await click("open-level-up");
+    await click("review-level-up");
+    api.put.mockRejectedValueOnce({code:"ECONNABORTED"});
+    await click("confirm-level-up");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="open-level-up"]').disabled).toBe(true);
+    expect(container.textContent).toContain("Salvataggio non confermato");
+  });
+
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
     const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
 
