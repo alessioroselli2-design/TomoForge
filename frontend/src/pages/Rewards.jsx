@@ -25,9 +25,9 @@ function RewardThumb({card}){
 
 const libraryTypes={weapon:"weapon",armor:"armor",shield:"armor",magic_item:"item"};
 const itemKey=c=>c.kind+":"+c.id;
-async function shareRewardLink(link, title, description){
+async function shareRewardLink(link){
  try{
-  if(typeof navigator.share==="function"){await navigator.share({title,text:description,url:link});}
+  if(typeof navigator.share==="function"){await navigator.share({url:link});}
   else{await navigator.clipboard.writeText(link);toast.success("Collegamento copiato");}
  }catch(e){if(e?.name!=="AbortError")toast.error("Apri Mostra collegamenti e copia il collegamento manualmente.");}
 }
@@ -45,11 +45,11 @@ function MysteryLedger({rows,onRemove}){
    const revealLink=rewardLink(window.location.origin,row.revealToken,"reveal"),claimLink=rewardLink(window.location.origin,row.token,"mystery");
    return <article key={row.token} className="border border-gold-deep/40 p-3 space-y-2 bg-obsidian/35">
     <div><h3 className="font-heading text-lg text-gold break-words">{row.title}</h3><p className="text-sm">Identità segreta: {row.sourceName}</p></div>
-    {live?<Button type="button" className="bg-gold text-obsidian whitespace-normal w-full" onClick={()=>shareRewardLink(revealLink,"Rivelazione TomoForge","Il Master ha svelato il mistero della tua carta.")}><Sparkles className="w-4 h-4 mr-2"/> CONDIVIDI RIVELAZIONE</Button>:<p className="text-sm text-muted-foreground">Il link della rivelazione è scaduto.</p>}
-    {claimLive&&<Button type="button" variant="outline" className="w-full" onClick={()=>shareRewardLink(claimLink,"Carta misteriosa TomoForge","Hai ricevuto una carta misteriosa dal Master.")}>CONDIVIDI DI NUOVO LA CONSEGNA</Button>}
+    {live?<Button type="button" className="bg-gold text-obsidian whitespace-normal w-full" onClick={()=>shareRewardLink(revealLink)}><Sparkles className="w-4 h-4 mr-2"/> CONDIVIDI RIVELAZIONE</Button>:<p className="text-sm text-muted-foreground">Il link della rivelazione è scaduto.</p>}
+    {claimLive&&<Button type="button" variant="outline" className="w-full" onClick={()=>shareRewardLink(claimLink)}>CONDIVIDI DI NUOVO LA CONSEGNA</Button>}
     <details><summary className="cursor-pointer text-sm text-gold">Mostra collegamenti</summary>
-     {live&&<div className="space-y-2 mt-2"><label className="block text-xs text-gold">Link privato di rivelazione<textarea aria-label="Link privato di rivelazione" readOnly value={revealLink} className={field+" text-sm min-h-[85px]"} onFocus={e=>e.target.select()}/></label><Button type="button" variant="outline" onClick={()=>copyRewardLink(revealLink)}>COPIA RIVELAZIONE</Button></div>}
-     {claimLive&&<div className="space-y-2 mt-2"><label className="block text-xs text-gold">Link consegna<textarea aria-label="Link consegna misteriosa" readOnly value={claimLink} className={field+" text-sm min-h-[85px]"} onFocus={e=>e.target.select()}/></label><Button type="button" variant="outline" onClick={()=>copyRewardLink(claimLink)}>COPIA CONSEGNA</Button></div>}
+     {live&&<div className="space-y-2 mt-2"><label className="block text-xs text-gold">Link privato di rivelazione<textarea aria-label="Link privato di rivelazione" readOnly value={revealLink} className={field+" text-sm min-h-[85px]"} onFocus={e=>e.target.select()}/></label><Button type="button" variant="outline" onClick={()=>copyRewardLink(revealLink)}>COPIA RIVELAZIONE</Button><a className="inline-flex items-center min-h-11 px-3 text-gold underline text-sm" href={revealLink}>APRI RIVELAZIONE</a></div>}
+     {claimLive&&<div className="space-y-2 mt-2"><label className="block text-xs text-gold">Link consegna<textarea aria-label="Link consegna misteriosa" readOnly value={claimLink} className={field+" text-sm min-h-[85px]"} onFocus={e=>e.target.select()}/></label><Button type="button" variant="outline" onClick={()=>copyRewardLink(claimLink)}>COPIA CONSEGNA</Button><a className="inline-flex items-center min-h-11 px-3 text-gold underline text-sm" href={claimLink}>APRI CONSEGNA</a></div>}
     </details>
     <button type="button" className="text-xs text-muted-foreground min-h-9" onClick={()=>{if(window.confirm("Rimuovere il mistero dal registro di questo browser? Conserva prima il link di rivelazione."))onRemove(row.token);}}>Rimuovi dal registro</button>
    </article>;
@@ -105,7 +105,7 @@ function SendReward({userId}){
   }catch(e){if(alive.current)setError(apiError(e,"Non è stato possibile creare il collegamento. Riprova."));}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  };
- const shareLink=()=>shareRewardLink(share.link,share.mystery?"Carta misteriosa TomoForge":"Bottino TomoForge",share.mystery?"Hai ricevuto una carta misteriosa dal Master.":"Il Master ti ha assegnato un bottino!");
+ const shareLink=()=>shareRewardLink(share.link);
  const copyLink=()=>copyRewardLink(share.link);
  const removeMystery=token=>{const next=ledger.filter(row=>row.token!==token);if(writeMysteryLedger(userId,next)){setLedger(next);}else{setLedgerWarning("Non è stato possibile aggiornare il registro in questo browser.");}};
  return <><section className={panel} data-testid="reward-send">
@@ -136,7 +136,7 @@ function SendReward({userId}){
    {!share?<Button type="button" className="bg-gold text-obsidian w-full whitespace-normal" disabled={busy||!selected.length||(mystery&&!title.trim())} onClick={create}>{busy?"CREAZIONE…":mystery?"CREA CARTA MISTERIOSA":"CREA LINK DEL BOTTINO"}</Button>:<>
     <p className="text-gold"><CheckCircle2 className="inline w-5 h-5 mr-1"/> {share.mystery?"Mistero pronto":"Bottino pronto"}</p><p className="text-sm text-muted-foreground">Il link vale 24 ore, una volta per account. Invialo soltanto ai giocatori desiderati.</p>{share.mystery&&<p className="text-sm text-gold">Quando sarà il momento, apri Misteri consegnati per inviare la rivelazione. I poteri restano segreti fino ad allora.</p>}
     <div className="flex flex-wrap gap-2"><Button type="button" onClick={shareLink} className="bg-gold text-obsidian"><Share2 className="w-4 h-4 mr-1"/> CONDIVIDI LINK</Button><Button type="button" variant="outline" onClick={copyLink}><Copy className="w-4 h-4 mr-1"/> COPIA</Button></div>
-    <details><summary className="text-gold cursor-pointer text-sm">Mostra collegamento</summary><textarea aria-label="Collegamento della ricompensa" className={field+" min-h-[90px] text-sm break-all"} readOnly value={share.link} onFocus={e=>e.target.select()}/></details>
+    <details><summary className="text-gold cursor-pointer text-sm">Mostra collegamento</summary><textarea aria-label="Collegamento della ricompensa" className={field+" min-h-[90px] text-sm break-all"} readOnly value={share.link} onFocus={e=>e.target.select()}/><a className="inline-flex items-center min-h-11 text-gold underline text-sm" href={share.link}>APRI COLLEGAMENTO</a></details>
     <Button type="button" variant="outline" onClick={()=>{setShare(null);setSelected([]);setError("");setTitle("Oggetto misterioso");setHint("");}}>NUOVO BOTTINO</Button>
    </>}
   </div>

@@ -70,3 +70,29 @@ test("Master creates a mystery and stores only his own release link",async()=>{
  expect(host.querySelector('textarea[aria-label="Collegamento della ricompensa"]').value).toContain("?mode=mystery#"+code);
  expect(host.querySelector('textarea[aria-label="Link privato di rivelazione"]').value).toContain("?mode=reveal#"+release);
 });
+test("iOS share contains only a URL and opens the delivery and release directly",async()=>{
+ localStorage.clear();
+ api.get.mockResolvedValue({data:[card]});
+ const release="release."+"a".repeat(64);
+ api.post.mockResolvedValue({data:{token:code,reveal_token:release,expires_at:Date.now()/1000+3600,reveal_expires_at:Date.now()/1000+86400}});
+ const oldShare=navigator.share;
+ Object.defineProperty(navigator,"share",{value:jest.fn().mockResolvedValue(undefined),configurable:true});
+ try {
+  await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=send"]}><Rewards/></MemoryRouter>));
+  await click("MISTERIOSO");await click("COLLEZIONE");
+  await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+  const choice=[...host.querySelectorAll("button")].find(b=>b.textContent.includes("Spada"));
+  await act(async()=>choice.click());
+  await click("CREA CARTA MISTERIOSA");
+  const delivery=window.location.origin+"/ricompense?mode=mystery#"+code;
+  const revelation=window.location.origin+"/ricompense?mode=reveal#"+release;
+  await click("CONDIVIDI LINK");
+  expect(navigator.share).toHaveBeenLastCalledWith({url:delivery});
+  await click("CONDIVIDI RIVELAZIONE");
+  expect(navigator.share).toHaveBeenLastCalledWith({url:revelation});
+  expect([...host.querySelectorAll("a")].find(a=>a.textContent==="APRI RIVELAZIONE").href).toBe(revelation);
+  expect([...host.querySelectorAll("a")].find(a=>a.textContent==="APRI COLLEGAMENTO").href).toBe(delivery);
+ } finally {
+  Object.defineProperty(navigator,"share",{value:oldShare,configurable:true});
+ }
+});
