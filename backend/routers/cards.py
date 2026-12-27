@@ -32,6 +32,7 @@ from services.cards import (
     rule_sources_for_card,
     save_card_versioned,
 )
+from services.reward_tokens import is_sealed_mystery
 from services.library import (
     card_response,
     private_reference_records,
@@ -147,6 +148,8 @@ async def update_card(card_id: str, body: CardUpdate, user: User = Depends(get_c
     card = await db.cards.find_one({"id": card_id, "user_id": user.user_id})
     if not card:
         raise HTTPException(status_code=404, detail="Carta non trovata")
+    if is_sealed_mystery(card):
+        raise HTTPException(409, "La carta è misteriosa: attendi la rivelazione del Master prima di modificarla")
     before_card = copy.deepcopy(card)
     updates = body.model_dump(exclude_none=True)
     expected_version = updates.pop("version")

@@ -1,3 +1,4 @@
+import {isSealedMystery} from "@/lib/rewardLinks";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -490,6 +491,7 @@ export default function CardDetail() {
     );
   }
 
+  const sealedMystery = isSealedMystery(card);
   const detailed = card.type === "monster" || card.type === "character";
   const appearance = { ...DEFAULT_APPEARANCE, ...(card.appearance || {}) };
   const classDetailDescription = (card.type === "class" && (
@@ -549,8 +551,10 @@ export default function CardDetail() {
                 <Button variant="outline" onClick={()=>setFramingDraft(null)} disabled={framingSaving || busy} className="rounded-none font-label text-xs">ANNULLA</Button>
               </div>}
             </div>}
+            {sealedMystery&&<div data-testid="sealed-mystery" className="mt-4 border border-gold-deep/60 bg-card p-3 space-y-2"><p className="font-heading text-lg text-gold">Carta misteriosa</p><p className="text-sm text-muted-foreground">Il Master ti invierà il collegamento per svelare la vera natura di questo oggetto. La carta resterà la stessa.</p></div>}
+            {card.attributes?._tomeforge_mystery?.state==="revealed"&&<p className="mt-4 text-sm text-gold">Mistero rivelato · In origine: {card.attributes._tomeforge_mystery.found_as}</p>}
             <div className="grid grid-cols-2 gap-2 mt-5">
-              <Button data-testid="edit-btn" onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline"
+              <Button disabled={sealedMystery} data-testid="edit-btn" onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline"
                 className="rounded-none border-gold-deep/50 bg-transparent text-foreground hover:bg-secondary hover:text-gold font-label text-[11px] tracking-wide transition-colors">
                 <Pencil className="w-3.5 h-3.5 mr-1.5" /> MODIFICA
               </Button>

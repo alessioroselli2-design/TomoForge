@@ -120,3 +120,64 @@ def read_shared_artwork(path: str, *, user_id: str | None = None) -> str:
     if user_id is not None and not hmac.compare_digest(tag, _recipient_tag(user_id)):
         raise HTTPException(404, "Illustrazione non disponibile")
     return original
+
+
+MYSTERY_TTL = 24 * 60 * 60
+REVEAL_TTL = 365 * 24 * 60 * 60
+MYSTERY_ATTRIBUTE = "_tomeforge_mystery"
+
+
+def is_sealed_mystery(card: dict) -> bool:
+    marker = (card.get("attributes") or {}).get(MYSTERY_ATTRIBUTE)
+    return isinstance(marker, dict) and marker.get("state") == "sealed"
+
+
+def make_mystery_links(title: str, hint: str, issuer: str, item: dict, *, now=None):
+    """The claim contains ONLY the public face; the release is a separate capability.
+
+    The player's initial URL cannot disclose even a source reference id. The
+    Master keeps the release URL private until it is time to identify the item.
+    """
+    now = int(time.time() if now is None else now)
+    nonce = uuid.uuid4().hex
+    claim_exp = now + MYSTERY_TTL
+    reveal_exp = now + REVEAL_TTL
+    claim = _sign({"nonce": nonce, "exp": claim_exp, "title": title, "hint": hint}, "mystery-claim")
+    release = _sign({"nonce": nonce, "exp": reveal_exp, "issuer": issuer, "item": item}, "mystery-reveal")
+    return claim, release, claim_exp, reveal_exp
+
+
+def _check_mystery_common(payload, *, now=None):
+    if not (isinstance(payload.get("nonce"), str)
+            and re.fullmatch(r"[0-9a-f]{32}", payload["nonce"])
+            and type(payload.get("exp")) is int):
+        raise HTTPException(404, "Collegamento del mistero non valido")
+    if payload["exp"] <= int(time.time() if now is None else now):
+        raise HTTPException(410, "Collegamento del mistero scaduto")
+
+
+def read_mystery_claim(token: str, *, now=None) -> dict:
+    payload = _verify(token, "mystery-claim")
+    _check_mystery_common(payload, now=now)
+    if not (set(payload) == {"nonce", "exp", "title", "hint"}
+            and isinstance(payload["title"], str) and 0 < len(payload["title"]) <= 80
+            and isinstance(payload["hint"], str) and len(payload["hint"]) <= 360):
+        raise HTTPException(404, "Collegamento del mistero non valido")
+    return payload
+
+
+def read_mystery_release(token: str, *, now=None) -> dict:
+    payload = _verify(token, "mystery-reveal")
+    _check_mystery_common(payload, now=now)
+    item = payload.get("item")
+    if not (set(payload) == {"nonce", "exp", "issuer", "item"}
+            and isinstance(payload["issuer"], str) and 0 < len(payload["issuer"]) <= 160
+            and isinstance(item, dict) and set(item) == {"kind", "id"}
+            and item["kind"] in {"card", "library"}
+            and isinstance(item["id"], str) and 0 < len(item["id"]) <= 160):
+        raise HTTPException(404, "Collegamento della rivelazione non valido")
+    return payload
+
+
+def mystery_receipt_id(user_id: str, nonce: str) -> str:
+    return receipt_id(user_id, "mystery:" + nonce)

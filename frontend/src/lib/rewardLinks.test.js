@@ -25,3 +25,21 @@ test("keeps a reward through login, then clears it only when opened",()=>{
  expect(rewardReturnPath("/campagne?id=abc-123")).toBe("/campagne?id=abc-123");
  expect(rewardReturnPath("//example.com")).toBe("/campagne");
 });
+test("routes mystery and release links through login and keeps separate account ledgers",()=>{
+ const {rewardLinkMode,rememberPendingReward,pendingRewardPath,clearPendingReward,readMysteryLedger,writeMysteryLedger,isSealedMystery}=require("./rewardLinks");
+ const url=rewardLink("https://tomo-forge.vercel.app",code,"reveal");
+ expect(rewardCode(url)).toBe(code);
+ expect(rewardLinkMode(url)).toBe("reveal");
+ expect(rememberPendingReward(code,"reveal")).toBe(true);
+ expect(pendingRewardPath()).toBe("/ricompense?mode=reveal#"+code);
+ clearPendingReward(code);
+ expect(pendingRewardPath()).toBe("/collezione");
+ const sealed={id:"secret",type:"item",name:"Oggetto misterioso",attributes:{_tomeforge_mystery:{state:"sealed"}}};
+ expect(isSealedMystery(sealed)).toBe(true);
+ expect(rewardCards([sealed])).toEqual([]);
+ const row={title:"Anello ignoto",sourceName:"Anello stellare",token:code,revealToken:code,expires:1000,revealExpires:2000};
+ localStorage.clear();
+ expect(writeMysteryLedger("master",[row])).toBe(true);
+ expect(readMysteryLedger("master")).toEqual([row]);
+ expect(readMysteryLedger("player")).toEqual([]);
+});

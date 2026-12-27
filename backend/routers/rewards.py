@@ -8,12 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from core.auth import get_current_user
+from core.config import utc_now
 from core.db import get_db, SupabaseDatabase
 from schemas.cards import Card
 from schemas.users import User
 from services.reward_tokens import (
     KINDS, MAX_TOKEN, MAX_REWARDS, SHARED_ART_PREFIX, make_invitation, make_bundle_invitation, read_invitation,
     make_shared_artwork, read_shared_artwork, receipt_id,
+    MYSTERY_ATTRIBUTE, is_sealed_mystery, make_mystery_links, read_mystery_claim,
+    read_mystery_release, mystery_receipt_id,
 )
 
 router = APIRouter()
@@ -117,6 +120,8 @@ async def card_source(id_, db, owner=None):
     card = await db.cards.find_one(query)
     if not card:
         raise HTTPException(404, "Carta della ricompensa non disponibile")
+    if is_sealed_mystery(card):
+        raise HTTPException(409, "Questa carta è ancora misteriosa: attendi la rivelazione del Master")
     if card.get("type") not in KINDS or not str(card.get("name") or "").strip():
         raise HTTPException(422, "Scegli una carta di arma, armatura o oggetto con un nome")
     return card
@@ -200,3 +205,118 @@ async def claim_reward(body: RewardCode, response: Response, user: User = Depend
                 raise HTTPException(409, "Salvataggio non confermato: riprova la ricezione") from exc
             cards, received = saved, True
     return reward_response(cards, received)
+
+
+class MysteryOffer(BaseModel):
+    item: RewardSelection
+    title: str = Field(default="Oggetto misterioso", min_length=1, max_length=80)
+    hint: str = Field(default="", max_length=360)
+
+
+async def mystery_source(item, owner, db):
+    return (await library_source(item["id"], owner, db) if item["kind"] == "library"
+            else await card_source(item["id"], db, owner))
+
+
+@router.post("/rewards/mystery/create")
+async def create_mystery(body: MysteryOffer, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(422, "Inserisci un nome misterioso")
+    item = body.item.model_dump()
+    # Check that the selected source really belongs to the Master, and can be
+    # shared, before issuing either capability. No secret goes in the claim.
+    await mystery_source(item, user.user_id, db)
+    claim, release, claim_exp, reveal_exp = make_mystery_links(title, body.hint.strip(), user.user_id, item)
+    return {"token": claim, "reveal_token": release, "expires_at": claim_exp, "reveal_expires_at": reveal_exp}
+
+
+async def mystery_placeholder(token, user_id, db):
+    offer = read_mystery_claim(token)
+    ident = mystery_receipt_id(user_id, offer["nonce"])
+    existing = await db.cards.find_one({"id": ident, "user_id": user_id})
+    if existing:
+        return existing, True
+    # This is deliberately not a redacted copy: there is no secret in its
+    # description, artwork, name, reference IDs, QR payload or history.
+    card = Card(id=ident, user_id=user_id, type="item", name=offer["title"],
+                description=offer["hint"] or "La vera natura di questo oggetto è ancora sconosciuta.",
+                attributes={"tipo": "Non identificato", MYSTERY_ATTRIBUTE: {"state": "sealed"}})
+    return card.model_dump(), False
+
+
+@router.post("/rewards/mystery/preview")
+async def preview_mystery(body: RewardCode, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    # If already revealed, the old claim link stays a harmless idempotent
+    # shortcut to the player's own card (never creates another sealed copy).
+    card, received = await mystery_placeholder(body.token, user.user_id, db)
+    return reward_response([card], received)
+
+
+@router.post("/rewards/mystery/claim")
+async def claim_mystery(body: RewardCode, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    card, received = await mystery_placeholder(body.token, user.user_id, db)
+    if not received:
+        try:
+            await db.cards.insert_one(card)
+        except Exception as exc:
+            card = await db.cards.find_one({"id": card["id"], "user_id": user.user_id})
+            if not card:
+                raise HTTPException(409, "Salvataggio non confermato: riprova la ricezione") from exc
+            received = True
+    return reward_response([card], received)
+
+
+async def pending_revelation(token, user_id, db):
+    offer = read_mystery_release(token)
+    ident = mystery_receipt_id(user_id, offer["nonce"])
+    existing = await db.cards.find_one({"id": ident, "user_id": user_id})
+    if not existing:
+        raise HTTPException(404, "Prima ritira la carta misteriosa dal collegamento originale del Master")
+    if not is_sealed_mystery(existing):
+        # Reopening an old link must never overwrite edits to a revealed card.
+        return existing, existing, True
+    # Read the selected source as it exists at the moment of revelation,
+    # always scoped to the signed Master. This allows intended upgrades or
+    # corrections during a campaign without an irreversible stale link.
+    source = await mystery_source(offer["item"], offer["issuer"], db)
+    revealed = (await prepare_reward(source, user_id, ident, db)).model_dump()
+    revealed["attributes"][MYSTERY_ATTRIBUTE] = {
+        "state": "revealed", "found_as": existing["name"], "revealed_at": utc_now(),
+    }
+    # Stable identity, original acquisition date and any private player history
+    # survive; only the card-facing data changes.
+    revealed["created_at"] = existing.get("created_at", revealed["created_at"])
+    revealed["version"] = existing.get("version", 0)
+    return existing, revealed, False
+
+
+@router.post("/rewards/mystery/reveal-preview")
+async def preview_revelation(body: RewardCode, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    _, revealed, done = await pending_revelation(body.token, user.user_id, db)
+    return reward_response([revealed], done)
+
+
+@router.post("/rewards/mystery/reveal")
+async def reveal_mystery(body: RewardCode, response: Response, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    existing, revealed, done = await pending_revelation(body.token, user.user_id, db)
+    if not done:
+        version = int(existing.get("version", 0) or 0)
+        updates = {key: copy.deepcopy(revealed[key]) for key in PUBLIC_FIELDS if key != "id" and key in revealed}
+        updates.update({"version": version + 1, "updated_at": utc_now()})
+        result = await db.cards.update_one(
+            {"id": existing["id"], "user_id": user.user_id, "version": version}, {"$set": updates}
+        )
+        if result.matched_count == 0:
+            saved = await db.cards.find_one({"id": existing["id"], "user_id": user.user_id})
+            if not saved or is_sealed_mystery(saved):
+                raise HTTPException(409, "La carta è cambiata: riprova la rivelazione")
+            revealed, done = saved, True
+        else:
+            revealed = {**existing, **updates}
+    return reward_response([revealed], done)
