@@ -147,6 +147,50 @@ describe("CharacterSheet printable layout", () => {
     await act(async () => { button.click(); });
   };
 
+  const setField = async (testId,value) => {
+    const node=container.querySelector(`[data-testid="${testId}"]`);
+    expect(node).not.toBeNull();
+    await act(async()=>{
+      const prototype=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype,"value").set.call(node,value);
+      node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));
+    });
+  };
+
+  it("takes a physical hit-die roll, updates matching slots and saves exactly once without overwriting game state",async()=>{
+    const slots=[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}];
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",dadi_vita:"5d8",cos:"16",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:slots}};
+    const rules={version:4,hit_die:"d8",current:{slot_incantesimi:slots.map(r=>({...r,usati:0}))},next:{slot_incantesimi:slots.map(r=>({...r,usati:0,totale:r.livello===3?3:r.totale}))}};
+    await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:rules});
+    await click("open-level-up");
+    expect(container.querySelector('[data-testid="level-up-hp-mode"]').value).toBe("roll");
+    expect(container.querySelector('[data-testid="review-level-up"]').disabled).toBe(true);
+    expect(container.querySelector('[data-testid="level-up-slot-mode"]').value).toBe("suggested");
+    await setField("level-up-roll","6");
+    expect(container.querySelector('[data-testid="level-up-hp-total"]').textContent).toContain("32 → 41");
+    await click("review-level-up");
+    expect(api.put).not.toHaveBeenCalled();
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
+    await click("confirm-level-up");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(api.put).toHaveBeenCalledWith(`/cards/${character.id}`,{version:4,attributes:{...character.attributes,livello:"6",punti_ferita:"41",pf_attuali:"29",dadi_vita:"6d8",bonus_competenza:"+3",slot_incantesimi:slots.map(r=>({...r,totale:r.livello===3?3:r.totale}))}},{timeout:30000});
+    expect(container.querySelector('[data-testid="character-level-up"]')).toBeNull();
+    expect(container.querySelector('[data-testid="level-up-check-privileges"]')).not.toBeNull();
+  });
+
+  it("prevents a second advancement after a timeout; fixed HP requires a deliberate choice",async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6"}};
+    await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:{version:4,current:{},next:{},hit_die:"d6"}});
+    await click("open-level-up");
+    await setField("level-up-hp-mode","fixed");
+    await click("review-level-up");
+    api.put.mockRejectedValueOnce({code:"ECONNABORTED"});
+    await click("confirm-level-up");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="open-level-up"]').disabled).toBe(true);
+    expect(container.textContent).toContain("Salvataggio non confermato");
+  });
+
   it("bounds manual lookups and releases the preview button after a timeout", async () => {
     await renderSheet(typicalCharacter);
     expect(api.get).toHaveBeenCalledWith("/library", expect.objectContaining({ timeout: 30000 }));
@@ -257,4 +301,5 @@ describe("CharacterSheet printable layout", () => {
     expect(css).toMatch(/\.tf-print-back-columns\s*\{[\s\S]*minmax\(0, 1\.15fr\) minmax\(0, \.85fr\) !important;/);
   });
 });
+
 
