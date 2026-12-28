@@ -37,6 +37,28 @@ class TestReferenceEvolutions(unittest.TestCase):
         self.assertEqual(explicit_evolution_stages(record("", description=THREE)), [])
         self.assertEqual(explicit_evolution_stages(record(THREE.replace("Il bastone proietta una luce verde.", "x" * 2500 + "."))), [])
 
+    def test_verified_catalogue_shape_in_explicit_stage_order(self):
+        attrs = {"stadi_evolutivi": {
+            "esaltato": ["Illumina due sale"],
+            "dormiente": ["Emana una luce tenue"],
+            "risvegliato": ["Illumina la sala", "Cambia colore"]
+        }}
+        # Verified catalogues store compact Markdown summaries and structured arrays.
+        p = evolution_projection(record("**Dormiente:** testo sintetico senza punto", attributes=attrs,
+                                        source_refs=[{"filename": "Manuale di test", "page": 42, "page_end": 43}]))
+        self.assertEqual([x["stage"] for x in p["stages"]], ["Dormiente", "Risvegliato", "Esaltato"])
+        self.assertEqual(p["stages"][1]["power"], "Illumina la sala; Cambia colore")
+        self.assertEqual(p["sources"], [{"filename": "Manuale di test", "page": 42, "page_end": 43}])
+
+    def test_incomplete_or_invalid_structured_data_is_not_overridden_by_prose(self):
+        for stages in (
+            {"dormiente": ["Luce"], "risvegliato": ["Luce intensa"]},
+            {"dormiente": ["Luce"], "risvegliato": [], "esaltato": ["Luce dorata"]},
+            {"dormiente": ["Luce"], "risvegliato": ["Testo…"], "esaltato": ["Luce dorata"]},
+            {"dormiente": ["Luce"], "risvegliato": [{"bonus": 1}], "esaltato": ["Luce dorata"]},
+        ):
+            self.assertEqual(explicit_evolution_stages(record(THREE, attributes={"stadi_evolutivi": stages})), [])
+
     def test_revision_changes_when_manual_changes(self):
         self.assertNotEqual(evolution_projection(record(THREE))["revision"], evolution_projection(record(THREE.replace("verde", "rossa")))["revision"])
 

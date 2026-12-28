@@ -23,9 +23,47 @@ _MAX_POWER = 2400
 _TYPES = {"magic_item", "weapon", "armor", "shield"}
 
 
+def _structured_stages(raw: object) -> list[dict]:
+    """Use the verified canonical stage arrays already catalogued in Wildemount.
+
+    JSON key order is not progression order. Require a complete, unambiguous
+    family, and do not silently fall back to prose when structured data is invalid.
+    """
+    if not isinstance(raw, dict) or not all(isinstance(k, str) for k in raw):
+        return []
+    normalized = {k.strip().casefold(): v for k, v in raw.items()}
+    if len(normalized) != len(raw):
+        return []
+    candidates = []
+    for family in _FAMILIES:
+        if len(normalized) != len(family):
+            continue
+        keys = [[k for k in alternatives if k in normalized] for alternatives in family]
+        if any(len(match) != 1 for match in keys):
+            continue
+        stages = []
+        for (key,) in keys:
+            benefits = normalized[key]
+            if not isinstance(benefits, list) or not benefits or not all(
+                isinstance(value, str) and value.strip() and not value.strip().endswith(("…", "..."))
+                for value in benefits
+            ):
+                break
+            power = "; ".join(value.strip() for value in benefits)
+            if not 0 < len(power) <= _MAX_POWER:
+                break
+            stages.append({"stage": key.capitalize(), "power": power})
+        if len(stages) == len(family):
+            candidates.append(stages)
+    return candidates[0] if len(candidates) == 1 else []
+
+
 def explicit_evolution_stages(record: dict) -> list[dict]:
     if record.get("reference_type") not in _TYPES:
         return []
+    attrs = record.get("attributes") or {}
+    if isinstance(attrs, dict) and "stadi_evolutivi" in attrs:
+        return _structured_stages(attrs["stadi_evolutivi"])
     # Only use complete source text; a compact card description may be truncated.
     full = record.get("full_text")
     if not isinstance(full, str) or not full.strip() or len(full) > 40000:
@@ -70,7 +108,11 @@ def evolution_projection(record: dict) -> dict | None:
             continue
         filename, page = ref.get("filename"), ref.get("page")
         if isinstance(filename, str) and filename.strip() and len(filename) <= 300 and isinstance(page, int) and not isinstance(page, bool) and page > 0:
-            sources.append({"filename": filename, "page": page})
+            source = {"filename": filename, "page": page}
+            page_end = ref.get("page_end")
+            if isinstance(page_end, int) and not isinstance(page_end, bool) and page_end > page:
+                source["page_end"] = page_end
+            sources.append(source)
     if not sources or not record.get("id") or not record.get("name"):
         return None
     projection = {

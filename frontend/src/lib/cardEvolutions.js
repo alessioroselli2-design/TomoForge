@@ -5,14 +5,14 @@ const idOk=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const textOk=(v,max,required=true)=>typeof v==="string"&&v.length<=max&&(!required||Boolean(v.trim()));
 const timestamp=v=>Number.isSafeInteger(v)&&v>=0;
 const MAX_MANUAL_POWER=2400;
-const validSources=sources=>Array.isArray(sources)&&sources.length>0&&sources.length<=50&&sources.every(s=>s&&textOk(s.filename,300)&&Number.isSafeInteger(s.page)&&s.page>0);
+const validSources=sources=>Array.isArray(sources)&&sources.length>0&&sources.length<=50&&sources.every(s=>s&&textOk(s.filename,300)&&Number.isSafeInteger(s.page)&&s.page>0&&(s.page_end===undefined||(Number.isSafeInteger(s.page_end)&&s.page_end>=s.page)));
 const validManual=m=>m&&idOk(m.referenceId)&&textOk(m.name,300)&&/^[a-f0-9]{64}$/.test(m.revision)&&validSources(m.sources)&&Number.isInteger(m.fromIndex)&&m.fromIndex>=0&&m.fromIndex<3&&m.index===m.fromIndex+1&&textOk(m.fromStage,50);
 const validEntry=e=>e&&idOk(e.id)&&textOk(e.stage,50)&&textOk(e.event,300,false)&&timestamp(e.at)&&(
  e.mode==="official"?validManual(e.manual)&&textOk(e.power,MAX_MANUAL_POWER):
  (e.mode===undefined||e.mode==="custom")&&!e.manual&&textOk(e.power,180)
 );
 export const evolutionModeLabel=entry=>entry?.mode==="official"?"Da manuale":"Personalizzata (Homebrew)";
-export const manualSourceLabel=source=>(source?.sources||[]).map(r=>r.filename+" · p. "+r.page).join("; ");
+export const manualSourceLabel=source=>(source?.sources||[]).map(r=>r.filename+(r.page_end>r.page?" · pp. "+r.page+"–"+r.page_end:" · p. "+r.page)).join("; ");
 export const linkedEvolutionReferences=card=>[...new Set((Array.isArray(card?.reference_ids)?card.reference_ids:[]).filter(idOk))].slice(0,20);
 export function validOfficialProgression(card,p){
  return Boolean(p&&linkedEvolutionReferences(card).includes(p.referenceId)&&textOk(p.name,300)&&/^[a-f0-9]{64}$/.test(p.revision)&&validSources(p.sources)&&Array.isArray(p.stages)&&[3,4].includes(p.stages.length)&&p.stages.every(s=>s&&textOk(s.stage,50)&&textOk(s.power,MAX_MANUAL_POWER))&&new Set(p.stages.map(s=>s.stage)).size===p.stages.length);
