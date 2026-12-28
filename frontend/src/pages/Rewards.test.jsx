@@ -1,6 +1,8 @@
 import React,{act} from "react";
 import {createRoot} from "react-dom/client";
-import {MemoryRouter} from "react-router-dom";
+import {MemoryRouter,Routes,Route,Link} from "react-router-dom";
+import CharacterRewardInbox from "@/components/CharacterRewardInbox";
+import {readDirectRewards} from "@/lib/directRewards";
 import Rewards from "./Rewards";
 import {api} from "@/lib/api";
 global.IS_REACT_ACT_ENVIRONMENT=true;
@@ -13,7 +15,7 @@ const code="abc."+"f".repeat(64);
 const card={id:"card",type:"weapon",name:"Spada",attributes:{danno:"1d8"}};
 const potion={id:"potion",type:"item",name:"Pozione"};
 let host,root;
-beforeEach(()=>{jest.clearAllMocks();host=document.createElement("div");document.body.appendChild(host);root=createRoot(host);});
+beforeEach(()=>{localStorage.clear();jest.clearAllMocks();host=document.createElement("div");document.body.appendChild(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();});
 const click=async title=>{const btn=[...host.querySelectorAll("button")].find(b=>b.textContent.trim()===title);expect(btn).toBeTruthy();await act(async()=>btn.click());};
 test("creates one link for selected equipment, with no automatic generation",async()=>{
@@ -21,7 +23,10 @@ test("creates one link for selected equipment, with no automatic generation",asy
  api.post.mockResolvedValue({data:{token:code,expires_at:123456}});
  await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=send"]}><Rewards/></MemoryRouter>));
  await click("COLLEZIONE");await act(async()=>{await new Promise(r=>setTimeout(r,20));});
- expect(api.post).not.toHaveBeenCalled();expect(host.textContent).not.toContain("PG");
+ expect(api.post).not.toHaveBeenCalled();
+ const delivery=host.querySelector('select[aria-label="Personaggio destinatario"]');
+ expect(delivery.value).toBe("char");
+ await act(async()=>{delivery.value="__link__";delivery.dispatchEvent(new Event("change",{bubbles:true}));});
  for(const name of ["Spada","Pozione"]){const choice=[...host.querySelectorAll("button")].find(b=>b.textContent.includes(name));await act(async()=>choice.click());}
  await click("CREA LINK DEL BOTTINO");
  expect(api.post).toHaveBeenCalledWith("/rewards/create",{items:[{kind:"card",id:"card"},{kind:"card",id:"potion"}]},{timeout:20000});
@@ -95,4 +100,59 @@ test("iOS share contains only a URL and opens the delivery and release directly"
  } finally {
   Object.defineProperty(navigator,"share",{value:oldShare,configurable:true});
  }
+});
+
+
+test("direct mystery delivery from Master to the same owner's character, claim and reveal in app",async()=>{
+ const future=Date.now()/1000+3600;
+ const release="release."+"a".repeat(64), character={id:"char",type:"character",name:"Druido"};
+ const hidden={id:"mystery",type:"item",name:"Oggetto misterioso",attributes:{_tomeforge_mystery:{state:"sealed"}}};
+ const actual={id:"mystery",type:"weapon",name:"Spada"};
+ api.get.mockResolvedValue({data:[card,character]});
+ api.post.mockImplementation(async(path)=>{
+  if(path==="/rewards/mystery/create")return {data:{token:code,reveal_token:release,expires_at:future,reveal_expires_at:future}};
+  if(path==="/rewards/mystery/claim")return {data:{cards:[hidden]}};
+  if(path==="/rewards/mystery/reveal")return {data:{cards:[actual]}};
+  throw Error("Unexpected request");
+ });
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=send"]}><Routes><Route path="/ricompense" element={<Rewards/>}/><Route path="/carta/char/scheda" element={<><CharacterRewardInbox characterId="char" onOpenCard={()=>{}}/><Link to="/ricompense?mode=send">MASTER</Link></>}/></Routes></MemoryRouter>));
+ await click("MISTERIOSO");await click("COLLEZIONE");await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+ await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes("Spada")).click());
+ expect(host.querySelector('select[aria-label="Personaggio destinatario"]').value).toBe("char");
+ await click("CONSEGNA");
+ expect(host.querySelector('textarea[aria-label="Collegamento della ricompensa"]')).toBeNull();
+ expect(readDirectRewards("test")[0].state).toBe("pending");
+ const navigate=async title=>{const link=[...host.querySelectorAll("a")].find(a=>a.textContent===title);expect(link).toBeTruthy();await act(async()=>link.click());};
+ await navigate("APRI SCHEDA PERSONAGGIO");
+ expect(host.textContent).toContain("Oggetto misterioso");
+ expect(host.textContent).not.toContain("Spada");
+ expect(host.textContent).not.toContain("RIVELA LA CARTA");
+ await click("RITIRA RICOMPENSA");
+ expect(readDirectRewards("test")[0].state).toBe("sealed");
+ expect(host.textContent).toContain("Mistero sigillato");
+ await navigate("MASTER");
+ await click("SBLOCCA RIVELAZIONE");
+ expect(readDirectRewards("test")[0].state).toBe("ready");
+ await navigate("APRI SCHEDA PERSONAGGIO");
+ await click("RIVELA LA CARTA");
+ expect(host.textContent).toContain("Apri carta: Spada");
+ expect(readDirectRewards("test")[0].cards[0].id).toBe("mystery");
+ expect(readDirectRewards("test")[0].state).toBe("received");
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/mystery/create","/rewards/mystery/claim","/rewards/mystery/reveal"]);
+ expect(readDirectRewards("other")).toEqual([]);
+});
+test("direct ordinary reward only claims on its character sheet",async()=>{
+ const character={id:"char",type:"character",name:"Druido"};
+ api.get.mockResolvedValue({data:[card,character]});
+ api.post.mockImplementation(async path=>path==="/rewards/create"?{data:{token:code,expires_at:Date.now()/1000+3600}}:{data:{cards:[card]}});
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=send"]}><Routes><Route path="/ricompense" element={<Rewards/>}/><Route path="/carta/char/scheda" element={<CharacterRewardInbox characterId="char" onOpenCard={()=>{}}/>}/></Routes></MemoryRouter>));
+ await click("COLLEZIONE");await act(async()=>{await new Promise(r=>setTimeout(r,20));});
+ await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes("Spada")).click());
+ await click("CONSEGNA");
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/create"]);
+ await act(async()=>[...host.querySelectorAll("a")].find(a=>a.textContent==="APRI SCHEDA PERSONAGGIO").click());
+ await click("RITIRA RICOMPENSA");
+ expect(host.textContent).toContain("Apri carta: Spada");
+ expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/create","/rewards/claim"]);
+ expect(readDirectRewards("test")[0].state).toBe("received");
 });

@@ -7,6 +7,7 @@ import {Button} from "@/components/ui/button";
 import {CardFront} from "@/components/TradingCard";
 import {api,artworkUrl} from "@/lib/api";
 import {toast} from "sonner";
+import {directCharacterCards,readDirectRewards,addDirectReward,authorizeDirectReveal,subscribeDirectRewards} from "@/lib/directRewards";
 import {rewardCode,rewardLink,rewardCards,rememberPendingReward,clearPendingReward,rewardReturnPath,rewardLinkMode,readMysteryLedger,writeMysteryLedger,isSealedMystery} from "@/lib/rewardLinks";
 
 const field="min-h-11 w-full border border-border bg-input p-3 text-base";
@@ -56,6 +57,24 @@ function MysteryLedger({rows,onRemove}){
   })}
  </details>;
 }
+function DirectLedger({userId,rows,onError}){
+ if(!rows.length)return null;
+ const renderRow=row=>{
+   const canReveal=row.state==="sealed"&&Date.now()/1000<row.revealExpires;
+   const status=row.state==="pending"?(Date.now()/1000>=row.expires?"Consegna scaduta":"Da ritirare"):row.state==="sealed"?"Mistero ritirato":row.state==="ready"?"Rivelazione disponibile":"Ritirata";
+   return <article key={row.token} className="border border-gold-deep/40 p-3 space-y-2 bg-obsidian/35">
+    <div><h3 className="font-heading text-gold break-words">{row.title}</h3><p className="text-sm break-words">{row.characterName} · {status}</p>{row.mystery&&<p className="text-xs text-muted-foreground break-words">Identità segreta: {row.sourceName}</p>}</div>
+    {canReveal&&<Button type="button" className="w-full min-h-11 bg-gold text-obsidian whitespace-normal" onClick={()=>{try{authorizeDirectReveal(userId,row.token);}catch(e){onError(e.message);}}}><Sparkles className="w-4 h-4 mr-1"/> SBLOCCA RIVELAZIONE</Button>}
+    <Link className="inline-flex min-h-11 items-center text-gold underline text-sm" to={"/carta/"+encodeURIComponent(row.characterId)+"/scheda"}>APRI SCHEDA PERSONAGGIO</Link>
+   </article>;
+  };
+ const active=rows.filter(row=>row.state!=="received"),completed=rows.filter(row=>row.state==="received");
+ return <section className={panel} data-testid="direct-reward-ledger">
+  <h2 className="font-heading text-xl text-gold">Consegne ai personaggi</h2>
+  {active.map(renderRow)}
+  {completed.length>0&&<details><summary className="cursor-pointer text-gold text-sm min-h-10">Consegne concluse ({completed.length})</summary><div className="space-y-2">{completed.map(renderRow)}</div></details>}
+ </section>;
+}
 function SendReward({userId}){
  const [source,setSource]=React.useState("library");
  const [cards,setCards]=React.useState([]),[status,setStatus]=React.useState("idle"),[retry,setRetry]=React.useState(0);
@@ -63,7 +82,23 @@ function SendReward({userId}){
  const [selected,setSelected]=React.useState([]),[share,setShare]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState("");
  const [mystery,setMystery]=React.useState(false),[title,setTitle]=React.useState("Oggetto misterioso"),[hint,setHint]=React.useState("");
  const [ledger,setLedger]=React.useState(()=>readMysteryLedger(userId)),[ledgerWarning,setLedgerWarning]=React.useState("");
+ const [characters,setCharacters]=React.useState([]),[recipient,setRecipient]=React.useState(""),[charactersStatus,setCharactersStatus]=React.useState("loading");
+ const [directRows,setDirectRows]=React.useState([]),[directWarning,setDirectWarning]=React.useState("");
+ const character=characters.find(c=>c.id===recipient);
+ const direct=recipient!=="__link__"&&characters.length>0;
  const maxSelected=mystery?1:5;
+ React.useEffect(()=>{
+  let active=true;const controller=new AbortController();
+  api.get("/cards",{signal:controller.signal,timeout:20000}).then(({data})=>{
+   if(!active)return;
+   const rows=directCharacterCards(data);setCharacters(rows);setRecipient(rows.length===1?rows[0].id:rows.length?"":"__link__");setCharactersStatus("ready");
+  }).catch(()=>{if(active)setCharactersStatus("error");});
+  return()=>{active=false;controller.abort();};
+ },[]);
+ React.useEffect(()=>{
+  const refresh=()=>{try{setDirectRows(readDirectRewards(userId));}catch(e){setDirectWarning(e.message);}};
+  refresh();return subscribeDirectRewards(userId,refresh);
+ },[userId]);
  const lock=React.useRef(false),alive=React.useRef(true);
  const librarySearch=source==="library"?search.trim():"",libraryCategory=source==="library"?category:"all";
  React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -86,14 +121,22 @@ function SendReward({userId}){
  const visible=cards.filter(c=>(category==="all"||c.type===category)&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
  const toggle=card=>{setSelected(items=>items.some(c=>itemKey(c)===itemKey(card))?items.filter(c=>itemKey(c)!==itemKey(card)):items.length<maxSelected?[...items,card]:items);setShare(null);setError("");};
  const create=async()=>{
-  if(lock.current||!selected.length||(mystery&&(selected.length!==1||!title.trim())))return;
+  if(lock.current||!selected.length||(direct&&!character)||charactersStatus==="loading"||(mystery&&(selected.length!==1||!title.trim())))return;
   lock.current=true;setBusy(true);setError("");
   try{
    const items=selected.map(({kind,id})=>({kind,id}));
    const {data}=await api.post(mystery?"/rewards/mystery/create":"/rewards/create",mystery?{item:items[0],title:title.trim(),hint:hint.trim()}:{items},{timeout:20000});
    if(!rewardCode(data?.token)||!Number.isFinite(data?.expires_at))throw Error("Risposta non valida");
+   if(mystery&&(!rewardCode(data.reveal_token)||!Number.isFinite(data.reveal_expires_at)))throw Error("Risposta non valida");
+   if(direct&&character){
+    const row={characterId:character.id,characterName:character.name,title:mystery?title.trim():selected.length===1?selected[0].name:"Bottino ("+selected.length+" carte)",hint:mystery?hint.trim():"",names:mystery?[title.trim()]:selected.map(c=>c.name),mystery,state:"pending",cards:[],token:data.token,expires:data.expires_at,...(mystery?{sourceName:selected[0].name,revealToken:data.reveal_token,revealExpires:data.reveal_expires_at}:{})};
+    try{
+     addDirectReward(userId,row);
+     if(alive.current)setShare({direct:true,characterName:character.name,characterId:character.id,mystery});
+     return;
+    }catch{if(alive.current)setDirectWarning("Il browser non ha salvato la consegna diretta. Usa il collegamento appena creato per recuperare la ricompensa.");}
+   }
    if(mystery){
-    if(!rewardCode(data.reveal_token)||!Number.isFinite(data.reveal_expires_at))throw Error("Risposta non valida");
     const row={title:title.trim(),sourceName:selected[0].name,token:data.token,revealToken:data.reveal_token,expires:data.expires_at,revealExpires:data.reveal_expires_at};
     // Persist before the page is left; even if rendering is interrupted the
     // Master's separate release capability remains in the same browser.
@@ -108,7 +151,7 @@ function SendReward({userId}){
  const shareLink=()=>shareRewardLink(share.link);
  const copyLink=()=>copyRewardLink(share.link);
  const removeMystery=token=>{const next=ledger.filter(row=>row.token!==token);if(writeMysteryLedger(userId,next)){setLedger(next);}else{setLedgerWarning("Non è stato possibile aggiornare il registro in questo browser.");}};
- return <><section className={panel} data-testid="reward-send">
+ return <>{!share&&<DirectLedger userId={userId} rows={directRows} onError={setDirectWarning}/>}<section className={panel} data-testid="reward-send">
   <h2 className="font-heading text-2xl text-gold">Prepara il bottino</h2>
   {!share&&<>
    <div className="grid grid-cols-2 gap-2">
@@ -133,7 +176,19 @@ function SendReward({userId}){
     <label className="block text-sm text-gold">Indizio pubblico (facoltativo)<textarea aria-label="Indizio pubblico" value={hint} disabled={busy} maxLength={360} onChange={e=>setHint(e.target.value)} className={field+" min-h-[75px]"} placeholder="Una tenue luce filtra tra le incisioni…"/></label>
     <p className="text-xs text-muted-foreground">Non inserire il vero nome o le proprietà segrete in questi campi.</p>
    </div>}
-   {!share?<Button type="button" className="bg-gold text-obsidian w-full whitespace-normal" disabled={busy||!selected.length||(mystery&&!title.trim())} onClick={create}>{busy?"CREAZIONE…":mystery?"CREA CARTA MISTERIOSA":"CREA LINK DEL BOTTINO"}</Button>:<>
+   {!share&&<div className="space-y-2">
+    {characters.length>0&&<><label className="block text-sm text-gold">Consegna a<select aria-label="Personaggio destinatario" className={field} disabled={busy} value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="">Scegli il personaggio</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}<option value="__link__">Altro giocatore (tramite link)</option></select></label>
+    {direct&&<p className="text-xs text-muted-foreground">La consegna diretta è disponibile per i tuoi personaggi su questo browser.</p>}</>}
+    {charactersStatus==="loading"&&<p className="text-xs text-muted-foreground">Caricamento personaggi…</p>}
+    {charactersStatus==="error"&&<p className="text-xs text-muted-foreground">Personaggi non disponibili. Puoi usare un collegamento.</p>}
+    {charactersStatus==="ready"&&!characters.length&&<p className="text-xs text-muted-foreground">Crea un personaggio per la consegna diretta. Per ora puoi usare un collegamento.</p>}
+   </div>}
+   {!share?<Button type="button" className="bg-gold text-obsidian w-full min-h-11 whitespace-normal" disabled={busy||!selected.length||(direct&&!character)||charactersStatus==="loading"||(mystery&&!title.trim())} onClick={create}>{busy?"CREAZIONE…":direct?"CONSEGNA":mystery?"CREA CARTA MISTERIOSA":"CREA LINK DEL BOTTINO"}</Button>:share.direct?<div className="space-y-2">
+    <p role="status" className="text-gold"><CheckCircle2 className="inline w-5 h-5 mr-1"/> Consegnata a {share.characterName}</p>
+    <p className="text-sm text-muted-foreground">La ricompensa è pronta da ritirare nella scheda del personaggio.</p>
+    <Link className="flex items-center justify-center min-h-11 bg-gold text-obsidian px-3 text-sm font-medium" to={"/carta/"+encodeURIComponent(share.characterId)+"/scheda"}>APRI SCHEDA PERSONAGGIO</Link>
+    <Button type="button" variant="outline" className="w-full" onClick={()=>{setShare(null);setSelected([]);setError("");setTitle("Oggetto misterioso");setHint("");}}>NUOVO BOTTINO</Button>
+   </div>:<>
     <p className="text-gold"><CheckCircle2 className="inline w-5 h-5 mr-1"/> {share.mystery?"Mistero pronto":"Bottino pronto"}</p><p className="text-sm text-muted-foreground">Il link vale 24 ore, una volta per account. Invialo soltanto ai giocatori desiderati.</p>{share.mystery&&<p className="text-sm text-gold">Quando sarà il momento, apri Misteri consegnati per inviare la rivelazione. I poteri restano segreti fino ad allora.</p>}
     <div className="flex flex-wrap gap-2"><Button type="button" onClick={shareLink} className="bg-gold text-obsidian"><Share2 className="w-4 h-4 mr-1"/> CONDIVIDI LINK</Button><Button type="button" variant="outline" onClick={copyLink}><Copy className="w-4 h-4 mr-1"/> COPIA</Button></div>
     <details><summary className="text-gold cursor-pointer text-sm">Mostra collegamento</summary><textarea aria-label="Collegamento della ricompensa" className={field+" min-h-[90px] text-sm break-all"} readOnly value={share.link} onFocus={e=>e.target.select()}/><a className="inline-flex items-center min-h-11 text-gold underline text-sm" href={share.link}>APRI COLLEGAMENTO</a></details>
@@ -141,7 +196,7 @@ function SendReward({userId}){
    </>}
   </div>
   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
- </section>{ledgerWarning&&<p role="alert" className="border border-gold-deep/50 p-3 text-sm text-gold">{ledgerWarning}</p>}<MysteryLedger rows={ledger} onRemove={removeMystery}/></>;
+ </section>{directWarning&&<p role="alert" className="border border-gold-deep/50 p-3 text-sm text-gold">{directWarning}</p>}{share&&<DirectLedger userId={userId} rows={directRows} onError={setDirectWarning}/>}{ledgerWarning&&<p role="alert" className="border border-gold-deep/50 p-3 text-sm text-gold">{ledgerWarning}</p>}<MysteryLedger rows={ledger} onRemove={removeMystery}/></>;
 }
 const responseCards=data=>Array.isArray(data?.cards)?data.cards:data?.card?[data.card]:[];
 function ReceiveReward({initial,initialMode,returnPath}){
@@ -200,3 +255,4 @@ export default function Rewards(){
    mode==="send"?<SendReward key={user.user_id} userId={user.user_id}/>:<ReceiveReward key={user.user_id+":"+initial+":"+initialMode} initial={initial} initialMode={initialMode} returnPath={back}/>}
  </main></div>;
 }
+

@@ -306,7 +306,7 @@ export default function CharacterSheet() {
           </div>
         </div>
 
-        <CharacterPlayPanel key={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
+        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>

@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "@/lib/api";
 import CharacterSheet from "./CharacterSheet";
+import {addDirectReward} from "@/lib/directRewards";
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,6 +14,7 @@ jest.mock("@/lib/api", () => ({
 }));
 
 jest.mock("@/components/Navbar", () => () => <nav />);
+jest.mock("@/context/AuthContext", () => ({useAuth:()=>({user:{user_id:"sheet-test"}})}));
 
 jest.mock("sonner", () => ({
   toast: {
@@ -71,6 +73,7 @@ describe("CharacterSheet printable layout", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
     api.get.mockImplementation((path) => {
       if (path.startsWith("/cards/")) return Promise.resolve({ data: typicalCharacter });
       return Promise.resolve({ data: { records: [] } });
@@ -168,6 +171,16 @@ describe("CharacterSheet printable layout", () => {
     expect(container.querySelector('[data-testid="reload-manual-update"]')).toBeNull();
     expect(container.querySelector('[data-testid="complete-sheet-from-manuals"]').disabled).toBe(false);
     expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a direct gift only on the chosen character and outside printable faces",async()=>{
+    addDirectReward("sheet-test",{characterId:typicalCharacter.id,characterName:typicalCharacter.name,title:"Pozione",hint:"",names:["Pozione"],mystery:false,state:"pending",cards:[],token:"claim."+"a".repeat(64),expires:Date.now()/1000+3600});
+    await renderSheet(typicalCharacter);
+    const inbox=container.querySelector('[data-testid="direct-reward-inbox"]');
+    expect(inbox).not.toBeNull();
+    expect(inbox.textContent).toContain("RITIRA RICOMPENSA");
+    expect(inbox.closest(".no-print")).not.toBeNull();
+    expect(inbox.closest(".tf-sheet-a4")).toBeNull();
   });
 
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
