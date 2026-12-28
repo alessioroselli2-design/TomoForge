@@ -1,0 +1,58 @@
+import React from "react";
+import {Link} from "react-router-dom";
+import {Sparkles,Search} from "lucide-react";
+import {api} from "@/lib/api";
+import {Button} from "@/components/ui/button";
+import {directCharacterCards} from "@/lib/directRewards";
+import {evolvableCard,evolutionHistory,MAX_EVOLUTIONS,proposeEvolution,readEvolutionProposals,subscribeEvolutions,cancelEvolutionProposal} from "@/lib/cardEvolutions";
+const field="min-h-11 w-full border border-border bg-input p-3 text-base";
+const panel="border border-gold-deep/50 bg-card/80 p-4 sm:p-5 space-y-3";
+export default function MasterEvolution({userId}){
+ const [cards,setCards]=React.useState([]),[characters,setCharacters]=React.useState([]),[status,setStatus]=React.useState("loading"),[retry,setRetry]=React.useState(0);
+ const [search,setSearch]=React.useState(""),[cardId,setCardId]=React.useState(""),[recipient,setRecipient]=React.useState("");
+ const [stage,setStage]=React.useState("Risvegliato"),[power,setPower]=React.useState(""),[event,setEvent]=React.useState("");
+ const [rows,setRows]=React.useState([]),[error,setError]=React.useState(""),[sent,setSent]=React.useState(null);
+ React.useEffect(()=>{
+  let active=true;setStatus("loading");const controller=new AbortController();
+  api.get("/cards",{signal:controller.signal,timeout:20000}).then(({data})=>{
+   if(!active)return;
+   const chars=directCharacterCards(data);setCards((Array.isArray(data)?data:[]).filter(evolvableCard));setCharacters(chars);setRecipient(chars.length===1?chars[0].id:"");setStatus("ready");
+  }).catch(()=>{if(active)setStatus("error");});return()=>{active=false;controller.abort();};
+ },[retry]);
+ React.useEffect(()=>{
+  const refresh=()=>{try{setRows(readEvolutionProposals(userId));}catch(e){setError(e.message);}};
+  refresh();return subscribeEvolutions(userId,refresh);
+ },[userId]);
+ const card=cards.find(c=>c.id===cardId),character=characters.find(c=>c.id===recipient);
+ const filtered=cards.filter(c=>c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const pending=rows.some(r=>r.cardId===cardId&&r.state==="pending");
+ const submit=e=>{
+  e.preventDefault();if(!card||!character||!stage.trim()||!power.trim()||pending)return;
+  setError("");
+  try{
+   if(evolutionHistory(card,true).length>=MAX_EVOLUTIONS)throw Error("La carta ha raggiunto il limite di evoluzioni.");
+   const row={id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),cardId:card.id,cardName:card.name,characterId:character.id,characterName:character.name,stage:stage.trim(),power:power.trim(),event:event.trim(),at:Date.now(),state:"pending"};
+   proposeEvolution(userId,row);setSent(row);setCardId("");setPower("");setEvent("");
+  }catch(e){setError(e.message);}
+ };
+ return <>
+  <section className={panel} data-testid="master-evolution">
+   <h2 className="font-heading text-2xl text-gold">Risveglia una carta</h2>
+   {status==="loading"?<p role="status">Apertura della collezione…</p>:status==="error"?<><p>Non è stato possibile caricare i personaggi e le carte.</p><Button onClick={()=>setRetry(n=>n+1)}>RIPROVA</Button></>:sent?<div className="space-y-3"><p role="status" className="text-gold">Evoluzione inviata a {sent.characterName}.</p><Link className="flex items-center justify-center min-h-11 bg-gold text-obsidian px-3 text-sm font-medium" to={"/carta/"+encodeURIComponent(sent.characterId)+"/scheda"}>APRI SCHEDA PERSONAGGIO</Link><Button type="button" variant="outline" className="w-full" onClick={()=>setSent(null)}>NUOVA EVOLUZIONE</Button></div>:
+    !cards.length||!characters.length?<p className="text-sm text-muted-foreground">Occorrono un personaggio e almeno un’arma, un’armatura o un oggetto non sigillato nella collezione. Puoi usare una ricompensa già ritirata, senza generare immagini.</p>:
+    <form className="space-y-3" onSubmit={submit}>
+     <label className="flex items-center border border-border px-3 min-h-11 gap-2"><Search className="w-4 h-4 text-gold"/><input className="bg-transparent outline-none flex-1 min-w-0 text-base" aria-label="Cerca carta da evolvere" placeholder="Cerca nella collezione…" value={search} onChange={e=>{setSearch(e.target.value);setCardId("");}} maxLength={120}/></label>
+     <label className="block text-sm text-gold">Carta da evolvere<select aria-label="Carta da evolvere" className={field} value={cardId} onChange={e=>setCardId(e.target.value)}><option value="">Scegli una carta</option>{filtered.map(c=><option key={c.id} value={c.id}>{c.name} · {c.type==="weapon"?"Arma":c.type==="armor"?"Armatura":"Oggetto"}</option>)}</select></label>
+     <label className="block text-sm text-gold">Personaggio<select aria-label="Personaggio destinatario" className={field} value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="">Scegli il personaggio</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+     <label className="block text-sm text-gold">Nome della fase<input aria-label="Nome della fase" className={field} value={stage} onChange={e=>setStage(e.target.value)} maxLength={50} placeholder="Risvegliato"/></label>
+     <label className="block text-sm text-gold">Nuovo potere<textarea aria-label="Nuovo potere" className={field+" min-h-[76px]"} value={power} onChange={e=>setPower(e.target.value)} maxLength={180} placeholder="Es. +1 agli attacchi con incantesimi"/></label>
+     <label className="block text-sm text-gold">Evento dell’avventura (facoltativo)<textarea aria-label="Evento dell’avventura" className={field+" min-h-[76px]"} value={event} onChange={e=>setEvent(e.target.value)} maxLength={300} placeholder="Es. La prima costellazione si è accesa presso il santuario." /></label>
+     <p className="text-xs text-muted-foreground">Il potere si aggiunge alla carta originale. I bonus non vengono applicati automaticamente ai valori di gioco. Usa solo note condivisibili.</p>
+     {pending&&<p className="text-sm text-gold">Questa carta ha già un’evoluzione da accettare.</p>}
+     <Button type="submit" className="w-full min-h-11 bg-gold text-obsidian whitespace-normal" disabled={!card||!character||!stage.trim()||!power.trim()||pending}><Sparkles className="w-4 h-4 mr-1"/> INVIA EVOLUZIONE</Button>
+    </form>}
+   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
+  </section>
+  {rows.some(r=>r.state==="pending")&&<section className={panel}><h2 className="font-heading text-xl text-gold">Evoluzioni in attesa</h2>{rows.filter(r=>r.state==="pending").map(r=><article key={r.id} className="border border-gold-deep/40 p-3"><p className="text-gold break-words">{r.cardName} · {r.stage}</p><p className="text-sm text-muted-foreground">{r.characterName}</p><Link className="inline-flex min-h-11 items-center text-gold underline text-sm" to={"/carta/"+encodeURIComponent(r.characterId)+"/scheda"}>APRI SCHEDA</Link><button type="button" className="block text-xs text-muted-foreground min-h-10 underline" onClick={()=>{if(!window.confirm("Annullare la proposta? Le carte già aggiornate non verranno modificate."))return;try{cancelEvolutionProposal(userId,r.id);if(sent?.id===r.id)setSent(null);}catch(e){setError(e.message);}}}>Annulla proposta</button></article>)}</section>}
+ </>;
+}

@@ -3,6 +3,7 @@ import {useLocation,useNavigate,Link} from "react-router-dom";
 import {Gift,ArrowLeft,Search,Copy,Share2,Shield,Sword,Package,CheckCircle2,LockKeyhole,Sparkles} from "lucide-react";
 import {useAuth} from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
+import MasterEvolution from "@/components/MasterEvolution";
 import {Button} from "@/components/ui/button";
 import {CardFront} from "@/components/TradingCard";
 import {api,artworkUrl} from "@/lib/api";
@@ -244,15 +245,16 @@ export default function Rewards(){
  const {user,loading,authError,checkAuth}=useAuth();
  const initial=rewardCode(location.hash);
  const params=new URLSearchParams(location.search);
- const mode=!initial&&params.get("mode")==="send"?"send":"receive";
+ const mode=!initial&&["send","evolve"].includes(params.get("mode"))?params.get("mode"):"receive";
  const initialMode=initial&&["mystery","reveal"].includes(params.get("mode"))?params.get("mode"):undefined;
- const back=mode==="send"?"/dungeon-master":rewardReturnPath(params.get("from"));
+ const back=mode==="send"||mode==="evolve"?"/dungeon-master":rewardReturnPath(params.get("from"));
  const [authMessage,setAuthMessage]=React.useState("");
  return <div className="min-h-screen bg-obsidian">{user&&<Navbar/>}<main className="mx-auto max-w-4xl px-4 py-6 space-y-5">
-  {user&&<button type="button" className="flex items-center gap-2 text-xs text-gold" onClick={()=>navigate(back)}><ArrowLeft className="w-4 h-4"/> {mode==="send"?"DUNGEON MASTER":back.startsWith("/carta/")?"SCHEDA PERSONAGGIO":"CAMPAGNE"}</button>}
-  <header className="flex items-center gap-3"><Gift className="w-9 h-9 text-gold shrink-0"/><div><h1 className="font-heading text-3xl text-gold">Ricompense del Master</h1></div></header>
+  {user&&<button type="button" className="flex items-center gap-2 text-xs text-gold" onClick={()=>navigate(back)}><ArrowLeft className="w-4 h-4"/> {mode==="send"||mode==="evolve"?"DUNGEON MASTER":back.startsWith("/carta/")?"SCHEDA PERSONAGGIO":"CAMPAGNE"}</button>}
+  <header className="flex items-center gap-3"><Gift className="w-9 h-9 text-gold shrink-0"/><div><h1 className="font-heading text-3xl text-gold">{mode==="evolve"?"Carte evolutive":"Ricompense del Master"}</h1></div></header>
   {loading&&!user?<p role="status">Apertura del tomo…</p>:!user?<section className={panel}><h2 className="font-heading text-xl text-gold">Accedi a TomoForge</h2><p className="text-sm">{initial?"Accedi per aprire il bottino ricevuto. Tornerai qui automaticamente.":"Accedi per continuare."}</p>{authError?<Button type="button" onClick={checkAuth}>RIPROVA CONNESSIONE</Button>:<Button type="button" className="bg-gold text-obsidian" onClick={()=>{if(initial&&!rememberPendingReward(initial,initialMode)){setAuthMessage("Il browser non consente di conservare il collegamento. Dopo l’accesso, riaprilo dal messaggio del Master.");return;}navigate("/");}}>ACCEDI</Button>}{authMessage&&<><p role="alert" className="text-sm">{authMessage}</p><Link to="/" className="text-gold underline">Vai all’accesso</Link></>}</section>:
-   mode==="send"?<SendReward key={user.user_id} userId={user.user_id}/>:<ReceiveReward key={user.user_id+":"+initial+":"+initialMode} initial={initial} initialMode={initialMode} returnPath={back}/>}
+   mode==="evolve"?<MasterEvolution key={user.user_id} userId={user.user_id}/>:mode==="send"?<SendReward key={user.user_id} userId={user.user_id}/>:<ReceiveReward key={user.user_id+":"+initial+":"+initialMode} initial={initial} initialMode={initialMode} returnPath={back}/>}
  </main></div>;
 }
+
 

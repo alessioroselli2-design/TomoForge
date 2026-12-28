@@ -19,6 +19,7 @@ import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
 import { ArtworkFramingControls } from "@/components/ArtworkFramingControls";
 import { ReferenceUpdatesPanel } from "@/components/ReferenceUpdatesPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
+import CardEvolutionHistory from "@/components/CardEvolutionHistory";
 import { addCharacterSheetPdfPages, addSingleCardA4PdfPages, addSingleCardPdfPages, createCardPng, createCardBackPng } from "@/lib/cardExport";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -652,6 +653,7 @@ export default function CardDetail() {
               </div>
             )}
 
+            <CardEvolutionHistory card={card}/>
             <ReferenceUpdatesPanel
               updates={referenceUpdates}
               refreshingReferenceId={refreshingReferenceId}
@@ -723,3 +725,4 @@ export default function CardDetail() {
     </div>
   );
 }
+
