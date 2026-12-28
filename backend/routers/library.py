@@ -15,6 +15,7 @@ from reference_library import (
     subclass_card_payload,
 )
 
+from reference_evolutions import evolution_projection
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -264,6 +265,17 @@ async def get_private_reference(reference_id: str, user: User = Depends(get_curr
     return reference_summary(record)
 
 
+@router.get("/library/{reference_id}/evolutions")
+async def get_reference_evolutions(reference_id: str, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    """Read the explicit progression of a verified, owner-supplied manual record."""
+    record = await db.private_reference_records.find_one({"id": reference_id, "user_id": user.user_id})
+    if not record:
+        raise HTTPException(status_code=404, detail="Contenuto non trovato nella tua biblioteca privata")
+    if not reference_is_trusted(record):
+        return {"progression": None}
+    return {"progression": evolution_projection(record)}
+
+
 @router.get("/library/{reference_id}/review")
 async def get_private_reference_review(
     reference_id: str,
@@ -393,3 +405,4 @@ async def review_private_reference(
     updated = await db.private_reference_records.find_one({"id": reference_id, "user_id": user.user_id})
     fallback = {**record, **update_fields}
     return {"ok": True, **await reference_review_details(updated or fallback, db=db)}
+

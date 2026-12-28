@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { BookOpen, ScrollText } from "lucide-react";
 import { API } from "@/lib/api";
+import { evolutionUnits } from "@/lib/cardEvolutions";
 
 // Only saved card information already available in the public sharing endpoint.
 // Private references, source PDFs, audit metadata and revision histories stay private.
@@ -68,6 +69,7 @@ export default function PublicDescription() {
           <h1 className="font-heading text-4xl mt-2">{card.name}</h1>
         </div>
         <div className="p-6 sm:p-9 space-y-8">
+          {evolutionUnits(card).length>0&&<section><h2 className="font-heading text-2xl mb-3">Poteri evolutivi</h2>{evolutionUnits(card).map((power,i)=><p key={i} className="font-body text-lg leading-relaxed whitespace-pre-wrap">{power}</p>)}</section>}
           {card.description && <section>
             <h2 className="font-heading text-2xl mb-3">Descrizione</h2>
             <p className="font-body text-lg leading-relaxed whitespace-pre-wrap">{card.description}</p>
@@ -88,3 +90,4 @@ export default function PublicDescription() {
     </main>
   </div>;
 }
+

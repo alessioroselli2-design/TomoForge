@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "@/lib/api";
 import CharacterSheet from "./CharacterSheet";
 import {addDirectReward} from "@/lib/directRewards";
+import {proposeEvolution} from "@/lib/cardEvolutions";
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -183,6 +184,15 @@ describe("CharacterSheet printable layout", () => {
     expect(inbox.closest(".tf-sheet-a4")).toBeNull();
   });
 
+  it("shows a proposed evolution only on the chosen character and outside printable faces",async()=>{
+    proposeEvolution("sheet-test",{id:"proposal",cardId:"staff",cardName:"Bastone",characterId:typicalCharacter.id,characterName:typicalCharacter.name,stage:"Risvegliato",power:"Una luce.",event:"Santuario",at:Date.now(),state:"pending"});
+    await renderSheet(typicalCharacter);
+    const inbox=container.querySelector('[data-testid="evolution-inbox"]');
+    expect(inbox).not.toBeNull();
+    expect(inbox.textContent).toContain("EVOLVI CARTA");
+    expect(inbox.closest(".no-print")).not.toBeNull();
+  });
+
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
     const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
 
@@ -195,3 +205,4 @@ describe("CharacterSheet printable layout", () => {
     expect(css).toMatch(/\.tf-print-back-columns\s*\{[\s\S]*minmax\(0, 1\.15fr\) minmax\(0, \.85fr\) !important;/);
   });
 });
+

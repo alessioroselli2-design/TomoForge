@@ -2,11 +2,14 @@ import React,{act} from "react";
 import {createRoot} from "react-dom/client";
 import {MemoryRouter,Routes,Route,Link} from "react-router-dom";
 import CharacterRewardInbox from "@/components/CharacterRewardInbox";
+import CharacterEvolutionInbox from "@/components/CharacterEvolutionInbox";
+import {readEvolutionProposals,EVOLUTION_KEY} from "@/lib/cardEvolutions";
+import CardEvolutionHistory from "@/components/CardEvolutionHistory";
 import {readDirectRewards} from "@/lib/directRewards";
 import Rewards from "./Rewards";
 import {api} from "@/lib/api";
 global.IS_REACT_ACT_ENVIRONMENT=true;
-jest.mock("@/lib/api",()=>({api:{get:jest.fn(),post:jest.fn()},artworkUrl:path=>"/art/"+path}));
+jest.mock("@/lib/api",()=>({api:{get:jest.fn(),post:jest.fn(),put:jest.fn()},artworkUrl:path=>"/art/"+path}));
 jest.mock("@/context/AuthContext",()=>({useAuth:()=>({user:{user_id:"test"},loading:false})}));
 jest.mock("@/components/Navbar",()=>()=>null);
 jest.mock("@/components/TradingCard",()=>({CardFront:({card})=><div>{card.name} originale</div>}));
@@ -155,4 +158,91 @@ test("direct ordinary reward only claims on its character sheet",async()=>{
  expect(host.textContent).toContain("Apri carta: Spada");
  expect(api.post.mock.calls.map(c=>c[0])).toEqual(["/rewards/create","/rewards/claim"]);
  expect(readDirectRewards("test")[0].state).toBe("received");
+});
+
+
+test("Master proposes an evolution and character accepts it without duplicate card or repeated power",async()=>{
+ const character={id:"char",type:"character",name:"Druido"};
+ let stored={...card,version:4,description:"La spada originale.",artwork_path:"original.webp"};
+ api.get.mockImplementation(async path=>({data:path==="/cards"?[stored,character]:stored}));
+ api.put.mockImplementation(async(path,patch)=>{
+  stored={...stored,...patch,version:5};
+  // The actual save succeeds, but the client loses its first response.
+  throw Error("Connessione interrotta");
+ });
+ const HistoryRoute=()=> <CardEvolutionHistory card={stored}/>;
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=evolve"]}><Routes>
+  <Route path="/ricompense" element={<Rewards/>}/>
+  <Route path="/carta/char/scheda" element={<><CharacterEvolutionInbox characterId="char" onOpenCard={()=>{}}/><Link to="/carta/card">VEDI CARTA</Link></>}/>
+  <Route path="/carta/card" element={<HistoryRoute/>}/>
+ </Routes></MemoryRouter>));
+ const select=host.querySelector('select[aria-label="Carta da evolvere"]');
+ await act(async()=>{select.value="card";select.dispatchEvent(new Event("change",{bubbles:true}));});
+ const input=host.querySelector('textarea[aria-label="Nuovo potere"]');
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(input,"Emana luce stellare.");input.dispatchEvent(new Event("input",{bubbles:true}));});
+ await click("INVIA EVOLUZIONE");
+ expect(api.put).not.toHaveBeenCalled();
+ expect(readEvolutionProposals("test")[0].state).toBe("pending");
+ const link=[...host.querySelectorAll("a")].find(a=>a.textContent==="APRI SCHEDA PERSONAGGIO");
+ await act(async()=>link.click());
+ expect(host.textContent).toContain("Emana luce stellare.");
+ await click("EVOLVI CARTA");
+ expect(host.querySelector('[role="alert"]').textContent).toContain("Connessione interrotta");
+ await click("EVOLVI CARTA");
+ expect(api.put).toHaveBeenCalledTimes(1);
+ expect(readEvolutionProposals("test")[0].state).toBe("applied");
+ expect(stored.id).toBe("card");
+ expect(stored.artwork_path).toBe("original.webp");
+ expect(stored.attributes.danno).toBe("1d8");
+ expect(stored.attributes[EVOLUTION_KEY]).toHaveLength(1);
+ expect(host.textContent).toContain("Evoluzione applicata");
+ const historyLink=[...host.querySelectorAll("a")].find(a=>a.textContent==="VEDI CARTA");
+ await act(async()=>historyLink.click());
+ expect(host.textContent).toContain("Storia evolutiva");
+ expect(host.textContent).toContain("Emana luce stellare.");
+});
+
+test("official evolution is read-only from the linked source and accepted with a fresh verification",async()=>{
+ const character={id:"char",type:"character",name:"Druido"};
+ let stored={...card,reference_ids:["ref_demo"],version:3,artwork_path:"original.webp"};
+ const progression={referenceId:"ref_demo",name:"Spada di prova",revision:"a".repeat(64),sources:[{filename:"Manuale di test",page:12}],stages:[
+  {stage:"Dormiente",power:"Una luce leggera."},{stage:"Risvegliato",power:"Una luce più intensa."},{stage:"Esaltato",power:"Una luce dorata."}
+ ]};
+ api.get.mockImplementation(async path=>{
+  if(path==="/cards")return {data:[stored,character]};
+  if(path==="/library/ref_demo/evolutions")return {data:{progression}};
+  if(path==="/cards/card")return {data:stored};
+  throw Error("Unexpected read");
+ });
+ api.put.mockImplementation(async(path,patch)=>{expect(path).toBe("/cards/card");stored={...stored,...patch,version:stored.version+1};return {data:stored};});
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=evolve"]}><Routes><Route path="/ricompense" element={<Rewards/>}/><Route path="/carta/char/scheda" element={<CharacterEvolutionInbox characterId="char" onOpenCard={()=>{}}/>}/></Routes></MemoryRouter>));
+ const select=host.querySelector('select[aria-label="Carta da evolvere"]');
+ await act(async()=>{select.value="card";select.dispatchEvent(new Event("change",{bubbles:true}));});
+ await click("DA MANUALE");
+ expect(host.querySelector('textarea[aria-label="Nuovo potere"]')).toBeNull();
+ expect(host.textContent).toContain("Prossima fase: Risvegliato");
+ expect(host.textContent).toContain("Manuale di test · p. 12");
+ await click("INVIA EVOLUZIONE");
+ expect(readEvolutionProposals("test")[0].mode).toBe("official");
+ const link=[...host.querySelectorAll("a")].find(a=>a.textContent==="APRI SCHEDA PERSONAGGIO");
+ await act(async()=>link.click());
+ expect(host.textContent).toContain("Da manuale");
+ await click("EVOLVI CARTA");
+ expect(api.get.mock.calls.filter(([p])=>p==="/library/ref_demo/evolutions")).toHaveLength(2);
+ expect(api.put).toHaveBeenCalledTimes(1);
+ expect(stored.artwork_path).toBe("original.webp");
+ expect(stored.attributes[EVOLUTION_KEY][0]).toMatchObject({mode:"official",stage:"Risvegliato",power:"Una luce più intensa."});
+ expect(host.textContent).toContain("Evoluzione applicata");
+});
+
+test("official option does not invent a progression for an unlinked card",async()=>{
+ api.get.mockResolvedValue({data:[card,{id:"char",type:"character",name:"Druido"}]});
+ await act(async()=>root.render(<MemoryRouter initialEntries={["/ricompense?mode=evolve"]}><Rewards/></MemoryRouter>));
+ const select=host.querySelector('select[aria-label="Carta da evolvere"]');
+ await act(async()=>{select.value="card";select.dispatchEvent(new Event("change",{bubbles:true}));});
+ await click("DA MANUALE");
+ expect(host.textContent).toContain("non è collegata a un riferimento");
+ expect([...host.querySelectorAll("button")].find(b=>b.textContent.includes("INVIA EVOLUZIONE")).disabled).toBe(true);
+ expect(api.get.mock.calls).toHaveLength(1);
+ expect(api.put).not.toHaveBeenCalled();
 });

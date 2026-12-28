@@ -1,4 +1,5 @@
 import {narrativeOnly} from "./cardNarrative";
+import {evolutionUnits} from "./cardEvolutions";
 // Read-only projection of the existing reference/card attributes.
 export const CATEGORY_MASTERS = Object.freeze({
  feat:{master:"master-talento-5x7.png",symbol:"simbolo-talenti.png",subtitle:"Talento",section:"Benefici",footer:"Ripetibile e Note",fields:["Categoria","Prerequisito","Bonus Caratteristica"]},
@@ -169,5 +170,6 @@ export function categoryCardView(card={}){
  default:break;
  }
  body=body.map(unit=>narrativeOnly(unit,[...config.fields.map((label,i)=>({label,value:values[i]})),{label:badgeLabel,value:badge}])).filter(Boolean);
- return {config,name:text(card.name)||"Senza nome",subtitle,badgeLabel,badge:badge|| (card.type==="feat"?"":"—"),values:values.map(v=>v||"—"),body:[...new Set(body.filter(Boolean))],footer:footer||"—"};
+ return {config,name:text(card.name)||"Senza nome",subtitle,badgeLabel,badge:badge|| (card.type==="feat"?"":"—"),values:values.map(v=>v||"—"),body:[...new Set([...evolutionUnits(card),...body.filter(Boolean)])],footer:footer||"—"};
 }
+
