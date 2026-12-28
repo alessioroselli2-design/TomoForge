@@ -4,13 +4,14 @@ import {Sparkles,Search} from "lucide-react";
 import {api} from "@/lib/api";
 import {Button} from "@/components/ui/button";
 import {directCharacterCards} from "@/lib/directRewards";
-import {evolvableCard,evolutionHistory,MAX_EVOLUTIONS,proposeEvolution,readEvolutionProposals,subscribeEvolutions,cancelEvolutionProposal,linkedEvolutionReferences,validOfficialProgression,officialCurrentIndex,officialProposalFields,evolutionModeLabel,manualSourceLabel} from "@/lib/cardEvolutions";
+import {evolvableCard,evolutionHistory,MAX_EVOLUTIONS,proposeEvolution,readEvolutionProposals,subscribeEvolutions,cancelEvolutionProposal,linkedEvolutionReferences,validOfficialProgression,officialCurrentIndex,officialProposalFields,evolutionModeLabel,manualSourceLabel,dynamicEvolutionKinds,validDynamicEvolution} from "@/lib/cardEvolutions";
 const field="min-h-11 w-full border border-border bg-input p-3 text-base";
 const panel="border border-gold-deep/50 bg-card/80 p-4 sm:p-5 space-y-3";
 export default function MasterEvolution({userId}){
  const [cards,setCards]=React.useState([]),[characters,setCharacters]=React.useState([]),[status,setStatus]=React.useState("loading"),[retry,setRetry]=React.useState(0);
  const [search,setSearch]=React.useState(""),[cardId,setCardId]=React.useState(""),[recipient,setRecipient]=React.useState("");
  const [stage,setStage]=React.useState("Risvegliato"),[power,setPower]=React.useState(""),[event,setEvent]=React.useState("");
+ const [effectKind,setEffectKind]=React.useState(""),[effectValue,setEffectValue]=React.useState("");
  const [mode,setMode]=React.useState("custom"),[manualState,setManualState]=React.useState({cardId:"",status:"idle",options:[]});
  const [manualId,setManualId]=React.useState(""),[start,setStart]=React.useState("0"),[manualRetry,setManualRetry]=React.useState(0);
  const [rows,setRows]=React.useState([]),[error,setError]=React.useState(""),[sent,setSent]=React.useState(null);
@@ -56,14 +57,15 @@ export default function MasterEvolution({userId}){
    else officialFields=officialProposalFields(card,manual,from);
   }catch(e){manualIssue=e.message;}
  }
- const canSend=Boolean(card&&character&&!pending&&(mode==="official"?officialFields:stage.trim()&&power.trim()));
+ const effect=effectKind?{kind:effectKind,value:effectValue.trim()===""?NaN:Number(effectValue)}:null;
+ const canSend=Boolean(card&&character&&!pending&&(mode==="official"?officialFields:stage.trim()&&power.trim()&&(!effect||validDynamicEvolution(effect))));
  const submit=e=>{
   e.preventDefault();if(!canSend)return;
   setError("");
   try{
    if(evolutionHistory(card,true).length>=MAX_EVOLUTIONS)throw Error("La carta ha raggiunto il limite di evoluzioni.");
-   const row={id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),cardId:card.id,cardName:card.name,characterId:character.id,characterName:character.name,...(mode==="official"?officialFields:{mode:"custom",stage:stage.trim(),power:power.trim()}),event:event.trim(),at:Date.now(),state:"pending"};
-   proposeEvolution(userId,row);setSent(row);setCardId("");setPower("");setEvent("");
+   const row={id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),cardId:card.id,cardName:card.name,characterId:character.id,characterName:character.name,...(mode==="official"?officialFields:{mode:"custom",stage:stage.trim(),power:power.trim(),...(effect?{dynamicEffect:effect}:{})}),event:event.trim(),at:Date.now(),state:"pending"};
+   proposeEvolution(userId,row);setSent(row);setCardId("");setPower("");setEvent("");setEffectKind("");setEffectValue("");
   }catch(e){setError(e.message);}
  };
  return <>
@@ -85,6 +87,7 @@ export default function MasterEvolution({userId}){
      {mode==="custom"?<>
       <label className="block text-sm text-gold">Nome della fase<input aria-label="Nome della fase" className={field} value={stage} onChange={e=>setStage(e.target.value)} maxLength={50} placeholder="Risvegliato"/></label>
       <label className="block text-sm text-gold">Nuovo potere<textarea aria-label="Nuovo potere" className={field+" min-h-[76px]"} value={power} onChange={e=>setPower(e.target.value)} maxLength={180} placeholder="Es. +1 agli attacchi con incantesimi"/></label>
+      <details className="border border-gold-deep/40 p-3"><summary className="text-sm text-gold cursor-pointer">Bonus numerico in gioco (facoltativo)</summary><div className="mt-2 space-y-2"><select aria-label="Tipo bonus numerico" className={field} value={effectKind} onChange={e=>{setEffectKind(e.target.value);setEffectValue("");}}><option value="">Nessuno</option>{Object.entries(dynamicEvolutionKinds).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select>{effectKind&&<input aria-label="Valore bonus numerico" className={field} type="number" inputMode="numeric" min={effectKind.endsWith("_min")?1:0} max={effectKind.endsWith("_min")?30:5} value={effectValue} onChange={e=>setEffectValue(e.target.value)} placeholder="Valore finale"/>}<p className="text-xs text-muted-foreground">Il valore sostituisce il bonus dello stesso tipo di questa carta. Si applica con equipaggiamento attivo; la sintonia è necessaria solo se prevista dalla carta.</p></div></details>
      </>:<div className="border border-gold-deep/40 p-3 space-y-3">
       {!card?<p className="text-sm text-muted-foreground">Scegli una carta per verificare la sua fonte.</p>:
        manualState.cardId!==cardId||manualState.status==="loading"?<p role="status">Verifica delle fasi nel manuale…</p>:
@@ -101,7 +104,7 @@ export default function MasterEvolution({userId}){
        </>}
      </div>}
      <label className="block text-sm text-gold">Evento dell’avventura (facoltativo)<textarea aria-label="Evento dell’avventura" className={field+" min-h-[76px]"} value={event} onChange={e=>setEvent(e.target.value)} maxLength={300} placeholder="Es. La prima costellazione si è accesa presso il santuario." /></label>
-     <p className="text-xs text-muted-foreground">{mode==="official"?"La fase è ricavata dalla tua fonte verificata; consultala per le condizioni e gli effetti cumulativi. Il testo salvato sulla carta può comparire nel QR; le statistiche non vengono aggiornate automaticamente.":"Il potere si aggiunge alla carta originale (Homebrew). I bonus non vengono applicati automaticamente ai valori di gioco. Usa solo note condivisibili."}</p>
+     <p className="text-xs text-muted-foreground">{mode==="official"?"La fase è ricavata dalla tua fonte verificata; consultala per le condizioni e gli effetti cumulativi. Il testo salvato sulla carta può comparire nel QR. Gli effetti passivi riconosciuti si aggiornano nella scheda quando equipaggi la carta.":"Il potere si aggiunge alla carta originale (Homebrew). Solo i bonus numerici dichiarati si applicano automaticamente agli effetti dell’equipaggiamento. Usa solo note condivisibili."}</p>
      {pending&&<p className="text-sm text-gold">Questa carta ha già un’evoluzione da accettare.</p>}
      <Button type="submit" className="w-full min-h-11 bg-gold text-obsidian whitespace-normal" disabled={!canSend}><Sparkles className="w-4 h-4 mr-1"/> INVIA EVOLUZIONE</Button>
     </form>}

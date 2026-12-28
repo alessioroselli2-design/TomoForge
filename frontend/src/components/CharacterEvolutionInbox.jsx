@@ -3,8 +3,8 @@ import {Sparkles} from "lucide-react";
 import {useAuth} from "@/context/AuthContext";
 import {Button} from "@/components/ui/button";
 import {api} from "@/lib/api";
-import {readEvolutionProposals,subscribeEvolutions,evolutionPatch,evolutionHistory,markEvolutionApplied,evolutionModeLabel,manualSourceLabel} from "@/lib/cardEvolutions";
-export default function CharacterEvolutionInbox({characterId,onOpenCard,disabled=false}){
+import {readEvolutionProposals,subscribeEvolutions,evolutionPatch,evolutionHistory,markEvolutionApplied,evolutionModeLabel,manualSourceLabel,dynamicEvolutionLabel} from "@/lib/cardEvolutions";
+export default function CharacterEvolutionInbox({characterId,onOpenCard,onApplied,disabled=false}){
  const owner=useAuth()?.user?.user_id;
  const [rows,setRows]=React.useState([]),[error,setError]=React.useState(""),[busy,setBusy]=React.useState(""),[last,setLast]=React.useState(null);
  const lock=React.useRef(false);
@@ -34,6 +34,7 @@ export default function CharacterEvolutionInbox({characterId,onOpenCard,disabled
    }
    markEvolutionApplied(owner,fresh.id);
    setLast(fresh);
+   onApplied?.();
   }catch(e){setError(typeof e?.response?.data?.detail==="string"?e.response.data.detail:e.message||"Evoluzione non confermata: riprova.");}
   finally{lock.current=false;setBusy("");}
  };
@@ -43,7 +44,7 @@ export default function CharacterEvolutionInbox({characterId,onOpenCard,disabled
   {rows.map(row=><article key={row.id} className="border border-gold-deep/40 p-3 space-y-2 bg-obsidian/35">
    <h4 className="font-heading text-gold break-words">{row.cardName} · {row.stage}</h4>
    <p className="text-xs text-muted-foreground">{evolutionModeLabel(row)}{row.mode==="official"?" · "+manualSourceLabel(row.manual):""}</p>
-   <p className="text-sm break-words">{row.power}</p>
+   <p className="text-sm break-words">{row.power}</p>{row.dynamicEffect&&<p className="text-sm text-gold">{dynamicEvolutionLabel(row.dynamicEffect)}</p>}
    {row.event&&<p className="text-sm text-muted-foreground break-words">{row.event}</p>}
    <Button type="button" className="w-full min-h-11 bg-gold text-obsidian whitespace-normal" disabled={disabled||Boolean(busy)} onClick={()=>accept(row)}><Sparkles className="w-4 h-4"/>{busy===row.id?"ATTENDI…":"EVOLVI CARTA"}</Button>
   </article>)}

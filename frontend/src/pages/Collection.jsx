@@ -8,6 +8,7 @@ import { CARD_TYPES } from "@/lib/cardTypes";
 import Navbar from "@/components/Navbar";
 import TomeOverview from "@/components/TomeOverview";
 import { CardFront } from "@/components/TradingCard";
+import useCharacterCardPresentation from "@/lib/useCharacterCardPresentation";
 import {PersonalDecksPanel,usePersonalDecks} from "@/components/PersonalDecks";
 import {deckCards,changeDeck,availableDeckCards,mergeDeckSelection} from "@/lib/personalDecks";
 import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
@@ -26,6 +27,10 @@ function cachedCards(owner, key) {
   if (collectionCache.owner !== owner) collectionCache = { owner, entries: new Map() };
   return collectionCache.entries.get(key);
 }
+function LiveCollectionFront({card}){
+ const {card:displayCard}=useCharacterCardPresentation(card);
+ return <CardFront card={displayCard}/>;
+}
 export function DeferredCard({card}){
  const host=useRef(null);
  const [visible,setVisible]=useState(()=>typeof IntersectionObserver==="undefined");
@@ -37,7 +42,7 @@ export function DeferredCard({card}){
   observer.observe(host.current);
   return()=>observer.disconnect();
  },[]);
- return <div ref={host} className="w-full h-full">{visible?<CardFront card={card}/>:<div aria-hidden="true" className="w-full h-full bg-card border border-gold-deep/30"/>}</div>;
+ return <div ref={host} className="w-full h-full">{visible?<LiveCollectionFront card={card}/>:<div aria-hidden="true" className="w-full h-full bg-card border border-gold-deep/30"/>}</div>;
 }
 export default function Collection() {
   const navigate = useNavigate();
@@ -498,3 +503,4 @@ const OnboardingStep = ({ icon: Icon, title, description, action, onClick, muted
     )}
   </div>
 );
+

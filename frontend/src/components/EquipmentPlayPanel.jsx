@@ -1,4 +1,5 @@
 import React from "react";
+import DynamicEquipmentPanel from "@/components/DynamicEquipmentPanel";
 import { Shield, Sword, Swords, Hand, Gem, Package, ChevronDown, Plus, Search, X } from "lucide-react";
 import { CardFront } from "@/components/TradingCard";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ function QuickStats({card}){
  if(!values.length)return null;
  return <dl className="text-sm space-y-1 mt-2">{values.map(([k,v])=><div key={k} className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">{k}:</dt><dd className="break-words">{basicValue(v)}</dd></div>)}</dl>;
 }
-export default function EquipmentPlayPanel({attributes,disabled,onChange}){
+export default function EquipmentPlayPanel({attributes,disabled,onChange,dynamic}){
  const [open,setOpen]=React.useState(false),[status,setStatus]=React.useState("idle"),[cards,setCards]=React.useState([]),[attempt,setAttempt]=React.useState(0);
  const [slot,setSlot]=React.useState(null),[candidate,setCandidate]=React.useState(null),[choosing,setChoosing]=React.useState(false);
  const [showCard,setShowCard]=React.useState(false),[search,setSearch]=React.useState(""),[onlyOwned,setOnlyOwned]=React.useState(true),[limit,setLimit]=React.useState(12);
@@ -63,16 +64,28 @@ export default function EquipmentPlayPanel({attributes,disabled,onChange}){
  const equip=()=>{if(candidate&&apply(a=>equipCard(a,slot,candidate,{addToInventory,move}),candidate.name+" equipaggiato")){setCandidate(null);setChoosing(false);setShowCard(false);}};
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="equipment-play">
   <button type="button" aria-expanded={open} className="w-full flex items-center gap-3 p-4 text-left" onClick={()=>{setOpen(v=>!v);clearSelection();}}>
-   <Swords className="w-6 h-6 shrink-0 text-gold"/><div className="min-w-0 flex-1"><h3 className="font-heading text-xl text-gold">Armeria del personaggio</h3><p className="text-sm text-muted-foreground">{Object.keys(equipment).length?Object.keys(equipment).length+(Object.keys(equipment).length===1?" carta equipaggiata":" carte equipaggiate"):"Equipaggiamento visuale"}</p></div><ChevronDown className={"w-5 h-5 text-gold shrink-0 "+(open?"rotate-180":"")}/>
+   <Swords className="w-6 h-6 shrink-0 text-gold"/><div className="min-w-0 flex-1"><h3 className="font-heading text-xl text-gold">Armeria del personaggio</h3><p className="text-sm text-muted-foreground">{Object.keys(equipment).length?Object.keys(equipment).length+(Object.keys(equipment).length===1?" carta equipaggiata":" carte equipaggiate"):"Equipaggiamento visuale"}</p></div>{dynamic&&<div className="text-right shrink-0"><span className="block text-xs text-muted-foreground">CA</span><strong className="text-2xl font-heading text-gold tabular-nums" aria-live="polite" data-testid="equipment-ca">{dynamic.ac??"—"}</strong></div>}<ChevronDown className={"w-5 h-5 text-gold shrink-0 "+(open?"rotate-180":"")}/>
   </button>
   {open&&<div className="border-t border-gold-deep/30 p-3 sm:p-4 space-y-4">
    {error&&<p role="alert" className="text-sm text-crimson">{error}</p>}
+
    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
     {equipmentSlots.map(s=>{
      const entry=equipment[s.id],card=entry&&cardFor(entry.card_id),Icon=icons[s.id],active=slot===s.id;
+     const effect=dynamic?.rows.find(r=>r.slot===s.id);
+     const summary=effect?[
+      effect.kind==="armor"&&effect.ac!=null?"CA "+effect.ac:"",
+      effect.kind==="shield"&&effect.shield!=null?"CA +"+effect.shield:"",
+      effect.kind==="weapon"&&effect.attack!=null?"Attacco "+(effect.attack>=0?"+":"")+effect.attack:"",
+      effect.forMin!=null?"FOR ≥ "+effect.forMin:"",
+      effect.cosMin!=null?"COS ≥ "+effect.cosMin:"",
+      effect.extraAc!=null?"CA +"+effect.extraAc:"",
+      effect.resistances?.length?"Resistenze":"",
+      effect.requiresAttunement&&!effect.attuned?"Sintonia da confermare":""
+     ].filter(Boolean).join(" · "):"";
      return <button key={s.id} type="button" disabled={blocked} aria-pressed={active} aria-label={s.label+(entry?": "+entry.name:": spazio libero")} onClick={()=>chooseSlot(s.id)} className={"text-left border bg-card min-w-0 disabled:opacity-60 "+(active?"border-gold ring-1 ring-gold/60":"border-gold-deep/40")}>
       <div className="relative"><ArtworkThumb card={card} Icon={Icon}/>{!entry&&<Plus className="absolute w-4 h-4 right-2 bottom-2 text-gold"/>}</div>
-      <div className="px-2 py-2 border-t border-gold-deep/30"><span className="block text-xs text-gold font-label">{s.label}</span><strong className="block text-sm mt-1 break-words leading-snug">{entry?entry.name:"Spazio libero"}</strong>{entry&&status==="ready"&&!card&&<p className="text-xs text-muted-foreground mt-1">Carta non disponibile nella collezione</p>}</div>
+      <div className="px-2 py-2 border-t border-gold-deep/30"><span className="block text-xs text-gold font-label">{s.label}</span><strong className="block text-sm mt-1 break-words leading-snug">{entry?entry.name:"Spazio libero"}</strong>{summary&&<p className="mt-1 text-xs text-gold break-words">{summary}</p>}{entry&&status==="ready"&&!card&&<p className="text-xs text-muted-foreground mt-1">Carta non disponibile nella collezione</p>}</div>
      </button>;
     })}
    </div>
@@ -107,7 +120,10 @@ export default function EquipmentPlayPanel({attributes,disabled,onChange}){
      <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||(!owned&&!addToInventory)||(previous&&previous!==slot&&!move)} onClick={equip}>{current?"SOSTITUISCI CARTA":"EQUIPAGGIA CARTA"}</Button>
     </>}
    </div>}
-   <p className="text-xs text-muted-foreground">Gli spazi rapidi servono a organizzare le carte, non a limitare l’inventario. CA, danni, sintonia e regole di impugnatura restano sotto il tuo controllo. Salva la sessione per conservare l’equipaggiamento visuale.</p>
+
+   <DynamicEquipmentPanel dynamic={dynamic} disabled={blocked} onChange={onChange}/>
+   <p className="text-xs text-muted-foreground">Gli spazi rapidi organizzano le carte senza limitare l’inventario. Salva la sessione per conservare l’equipaggiamento visuale.</p>
   </div>}
  </section>;
 }
+

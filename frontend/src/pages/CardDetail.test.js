@@ -39,7 +39,7 @@ jest.mock("@/components/TradingCard", () => {
   return {
     CardFront: ({ card, exportMode }) => React.createElement(
       "div",
-      { "data-testid": exportMode ? "export-front" : "card-front" },
+      { "data-testid": exportMode ? "export-front" : "card-front", "data-ca":card.attributes?.classe_armatura },
       card.name,
     ),
     CardBack: () => React.createElement("div", { "data-testid": "card-back" }),
@@ -155,6 +155,21 @@ describe("CardDetail A4 export action", () => {
     expect(pdf.save).toHaveBeenCalledWith(
       "carta-Tempesta del Drago Cremisi-a4-fronte-retro.pdf",
     );
+  });
+
+  it("shows and exports the effective equipped CA instead of the saved base number", async () => {
+    const armor={id:"leather",name:"Cuoio",type:"armor",attributes:{classe_armatura:"11 + modificatore di Des"}};
+    const hero={id:"card-123",type:"character",name:"Druido",attributes:{des:"15",classe_armatura:"2",effetti_equipaggiamento:{baseAc:12},equipaggiamento_attivo:{armor:{card_id:armor.id,name:armor.name,type:armor.type}}}};
+    api.get.mockImplementation(path=>Promise.resolve({data:path==="/cards/leather"?armor:path.endsWith("/reference-updates")?{updates:[]}:hero}));
+    await act(async()=>{
+      root.render(<MemoryRouter initialEntries={["/carta/card-123"]}><Routes><Route path="/carta/:id" element={<CardDetail/>}/></Routes></MemoryRouter>);
+    });
+    expect(container.querySelector('[data-testid="card-front"]').dataset.ca).toBe("13");
+    expect(container.querySelector('[data-testid="export-front"]').dataset.ca).toBe("13");
+    await act(async()=>container.querySelector('[data-testid="sheet-btn"]').click());
+    expect(addSingleCardA4PdfPages).toHaveBeenCalledWith(pdf,expect.anything(),expect.objectContaining({attributes:expect.objectContaining({classe_armatura:"13"})}));
+    expect(hero.attributes.classe_armatura).toBe("2");
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it("warns when the A4 export front has no artwork", async () => {
