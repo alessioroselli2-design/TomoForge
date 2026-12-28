@@ -1,6 +1,6 @@
 import React from "react";
 import {Link,useSearchParams} from "react-router-dom";
-import {ArrowLeft,ArrowRight,BookOpen,CalendarDays,Compass,Download,Flag,FolderOpen,Layers,MapPin,Plus,ScrollText,Settings,ShieldCheck,Trash2,Upload,Users} from "lucide-react";
+import {ArrowLeft,ArrowRight,BookOpen,CalendarDays,Compass,Download,Flag,FolderOpen,Gift,Layers,MapPin,Plus,ScrollText,Settings,ShieldCheck,Trash2,Upload,Users} from "lucide-react";
 import {useAuth} from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
 import {Button} from "@/components/ui/button";
@@ -39,6 +39,7 @@ function CampaignOverview({campaign,onTab,onSave,onDelete}){
    <div><h2 className="font-heading text-xl text-gold">Preparati al combattimento</h2><p className="text-sm text-muted-foreground">Apri la modalità Dungeon Master già presente nell’app.</p></div>
    <Link to="/dungeon-master" className="inline-flex items-center gap-2 min-h-11 border border-gold-deep/50 px-3 text-gold text-xs font-label">DUNGEON MASTER <ArrowRight className="w-4 h-4"/></Link>
   </section>
+  <Link to={"/ricompense?from="+encodeURIComponent("/campagne?id="+campaign.id)} className={campaignPanel+" flex items-center justify-between gap-3 text-gold"}><span className="flex items-center gap-2 font-heading text-lg"><Gift className="w-5 h-5"/> Ricevi ricompensa</span><ArrowRight className="w-4 h-4"/></Link>
   {edit?<CampaignForm campaign={campaign} onSave={fields=>{if(onSave(fields))setEdit(false);}} onCancel={()=>setEdit(false)}/>:<details className={campaignPanel}>
    <summary className="cursor-pointer font-heading text-lg text-gold">Impostazioni campagna</summary>
    <div className="flex flex-wrap gap-2 mt-4">

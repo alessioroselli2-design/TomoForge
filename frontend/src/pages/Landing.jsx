@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { BookOpen, Sparkles, Play, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
+import {pendingRewardPath} from "@/lib/rewardLinks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,7 +42,7 @@ export default function Landing() {
   },[]);
 
   React.useEffect(() => {
-    if (!loading && user) navigate("/collezione", { replace: true });
+    if (!loading && user) navigate(pendingRewardPath(), { replace: true });
   }, [user, loading, navigate]);
 
   const submit = async (e) => {
@@ -55,7 +56,7 @@ export default function Landing() {
       const res = await api.post(endpoint, payload);
       loginWithToken(res.data.token, res.data.user);
       toast.success(mode === "login" ? "Bentornato, evocatore." : "Il tuo tomo è stato forgiato.");
-      navigate("/collezione", { replace: true });
+      navigate(pendingRewardPath(), { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.detail || "Qualcosa è andato storto");
     } finally {
@@ -88,7 +89,7 @@ export default function Landing() {
       });
       loginWithToken(res.data.token, res.data.user);
       toast.success("Benvenuto nel tomo demo.");
-      navigate("/collezione", { replace: true });
+      navigate(pendingRewardPath(), { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.detail || "Demo non disponibile");
     } finally {

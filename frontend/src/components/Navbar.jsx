@@ -1,17 +1,20 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import { BookCheck, BookOpen, Compass, LogOut, Plus, Crown, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { PremiumDialog } from "@/components/PremiumDialog";
 import { useI18n } from "@/lib/i18n";
+import PrimaryNavigation, { isNavigationHub } from "@/components/PrimaryNavigation";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export default function Navbar() {
+export default function Navbar({ hidePrimaryNav = false } = {}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const showPrimary = !!user && isNavigationHub(pathname) && !hidePrimaryNav;
   const [premiumOpen, setPremiumOpen] = useState(false);
   const { t } = useI18n();
 
@@ -23,7 +26,8 @@ export default function Navbar() {
   const initials = (user?.name || "?").slice(0, 1).toUpperCase();
 
   return (
-    <header className="tf-app-navbar sticky z-40 border-b border-gold-deep/30 bg-obsidian/90 backdrop-blur-sm">
+    <>
+    <header className="tf-app-navbar no-print sticky z-40 border-b border-gold-deep/30 bg-obsidian/90 backdrop-blur-sm">
       <PremiumDialog open={premiumOpen} onOpenChange={setPremiumOpen} />
       <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
         <Link to="/collezione" data-testid="nav-logo" className="flex shrink-0 items-center gap-2 sm:gap-3 group">
@@ -31,6 +35,7 @@ export default function Navbar() {
           <span className="hidden font-label tracking-[0.3em] text-gold text-sm min-[390px]:block">TOMEFORGE</span>
         </Link>
 
+        {showPrimary && <PrimaryNavigation />}
         <div className="flex items-center gap-3">
           {user && !user.is_premium && (
             <Button data-testid="nav-upgrade" onClick={() => setPremiumOpen(true)} variant="outline"
@@ -88,5 +93,7 @@ export default function Navbar() {
         </div>
       </div>
     </header>
+    {showPrimary && <PrimaryNavigation mobile />}
+    </>
   );
 }

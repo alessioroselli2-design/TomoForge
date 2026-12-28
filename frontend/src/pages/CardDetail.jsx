@@ -1,3 +1,6 @@
+import useCharacterCardPresentation from "@/lib/useCharacterCardPresentation";
+import {readyCharacterPresentation} from "@/lib/characterCardPresentation";
+import {isSealedMystery} from "@/lib/rewardLinks";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -18,6 +21,7 @@ import { OriginalArtworkViewer } from "@/components/OriginalArtworkViewer";
 import { ArtworkFramingControls } from "@/components/ArtworkFramingControls";
 import { ReferenceUpdatesPanel } from "@/components/ReferenceUpdatesPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
+import CardEvolutionHistory from "@/components/CardEvolutionHistory";
 import { addCharacterSheetPdfPages, addSingleCardA4PdfPages, addSingleCardPdfPages, createCardPng, createCardBackPng } from "@/lib/cardExport";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -207,7 +211,9 @@ export default function CardDetail() {
   const [framingDraft, setFramingDraft] = useState(null);
   const [framingSaving, setFramingSaving] = useState(false);
   const activeFraming = framingDraft?.id === id ? framingDraft.patch : null;
-  const previewCard = card && activeFraming ? {...card, appearance:{...card.appearance,...activeFraming}} : card;
+  const {card:displayCard,dynamic}=useCharacterCardPresentation(card);
+  const equipmentReady=readyCharacterPresentation(displayCard);
+  const previewCard = displayCard && activeFraming ? {...displayCard, appearance:{...displayCard.appearance,...activeFraming}} : displayCard;
   const [busy, setBusy] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
   const [linkedReferences, setLinkedReferences] = useState([]);
@@ -218,7 +224,7 @@ export default function CardDetail() {
   const exportFrontRef = useRef(null);
   const mobile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
   const startFrontExport = () => {
-    if (busy || framingSaving) return false;
+    if (busy || framingSaving || !equipmentReady) return false;
     if (activeFraming) {toast.error("Salva o annulla prima la nuova inquadratura.");return false;}
     flushSync(() => setBusy(true));
     if (exportFrontRef.current) return true;
@@ -360,7 +366,7 @@ export default function CardDetail() {
   const shareImage = async () => {
     if (!startFrontExport()) return;
     try {
-      const canvas = await createCardPng(exportFrontRef.current, card);
+      const canvas = await createCardPng(exportFrontRef.current, displayCard);
       warnIfArtworkMissing(canvas);
       const link = document.createElement("a");
       link.download = `${card.name || "carta"}.png`;
@@ -390,7 +396,7 @@ export default function CardDetail() {
     if (!startFrontExport()) return;
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: [63.5, 88.9] });
-      const exportResult = await addSingleCardPdfPages(pdf, exportFrontRef.current, card);
+      const exportResult = await addSingleCardPdfPages(pdf, exportFrontRef.current, displayCard);
       warnIfArtworkMissing(exportResult?.front);
       pdf.save(`${card.name || "carta"}-fronte-retro.pdf`);
       setExportFeedback("PDF fronte/retro generato.");
@@ -403,7 +409,7 @@ export default function CardDetail() {
     if (!startFrontExport()) return;
     try {
       const pdf = new jsPDF({orientation:"portrait",unit:"mm",format:[PRESS_SPEC.pageWidth,PRESS_SPEC.pageHeight],compress:true});
-      const result = await addPressCardPages(pdf,exportFrontRef.current,card);
+      const result = await addPressCardPages(pdf,exportFrontRef.current,displayCard);
       warnIfArtworkMissing(result.front);
       pdf.save(`${card.name || "carta"}-tipografia.pdf`);
       setExportFeedback("PDF tipografia: 2 pagine, taglio 63,5 × 88,9 mm e abbondanza 3 mm.");
@@ -416,7 +422,7 @@ export default function CardDetail() {
     if (!startFrontExport()) return;
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const exportResult = await addSingleCardA4PdfPages(pdf, exportFrontRef.current, card);
+      const exportResult = await addSingleCardA4PdfPages(pdf, exportFrontRef.current, displayCard);
       warnIfArtworkMissing(exportResult?.front);
       pdf.save(`carta-${card.name || "personaggio"}-a4-fronte-retro.pdf`);
       setExportFeedback("PDF A4 pronto: stampa fronte/retro sul lato lungo, al 100%, senza adattamento alla pagina.");
@@ -426,10 +432,11 @@ export default function CardDetail() {
   };
 
   const exportCharacterSheet = async () => {
+    if(!equipmentReady)return;
     setBusy(true);
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      await addCharacterSheetPdfPages(pdf, card);
+      await addCharacterSheetPdfPages(pdf, displayCard);
       pdf.save(`scheda-${card.name || "personaggio"}.pdf`);
       setExportFeedback("Scheda completa A4 generata.");
       toast.success("Scheda PDF generata");
@@ -438,13 +445,14 @@ export default function CardDetail() {
   };
 
   const printCharacterSheet = async () => {
+    if(!equipmentReady)return;
     // Open the print target immediately to avoid browser popup blocking while
     // the fixed A4 canvas is being rendered.
     const printWindow = window.open("", "_blank");
     setBusy(true);
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      await addCharacterSheetPdfPages(pdf, card);
+      await addCharacterSheetPdfPages(pdf, displayCard);
       const url = URL.createObjectURL(pdf.output("blob"));
       if (printWindow) {
         printWindow.location.href = url;
@@ -490,6 +498,7 @@ export default function CardDetail() {
     );
   }
 
+  const sealedMystery = isSealedMystery(card);
   const detailed = card.type === "monster" || card.type === "character";
   const appearance = { ...DEFAULT_APPEARANCE, ...(card.appearance || {}) };
   const classDetailDescription = (card.type === "class" && (
@@ -531,6 +540,7 @@ export default function CardDetail() {
               </motion.div>}
             </div>
 
+            {dynamic&&!equipmentReady&&<div className="mt-2 text-sm text-center text-muted-foreground" role="status">{dynamic.status==="loading"?"Aggiornamento delle caratteristiche in gioco…":<>Equipaggiamento da verificare. <button type="button" className="underline text-gold" onClick={dynamic.refresh}>Riprova</button></>}</div>}
             <div className="flex justify-center mt-5">
               <button data-testid="flip-btn" onClick={() => setFlipped((f) => !f)}
                 className="flex items-center gap-2 font-label text-[11px] tracking-widest text-gold hover:text-gold-deep border border-gold-deep/50 px-5 py-2.5 transition-colors">
@@ -549,8 +559,10 @@ export default function CardDetail() {
                 <Button variant="outline" onClick={()=>setFramingDraft(null)} disabled={framingSaving || busy} className="rounded-none font-label text-xs">ANNULLA</Button>
               </div>}
             </div>}
+            {sealedMystery&&<div data-testid="sealed-mystery" className="mt-4 border border-gold-deep/60 bg-card p-3 space-y-2"><p className="font-heading text-lg text-gold">Carta misteriosa</p><p className="text-sm text-muted-foreground">Il Master ti invierà il collegamento per svelare la vera natura di questo oggetto. La carta resterà la stessa.</p></div>}
+            {card.attributes?._tomeforge_mystery?.state==="revealed"&&<p className="mt-4 text-sm text-gold">Mistero rivelato · In origine: {card.attributes._tomeforge_mystery.found_as}</p>}
             <div className="grid grid-cols-2 gap-2 mt-5">
-              <Button data-testid="edit-btn" onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline"
+              <Button disabled={sealedMystery} data-testid="edit-btn" onClick={() => navigate(`/carta/${id}/modifica`)} variant="outline"
                 className="rounded-none border-gold-deep/50 bg-transparent text-foreground hover:bg-secondary hover:text-gold font-label text-[11px] tracking-wide transition-colors">
                 <Pencil className="w-3.5 h-3.5 mr-1.5" /> MODIFICA
               </Button>
@@ -585,7 +597,7 @@ export default function CardDetail() {
             <div className="mt-4 border border-gold-deep/40 bg-card/50 p-3">
               <p className="font-label text-[10px] tracking-[0.18em] text-gold">ESPORTA O STAMPA</p>
               <div className="mt-3 grid grid-cols-1 gap-2">
-                <Button data-testid="share-btn" onClick={shareImage} disabled={busy} variant="outline"
+                <Button data-testid="share-btn" onClick={shareImage} disabled={busy||!equipmentReady} variant="outline"
                   className="justify-start rounded-none border-border bg-transparent text-foreground hover:bg-secondary font-label text-[11px] tracking-wide transition-colors">
                   <ImageDown className="w-3.5 h-3.5 mr-2 text-gold" /> SCARICA PNG FRONTE
                 </Button>
@@ -593,25 +605,25 @@ export default function CardDetail() {
                   className="justify-start rounded-none border-border bg-transparent text-foreground hover:bg-secondary font-label text-[11px] tracking-wide">
                   <ImageDown className="w-3.5 h-3.5 mr-2 text-gold" /> SCARICA PNG RETRO
                 </Button>
-                <Button data-testid="pdf-btn" onClick={exportPDF} disabled={busy} variant="outline"
+                <Button data-testid="pdf-btn" onClick={exportPDF} disabled={busy||!equipmentReady} variant="outline"
                   className="justify-start rounded-none border-border bg-transparent text-foreground hover:bg-secondary font-label text-[11px] tracking-wide transition-colors">
                   <Download className="w-3.5 h-3.5 mr-2 text-gold" /> PDF FRONTE / RETRO
                 </Button>
-                <Button data-testid="press-pdf-btn" onClick={exportPress} disabled={busy} variant="outline"
+                <Button data-testid="press-pdf-btn" onClick={exportPress} disabled={busy||!equipmentReady} variant="outline"
                   className="justify-start rounded-none border-gold-deep/50 bg-transparent text-gold hover:bg-secondary font-label text-[11px] tracking-wide">
                   <FileText className="w-3.5 h-3.5 mr-2" /> PDF TIPOGRAFIA
                 </Button>
-                <Button data-testid="sheet-btn" onClick={exportSheet} disabled={busy}
+                <Button data-testid="sheet-btn" onClick={exportSheet} disabled={busy||!equipmentReady}
                   className="justify-start rounded-none bg-gold text-obsidian hover:bg-gold-deep font-label text-[11px] tracking-wide transition-colors">
                   {busy ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <FileText className="w-3.5 h-3.5 mr-2" />} FOGLIO A4 FRONTE / RETRO
                 </Button>
                 {card.type === "character" && (
                   <>
-                    <Button data-testid="character-sheet-pdf-btn" onClick={exportCharacterSheet} disabled={busy} variant="outline"
+                    <Button data-testid="character-sheet-pdf-btn" onClick={exportCharacterSheet} disabled={busy||!equipmentReady} variant="outline"
                       className="justify-start rounded-none border-[#b69347] bg-[#f5edd7] text-[#34220e] hover:bg-[#eaddba] font-label text-[11px] tracking-wide transition-colors">
                       <FileText className="w-3.5 h-3.5 mr-2 text-[#765925]" /> SCHEDA COMPLETA A4
                     </Button>
-                    <Button data-testid="character-sheet-print-btn" onClick={printCharacterSheet} disabled={busy} variant="outline"
+                    <Button data-testid="character-sheet-print-btn" onClick={printCharacterSheet} disabled={busy||!equipmentReady} variant="outline"
                       className="justify-start rounded-none border-gold-deep/50 bg-transparent text-gold hover:bg-secondary font-label text-[11px] tracking-wide transition-colors">
                       <Printer className="w-3.5 h-3.5 mr-2" /> STAMPA SCHEDA A4
                     </Button>
@@ -648,6 +660,7 @@ export default function CardDetail() {
               </div>
             )}
 
+            <CardEvolutionHistory card={card}/>
             <ReferenceUpdatesPanel
               updates={referenceUpdates}
               refreshingReferenceId={refreshingReferenceId}
@@ -662,7 +675,7 @@ export default function CardDetail() {
 
             {card.type === "character" && (
               <>
-                <CharacterSheetPreview card={card} />
+                <CharacterSheetPreview card={displayCard} />
                 <section data-testid="linked-rule-cards" className="border border-sky-700/50 bg-sky-950/15 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -704,7 +717,7 @@ export default function CardDetail() {
               </>
             )}
 
-            {(detailed || Object.keys(card.attributes || {}).length > 0) && <StatBlock card={card} />}
+            {(detailed || Object.keys(card.attributes || {}).length > 0) && <StatBlock card={displayCard} />}
           </div>
         </div>
       </main>
@@ -712,10 +725,12 @@ export default function CardDetail() {
       {/* Off-screen clean front render used only to load artwork and QR export assets. */}
       {(!mobile || busy) && <div style={{ position: "fixed", left: -99999, top: 0 }} aria-hidden="true">
         <div ref={exportFrontRef} style={{ width: 340, height: 476 }}>
-          <CardFront card={card} exportMode />
+          <CardFront card={displayCard} exportMode />
         </div>
       </div>}
 
     </div>
   );
 }
+
+

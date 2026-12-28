@@ -1,8 +1,8 @@
-import { buildLevelUpPatch, hitPointSuggestion, nextCharacterLevel, suggestedSlots } from "./characterLevelUp";
+import { buildLevelUpPatch, hitPointSuggestion, levelUpHitPointGain, nextCharacterLevel, suggestedSlots } from "./characterLevelUp";
 
 const character={livello:"5",punti_ferita:"40",pf_attuali:"28",cos:"16",dadi_vita:"5d8",bonus_competenza:"+3",pf_temporanei:"4",risorse_gioco:[{nome:"Forma selvatica",totale:2,usati:1}],slot_incantesimi:[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}]};
 const rules={current:{slot_incantesimi:character.slot_incantesimi.map(r=>({...r,usati:0}))},next:{slot_incantesimi:character.slot_incantesimi.map(r=>({...r,usati:0,totale:r.livello===3?3:r.totale}))}};
-const choices={gain:"8",increaseCurrent:true,applyProficiency:true,slotMode:"suggested"};
+const choices={hpMode:"manual",gain:"8",increaseCurrent:true,applyProficiency:true,slotMode:"suggested"};
 
 describe("guided character level up",()=>{
  it("preserves missing health, temporary HP, resources and slot use",()=>{
@@ -16,6 +16,20 @@ describe("guided character level up",()=>{
  it("suggests the fixed gain from existing hit die and Constitution",()=>{
   expect(hitPointSuggestion(character)).toEqual({die:"d8",gain:8});
   expect(hitPointSuggestion({...character,multiclasse:true})).toBeNull();
+ });
+ it("adds Constitution exactly once to the player's physical roll, and only after a valid face",()=>{
+  const rolled={...choices,hpMode:"roll",roll:"6",gain:"999"};
+  expect(levelUpHitPointGain(character,rolled)).toBe(9);
+  expect(buildLevelUpPatch(character,rolled,rules)).toMatchObject({punti_ferita:"49",pf_attuali:"37",livello:"6"});
+  for(const roll of ["","0","9","2.5","-1"])expect(()=>buildLevelUpPatch(character,{...rolled,roll},rules)).toThrow();
+  expect(levelUpHitPointGain({...character,cos:"6"},{...rolled,roll:"1"})).toBe(1);
+ });
+ it("uses the fixed class value only when selected, and allows explicit Master totals",()=>{
+  expect(levelUpHitPointGain(character,{hpMode:"fixed"})).toBe(8);
+  expect(levelUpHitPointGain(character,{hpMode:"manual",gain:"10"})).toBe(10);
+  expect(()=>levelUpHitPointGain(character,{hpMode:"roll",roll:"4"})).not.toThrow();
+  expect(()=>levelUpHitPointGain({...character,multiclasse:true},{hpMode:"fixed"})).toThrow();
+  expect(()=>levelUpHitPointGain({...character,cos:""},{hpMode:"roll",roll:"4"})).toThrow();
  });
  it("does not revive a character or silently heal if current health is unchanged",()=>{
   expect(buildLevelUpPatch({...character,pf_attuali:"0"},choices,rules).pf_attuali).toBe("0");

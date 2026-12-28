@@ -154,6 +154,7 @@ import routers.media as _media_router
 import routers.public as _public_router
 import routers.admin as _admin_router
 import routers.payments as _payments_router
+import routers.rewards as _rewards_router
 
 
 @asynccontextmanager
@@ -208,6 +209,7 @@ app.include_router(_media_router.router, prefix=_API)
 app.include_router(_public_router.router, prefix=_API)
 app.include_router(_admin_router.router, prefix=_API)
 app.include_router(_payments_router.router, prefix=_API)
+app.include_router(_rewards_router.router, prefix=_API)
 
 
 # ---------------------------------------------------------------------------

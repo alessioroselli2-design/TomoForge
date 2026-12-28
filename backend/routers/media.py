@@ -7,6 +7,7 @@ from core.config import MIME_TYPES
 from core.db import get_db, get_object, SupabaseDatabase
 from schemas.users import User
 from services.media import save_file
+from services.reward_tokens import SHARED_ART_PREFIX, read_shared_artwork
 
 router = APIRouter()
 
@@ -26,8 +27,13 @@ async def upload(file: UploadFile = File(...), user: User = Depends(get_current_
 
 @router.get("/files/{path:path}")
 async def download(path: str, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
+    shared = path.startswith(SHARED_ART_PREFIX)
+    if shared:
+        path = read_shared_artwork(path, user_id=user.user_id)
     record = await db.files.find_one({"storage_path": path, "is_deleted": False})
-    if not record or record["user_id"] != user.user_id:
+    if not record or (not shared and record["user_id"] != user.user_id):
+        raise HTTPException(status_code=404, detail="File non trovato")
+    if shared and not str(record.get("content_type") or "").startswith("image/"):
         raise HTTPException(status_code=404, detail="File non trovato")
     return Response(content=get_object(path), media_type=record.get("content_type", "application/octet-stream"))
 

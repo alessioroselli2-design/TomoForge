@@ -52,6 +52,27 @@ export function hitPointSuggestion(attrs, rules) {
  return {die, gain:Math.max(1,Number(die.slice(1))/2+1+Math.floor((constitution-10)/2))};
 }
 
+// The player chooses how to increase maximum HP: physical roll, fixed class
+// value, or a separately agreed total (e.g. a multiclass or house rule).
+// A roll is the die face only; Constitution is always added exactly once.
+export function levelUpHitPointGain(attrs, choices, rules={}) {
+ const mode=choices.hpMode;
+ if(mode==="manual"){
+  const gain=gameNumber(choices.gain);
+  if(gain===null||gain<1)throw Error("Inserisci l’aumento totale dei PF concordato con il Master.");
+  return gain;
+ }
+ const suggestion=hitPointSuggestion(attrs,rules);
+ if(!suggestion)throw Error("Dado vita o Costituzione non verificabili: usa l’incremento manuale.");
+ if(mode==="fixed")return suggestion.gain;
+ if(mode!=="roll")throw Error("Scegli come calcolare l’aumento dei PF.");
+ const sides=Number(suggestion.die.slice(1));
+ const roll=gameNumber(choices.roll,sides);
+ if(!roll)throw Error(`Inserisci il risultato del ${suggestion.die}, da 1 a ${sides}.`);
+ const constitution=gameNumber(attrs.cos,30);
+ return Math.max(1,roll+Math.floor((constitution-10)/2));
+}
+
 export function manualSlotRows(attrs) {
  const saved = attrs.slot_incantesimi ?? [];
  if(!Array.isArray(saved) || !saved.every(validSlot)) return null;
@@ -64,7 +85,7 @@ export function buildLevelUpPatch(attrs, choices, rules={}) {
  const next = nextCharacterLevel(attrs);
  if(next===null)throw Error("Inserisci un livello valido da 1 a 19.");
  const hp=gameVitals(attrs);
- const gain=gameNumber(choices.gain);
+ const gain=levelUpHitPointGain(attrs,choices,rules);
  if(hp.max===null || hp.max<1)throw Error("Compila prima i PF massimi nella scheda.");
  if(gain===null || gain<1 || hp.max+gain>9999)throw Error("Inserisci un aumento dei PF valido (almeno 1).");
  const patch={livello:String(next),punti_ferita:String(hp.max+gain)};

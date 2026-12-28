@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "@/lib/api";
 import CharacterSheet from "./CharacterSheet";
+import {addDirectReward} from "@/lib/directRewards";
+import {proposeEvolution} from "@/lib/cardEvolutions";
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,6 +15,7 @@ jest.mock("@/lib/api", () => ({
 }));
 
 jest.mock("@/components/Navbar", () => () => <nav />);
+jest.mock("@/context/AuthContext", () => ({useAuth:()=>({user:{user_id:"sheet-test"}})}));
 
 jest.mock("sonner", () => ({
   toast: {
@@ -71,6 +74,7 @@ describe("CharacterSheet printable layout", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
     api.get.mockImplementation((path) => {
       if (path.startsWith("/cards/")) return Promise.resolve({ data: typicalCharacter });
       return Promise.resolve({ data: { records: [] } });
@@ -85,8 +89,9 @@ describe("CharacterSheet printable layout", () => {
     container.remove();
   });
 
-  const renderSheet = async (card) => {
+  const renderSheet = async (card,extra={}) => {
     api.get.mockImplementation((path) => {
+      if (Object.hasOwn(extra,path)) return Promise.resolve({data:extra[path]});
       if (path.startsWith("/cards/")) return Promise.resolve({ data: card });
       return Promise.resolve({ data: { records: [] } });
     });
@@ -96,6 +101,7 @@ describe("CharacterSheet printable layout", () => {
         <MemoryRouter initialEntries={[`/carta/${card.id}/scheda`]}>
           <Routes>
             <Route path="/carta/:id/scheda" element={<CharacterSheet />} />
+            <Route path="/carta/:id" element={<div data-testid="returned-card"/>}/>
           </Routes>
         </MemoryRouter>,
       );
@@ -141,6 +147,50 @@ describe("CharacterSheet printable layout", () => {
     await act(async () => { button.click(); });
   };
 
+  const setField = async (testId,value) => {
+    const node=container.querySelector(`[data-testid="${testId}"]`);
+    expect(node).not.toBeNull();
+    await act(async()=>{
+      const prototype=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype,"value").set.call(node,value);
+      node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));
+    });
+  };
+
+  it("takes a physical hit-die roll, updates matching slots and saves exactly once without overwriting game state",async()=>{
+    const slots=[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}];
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",dadi_vita:"5d8",cos:"16",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:slots}};
+    const rules={version:4,hit_die:"d8",current:{slot_incantesimi:slots.map(r=>({...r,usati:0}))},next:{slot_incantesimi:slots.map(r=>({...r,usati:0,totale:r.livello===3?3:r.totale}))}};
+    await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:rules});
+    await click("open-level-up");
+    expect(container.querySelector('[data-testid="level-up-hp-mode"]').value).toBe("roll");
+    expect(container.querySelector('[data-testid="review-level-up"]').disabled).toBe(true);
+    expect(container.querySelector('[data-testid="level-up-slot-mode"]').value).toBe("suggested");
+    await setField("level-up-roll","6");
+    expect(container.querySelector('[data-testid="level-up-hp-total"]').textContent).toContain("32 → 41");
+    await click("review-level-up");
+    expect(api.put).not.toHaveBeenCalled();
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
+    await click("confirm-level-up");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(api.put).toHaveBeenCalledWith(`/cards/${character.id}`,{version:4,attributes:{...character.attributes,livello:"6",punti_ferita:"41",pf_attuali:"29",dadi_vita:"6d8",bonus_competenza:"+3",slot_incantesimi:slots.map(r=>({...r,totale:r.livello===3?3:r.totale}))}},{timeout:30000});
+    expect(container.querySelector('[data-testid="character-level-up"]')).toBeNull();
+    expect(container.querySelector('[data-testid="level-up-check-privileges"]')).not.toBeNull();
+  });
+
+  it("prevents a second advancement after a timeout; fixed HP requires a deliberate choice",async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6"}};
+    await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:{version:4,current:{},next:{},hit_die:"d6"}});
+    await click("open-level-up");
+    await setField("level-up-hp-mode","fixed");
+    await click("review-level-up");
+    api.put.mockRejectedValueOnce({code:"ECONNABORTED"});
+    await click("confirm-level-up");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="open-level-up"]').disabled).toBe(true);
+    expect(container.textContent).toContain("Salvataggio non confermato");
+  });
+
   it("bounds manual lookups and releases the preview button after a timeout", async () => {
     await renderSheet(typicalCharacter);
     expect(api.get).toHaveBeenCalledWith("/library", expect.objectContaining({ timeout: 30000 }));
@@ -170,33 +220,73 @@ describe("CharacterSheet printable layout", () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
-  it("reviews and saves a level increase once, preserving play data", async () => {
-    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:[{livello:1,totale:4,usati:2}]}};
-    await renderSheet(character);
-    api.get.mockResolvedValueOnce({data:{version:4,current:{},next:{},hit_die:"d6"}});
-    await click("open-level-up");
-    expect(api.put).not.toHaveBeenCalled();
-    await click("review-level-up");
-    expect(api.put).not.toHaveBeenCalled();
-    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
-    await click("confirm-level-up");
-    expect(api.put).toHaveBeenCalledTimes(1);
-    expect(api.put).toHaveBeenCalledWith(`/cards/${character.id}`,{version:4,attributes:{...character.attributes,livello:"6",punti_ferita:"37",pf_attuali:"25",bonus_competenza:"+3"}},{timeout:30000});
-    expect(container.querySelector('[data-testid="character-level-up"]')).toBeNull();
-    expect(container.textContent).toContain("Avanzamento salvato");
+  it("shows a direct gift only on the chosen character and outside printable faces",async()=>{
+    addDirectReward("sheet-test",{characterId:typicalCharacter.id,characterName:typicalCharacter.name,title:"Pozione",hint:"",names:["Pozione"],mystery:false,state:"pending",cards:[],token:"claim."+"a".repeat(64),expires:Date.now()/1000+3600});
+    await renderSheet(typicalCharacter);
+    const inbox=container.querySelector('[data-testid="direct-reward-inbox"]');
+    expect(inbox).not.toBeNull();
+    expect(inbox.textContent).toContain("RITIRA RICOMPENSA");
+    expect(inbox.closest(".no-print")).not.toBeNull();
+    expect(inbox.closest(".tf-sheet-a4")).toBeNull();
   });
 
-  it("blocks another level advance after an uncertain save", async () => {
-    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6"}};
-    await renderSheet(character);
-    api.get.mockResolvedValueOnce({data:{version:4,current:{},next:{},hit_die:"d6"}});
-    await click("open-level-up");
-    await click("review-level-up");
-    api.put.mockRejectedValueOnce({code:"ECONNABORTED"});
-    await click("confirm-level-up");
-    expect(api.put).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[data-testid="open-level-up"]').disabled).toBe(true);
-    expect(container.textContent).toContain("Salvataggio non confermato");
+  it("shows a proposed evolution only on the chosen character and outside printable faces",async()=>{
+    proposeEvolution("sheet-test",{id:"proposal",cardId:"staff",cardName:"Bastone",characterId:typicalCharacter.id,characterName:typicalCharacter.name,stage:"Risvegliato",power:"Una luce.",event:"Santuario",at:Date.now(),state:"pending"});
+    await renderSheet(typicalCharacter);
+    const inbox=container.querySelector('[data-testid="evolution-inbox"]');
+    expect(inbox).not.toBeNull();
+    expect(inbox.textContent).toContain("EVOLVI CARTA");
+    expect(inbox.closest(".no-print")).not.toBeNull();
+  });
+
+  it("loads equipped source, displays dynamic AC and persists only base data and settings",async()=>{
+    const armor={id:"hide",type:"item",name:"Pelle",attributes:{},reference_ids:["ref_hide"]};
+    const record={id:"ref_hide",is_trusted:true,attributes:{tipo:"Armatura (cuoio borchiato)",stadi_evolutivi:{dormiente:["+1 CA"],risvegliato:["+2 CA al posto di +1"],esaltato:["+3 CA al posto di +2"]}}};
+    const character={...typicalCharacter,version:3,attributes:{...typicalCharacter.attributes,equipaggiamento_attivo:{armor:{card_id:armor.id,name:armor.name,type:armor.type}},effetti_equipaggiamento:{enabled:true,baseAc:12,attuned:[{id:armor.id,name:armor.name}],weapons:{}}}};
+    await renderSheet(character,{"/cards/hide":armor,"/library/ref_hide":record,"/cards":[armor]});
+    expect(api.get).toHaveBeenCalledWith("/library/ref_hide",expect.objectContaining({timeout:15000}));
+    expect(container.querySelector(".tf-sheet-a4 header").textContent).toContain("CA15In gioco");
+    await act(async()=>container.querySelector('[data-testid="equipment-play"] > button').click());
+    expect(container.querySelector('[data-testid="dynamic-ac"]').textContent).toBe("15");
+    await act(async()=>container.querySelector('button[aria-label="Armatura: Pelle"]').click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="RIPONI").click());
+    expect(container.querySelector('[data-testid="dynamic-ac"]').textContent).toBe("12");
+    api.put.mockResolvedValueOnce({data:{...character,version:4,attributes:{...character.attributes,equipaggiamento_attivo:{}}}});
+    await click("play-save");
+    expect(api.put).toHaveBeenCalledWith("/cards/"+character.id,{version:3,attributes:expect.objectContaining({classe_armatura:"14",equipaggiamento_attivo:{}})});
+  });
+
+  it("equip and put away immediately update AC without an activation step",async()=>{
+    const armor={id:"plates",type:"armor",name:"Armatura di piastre",attributes:{classe_armatura:"18"}};
+    const character={...typicalCharacter,version:3,attributes:{...typicalCharacter.attributes,equipaggiamento:[armor.name]}};
+    await renderSheet(character,{"/cards/plates":armor,"/cards":[armor]});
+    expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("14");
+    await act(async()=>container.querySelector('[data-testid="equipment-play"] > button').click());
+    expect(container.textContent).not.toContain("ATTIVA EFFETTI");
+    await act(async()=>container.querySelector('button[aria-label="Armatura: spazio libero"]').click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent.includes("Armatura di piastre")).click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="EQUIPAGGIA CARTA").click());
+    expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("18");
+    expect(container.querySelector(".tf-sheet-a4 header").textContent).toContain("CA18In gioco");
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="RIPONI").click());
+    expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("14");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("saves equipment before returning to the character card, keeping the base CA",async()=>{
+    const armor={id:"plates",type:"armor",name:"Armatura di piastre",attributes:{classe_armatura:"18"}};
+    const character={...typicalCharacter,version:3,attributes:{...typicalCharacter.attributes,equipaggiamento:[armor.name]}};
+    await renderSheet(character,{"/cards/plates":armor,"/cards":[armor]});
+    await act(async()=>container.querySelector('[data-testid="equipment-play"] > button').click());
+    await act(async()=>container.querySelector('button[aria-label="Armatura: spazio libero"]').click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent.includes("Armatura di piastre")).click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="EQUIPAGGIA CARTA").click());
+    const next={...character,version:4,attributes:{...character.attributes,equipaggiamento_attivo:{armor:{card_id:armor.id,name:armor.name,type:armor.type}}}};
+    api.put.mockResolvedValueOnce({data:next});
+    expect(container.querySelector('[data-testid="return-character-card"]').textContent).toContain("SALVA E TORNA ALLA CARTA");
+    await act(async()=>container.querySelector('[data-testid="return-character-card"]').click());
+    expect(api.put).toHaveBeenCalledWith("/cards/"+character.id,{version:3,attributes:expect.objectContaining({classe_armatura:"14",equipaggiamento_attivo:next.attributes.equipaggiamento_attivo})});
+    expect(container.querySelector('[data-testid="returned-card"]')).not.toBeNull();
   });
 
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
@@ -211,3 +301,5 @@ describe("CharacterSheet printable layout", () => {
     expect(css).toMatch(/\.tf-print-back-columns\s*\{[\s\S]*minmax\(0, 1\.15fr\) minmax\(0, \.85fr\) !important;/);
   });
 });
+
+

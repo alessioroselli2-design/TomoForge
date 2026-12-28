@@ -32,6 +32,7 @@ from services.cards import (
     rule_sources_for_card,
     save_card_versioned,
 )
+from services.reward_tokens import is_sealed_mystery
 from services.library import (
     card_response,
     private_reference_records,
@@ -147,6 +148,8 @@ async def update_card(card_id: str, body: CardUpdate, user: User = Depends(get_c
     card = await db.cards.find_one({"id": card_id, "user_id": user.user_id})
     if not card:
         raise HTTPException(status_code=404, detail="Carta non trovata")
+    if is_sealed_mystery(card):
+        raise HTTPException(409, "La carta è misteriosa: attendi la rivelazione del Master prima di modificarla")
     before_card = copy.deepcopy(card)
     updates = body.model_dump(exclude_none=True)
     expected_version = updates.pop("version")
@@ -269,6 +272,11 @@ async def character_level_up_preview(card_id: str, user: User = Depends(get_curr
     result = {"version": card.get("version", 0), "current": {}, "next": {}, "hit_die": None}
     name = normalize_reference_name(str(attributes.get("classe") or ""))
     if not name or any(attributes.get(key) for key in ("multiclasse", "multiclass", "classi_multiple", "livelli_classi")):
+        return result
+    # Do not silently use the 2014 table for a character explicitly using 2024
+    # rules. The player can still enter the level-up numbers manually.
+    editions = {str(ref.get("ruleset", "")).strip() for ref in card.get("source_refs") or [] if isinstance(ref, dict)}
+    if "2024" in editions or "2024" in str(attributes.get("regolamento") or ""):
         return result
     records = await private_reference_records(user.user_id, db=db, reference_types={"class"}, normalized_names={name})
     candidates = [r for r in records if r.get("reference_type") == "class"
@@ -572,3 +580,4 @@ async def create_linked_cards(
         raise
 
     return [card_response(card.model_dump()) for card in created]
+

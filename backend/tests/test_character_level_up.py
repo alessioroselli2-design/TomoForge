@@ -42,3 +42,25 @@ def test_level_up_preview_rejects_twentieth_level_and_falls_back_for_multiclass(
     result = asyncio.run(cards.character_level_up_preview("card-1", user, db))
     assert result["next"] == {}
     lookup.assert_not_called()
+
+
+def test_level_up_preview_never_infers_2014_slots_for_explicit_2024(monkeypatch):
+    character = {"type": "character", "version": 3, "attributes": {"livello": "5", "classe": "Druido", "regolamento": "D&D 5e 2024"}}
+    db = SimpleNamespace(cards=SimpleNamespace(find_one=AsyncMock(return_value=character)))
+    lookup = AsyncMock()
+    monkeypatch.setattr(cards, "private_reference_records", lookup)
+    result = asyncio.run(cards.character_level_up_preview("card-1", SimpleNamespace(user_id="owner"), db))
+    assert result["next"] == {}
+    lookup.assert_not_called()
+
+
+def test_level_up_preview_rejects_missing_or_unowned_card(monkeypatch):
+    find_one = AsyncMock(return_value=None)
+    db = SimpleNamespace(cards=SimpleNamespace(find_one=find_one))
+    lookup = AsyncMock()
+    monkeypatch.setattr(cards, "private_reference_records", lookup)
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(cards.character_level_up_preview("other-card", SimpleNamespace(user_id="owner"), db))
+    assert error.value.status_code == 404
+    find_one.assert_awaited_once_with({"id": "other-card", "user_id": "owner"})
+    lookup.assert_not_called()
