@@ -4,6 +4,7 @@ import { ArrowLeft, BookOpen, FileText, Loader2, Pencil, Printer, Sparkles } fro
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import Navbar from "@/components/Navbar";
+import useDynamicEquipment from "@/lib/useDynamicEquipment";
 import CharacterPlayPanel from "@/components/CharacterPlayPanel";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { Button } from "@/components/ui/button";
@@ -121,6 +122,8 @@ export default function CharacterSheet() {
   useEffect(()=>{if(manualPreview)manualPreviewRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[manualPreview]);
   const attributes = card?.attributes || {};
   const gameAttributes={...attributes,...(gameDraft||{})};
+  const dynamic=useDynamicEquipment(gameAttributes,card?.id);
+  const dynamicReady=dynamic.enabled&&dynamic.status==="ready";
   const gameDirty=gameDraft!==null;
   const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded;
   const savedCardId=card?.id;
@@ -306,7 +309,7 @@ export default function CharacterSheet() {
           </div>
         </div>
 
-        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
+        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dynamic={dynamic} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>
@@ -318,7 +321,7 @@ export default function CharacterSheet() {
             </div>
             <div className="grid grid-cols-3 divide-x divide-gold-deep/50 border border-gold-deep/50 bg-obsidian/55 text-center">
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">LIVELLO</p><p className="mt-1 font-heading text-2xl text-foreground">{level}</p></div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{attributes.classe_armatura || "—"}</p></div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{dynamic.enabled?(dynamicReady?(dynamic.ac??"—"):"—"):(attributes.classe_armatura || "—")}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{attributes.punti_ferita || "—"}</p></div>
             </div>
           </div>
@@ -328,8 +331,8 @@ export default function CharacterSheet() {
           {ABILITIES.map(([key, short, label]) => (
             <div key={key} className="border border-gold-deep/55 bg-card p-4 text-center">
               <p className="font-label text-[10px] tracking-[0.22em] text-gold">{short}</p>
-              <p className="mt-1 font-heading text-3xl text-foreground">{attributes[key] || "—"}</p>
-              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(attributes[key])} · {label}</p>
+              <p className="mt-1 font-heading text-3xl text-foreground">{dynamicReady?(dynamic.scores[key]??"—"):(attributes[key] || "—")}</p>
+              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(dynamicReady?dynamic.scores[key]:attributes[key])} · {label}</p>{dynamicReady&&dynamic.scores[key]!==null&&dynamic.scores[key]!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
             </div>
           ))}
         </div>
@@ -531,3 +534,4 @@ export default function CharacterSheet() {
     </div>
   );
 }
+

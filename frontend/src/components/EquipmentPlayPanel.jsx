@@ -1,4 +1,5 @@
 import React from "react";
+import DynamicEquipmentPanel from "@/components/DynamicEquipmentPanel";
 import { Shield, Sword, Swords, Hand, Gem, Package, ChevronDown, Plus, Search, X } from "lucide-react";
 import { CardFront } from "@/components/TradingCard";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ function QuickStats({card}){
  if(!values.length)return null;
  return <dl className="text-sm space-y-1 mt-2">{values.map(([k,v])=><div key={k} className="flex flex-wrap gap-x-2"><dt className="text-muted-foreground">{k}:</dt><dd className="break-words">{basicValue(v)}</dd></div>)}</dl>;
 }
-export default function EquipmentPlayPanel({attributes,disabled,onChange}){
+export default function EquipmentPlayPanel({attributes,disabled,onChange,dynamic}){
  const [open,setOpen]=React.useState(false),[status,setStatus]=React.useState("idle"),[cards,setCards]=React.useState([]),[attempt,setAttempt]=React.useState(0);
  const [slot,setSlot]=React.useState(null),[candidate,setCandidate]=React.useState(null),[choosing,setChoosing]=React.useState(false);
  const [showCard,setShowCard]=React.useState(false),[search,setSearch]=React.useState(""),[onlyOwned,setOnlyOwned]=React.useState(true),[limit,setLimit]=React.useState(12);
@@ -107,7 +108,9 @@ export default function EquipmentPlayPanel({attributes,disabled,onChange}){
      <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||(!owned&&!addToInventory)||(previous&&previous!==slot&&!move)} onClick={equip}>{current?"SOSTITUISCI CARTA":"EQUIPAGGIA CARTA"}</Button>
     </>}
    </div>}
-   <p className="text-xs text-muted-foreground">Gli spazi rapidi servono a organizzare le carte, non a limitare l’inventario. CA, danni, sintonia e regole di impugnatura restano sotto il tuo controllo. Salva la sessione per conservare l’equipaggiamento visuale.</p>
+   <DynamicEquipmentPanel dynamic={dynamic} disabled={blocked} onChange={onChange}/>
+   <p className="text-xs text-muted-foreground">Gli spazi rapidi organizzano le carte senza limitare l’inventario. Salva la sessione per conservare l’equipaggiamento visuale.</p>
   </div>}
  </section>;
 }
+

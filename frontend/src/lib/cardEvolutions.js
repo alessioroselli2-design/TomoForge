@@ -7,9 +7,12 @@ const timestamp=v=>Number.isSafeInteger(v)&&v>=0;
 const MAX_MANUAL_POWER=2400;
 const validSources=sources=>Array.isArray(sources)&&sources.length>0&&sources.length<=50&&sources.every(s=>s&&textOk(s.filename,300)&&Number.isSafeInteger(s.page)&&s.page>0&&(s.page_end===undefined||(Number.isSafeInteger(s.page_end)&&s.page_end>=s.page)));
 const validManual=m=>m&&idOk(m.referenceId)&&textOk(m.name,300)&&/^[a-f0-9]{64}$/.test(m.revision)&&validSources(m.sources)&&Number.isInteger(m.fromIndex)&&m.fromIndex>=0&&m.fromIndex<3&&m.index===m.fromIndex+1&&textOk(m.fromStage,50);
+export const dynamicEvolutionKinds={ac_bonus:"Bonus CA",weapon_bonus:"Bonus attacco e danni",for_min:"Forza minima",cos_min:"Costituzione minima"};
+export const validDynamicEvolution=e=>Boolean(e&&Object.hasOwn(dynamicEvolutionKinds,e.kind)&&Number.isInteger(e.value)&&(e.kind.endsWith("_min")?e.value>=1&&e.value<=30:e.value>=0&&e.value<=5));
+export const dynamicEvolutionLabel=e=>validDynamicEvolution(e)?dynamicEvolutionKinds[e.kind]+": "+(e.kind.endsWith("_bonus")?"+":"")+e.value:"";
 const validEntry=e=>e&&idOk(e.id)&&textOk(e.stage,50)&&textOk(e.event,300,false)&&timestamp(e.at)&&(
- e.mode==="official"?validManual(e.manual)&&textOk(e.power,MAX_MANUAL_POWER):
- (e.mode===undefined||e.mode==="custom")&&!e.manual&&textOk(e.power,180)
+ e.mode==="official"?validManual(e.manual)&&textOk(e.power,MAX_MANUAL_POWER)&&e.dynamicEffect===undefined:
+ (e.mode===undefined||e.mode==="custom")&&!e.manual&&textOk(e.power,180)&&(e.dynamicEffect===undefined||validDynamicEvolution(e.dynamicEffect))
 );
 export const evolutionModeLabel=entry=>entry?.mode==="official"?"Da manuale":"Personalizzata (Homebrew)";
 export const manualSourceLabel=source=>(source?.sources||[]).map(r=>r.filename+(r.page_end>r.page?" · pp. "+r.page+"–"+r.page_end:" · p. "+r.page)).join("; ");
@@ -46,7 +49,7 @@ export function evolutionUnits(card){
  const rows=[...evolutionHistory(card)].reverse();
  const official=rows.find(e=>e.mode==="official");
  // Earlier official stages are history, not separately stackable bonuses.
- const custom=rows.filter(e=>e.mode!=="official").map(e=>"Personalizzata · "+e.stage+": "+e.power);
+ const custom=rows.filter(e=>e.mode!=="official").map(e=>"Personalizzata · "+e.stage+": "+e.power+(e.dynamicEffect?" · "+dynamicEvolutionLabel(e.dynamicEffect):""));
  return [...(official?["Fase ufficiale: "+official.stage,official.power]:[]),...custom];
 }
 const key=owner=>"tomeforge:card-evolutions:v1:"+encodeURIComponent(owner);
@@ -92,7 +95,7 @@ export function evolutionPatch(card,proposal,progression){
  if(history.some(e=>e.id===proposal.id))return null;
  if(history.length>=MAX_EVOLUTIONS)throw Error("Questa carta ha raggiunto il limite di evoluzioni.");
  if(!Number.isSafeInteger(card.version)||card.version<0)throw Error("Versione della carta non disponibile.");
- let fields={mode:"custom",stage:proposal.stage,power:proposal.power};
+ let fields={mode:"custom",stage:proposal.stage,power:proposal.power,...(proposal.dynamicEffect?{dynamicEffect:proposal.dynamicEffect}:{})};
  if(proposal.mode==="official"){
   fields=officialProposalFields(card,progression,proposal.manual.fromIndex);
   if(fields.stage!==proposal.stage||fields.power!==proposal.power||JSON.stringify(fields.manual)!==JSON.stringify(proposal.manual))throw Error("La fonte della proposta non coincide più con il manuale. Chiedi al Master di inviarla di nuovo.");

@@ -1,0 +1,144 @@
+import {equipmentState,isEquipmentCard} from "./characterEquipment";
+import {evolutionHistory,linkedEvolutionReferences} from "./cardEvolutions";
+
+export const EFFECTS_KEY="effetti_equipaggiamento";
+const activeSlots=["armor","main","off","worn"];
+const norm=v=>typeof v==="string"?v.normalize("NFC").trim().toLowerCase():"";
+const int=(v,min,max)=>typeof v==="number"||typeof v==="string"&&/^\s*[+-]?\d+\s*$/.test(v)?(Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null):null;
+const mod=v=>v===null?null:Math.floor((v-10)/2);
+const abilityKeys=["for","des","cos","int","sag","car"];
+const stages=["dormiente","risvegliato","esaltato"];
+const baseWeapons={"frusta":["1d4","tagliente"],"lancia":["1d6","perforante"],"martello da guerra":["1d8","contundente"],"mazza":["1d6","contundente"],"mazza ferrata":["1d8","perforante"],"morning star":["1d8","perforante"],"piccone da guerra":["1d8","perforante"],"pugnale":["1d4","perforante"],"stocco":["1d8","perforante"]};
+const baseArmors={"cuoio borchiato":"12 + modificatore di Des"};
+const damageTypes=["acido","freddo","fuoco","fulmine","veleno","tuono","radioso","necrotico","psichico","forza","contundente","perforante","tagliente"];
+export function effectsConfig(attrs={}){
+ const c=attrs[EFFECTS_KEY];
+ if(!c||typeof c!=="object"||Array.isArray(c))return {enabled:false,baseAc:null,attuned:[],weapons:{}};
+ const attuned=Array.isArray(c.attuned)?c.attuned.filter(r=>r&&typeof r.id==="string"&&typeof r.name==="string"):[]; 
+ return {enabled:c.enabled===true,baseAc:int(c.baseAc,0,50),attuned:[...new Map(attuned.map(r=>[r.id,r])).values()].slice(0,3),weapons:c.weapons&&typeof c.weapons==="object"&&!Array.isArray(c.weapons)?c.weapons:{}};
+}
+export function activeEquipment(attrs){
+ const slots=equipmentState(attrs);return activeSlots.filter(s=>slots[s]).map(s=>({slot:s,...slots[s]}));
+}
+const formula=(value,dex)=>{
+ const v=norm(String(value??""));
+ const flat=int(v,0,30);
+ if(flat!==null)return flat;
+ const m=v.match(/^(\d+)\s*\+\s*(?:modificatore\s+(?:di\s+)?)?(?:des|destrezza)(?:\s*\(max\s*\+?(\d+)\))?$/i);
+ if(!m||dex===null)return null;
+ return Number(m[1])+Math.min(dex,m[2]===undefined?Infinity:Number(m[2]));
+};
+const parseShield=v=>{const m=norm(String(v??"")).match(/^\+(\d+)\s*(?:alla\s+ca|ca)?$/);return m?int(m[1],1,5):null;};
+const kindOf=(card,a)=>{
+ const t=norm(a.tipo),c=norm(a.categoria_armatura||a.categoria);
+ if(c==="scudo"||t==="scudo"||/^scudo\b/.test(norm(card.name)))return "shield";
+ if(card.type==="armor"||/^armatura\s*\(/.test(t))return "armor";
+ if(card.type==="weapon"||/^arma\s*\(/.test(t))return "weapon";
+ return "item";
+};
+const subtype=(a,prefix)=>norm(a.tipo).match(new RegExp("^"+prefix+"\\s*\\(([^)]+)\\)$"))?.[1];
+function staged(card,reference){
+ const raw=reference?.attributes?.stadi_evolutivi;
+ if(!raw){if(evolutionHistory(card,true).some(e=>e.mode==="official"))throw Error("Progressione non supportata dagli effetti automatici");return null;}
+ if(Object.keys(raw).length!==3||!stages.every(k=>Array.isArray(raw[k])&&raw[k].length&&raw[k].every(v=>typeof v==="string"&&v.trim())))throw Error("Fasi del manuale non riconosciute");
+ const current=[...evolutionHistory(card,true)].reverse().find(e=>e.mode==="official");
+ let index=0;
+ if(current){
+  index=current.manual.index;
+  if(current.manual.referenceId!==reference.id||!stages[index]||norm(current.stage)!==stages[index]||current.power!==raw[stages[index]].map(v=>v.trim()).join("; "))throw Error("Fase salvata non verificabile");
+ }
+ return {stage:stages[index],lines:stages.slice(0,index+1).flatMap(k=>raw[k])};
+}
+function stageEffects(lines){
+ let weaponBonus=0,armorBonus=0,forMin=null;
+ const resistances=new Set();
+ for(const line of lines.flatMap(line=>line.split(";"))){
+  const t=norm(line).replace(/[.!]$/,"");
+  // Deliberately match only explicit passive rules, never conditional damage or spell effects.
+  let m=t.match(/^(?:arma(?: magica)?\s+\+(\d)|\+(\d)\s+attacco\s*(?:\/|e)\s*dann[oi]|bonus arma\s+\+(\d))(?=$|,|\s+(?:e CD|e danni extra|e torna|al posto di)\b)/i);
+  if(m)weaponBonus=Number(m[1]||m[2]||m[3]);
+  m=t.match(/^\+(\d)\s*(?:alla\s+)?ca(?:\s*(?:\(al posto di \+\d\)|al posto di \+\d))?$/);
+  if(m)armorBonus=Number(m[1]);
+  m=t.match(/^forza diventa\s+(\d+)(?:\s*\(?se\s+(?:è\s+)?(?:più bassa|inferiore)\)?)$/);
+  if(m)forMin=int(m[1],1,30);
+  m=t.match(/^resistenza\s+(?:ai\s+|al\s+|a\s+)?(?:danni\s+(?:da\s+)?)?([a-zàèéìòù,\s]+?)(?:\s+(?:mentre impugni l'arma|finché porti l'arma))?$/);
+  if(m){
+   const parts=m[1].split(/,\s*|\s+e\s+/).map(s=>s.trim());
+   if(parts.every(s=>damageTypes.includes(s)))parts.forEach(s=>resistances.add(s));
+  }
+ }
+ return {weaponBonus,armorBonus,forMin,resistances:[...resistances]};
+}
+const proficiency=attrs=>int(attrs.bonus_competenza,1,9)??(int(attrs.livello,1,20)!==null?2+Math.floor((Number(attrs.livello)-1)/4):null);
+export const signed=v=>v===null?"—":v>=0?"+"+v:String(v);
+export function deriveEquipment(attrs={},loaded={},status="ready"){
+ const config=effectsConfig(attrs);
+ const scores=Object.fromEntries(abilityKeys.map(k=>[k,int(attrs[k],1,30)]));
+ const result={enabled:config.enabled,config,scores,ac:config.baseAc,rows:[],resistances:[],notices:[],status};
+ if(!config.enabled)return result;
+ if(status!=="ready")return {...result,ac:null};
+ let entries;
+ try{entries=activeEquipment(attrs);}catch(e){return {...result,ac:null,status:"error",notices:[e.message]};}
+ const armorRows=[],shieldRows=[];
+ for(const entry of entries){
+  const {card,reference}=loaded[entry.card_id]||{};
+  if(!isEquipmentCard(card)||card.id!==entry.card_id||card.type!==entry.type){result.notices.push(entry.name+": carta non disponibile");result.status="partial";continue;}
+  const refs=linkedEvolutionReferences(card);
+  const trusted=refs.length===1&&reference?.id===refs[0]&&reference.is_trusted===true;
+  // Linked cards require their authoritative record, not stale or generated display text.
+  if(refs.length&&!trusted){result.notices.push(card.name+": fonte non verificata");result.status="partial";continue;}
+  const a=trusted?reference.attributes||{}:card.attributes||{};
+  const kind=kindOf(card,a);
+  if((kind==="armor"&&entry.slot!=="armor")||(["weapon","shield"].includes(kind)&&!["main","off"].includes(entry.slot))||(kind==="item"&&entry.slot!=="worn")){result.notices.push(card.name+": sposta nello spazio adatto per attivare gli effetti");continue;}
+  let evolution=null,custom={};
+  try{if(trusted)evolution=staged(card,reference);for(const h of evolutionHistory(card,true))if(h.mode!=="official"&&h.dynamicEffect)custom[h.dynamicEffect.kind]=h.dynamicEffect.value;}catch(e){result.notices.push(card.name+": "+e.message);result.status="partial";continue;}
+  const requiresAttunement=Boolean(evolution)||Object.keys(custom).length>0||a.sintonia===true||Boolean(norm(a.sintonia)&&!["no","nessuna","non richiesta","non necessario","-","—"].includes(norm(a.sintonia)));
+  const attuned=config.attuned.some(r=>r.id===card.id);
+  const magicAllowed=(!requiresAttunement||attuned);
+  const row={...entry,name:card.name,kind,stage:evolution?.stage,requiresAttunement,attuned,weaponBonus:0,armorBonus:0};
+  if(magicAllowed){
+   if(trusted&&evolution)Object.assign(row,stageEffects(evolution.lines));
+   const structured=a.proprieta_e_effetti;
+   if(trusted&&structured&&typeof structured==="object"){
+    row.cosMin=int(structured.costituzione_impostata,1,30);
+    if(!evolution&&kind==="weapon")row.weaponBonus=int(structured.bonus_attacco_danno,1,3)??0;
+   }
+   if(custom.for_min!==undefined)row.forMin=custom.for_min;
+   if(custom.cos_min!==undefined)row.cosMin=custom.cos_min;
+   if(custom.weapon_bonus!==undefined&&kind==="weapon")row.weaponBonus=custom.weapon_bonus;
+   if(custom.ac_bonus!==undefined){
+    if(kind==="armor")row.armorBonus=custom.ac_bonus;
+    else if(kind==="item"||kind==="shield")row.extraAc=custom.ac_bonus;
+   }
+   for(const [key,floor] of [["for",row.forMin],["cos",row.cosMin]])if(floor!=null&&scores[key]!==null)scores[key]=Math.max(scores[key],floor);
+   result.resistances.push(...(row.resistances||[]));
+  }
+  if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
+  if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";
+  if(kind==="armor"){row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")];armorRows.push(row);}
+  if(kind==="shield"){row.shield=parseShield(a.classe_armatura);shieldRows.push(row);}
+  if(kind==="weapon"){
+   const base=baseWeapons[subtype(a,"arma")];
+   const raw=a.danno??base?.[0];
+   row.dice=typeof raw==="string"&&/^\d{1,2}d\d{1,2}$/i.test(raw.trim())?raw.trim():null;
+   row.damageType=a.tipo_danno??base?.[1];
+  }
+  result.rows.push(row);
+ }
+ const armor=armorRows[0];
+ if(armor){const ac=formula(armor.formula,mod(scores.des));armor.ac=ac===null?null:ac+armor.armorBonus;result.ac=armor.ac;if(ac===null)result.notices.push(armor.name+": formula CA da verificare");}
+ const shield=shieldRows[0];
+ if(shield){if(shield.shield===null){result.ac=null;result.notices.push(shield.name+": bonus scudo da verificare");}else if(result.ac!==null)result.ac+=shield.shield;}
+ if(result.ac!==null)result.ac+=result.rows.filter(r=>r.kind!=="shield"||r===shield).reduce((sum,r)=>sum+(r.extraAc||0),0);
+ if(shieldRows.length>1)result.notices.push("Un solo scudo contribuisce alla CA.");
+ for(const row of result.rows.filter(r=>r.kind==="weapon")){
+  const choice=config.weapons[row.card_id]||{},ability=["for","des"].includes(choice.ability)?choice.ability:null;
+  const bonus=ability?mod(scores[ability]):null,prof=choice.proficient===true?proficiency(attrs):choice.proficient===false?0:null;
+  row.attack=bonus!==null&&prof!==null?bonus+prof+row.weaponBonus:null;
+  row.damageBonus=bonus!==null?bonus+row.weaponBonus:null;
+ }
+ result.resistances=[...new Set(result.resistances)];
+ // Never present a partially loaded loadout as an authoritative numerical total.
+ if(result.status!=="ready"){result.ac=null;for(const row of result.rows){row.attack=null;row.damageBonus=null;}}
+ return result;
+}

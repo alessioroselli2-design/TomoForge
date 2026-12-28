@@ -19,7 +19,7 @@ function Counter({label,used,total,onChange,disabled}){
   <button type="button" aria-label={"Recupera "+label} disabled={disabled||used===0} onClick={()=>onChange(-1)} className="h-10 w-10 shrink-0 border border-gold-deep/60 text-gold disabled:opacity-30"><Plus className="mx-auto w-4 h-4"/></button>
  </div>;
 }
-export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId}){
+export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic}){
  const navigate=useNavigate(),location=useLocation();
  const [amount,setAmount]=React.useState("1");
  const [name,setName]=React.useState("");
@@ -35,7 +35,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  return <section data-testid="character-play" className="no-print mt-6 space-y-4 border border-gold-deep/65 bg-card/85 p-4 sm:p-6">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-label tracking-widest text-[10px] text-gold">MODALITÀ GIOCO</p><h2 className="font-heading text-2xl text-gold">Il tuo personaggio in sessione</h2></div><Swords className="w-7 h-7 text-gold" aria-hidden="true"/></div>
   <p className="text-sm text-muted-foreground">Usa i contatori durante il gioco e salva insieme tutte le modifiche. I valori massimi, la classe e le fonti della scheda non vengono cambiati.</p>
-  <CharacterEvolutionInbox key={"evolution:"+characterId} characterId={characterId} disabled={busy} onOpenCard={id=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/carta/"+encodeURIComponent(id));}}/>
+  <CharacterEvolutionInbox key={"evolution:"+characterId} characterId={characterId} disabled={busy} onApplied={dynamic?.refresh} onOpenCard={id=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/carta/"+encodeURIComponent(id));}}/>
   <CharacterRewardInbox key={characterId} characterId={characterId} disabled={busy} onOpenCard={id=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/carta/"+encodeURIComponent(id));}}/>
   <Button type="button" data-testid="receive-reward-character" variant="outline" className="w-full border-gold-deep/60 text-gold" disabled={busy} onClick={()=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/ricompense?from="+encodeURIComponent(location.pathname));}}><Gift className="w-4 h-4 mr-2"/> RICEVI TRAMITE LINK</Button>
   <div className="grid gap-3 sm:grid-cols-2">
@@ -60,7 +60,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    </div><p className="text-xs text-muted-foreground">I PF temporanei vengono sostituiti, non sommati.</p>
   </div>
   <LivingCardsPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange}/>
-  <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange}/>
+  <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Slot incantesimo</h3>
    {!slots.length&&<p className="text-sm text-muted-foreground">Nessuno slot configurato. Inseriscili in Modifica dati.</p>}

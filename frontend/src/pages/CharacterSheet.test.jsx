@@ -89,8 +89,9 @@ describe("CharacterSheet printable layout", () => {
     container.remove();
   });
 
-  const renderSheet = async (card) => {
+  const renderSheet = async (card,extra={}) => {
     api.get.mockImplementation((path) => {
+      if (Object.hasOwn(extra,path)) return Promise.resolve({data:extra[path]});
       if (path.startsWith("/cards/")) return Promise.resolve({ data: card });
       return Promise.resolve({ data: { records: [] } });
     });
@@ -191,6 +192,23 @@ describe("CharacterSheet printable layout", () => {
     expect(inbox).not.toBeNull();
     expect(inbox.textContent).toContain("EVOLVI CARTA");
     expect(inbox.closest(".no-print")).not.toBeNull();
+  });
+
+  it("loads equipped source, displays dynamic AC and persists only base data and settings",async()=>{
+    const armor={id:"hide",type:"item",name:"Pelle",attributes:{},reference_ids:["ref_hide"]};
+    const record={id:"ref_hide",is_trusted:true,attributes:{tipo:"Armatura (cuoio borchiato)",stadi_evolutivi:{dormiente:["+1 CA"],risvegliato:["+2 CA al posto di +1"],esaltato:["+3 CA al posto di +2"]}}};
+    const character={...typicalCharacter,version:3,attributes:{...typicalCharacter.attributes,equipaggiamento_attivo:{armor:{card_id:armor.id,name:armor.name,type:armor.type}},effetti_equipaggiamento:{enabled:true,baseAc:12,attuned:[{id:armor.id,name:armor.name}],weapons:{}}}};
+    await renderSheet(character,{"/cards/hide":armor,"/library/ref_hide":record,"/cards":[armor]});
+    expect(api.get).toHaveBeenCalledWith("/library/ref_hide",expect.objectContaining({timeout:15000}));
+    expect(container.querySelector(".tf-sheet-a4 header").textContent).toContain("CA15In gioco");
+    await act(async()=>container.querySelector('[data-testid="equipment-play"] > button').click());
+    expect(container.querySelector('[data-testid="dynamic-ac"]').textContent).toBe("15");
+    await act(async()=>container.querySelector('button[aria-label="Armatura: Pelle"]').click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="RIPONI").click());
+    expect(container.querySelector('[data-testid="dynamic-ac"]').textContent).toBe("12");
+    api.put.mockResolvedValueOnce({data:{...character,version:4,attributes:{...character.attributes,equipaggiamento_attivo:{}}}});
+    await click("play-save");
+    expect(api.put).toHaveBeenCalledWith("/cards/"+character.id,{version:3,attributes:expect.objectContaining({classe_armatura:"14",equipaggiamento_attivo:{}})});
   });
 
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
