@@ -1,3 +1,4 @@
+import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
 import { buildFrontBlueprint } from "@/lib/cardFrontBlueprint";
 import { getFrontStatIcon } from "@/lib/frontStatIcons";
 import { getClassPrimaryAbilityIcons } from "@/lib/classPrimaryAbilityIcons";
@@ -584,6 +585,7 @@ async function renderRawCardCanvas(element,card,frontLayers){
 }
 
 export async function renderCardCanvas(element,card,frontLayers){
+ card=await resolveCharacterPresentation(card);
  const canRender=frontLayers===undefined&&typeof document.createElement("canvas").getContext("2d")?.getImageData==="function";
  frontLayers=await resolveFrontLayers(card?.type,frontLayers,canRender);
  if(frontLayers && frontLayers.type!==card?.type)throw new Error("Master di prova incompatibile con la categoria");
@@ -933,6 +935,7 @@ const paginateSheetOverflow = (sections) => {
 };
 
 export async function renderCharacterSheetCanvases(card) {
+  card=await resolveCharacterPresentation(card);
   if (document.fonts?.ready) await document.fonts.ready;
   const { canvas, listSections } = await createCharacterSheetCanvas(card);
   const overflowSections = listSections.map((section) => {
@@ -967,3 +970,4 @@ export async function addCharacterSheetPdfPage(pdf, card) {
   pdf.addImage(sheet.toDataURL("image/png"), "PNG", 0, 0, 210, 297);
   return sheet;
 }
+

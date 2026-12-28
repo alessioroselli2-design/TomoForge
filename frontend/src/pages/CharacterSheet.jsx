@@ -193,9 +193,10 @@ export default function CharacterSheet() {
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
   const changeGame=patch=>{if(saveLock.current||gameConflict||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
-  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");}finally{saveLock.current=false;setGameSaving(false);}};
+  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");return true;}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");return false;}finally{saveLock.current=false;setGameSaving(false);}};
   const discardGame=()=>{if(!window.confirm("Annullare le modifiche non salvate della sessione?"))return;setGameDraft(null);};
   const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
+  const returnToCard=async()=>{if(gameSaving||gameConflict)return;if(gameDirty&&!(await saveGame()))return;navigate("/carta/"+id);};
   const leaveGame=path=>{if(gameSaving)return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
   const previewManualCompletion = async () => {
     if (gameLocked || manualReloadNeeded || manualLock.current) return;
@@ -296,8 +297,8 @@ export default function CharacterSheet() {
       <Navbar />
       <main data-testid="character-sheet" className="character-sheet-page mx-auto max-w-6xl px-4 py-8 sm:px-8">
         <div className="no-print flex flex-wrap items-center justify-between gap-3">
-          <button onClick={() => leaveGame(`/carta/${id}`)} className="flex items-center gap-1.5 font-label text-xs tracking-widest text-muted-foreground transition-colors hover:text-gold">
-            <ArrowLeft className="h-4 w-4" /> TORNA AL PERSONAGGIO
+          <button data-testid="return-character-card" disabled={gameSaving||gameConflict} onClick={returnToCard} className="flex items-center gap-1.5 font-label text-xs tracking-widest text-muted-foreground transition-colors hover:text-gold">
+            <ArrowLeft className="h-4 w-4" /> {gameDirty?"SALVA E TORNA ALLA CARTA":"TORNA AL PERSONAGGIO"}
           </button>
           <div className="flex flex-wrap gap-2">
             <Button disabled={gameSaving} onClick={() => leaveGame(`/carta/${id}/modifica`)} variant="outline" className="rounded-none border-gold-deep/50 bg-transparent font-label text-[11px] tracking-wide text-gold hover:bg-secondary">

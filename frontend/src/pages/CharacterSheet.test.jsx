@@ -101,6 +101,7 @@ describe("CharacterSheet printable layout", () => {
         <MemoryRouter initialEntries={[`/carta/${card.id}/scheda`]}>
           <Routes>
             <Route path="/carta/:id/scheda" element={<CharacterSheet />} />
+            <Route path="/carta/:id" element={<div data-testid="returned-card"/>}/>
           </Routes>
         </MemoryRouter>,
       );
@@ -226,6 +227,22 @@ describe("CharacterSheet printable layout", () => {
     await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="RIPONI").click());
     expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("14");
     expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("saves equipment before returning to the character card, keeping the base CA",async()=>{
+    const armor={id:"plates",type:"armor",name:"Armatura di piastre",attributes:{classe_armatura:"18"}};
+    const character={...typicalCharacter,version:3,attributes:{...typicalCharacter.attributes,equipaggiamento:[armor.name]}};
+    await renderSheet(character,{"/cards/plates":armor,"/cards":[armor]});
+    await act(async()=>container.querySelector('[data-testid="equipment-play"] > button').click());
+    await act(async()=>container.querySelector('button[aria-label="Armatura: spazio libero"]').click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent.includes("Armatura di piastre")).click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="EQUIPAGGIA CARTA").click());
+    const next={...character,version:4,attributes:{...character.attributes,equipaggiamento_attivo:{armor:{card_id:armor.id,name:armor.name,type:armor.type}}}};
+    api.put.mockResolvedValueOnce({data:next});
+    expect(container.querySelector('[data-testid="return-character-card"]').textContent).toContain("SALVA E TORNA ALLA CARTA");
+    await act(async()=>container.querySelector('[data-testid="return-character-card"]').click());
+    expect(api.put).toHaveBeenCalledWith("/cards/"+character.id,{version:3,attributes:expect.objectContaining({classe_armatura:"14",equipaggiamento_attivo:next.attributes.equipaggiamento_attivo})});
+    expect(container.querySelector('[data-testid="returned-card"]')).not.toBeNull();
   });
 
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
