@@ -13,9 +13,10 @@ const baseArmors={"cuoio borchiato":"12 + modificatore di Des"};
 const damageTypes=["acido","freddo","fuoco","fulmine","veleno","tuono","radioso","necrotico","psichico","forza","contundente","perforante","tagliente"];
 export function effectsConfig(attrs={}){
  const c=attrs[EFFECTS_KEY];
- if(!c||typeof c!=="object"||Array.isArray(c))return {enabled:false,baseAc:null,attuned:[],weapons:{}};
+ const savedBase=int(attrs.classe_armatura,0,50);
+ if(!c||typeof c!=="object"||Array.isArray(c))return {enabled:true,baseAc:savedBase,baseAcOverride:false,attuned:[],weapons:{}};
  const attuned=Array.isArray(c.attuned)?c.attuned.filter(r=>r&&typeof r.id==="string"&&typeof r.name==="string"):[]; 
- return {enabled:c.enabled===true,baseAc:int(c.baseAc,0,50),attuned:[...new Map(attuned.map(r=>[r.id,r])).values()].slice(0,3),weapons:c.weapons&&typeof c.weapons==="object"&&!Array.isArray(c.weapons)?c.weapons:{}};
+ return {enabled:true,baseAc:int(c.baseAc,0,50)??savedBase,baseAcOverride:int(c.baseAc,0,50)!==null,attuned:[...new Map(attuned.map(r=>[r.id,r])).values()].slice(0,3),weapons:c.weapons&&typeof c.weapons==="object"&&!Array.isArray(c.weapons)?c.weapons:{}};
 }
 export function activeEquipment(attrs){
  const slots=equipmentState(attrs);return activeSlots.filter(s=>slots[s]).map(s=>({slot:s,...slots[s]}));
@@ -69,6 +70,29 @@ function stageEffects(lines){
  }
  return {weaponBonus,armorBonus,forMin,resistances:[...resistances]};
 }
+// Use explicit weapon rules and saved proficiencies only; a choice always overrides automation.
+const ordinaryMelee=new Set(["randello","pugnale","randello pesante","ascia da mano","giavellotto","martello leggero","mazza","bastone ferrato","falcetto","lancia","ascia da battaglia","mazzafrusto","falcione","ascia bipenne","spadone","alabarda","lancia da cavaliere","spada lunga","maglio","mazza ferrata","stocco","scimitarra","spada corta","tridente","piccone da guerra","martello da guerra","frusta","morning star"]);
+const ordinaryRanged=new Set(["balestra leggera","dardo","arco corto","fionda","cerbottana","balestra a mano","balestra pesante","arco lungo","rete"]);
+const weaponProperties=a=>norm(Array.isArray(a.proprieta)?a.proprieta.join(", "):a.proprieta||a.proprieta_arma);
+function weaponAbility(card,a,scores){
+ const sub=subtype(a,"arma")||norm(card.name),prop=weaponProperties(a),category=norm(a.categoria_arma||a.categoria||a.tipo_arma);
+ const finesse=/\b(accurata|accuratezza|finesse)\b/.test(prop)||["frusta","pugnale","stocco","scimitarra","spada corta","dardo"].includes(sub);
+ if(finesse)return scores.for===null?"des":scores.des===null?"for":scores.des>=scores.for?"des":"for";
+ if(/\b(distanza|ranged)\b/.test(category)||ordinaryRanged.has(sub))return "des";
+ if(/\b(mischia|melee)\b/.test(category)||ordinaryMelee.has(sub))return "for";
+ return null;
+}
+function weaponProficiency(attrs,card,a){
+ const raw=attrs.competenze_armi;
+ const list=Array.isArray(raw)?raw:typeof raw==="string"?raw.split(/[,;\n]/):[];
+ const tokens=list.map(norm);
+ const category=norm(a.categoria_arma||a.categoria||a.tipo_arma);
+ const sub=subtype(a,"arma");
+ if(tokens.some(t=>t===norm(card.name)||t===sub||["tutte le armi","tutte"].includes(t)))return true;
+ if(tokens.some(t=>/\barmi semplici\b/.test(t))&&/\bsemplic[ei]\b/.test(category))return true;
+ if(tokens.some(t=>/\barmi (?:marziali|da guerra)\b/.test(t))&&/\b(marzial[ei]|da guerra)\b/.test(category))return true;
+ return null;
+}
 const proficiency=attrs=>int(attrs.bonus_competenza,1,9)??(int(attrs.livello,1,20)!==null?2+Math.floor((Number(attrs.livello)-1)/4):null);
 export const signed=v=>v===null?"—":v>=0?"+"+v:String(v);
 export function deriveEquipment(attrs={},loaded={},status="ready"){
@@ -92,7 +116,7 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   if((kind==="armor"&&entry.slot!=="armor")||(["weapon","shield"].includes(kind)&&!["main","off"].includes(entry.slot))||(kind==="item"&&entry.slot!=="worn")){result.notices.push(card.name+": sposta nello spazio adatto per attivare gli effetti");continue;}
   let evolution=null,custom={};
   try{if(trusted)evolution=staged(card,reference);for(const h of evolutionHistory(card,true))if(h.mode!=="official"&&h.dynamicEffect)custom[h.dynamicEffect.kind]=h.dynamicEffect.value;}catch(e){result.notices.push(card.name+": "+e.message);result.status="partial";continue;}
-  const requiresAttunement=Boolean(evolution)||Object.keys(custom).length>0||a.sintonia===true||Boolean(norm(a.sintonia)&&!["no","nessuna","non richiesta","non necessario","-","—"].includes(norm(a.sintonia)));
+  const requiresAttunement=Boolean(evolution)||a.sintonia===true||Boolean(norm(a.sintonia)&&!["no","nessuna","non richiesta","non necessario","-","—"].includes(norm(a.sintonia)));
   const attuned=config.attuned.some(r=>r.id===card.id);
   const magicAllowed=(!requiresAttunement||attuned);
   const row={...entry,name:card.name,kind,stage:evolution?.stage,requiresAttunement,attuned,weaponBonus:0,armorBonus:0};
@@ -118,6 +142,7 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   if(kind==="armor"){row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")];armorRows.push(row);}
   if(kind==="shield"){row.shield=parseShield(a.classe_armatura);shieldRows.push(row);}
   if(kind==="weapon"){
+   row.weaponAttributes=a;
    const base=baseWeapons[subtype(a,"arma")];
    const raw=a.danno??base?.[0];
    row.dice=typeof raw==="string"&&/^\d{1,2}d\d{1,2}$/i.test(raw.trim())?raw.trim():null;
@@ -132,10 +157,14 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
  if(result.ac!==null)result.ac+=result.rows.filter(r=>r.kind!=="shield"||r===shield).reduce((sum,r)=>sum+(r.extraAc||0),0);
  if(shieldRows.length>1)result.notices.push("Un solo scudo contribuisce alla CA.");
  for(const row of result.rows.filter(r=>r.kind==="weapon")){
-  const choice=config.weapons[row.card_id]||{},ability=["for","des"].includes(choice.ability)?choice.ability:null;
-  const bonus=ability?mod(scores[ability]):null,prof=choice.proficient===true?proficiency(attrs):choice.proficient===false?0:null;
+  const choice=config.weapons[row.card_id]||{},a=row.weaponAttributes||{};
+  const ability=["for","des"].includes(choice.ability)?choice.ability:weaponAbility(row,a,scores);
+  const knownProficiency=typeof choice.proficient==="boolean"?choice.proficient:weaponProficiency(attrs,row,a);
+  const bonus=ability?mod(scores[ability]):null,prof=knownProficiency===true?proficiency(attrs):knownProficiency===false?0:null;
+  row.ability=ability;row.proficient=knownProficiency;
   row.attack=bonus!==null&&prof!==null?bonus+prof+row.weaponBonus:null;
   row.damageBonus=bonus!==null?bonus+row.weaponBonus:null;
+  delete row.weaponAttributes;
  }
  result.resistances=[...new Set(result.resistances)];
  // Never present a partially loaded loadout as an authoritative numerical total.

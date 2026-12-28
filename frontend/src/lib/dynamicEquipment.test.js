@@ -61,5 +61,20 @@ test("custom numerical evolution uses latest value and preserves text-only histo
  const next={...evolved,attributes:evolutionPatch(evolved,{...row,id:"d",dynamicEffect:{kind:"ac_bonus",value:2}}).attributes};
  const a={...attrs,[EFFECTS_KEY]:{...attrs[EFFECTS_KEY],attuned:[{id:card.id,name:card.name}]},equipaggiamento_attivo:{worn:slot(card)}};
  expect(deriveEquipment(a,{ring:{card:next}}).ac).toBe(14);
+ expect(deriveEquipment({...a,[EFFECTS_KEY]:{...a[EFFECTS_KEY],attuned:[]}},{ring:{card:next}}).ac).toBe(14);
  expect(()=>evolutionPatch(card,{...row,dynamicEffect:{kind:"ac_bonus",value:99}})).toThrow();
+});
+test("equipment effects are automatic even on a previously unconfigured sheet",()=>{
+ const ordinary={id:"steel",type:"armor",name:"Armatura di piastre",attributes:{classe_armatura:"18"}};
+ const character={des:14,classe_armatura:"13",equipaggiamento_attivo:{armor:slot(ordinary)}};
+ expect(deriveEquipment(character,{steel:{card:ordinary}})).toMatchObject({enabled:true,ac:18});
+ expect(deriveEquipment({...character,equipaggiamento_attivo:{}},{}).ac).toBe(13);
+ // Earlier preview's disabled switch no longer prevents automatic calculation.
+ expect(deriveEquipment({...character,[EFFECTS_KEY]:{enabled:false}}, {steel:{card:ordinary}}).ac).toBe(18);
+});
+test("weapon uses known category and saved proficiencies automatically and can be overridden",()=>{
+ const sword={id:"sword",name:"Spada lunga",type:"weapon",attributes:{categoria:"Arma marziale da mischia",danno:"1d8",tipo_danno:"tagliente"}};
+ const a={for:16,des:12,livello:5,classe_armatura:14,competenze_armi:"Armi semplici, armi marziali",equipaggiamento_attivo:{main:slot(sword)}};
+ expect(deriveEquipment(a,{sword:{card:sword}}).rows[0]).toMatchObject({ability:"for",proficient:true,attack:6,damageBonus:3,dice:"1d8"});
+ expect(deriveEquipment({...a,competenze_armi:""}, {sword:{card:sword}}).rows[0]).toMatchObject({attack:null,damageBonus:3});
 });

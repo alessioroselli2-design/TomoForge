@@ -211,6 +211,23 @@ describe("CharacterSheet printable layout", () => {
     expect(api.put).toHaveBeenCalledWith("/cards/"+character.id,{version:3,attributes:expect.objectContaining({classe_armatura:"14",equipaggiamento_attivo:{}})});
   });
 
+  it("equip and put away immediately update AC without an activation step",async()=>{
+    const armor={id:"plates",type:"armor",name:"Armatura di piastre",attributes:{classe_armatura:"18"}};
+    const character={...typicalCharacter,version:3,attributes:{...typicalCharacter.attributes,equipaggiamento:[armor.name]}};
+    await renderSheet(character,{"/cards/plates":armor,"/cards":[armor]});
+    expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("14");
+    await act(async()=>container.querySelector('[data-testid="equipment-play"] > button').click());
+    expect(container.textContent).not.toContain("ATTIVA EFFETTI");
+    await act(async()=>container.querySelector('button[aria-label="Armatura: spazio libero"]').click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent.includes("Armatura di piastre")).click());
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="EQUIPAGGIA CARTA").click());
+    expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("18");
+    expect(container.querySelector(".tf-sheet-a4 header").textContent).toContain("CA18In gioco");
+    await act(async()=>Array.from(container.querySelectorAll("button")).find(b=>b.textContent==="RIPONI").click());
+    expect(container.querySelector('[data-testid="equipment-ca"]').textContent).toBe("14");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it("locks the native print layout to a marginless two-face A4 geometry", () => {
     const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
 

@@ -321,7 +321,7 @@ export default function CharacterSheet() {
             </div>
             <div className="grid grid-cols-3 divide-x divide-gold-deep/50 border border-gold-deep/50 bg-obsidian/55 text-center">
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">LIVELLO</p><p className="mt-1 font-heading text-2xl text-foreground">{level}</p></div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{dynamic.enabled?(dynamicReady?(dynamic.ac??"—"):"—"):(attributes.classe_armatura || "—")}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{dynamic.enabled?(dynamicReady?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura || "—")}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{attributes.punti_ferita || "—"}</p></div>
             </div>
           </div>
@@ -331,8 +331,8 @@ export default function CharacterSheet() {
           {ABILITIES.map(([key, short, label]) => (
             <div key={key} className="border border-gold-deep/55 bg-card p-4 text-center">
               <p className="font-label text-[10px] tracking-[0.22em] text-gold">{short}</p>
-              <p className="mt-1 font-heading text-3xl text-foreground">{dynamicReady?(dynamic.scores[key]??"—"):(attributes[key] || "—")}</p>
-              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(dynamicReady?dynamic.scores[key]:attributes[key])} · {label}</p>{dynamicReady&&dynamic.scores[key]!==null&&dynamic.scores[key]!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
+              <p className="mt-1 font-heading text-3xl text-foreground">{dynamicReady?(dynamic.scores[key]??attributes[key]??"—"):(attributes[key] || "—")}</p>
+              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(dynamicReady?(dynamic.scores[key]??attributes[key]):attributes[key])} · {label}</p>{dynamicReady&&dynamic.scores[key]!==null&&dynamic.scores[key]!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
             </div>
           ))}
         </div>
