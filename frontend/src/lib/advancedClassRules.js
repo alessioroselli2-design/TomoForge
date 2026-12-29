@@ -1,0 +1,165 @@
+// Explicit 2014 rules; all level gates use the level of the relevant class.
+// A player records facts of an event, never whether a rule is applicable.
+import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
+import {gameNumber,changeVitals} from "./characterPlay";
+import {actionBlock,consumeTurnAction} from "./turnActions";
+import {normalizeRuleName as norm} from "./transformationState";
+
+const cls=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.edition==="2014");
+export const classLevel=(a,id,refs=[])=>cls(a,id,refs)?.level??0;
+const score=(a,k)=>gameNumber(a[k],30);
+const mod=(a,k)=>{const s=score(a,k);return s===null?null:Math.floor((s-10)/2);};
+const sign=n=>n>=0?"+"+n:String(n);
+const any=(a,ids,level,refs)=>ids.some(id=>classLevel(a,id,refs)>=level);
+export const hasEvasion=(a,refs=[])=>any(a,["rogue","monk"],7,refs);
+export const hasUncannyDodge=(a,refs=[])=>classLevel(a,"rogue",refs)>=5;
+export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
+export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
+export function damageReactionOptions(a,kind,refs=[]){
+ if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
+ return [...(kind==="visible-hit"&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[])];
+}
+export function canResolveDamage(a,refs=[],dynamic){
+ try{return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+}
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction=""}={},refs=[],dynamic){
+ const raw=gameNumber(amount);
+ if(raw===null||!["other","visible-hit","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ let damage=raw;const effects=[];
+ // For dexterity save events, enter the full, unreduced damage. Evasion
+ // replaces the ordinary half-on-success rule, rather than halving twice.
+ if(kind.startsWith("dex-")){
+  const evasion=hasEvasion(a,refs);
+  if(evasion){damage=kind==="dex-success"?0:Math.floor(damage/2);effects.push("Evasione");}
+  else if(kind==="dex-success"){damage=Math.floor(damage/2);effects.push("TS riuscito");}
+ }
+ let turn={};
+ if(reaction){
+  const valid=damageReactionOptions(a,kind,refs).find(r=>r.key===reaction);
+  if(!valid)throw Error("Questa reazione non è disponibile per il danno registrato.");
+  turn=consumeTurnAction(a,"reaction");
+  damage=reaction==="dodge"?Math.floor(damage/2):Math.max(0,damage-5*classLevel(a,"monk",refs));
+  effects.push(valid.label);
+ }
+ // Use only exact damage types. Multiple resistances never stack.
+ const res=Array.isArray(a.resistenze)?a.resistenze:typeof a.resistenze==="string"?a.resistenze.split(/[,;\n]/):[];
+ const resistances=[...res.filter(r=>typeof r==="string"),...(dynamic?.status==="ready"?dynamic.resistances||[]:[])].map(norm);
+ const rage=Boolean(classState(a).active.rage);
+ if(type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
+  damage=Math.floor(damage/2);effects.push("Resistenza");
+ }
+ const patch={...turn,...(damage?changeVitals({...a,...turn},"damage",damage):{})};
+ return {patch,damage,effects};
+}
+// Only a small set of factual, independent numeric effects is surfaced here.
+// It does not silently overwrite a hand-entered ability, AC or prepared list.
+export function passiveClassRules(a,refs=[]){
+ const rows=[],put=(id,level,name,value)=>rows.push({id,level,name,value});
+ for(const c of gameClassContexts(a,refs).filter(c=>c.edition==="2014")){
+  const l=c.level,id=c.id,sub=c.sub,ability=k=>mod(a,k);
+  if(id==="barbarian"){
+   if(l>=5)put(id,5,"Movimento Veloce","+3 m quando non indossa armatura pesante");
+   if(l>=9)put(id,9,"Critico Brutale","+"+(l>=17?3:l>=13?2:1)+" dadi dell’arma in mischia");
+   if(l>=7)put(id,7,"Istinto Ferino","Vantaggio all’iniziativa");
+  }
+  if(id==="bard"&&l>=2)put(id,2,"Factotum","+"+Math.floor((2+Math.floor((Number(a.livello)-1)/4))/2)+" alle prove senza competenza");
+  if(id==="cleric"&&l>=5)put(id,5,"Distruggere Non Morti","GS ≤ "+(l>=17?"4":l>=14?"3":l>=11?"2":l>=8?"1":"1/2"));
+  if(id==="druid"&&l>=18)put(id,18,"Incantesimi Bestiali","Componenti verbali e somatiche in Forma Selvatica; materiali esclusi");
+  if(id==="fighter"&&l>=3&&["campione","champion"].includes(sub))put(id,3,"Intervallo critico",""+(l>=15?18:19)+"–20 con attacchi con arma");
+  if(id==="monk"){
+   const movement=l>=18?9:l>=14?7.5:l>=10?6:l>=6?4.5:3;
+   if(l>=2)put(id,2,"Movimento senza Armatura","+"+movement+" m senza armatura né scudo");
+   if(l>=4)put(id,4,"Lentezza di Caduta","Riduzione "+(5*l)+" PF · reazione");
+   if(l>=7)put(id,7,"Evasione","TS DES: nessun danno se riuscito; metà se fallito");
+   if(l>=14)put(id,14,"Anima Adamantina","Competenza in tutti i tiri salvezza");
+  }
+  if(id==="paladin"){
+   if(l>=6&&ability("car")!==null)put(id,6,"Aura di Protezione",sign(Math.max(1,ability("car")))+" ai TS · "+(l>=18?9:3)+" m se cosciente");
+   if(l>=10)put(id,10,"Aura di Coraggio","Immunità alla paura · "+(l>=18?9:3)+" m se cosciente");
+   if(l>=11)put(id,11,"Punizione Divina Migliorata","+1d8 radioso sui colpi con arma da mischia");
+  }
+  if(id==="ranger"&&l>=8)put(id,8,"Andatura sul Territorio","Terreno difficile non magico: nessuna penalità al movimento");
+  if(id==="rogue"){
+   if(l>=5)put(id,5,"Schivata Prodigiosa","Dimezza il danno di un attacco di un aggressore visibile · reazione");
+   if(l>=7)put(id,7,"Evasione","TS DES: nessun danno se riuscito; metà se fallito");
+   if(l>=11)put(id,11,"Dote Affidabile","Minimo 10 sul d20 nelle prove con competenza");
+   if(l>=14)put(id,14,"Percezione Cieca","Creature nascoste/invisibili entro 3 m se puoi udire");
+  }
+  if(id==="sorcerer"&&l>=3)put(id,3,"Metamagia",metamagicLimit(a,refs)+" opzioni conosciute");
+  if(id==="warlock"&&l>=2)put(id,2,"Suppliche Occulte",(l>=18?8:l>=15?7:l>=12?6:l>=9?5:l>=7?4:l>=5?3:2)+" suppliche conosciute");
+  if(id==="wizard"&&l>=18)put(id,18,"Maestria negli Incantesimi","Un incantesimo di 1° e uno di 2° selezionati");
+  if(id==="artificer"&&l>=10)put(id,10,"Esperto di Oggetti Magici","Massimo "+(l>=18?6:l>=14?5:4)+" oggetti in sintonia");
+ }
+ return rows;
+}
+export function criticalThreshold(a,refs=[]){
+ const fighter=cls(a,"fighter",refs);
+ return fighter?.level>=3&&["campione","champion"].includes(fighter.sub)?fighter.level>=15?18:19:20;
+}
+export function metamagicLimit(a,refs=[]){const l=classLevel(a,"sorcerer",refs);return l>=17?4:l>=10?3:l>=3?2:0;}
+export const metamagicDefinitions=[
+ {id:"quickened",name:"Incantesimo Rapido",cost:2},
+ {id:"extended",name:"Incantesimo Esteso",cost:1},
+ {id:"subtle",name:"Incantesimo Celato",cost:1},
+ {id:"distant",name:"Incantesimo Distante",cost:1},
+ {id:"careful",name:"Incantesimo Preciso",cost:1},
+ {id:"heightened",name:"Incantesimo Intensificato",cost:3},
+ {id:"empowered",name:"Incantesimo Potenziato",cost:1},
+ {id:"twinned",name:"Incantesimo Gemellato",cost:null},
+];
+export function knownMetamagic(a,refs=[]){
+ if(!metamagicLimit(a,refs))return [];
+ const saved=a.metamagia_conosciuta??[];
+ if(!Array.isArray(saved)||new Set(saved).size!==saved.length||saved.some(id=>!metamagicDefinitions.some(d=>d.id===id)))throw Error("Metamagia salvata non riconosciuta.");
+ return saved.slice(0,metamagicLimit(a,refs));
+}
+export function learnMetamagic(a,id,refs=[]){
+ const selected=knownMetamagic(a,refs);
+ if(!metamagicDefinitions.some(d=>d.id===id)||selected.includes(id))throw Error("Opzione di Metamagia non valida.");
+ if(selected.length>=metamagicLimit(a,refs))throw Error("Hai già appreso tutte le opzioni disponibili.");
+ return {metamagia_conosciuta:[...selected,id]};
+}
+const pos=(a,keys)=>keys.map(k=>a[k]).find(x=>typeof x==="string"&&x.trim()&&!/^[-—–]+$/.test(x.trim()));
+const saveType=a=>Boolean(pos(a,["tiro_salvezza","ts","saving_throw","tiri_salvezza"])||a.richiede_tiro_salvezza===true);
+const isDamage=a=>Boolean(pos(a,["danno","damage"])||a.infligge_danno===true);
+export function metamagicSpellModifier(a,card,time,rules,level,options={}){
+ const chosen=options.metamagic||"",empowered=options.empowered===true,refs=options.sourceRefs||[];
+ if(!chosen&&!empowered)return {time,rules,patch:{},note:""};
+ if(!metamagicLimit(a,refs)||options.arcanum||options.specialCast||options.invocation)throw Error("Metamagia non disponibile per questo lancio.");
+ const ids=[...(chosen?[chosen]:[]),...(empowered&&chosen!=="empowered"?["empowered"]:[])];
+ if(ids.some(id=>!knownMetamagic(a,refs).includes(id)))throw Error("Questa Metamagia non è conosciuta.");
+ const f=classFeatures(a,refs).find(r=>r.id==="sorcery");
+ if(!f)throw Error("Punti stregoneria non disponibili.");
+ let total=0,note=[],nextTime=time,nextRules=rules;
+ const fields=card?.attributes||{},charisma=Math.max(1,mod(a,"car")??1);
+ for(const id of ids){
+  const d=metamagicDefinitions.find(r=>r.id===id);
+  if(!d)throw Error("Metamagia sconosciuta.");
+  if(id==="quickened"){
+   if(time.kind!=="action")throw Error("Incantesimo Rapido richiede un tempo di lancio di un’azione.");
+   nextTime={...time,kind:"bonus"};note.push("Tempo di lancio: azione bonus");
+  }else if(id==="extended"){
+   if(rules.mode!=="rounds"||rules.rounds<10)throw Error("Incantesimo Esteso richiede durata di almeno un minuto.");
+   nextRules={...rules,rounds:Math.min(14400,rules.rounds*2),duration:rules.duration+" · durata estesa"};note.push("Durata estesa");
+  }else if(id==="subtle")note.push("Senza componenti verbali e somatiche");
+  else if(id==="distant"){
+   const range=norm(pos(fields,["gittata","range"])||"");
+   if(["contatto","tocco","touch"].includes(range))note.push("Gittata: 9 m");
+   else {const m=range.match(/^(\d+(?:[.,]\d+)?)\s*(m|metri|ft|piedi)(?:\s|$)/);if(!m||Number(m[1].replace(",","."))<(m[2]==="m"||m[2]==="metri"?1.5:5))throw Error("Gittata numerica compatibile non verificabile.");note.push("Gittata: "+(2*Number(m[1].replace(",",".")))+" "+m[2]);}
+  }else if(id==="careful"||id==="heightened"){
+   if(!saveType(fields))throw Error("Il tiro salvezza non è indicato nei dati strutturati dell’incantesimo.");
+   note.push(id==="careful"?"Fino a "+charisma+" creature scelte superano il TS":"Una creatura scelta ha svantaggio al primo TS");
+  }else if(id==="empowered"){
+   if(!isDamage(fields))throw Error("Il danno non è indicato nei dati strutturati dell’incantesimo.");
+   note.push("Ritira fino a "+charisma+" dadi di danno; usa i nuovi risultati");
+  }else if(id==="twinned"){
+   const raw=fields.bersagli_massimi??fields.max_targets,range=norm(pos(fields,["gittata","range"])||"");
+   const slotLevel=options.slotLevel??level;
+   if(Number(raw)!==1||!range||["incantatore","personale","self"].some(x=>range.startsWith(x))||slotLevel>level&&fields.bersagli_aumento_slot!==false||fields.bersagli_solo_creature!==true)throw Error("Bersaglio singolo, creatura e gittata non verificati a questo livello.");
+   note.push("Seconda creatura bersaglio");
+  }
+  total+=d.cost??Math.max(1,options.slotLevel??level);
+ }
+ if(featurePool(a,f).available<total)throw Error("Punti stregoneria insufficienti.");
+ return {time:nextTime,rules:nextRules,patch:adjustClassPool(a,f,total),note:note.join(" · ")};
+}

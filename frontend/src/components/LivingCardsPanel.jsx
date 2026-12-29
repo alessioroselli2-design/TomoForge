@@ -1,3 +1,5 @@
+import {invocationSpell,invocationEffect} from "@/lib/warlockInvocations";
+import {knownMetamagic,metamagicDefinitions,metamagicSpellModifier} from "@/lib/advancedClassRules";
 import {arcanumFeature} from "@/lib/classFeatures";
 import React from "react";
 import { BookOpen, Sparkles, Hourglass, Shield, X, ChevronDown } from "lucide-react";
@@ -51,25 +53,27 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
   setSelected(card);setShowCard(false);setForm(blank);
  };
  const apply=(fn,success)=>{if(disabled||error)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);if(success)toast.success(success);return true;}catch(e){toast.error(e.message);return false;}};
- const cast=(special=false,arcanum=false)=>{
-  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,arcanum,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
+ const cast=(special=false,arcanum=false,invocation=false)=>{
+  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,arcanum,invocation,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
    chooseView("effects");
   }
  };
  const add=()=>{if(apply(a=>addCondition(a,{...form,id:newId(),name:condition==="custom"?custom:condition}),"Condizione aggiunta"))chooseView("effects");};
- const visible=(demoCards??cards).filter(c=>(!onlyKnown||knownSpell(attributes,c))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const visible=(demoCards??cards).filter(c=>(!onlyKnown||knownSpell(attributes,c)||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
  const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected);
  const counters=gameSlots(attributes),summary=gameSlotSummary(attributes);
  const slotChoices=Array.from(slots.reduce((map,row)=>{const key=row.level+":"+(row.pact?"pact":"ordinary");const entry=map.get(key);if(entry)entry.available+=row.total-row.used;else map.set(key,{...row,available:row.total-row.used});return map;},new Map()).values());
  const blocked=disabled||Boolean(error);
  const time=spellCastingTime(selected);
- const arcanum=arcanumFeature(attributes,level,sourceRefs);
- let castingBlock="",specialBlock="",arcBlock="",turn=null;
+ const arcanum=arcanumFeature(attributes,level,sourceRefs),invocation=invocationSpell(attributes,selected,sourceRefs),invNote=invocationEffect(attributes,selected,sourceRefs);
+ let learned=[],metaPreview=null,metaError="";try{learned=knownMetamagic(attributes,sourceRefs);if(selected&&(form.metamagic||form.empowered))metaPreview=metamagicSpellModifier(attributes,selected,time,rules,level,{...form,sourceRefs,slotLevel:slots.find(r=>String(r.index)===form.slot)?.level??slots[0]?.level??level});}catch(e){metaError=e.message;}
+ let castingBlock="",specialBlock="",arcBlock="",invBlock="",turn=null;
  try{
   turn=turnState(attributes);
-  castingBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside});
-  specialBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside,slot:"free",specialCast:true});
-  if(arcanum)arcBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside,arcanum:true});
+  castingBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,reactionOutside:form.reactionOutside});
+  specialBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,reactionOutside:form.reactionOutside,slot:"free",specialCast:true});
+  if(invocation)invBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,invocation:true});
+  if(arcanum)arcBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,reactionOutside:form.reactionOutside,arcanum:true});
  }catch(e){castingBlock=specialBlock=arcBlock=e.message;}
 
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
@@ -108,10 +112,11 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
     <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{time.label&&<p className="text-sm mt-2">Lancio: {time.label}</p>}{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
     {demoCards===undefined&&<Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>}
     {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
-    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
+    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared&&!invocation?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
      {level>0&&slotChoices.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slotChoices[0].level}{slotChoices[0].pact?" del Patto":""}.</p>}
      {level>0&&slotChoices.length>1&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slotChoices.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level}{s.pact?" · Patto":""} · {s.available} disponibili</option>)}</select></label>}
      {time.kind==="reaction"&&<label className="block text-sm text-gold">Momento della reazione<select aria-label="Momento della reazione" className={field} disabled={blocked} value={form.reactionOutside?"outside":"own"} onChange={e=>patchForm({reactionOutside:e.target.value==="outside"})}><option value="outside">Nel turno di un altro personaggio</option><option value="own">Nel mio turno</option></select></label>}
+     {learned.length>0&&<div className="space-y-2 border border-gold-deep/40 p-2"><label className="block text-sm text-gold">Metamagia<select data-testid="spell-metamagic" className={field} disabled={blocked} value={form.metamagic??""} onChange={e=>patchForm({metamagic:e.target.value,empowered:false})}><option value="">Lancio normale</option>{metamagicDefinitions.filter(d=>learned.includes(d.id)).map(d=><option key={d.id} value={d.id}>{d.name} · {d.cost??"livello dello slot (min. 1)"} punti</option>)}</select></label>{learned.includes("empowered")&&form.metamagic&&form.metamagic!=="empowered"&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.empowered)} onChange={e=>patchForm({empowered:e.target.checked})}/> Aggiungi Incantesimo Potenziato (1 punto)</label>}{metaPreview?.note&&<p className="text-sm text-gold">{metaPreview.note}</p>}{metaError&&<p className="text-xs text-amber-200">{metaError}</p>}</div>}
      {castingBlock&&<p role="alert" className="text-sm text-amber-200">{castingBlock}</p>}
      {rules.concentration&&concentration&&<Button type="button" variant="outline" disabled={blocked} onClick={()=>apply(a=>endEffect(a,concentration.id),"Concentrazione terminata")}>TERMINA CONCENTRAZIONE</Button>}
      {turn&&castingBlock&&!rules.concentration&&time.kind!=="reaction"&&turn[time.kind]&&<p className="text-xs text-muted-foreground">Attendi il tuo turno successivo.</p>}
@@ -120,7 +125,9 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
      {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.</p>}
 
      <details><summary className="cursor-pointer text-sm text-muted-foreground">Nota (facoltativa)</summary><input className={field} maxLength={300} disabled={blocked} value={form.note} onChange={e=>patchForm({note:e.target.value})} placeholder="Bersaglio o promemoria"/></details>
-     {arcanum&&<><Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(arcBlock)} onClick={()=>cast(false,true)}>LANCIA ARCANUM MISTICO</Button>{arcBlock&&<p className="text-sm text-amber-200">{arcBlock}</p>}</>}{(!arcanum||Array.isArray(attributes.livelli_classi)&&slots.length>0)&&<Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>LANCIA INCANTESIMO</Button>}
+     {invNote&&<p className="text-sm text-gold">{invNote}</p>}
+     {invocation&&<><Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(invBlock)} onClick={()=>cast(false,false,true)}>LANCIA CON {invocation.name.toUpperCase()} (SENZA SLOT)</Button>{invBlock&&<p className="text-sm text-amber-200">{invBlock}</p>}</>}
+     {arcanum&&<><Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(arcBlock)} onClick={()=>cast(false,true)}>LANCIA ARCANUM MISTICO</Button>{arcBlock&&<p className="text-sm text-amber-200">{arcBlock}</p>}</>}{prepared&&(!arcanum||Array.isArray(attributes.livelli_classi)&&slots.length>0)&&<Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>LANCIA INCANTESIMO</Button>}
      {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked||Boolean(specialBlock)} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
     </>}
    </div>}

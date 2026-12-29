@@ -39,3 +39,11 @@ def test_verified_infusions_and_replica_tables_project_eligibility_only():
     assert {r["name"] for r in rows["replicas"]} == {"Borsa conservante", "Bacchetta dei segreti"}
     assert "full_text" not in rows["replicas"][0]
     assert class_play_catalog([weapon], "2024")["infusions"] == []
+
+
+def test_verified_supported_talents_and_invocations():
+    feat = base("Robusto", "feat", {})
+    invocation = base("Armatura delle Ombre", "class_feature", {})
+    catalog = class_play_catalog([feat, invocation, base("Sconosciuto", "feat", {})], "2014")
+    assert [r["name"] for r in catalog["feats"]] == ["Robusto"]
+    assert [r["key"] for r in catalog["invocations"]] == ["armor"]

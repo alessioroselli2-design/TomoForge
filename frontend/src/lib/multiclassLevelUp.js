@@ -1,3 +1,4 @@
+import {abilityAdvancePatch} from "./abilityAdvance";
 import {gameNumber,gameVitals} from "./characterPlay";
 import {classContext,gameClassContexts,hasMulticlass,CLASS_NAMES,multiclassComposition,multiclassPrerequisiteErrors,classHitDie,classSlots,subclassUnlock,normalizeClassResources} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -64,7 +65,7 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  Object.assign(patch,{punti_ferita:String(hp.max+gain),pf_attuali:String(hp.current>0?hp.current+gain:0)});
  patch.slot_incantesimi=verifiedProgressionSlots(attrs,{...attrs,...patch},refs);
  Object.assign(patch,normalizeClassResources({...attrs,...patch},refs));
- return patch;
+ return abilityAdvancePatch(attrs,patch,{name:option.name,level:option.level,choice:choices.asi,catalog});
 }
 export function advancementFeatures(catalog,option,subclass){
  if(!option||catalog?.edition!=="2014")return [];

@@ -1,3 +1,6 @@
+import {actionBlock,consumeTurnAction} from "./turnActions";
+import {gameNumber} from "./characterPlay";
+import {classIncapacitated} from "./classFeatures";
 import {gameClassContexts,classState} from "./classFeatures";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -13,6 +16,7 @@ export function infusionState(attrs){
  if(s.version!==1||!Array.isArray(s.known)||!Array.isArray(s.active)||s.known.length>24||s.active.length>10||new Set(s.known).size!==s.known.length||!s.known.every(text)||!Number.isInteger(s.replacedAt)||s.active.some(r=>!r||!text(r.key)||!text(r.target)||!text(r.name)||!text(r.item)||!s.known.includes(r.key))||new Set(s.active.map(r=>r.target)).size!==s.active.length||new Set(s.active.map(r=>r.key)).size!==s.active.length)throw Error("Infusioni salvate non riconosciute.");
  return s;
 }
+const chargeCap={"anello ricarica incantesimi":1,"arma splendente":4,"armatura della forza magica":6,"mente acuta":4,"scudo repellente":4};
 const patch=s=>({infusioni_artefice:s});
 function replicaMaterial(name){
  const n=norm(name);
@@ -83,10 +87,71 @@ export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[]){
  const active=s.active.filter(r=>r.key!==key);
  // When the maximum is exceeded the oldest infusion ends.
  while(active.length>=limits.active)active.shift();
- const item={key,target:targetId,name:option.name,item:target.name,attune:option.attune===true,...(option.key==="armatura resistente"?{resistance:choice}:{})};
+ const item={key,target:targetId,name:option.name,item:target.name,attune:option.attune===true,...(chargeCap[key]?{charges:chargeCap[key]}:{}),...(option.key==="armatura resistente"?{resistance:choice}:{})};
  return patch({...s,active:[...active,item]});
 }
 export function infusionBonus(row,attrs,refs=[]){
  const l=artificerLevel(attrs,refs),enhancement=l>=10?2:1;
  return ["arma migliorata","difesa potenziata","focus arcano potenziato"].includes(row.key)?enhancement:["arma splendente","colpo ripetuto","ritorno dell arma","scudo repellente"].includes(row.key)?1:0;
+}
+
+export function attunementCapacity(attrs,refs=[]){const l=artificerLevel(attrs,refs);return l>=18?6:l>=14?5:l>=10?4:3;}
+export function infusionAttunedCount(attrs){try{return infusionState(attrs).active.filter(r=>r.attune&&r.attuned===true).length;}catch{return 0;}}
+export function attuneInfusion(attrs,key,enable,refs=[]){
+ const s=infusionState(attrs),row=s.active.find(r=>r.key===key);
+ if(!row?.attune)throw Error("Questo oggetto non richiede sintonia.");
+ const other=Array.isArray(attrs.effetti_equipaggiamento?.attuned)?new Set(attrs.effetti_equipaggiamento.attuned.map(r=>r.id)).size:0;
+ if(enable&&!row.attuned&&(other+infusionAttunedCount(attrs)>=attunementCapacity(attrs,refs)||!classState(attrs).short&&!classState(attrs).long))throw Error("Sintonia possibile dopo un riposo, entro il limite di oggetti.");
+ return patch({...s,active:s.active.map(r=>r===row?{...r,attuned:Boolean(enable)}:r)});
+}
+const actions={
+ "anello ricarica incantesimi":[{id:"recover-slot",label:"Recupera slot fino al 3° livello",action:"action",charge:true}],
+ "arma splendente":[{id:"light",label:"Accendi / spegni luce",action:"bonus"},{id:"blind",label:"Reazione quando vieni colpito: prova ad accecare",action:"reaction",charge:true}],
+ "armatura della forza magica":[{id:"strength",label:"Aggiungi INT a prova / TS Forza",charge:true},{id:"prone",label:"Evita di finire prono",action:"reaction",charge:true}],
+ "mente acuta":[{id:"concentration",label:"Concentrazione: trasforma TS fallito in successo",action:"reaction",charge:true}],
+ "scudo repellente":[{id:"repel",label:"Dopo colpo in mischia: respingi aggressore",action:"reaction",charge:true}],
+ "stivali del sentiero tortuoso":[{id:"step",label:"Teletrasporto in spazio già occupato nel turno",action:"bonus"}],
+ "servo omuncolo":[{id:"command",label:"Ordina un'azione al servitore",action:"bonus"}]
+};
+export const infusionActions=row=>actions[row.key]||[];
+export const infusionCharges=row=>chargeCap[row.key]?{max:chargeCap[row.key],remaining:row.charges??chargeCap[row.key]}:null;
+export function infusionActionBlock(attrs,row,action){
+ if(classIncapacitated(attrs))return "Personaggio incapacitato.";
+ if(row.attune&&row.attuned!==true)return "Prima entra in sintonia con l’oggetto.";
+ const c=infusionCharges(row);
+ if(action.charge&&(!c||!Number.isInteger(c.remaining)||c.remaining<=0||c.remaining>c.max))return "Cariche esaurite o non riconosciute.";
+ return action.action?actionBlock(attrs,action.action):"";
+}
+export function useInfusion(attrs,key,id,{slot}={}){
+ const state=infusionState(attrs),row=state.active.find(r=>r.key===key),action=row&&infusionActions(row).find(r=>r.id===id);
+ if(!action)throw Error("Infusione o azione non attiva.");
+ const block=infusionActionBlock(attrs,row,action);if(block)throw Error(block);
+ const result=action.action?consumeTurnAction(attrs,action.action):{};
+ if(id==="recover-slot"){
+  const n=gameNumber(slot,99),old=attrs.slot_incantesimi?.[n],level=gameNumber(old?.livello,3),used=gameNumber(old?.usati,99),total=gameNumber(old?.totale,99);
+  if(n===null||!old||!level||!used||!total||used>total)throw Error("Scegli uno slot consumato di livello 1–3.");
+  result.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===n?{...r,usati:used-1}:r);
+ }
+ const updated={...row,...(action.charge?{charges:infusionCharges(row).remaining-1}:{}),...(id==="light"?{light:!row.light}:{})};
+ return {...result,...patch({...state,active:state.active.map(r=>r===row?updated:r)})};
+}
+// Charge refresh is a real-world game event: dawn, not a short/long rest.
+export function recoverAllInfusionsAtDawn(attrs,rolls={}){
+ const s=infusionState(attrs);
+ const active=s.active.map(row=>{
+  const c=infusionCharges(row);if(!c||c.remaining===c.max)return row;
+  if(!Number.isInteger(c.remaining)||c.remaining<0||c.remaining>c.max)throw Error("Cariche salvate non riconosciute.");
+  const n=c.max===1?1:gameNumber(rolls[row.key],c.max);
+  if(!n)throw Error("Inserisci il tiro di recupero d"+c.max+" per "+row.name+".");
+  return {...row,charges:Math.min(c.max,c.remaining+n)};
+ });
+ return patch({...s,active});
+}
+export function equippedInfusion(attrs,entry,entries=[]){
+ let rows=[];try{rows=infusionState(attrs).active;}catch{return null;}
+ const exact=rows.filter(r=>r.target===entry.card_id);
+ if(exact.length===1)return exact[0];
+ const byName=rows.filter(r=>r.target.startsWith("inventory:")&&norm(r.item)===norm(entry.name));
+ const count=equipmentInventory(attrs).filter(r=>norm(typeof r==="string"?r:r?.nome||r?.name)===norm(entry.name)).length;
+ return byName.length===1&&count===1&&entries.filter(e=>norm(e.name)===norm(entry.name)).length===1?byName[0]:null;
 }

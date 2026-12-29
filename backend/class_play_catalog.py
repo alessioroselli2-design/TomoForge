@@ -1,7 +1,14 @@
 """Small owner-scoped projections for class-rule play and the preview classroom."""
 import re
 
-PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo"}
+INVOCATION_RULES = {
+    "deflagrazione agonizzante": "agonizing", "deflagrazione respingente": "repelling",
+    "vista del diavolo": "devil", "armatura delle ombre": "armor", "vigore immondo": "vigor",
+    "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight",
+}
+ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert"}
+
+PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico"}
 
 from reference_library import normalize_reference_name, reference_is_trusted
 
@@ -92,7 +99,7 @@ def _progression(attrs):
 
 
 def class_play_catalog(records, edition):
-    classes, subclasses, weapons, spells, infusions, replicas, gear = [], [], [], [], [], [], []
+    classes, subclasses, weapons, spells, infusions, replicas, gear, feats, invocations = [], [], [], [], [], [], [], [], []
     for row in records:
         source = _source(row, edition)
         if not source:
@@ -109,6 +116,10 @@ def class_play_catalog(records, edition):
                 classes.append(item)
             elif isinstance(parent, str):
                 subclasses.append({**item, "parent": parent})
+        elif kind == "class_feature" and edition == "2014" and normalize_reference_name(name) in INVOCATION_RULES:
+            invocations.append({"id": rid, "name": name, "key": INVOCATION_RULES[normalize_reference_name(name)], "source": source})
+        elif kind == "feat" and edition == "2014" and normalize_reference_name(name) in ADVANCE_FEAT_NAMES:
+            feats.append({"id": rid, "name": name, "source": source})
         elif kind == "spell":
             # Use only the independently indexed PHB source, not Spanish or
             # derived extraction copies of a spell. No card is created.
@@ -117,7 +128,7 @@ def class_play_catalog(records, edition):
                 for ref in row.get("source_refs") or [] if isinstance(ref, dict)
             ):
                 continue
-            fields = {k: attrs.get(k) for k in ("livello", "durata", "tempo_lancio", "concentrazione", "scuola")}
+            fields = {k: attrs.get(k) for k in ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza", "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot")}
             if fields["livello"] is None or not fields["durata"] or not fields["tempo_lancio"]:
                 continue
             spells.append({"id": "demo:" + rid, "type": "spell", "name": name, "attributes": fields, "source": source})
@@ -151,6 +162,6 @@ def class_play_catalog(records, edition):
                 "heavy": "pesante" in words, "twoHanded": "due mani" in norm, "ammunition": "munizioni" in words,
                 "properties": props,
             })
-    return {"edition": edition, "classes": classes, "subclasses": subclasses,
+    return {"edition": edition, "classes": classes, "subclasses": subclasses, "feats": feats, "invocations": invocations,
             "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
             "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}

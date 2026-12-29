@@ -1,3 +1,7 @@
+import AbilityAdvancePicker from "@/components/AbilityAdvancePicker";
+import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
+import {abilityAdvanceDue} from "@/lib/abilityAdvance";
+import {classContext} from "@/lib/classFeatures";
 import { useEffect, useState } from "react";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +16,8 @@ const names={livello:"Livello",punti_ferita:"PF massimi",pf_attuali:"PF attuali"
 
 export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
  const attrs=card.attributes||{};
- const next=nextCharacterLevel(attrs);
+ const next=nextCharacterLevel(attrs),ctx=classContext(attrs,card.source_refs),asiDue=abilityAdvanceDue(ctx?.name,next,ctx?.edition);
+ const advancementCatalog=useClassPlayCatalog("2014",asiDue);
  const [rules,setRules]=useState(null);
  const [loading,setLoading]=useState(true);
  const [notice,setNotice]=useState("");
@@ -45,7 +50,7 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
  const automaticSlots=suggestedSlots(attrs,rules);
  const rows=manualSlotRows(attrs);
  let patch=null,error="";
- try{patch=buildLevelUpPatch(attrs,choices,rules||{})}catch(e){error=e.message}
+ try{patch=buildLevelUpPatch(attrs,{...choices,catalog:advancementCatalog.data},rules||{})}catch(e){error=e.message}
  const blocked=busy||stale||loading;
  let gain=null;
  try{gain=levelUpHitPointGain(attrs,choices,rules||{})}catch{}
@@ -106,7 +111,8 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
      </div>
     </>}
    </details>
-   <p className="border-l-2 border-gold-deep pl-3 text-sm text-muted-foreground">Incantesimi scelti, talenti, risorse e PF temporanei restano invariati. Dopo il salvataggio potrai verificare i nuovi privilegi dai manuali.</p>
+   {asiDue&&<AbilityAdvancePicker attrs={attrs} catalog={advancementCatalog.data} choice={choices.asi} onChange={v=>set("asi",v)} disabled={blocked}/>}
+   <p className="border-l-2 border-gold-deep pl-3 text-sm text-muted-foreground">Gli incantesimi scelti e i PF temporanei restano invariati; i benefici del livello vengono aggiornati quando sono verificati. Dopo il salvataggio potrai verificare i nuovi privilegi dai manuali.</p>
    {error&&!loading&&<p role="status" className="text-sm text-amber-200">{error}</p>}
    <div className="flex flex-wrap gap-2"><Button type="button" disabled={blocked||!patch} onClick={()=>setReview(true)} className="rounded-none bg-gold text-obsidian hover:bg-gold-deep" data-testid="review-level-up">RIVEDI MODIFICHE</Button><Button type="button" variant="outline" className={btn} disabled={busy} onClick={onCancel}>ANNULLA</Button></div>
   </>:<>

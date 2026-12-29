@@ -1,3 +1,5 @@
+import {abilityAdvancePatch} from "./abilityAdvance";
+import {classContext} from "./classFeatures";
 import { gameNumber, gameVitals } from "./characterPlay.js";
 import { normalizeClassHitDie } from "./classHitDice.js";
 
@@ -133,5 +135,6 @@ export function buildLevelUpPatch(attrs, choices, rules={}) {
   }
   if(JSON.stringify(output)!==JSON.stringify(previous))patch.slot_incantesimi=output;
  }
- return patch;
+ const ctx=classContext(attrs);
+ return ctx?.edition==="2014"?abilityAdvancePatch(attrs,patch,{name:ctx.name,level:next,edition:ctx.edition,choice:choices.asi,catalog:choices.catalog,increaseCurrent:choices.increaseCurrent}):patch;
 }

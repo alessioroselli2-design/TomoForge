@@ -1,3 +1,4 @@
+import {attunementCapacity,infusionAttunedCount,equippedInfusion,infusionBonus} from "./artificerInfusions";
 import {equipmentState,isEquipmentCard} from "./characterEquipment";
 import {evolutionHistory,linkedEvolutionReferences} from "./cardEvolutions";
 
@@ -16,7 +17,7 @@ export function effectsConfig(attrs={}){
  const savedBase=int(attrs.classe_armatura,0,50);
  if(!c||typeof c!=="object"||Array.isArray(c))return {enabled:true,baseAc:savedBase,baseAcOverride:false,attuned:[],weapons:{}};
  const attuned=Array.isArray(c.attuned)?c.attuned.filter(r=>r&&typeof r.id==="string"&&typeof r.name==="string"):[]; 
- return {enabled:true,baseAc:int(c.baseAc,0,50)??savedBase,baseAcOverride:int(c.baseAc,0,50)!==null,attuned:[...new Map(attuned.map(r=>[r.id,r])).values()].slice(0,3),weapons:c.weapons&&typeof c.weapons==="object"&&!Array.isArray(c.weapons)?c.weapons:{}};
+ return {enabled:true,baseAc:int(c.baseAc,0,50)??savedBase,baseAcOverride:int(c.baseAc,0,50)!==null,attuned:[...new Map(attuned.map(r=>[r.id,r])).values()].slice(0,attunementCapacity(attrs)),weapons:c.weapons&&typeof c.weapons==="object"&&!Array.isArray(c.weapons)?c.weapons:{}};
 }
 export function activeEquipment(attrs){
  const slots=equipmentState(attrs);return activeSlots.filter(s=>slots[s]).map(s=>({slot:s,...slots[s]}));
@@ -98,7 +99,7 @@ export const signed=v=>v===null?"—":v>=0?"+"+v:String(v);
 export function deriveEquipment(attrs={},loaded={},status="ready"){
  const config=effectsConfig(attrs);
  const scores=Object.fromEntries(abilityKeys.map(k=>[k,int(attrs[k],1,30)]));
- const result={enabled:config.enabled,config,scores,ac:config.baseAc,rows:[],resistances:[],notices:[],status};
+ const result={enabled:config.enabled,config,attunementLimit:attunementCapacity(attrs),infusionAttunementCount:infusionAttunedCount(attrs),scores,ac:config.baseAc,rows:[],resistances:[],notices:[],status};
  if(!config.enabled)return result;
  if(status!=="ready")return {...result,ac:null};
  let entries;
@@ -136,6 +137,16 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
    }
    for(const [key,floor] of [["for",row.forMin],["cos",row.cosMin]])if(floor!=null&&scores[key]!==null)scores[key]=Math.max(scores[key],floor);
    result.resistances.push(...(row.resistances||[]));
+  }
+  // Infusions on a uniquely identified, equipped mundane card contribute
+  // only while present and, where required, attuned.
+  const infusion=equippedInfusion(attrs,entry,entries);
+  if(infusion&&(!infusion.attune||infusion.attuned===true)){
+   const bonus=infusionBonus(infusion,attrs);
+   if(kind==="weapon"&&["arma migliorata","arma splendente","colpo ripetuto","ritorno dell arma"].includes(infusion.key))row.weaponBonus=Math.max(row.weaponBonus,bonus);
+   if(kind==="armor"&&infusion.key==="difesa potenziata")row.armorBonus=Math.max(row.armorBonus,bonus);
+   if(kind==="shield"&&["difesa potenziata","scudo repellente"].includes(infusion.key))row.extraAc=Math.max(row.extraAc||0,bonus);
+   if(kind==="armor"&&infusion.resistance)result.resistances.push(infusion.resistance);
   }
   if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
   if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";

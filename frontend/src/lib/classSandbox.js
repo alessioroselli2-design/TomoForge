@@ -1,3 +1,4 @@
+import {invocationSpell} from "./warlockInvocations";
 import {withClassSlots,CLASS_NAMES,rogueFighterComposition,multiclassComposition,classSpellcasting,classSlots,classHitDie} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 export const DEMO_CLASSES=CLASS_NAMES;
@@ -14,10 +15,10 @@ export function sandboxCharacter(name="Ladro",level=5,subclass=""){
 export function sandboxSpells(attrs,catalog){
  const multi=Array.isArray(attrs.livelli_classi);
  const casters=classSpellcasting(attrs);
- if(multi)return (catalog?.spells||[]).filter(s=>casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
+ if(multi)return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
  const shortlist=new Set((spells[attrs.classe]||[]).map(norm));
  const maxSlot=Math.max(0,...(attrs.slot_incantesimi||[]).map(r=>Number(r.livello)||0));
- return (catalog?.spells||[]).filter(s=>shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
+ return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
 }
 export const demoGuide={
  Ladro:"Registra uno Stocco con esito «Colpito» e vantaggio: Attacco Furtivo si abilita. Provalo una seconda volta nello stesso turno, poi prova un colpo senza vantaggio né nemici vicini.",
@@ -28,7 +29,7 @@ export const demoGuide={
  Guerriero:"Recupera Energie con un risultato del d10, poi usa un’azione e Azione Impetuosa. Verifica le risorse al riposo breve.",
  Mago:"Lancia un incantesimo di prova dal grimorio e fai un riposo breve. Verifica Recupero Arcano.",
  Warlock:"Lancia Sortilegio e controlla che gli slot del patto si recuperino al riposo breve.",
- Stregone:"In Combatti converti 2 punti stregoneria in uno slot di livello 1. Verifica il consumo dell’azione bonus, poi prova il recupero con Riposo lungo. In Grimorio lancia Dardo Incantato; la Metamagia non è ancora automatizzata.",
+ Stregone:"In Combatti converti 2 punti stregoneria in uno slot di livello 1. Verifica il consumo dell’azione bonus, poi prova il recupero con Riposo lungo. Dal livello 3 impara Incantesimo Rapido e lancialo dal Grimorio: consuma 2 punti e l’azione bonus, non l’azione normale.",
  Chierico:"Premi Attacca, poi in Grimorio lancia Parola Guaritrice: entrambe sono consentite nello stesso turno, ma non puoi lanciarla due volte. Prova anche Incanalare Divinità e il riposo breve, e la concentrazione di Benedizione in un turno successivo.",
  Bardo:"Usa Ispirazione Bardica e verifica il numero di utilizzi e il riposo.",
  Barbaro:"Attiva Ira, subisci danni, avanza il turno e verifica la durata. Prova il riposo lungo.",

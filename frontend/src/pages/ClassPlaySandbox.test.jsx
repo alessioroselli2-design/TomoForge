@@ -145,6 +145,9 @@ test("multiclass laboratory selects verified rogue/fighter split, displays class
   expect(byId("multiclass-split").textContent).toContain("Livello 8");
   await click("demo-level-up");
   await act(async()=>{byId("multiclass-level-choice").value="Guerriero";byId("multiclass-level-choice").dispatchEvent(new Event("change",{bubbles:true}));});
+  for(const [id,value] of [["ability-advance-mode","scores"],["ability-advance-first","for"],["ability-advance-second","for"]]){
+   await act(async()=>{byId(id).value=value;byId(id).dispatchEvent(new Event("change",{bubbles:true}));});
+  }
   await click("review-multi-level");await click("confirm-multi-level");
   expect(byId("multi-level-0").value).toBe("3");expect(byId("multi-level-1").value).toBe("6");
   expect(byId("multiclass-split").textContent).toContain("Livello 9");

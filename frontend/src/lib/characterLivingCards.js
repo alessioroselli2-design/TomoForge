@@ -1,3 +1,5 @@
+import {invocationSpell,invocationEffect} from "./warlockInvocations";
+import {metamagicSpellModifier} from "./advancedClassRules";
 import {classSpellBlock,multiclassSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
@@ -131,40 +133,45 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
- const level=cardSpellLevel(card),rules=spellDefaults(card),time=spellCastingTime(card);
+ const level=cardSpellLevel(card);let rules=spellDefaults(card),time=spellCastingTime(card);
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
- const multiBlock=multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
+ const invocation=options.invocation===true?invocationSpell(attrs,card,options.sourceRefs):null;
+ if(options.invocation===true&&!invocation)return "Supplica non conosciuta o incantesimo non compatibile.";
+ const multiBlock=invocation?null:multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
  if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
  if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,card,time,rules,level,{...options,slotLevel:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  const active=rows.find(r=>r.concentration);
  if(rules.concentration&&active)return "Concentrazione già occupata da "+active.name+". Terminala prima di lanciare questo incantesimo.";
- return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
 
 }
 export function activateSpell(attrs,card,options={}){
- const level=cardSpellLevel(card),rules=spellDefaults(card);
+ const level=cardSpellLevel(card);let rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
- if(!knownSpell(attrs,card))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
+ if(!knownSpell(attrs,card)&&!(options.invocation===true&&invocationSpell(attrs,card,options.sourceRefs)))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
  if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
  const blocked=spellCastBlock(attrs,card,options);
  if(blocked)throw Error(blocked);
  const rows=activeEffects(attrs);
- const time=spellCastingTime(card);
- const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
+ const meta=metamagicSpellModifier(attrs,card,spellCastingTime(card),rules,level,{...options,slotLevel:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
+ const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ Object.assign(patch,meta.patch);
  if(level>0){
   const slots=availableSpellSlots(attrs,level);
   // A special casting is a deliberate action in advanced controls, not an
   // automatically inferred entitlement or a normal per-cast confirmation.
   if(options.arcanum)Object.assign(patch,castArcanum(attrs,card,level,options.sourceRefs));
-  else if(options.slot==="free"&&options.specialCast===true){}else{
+  else if(options.invocation===true||options.slot==="free"&&options.specialCast===true){}else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
   }
  }
  if(rules.mode!=="instant"){
-  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:options.note,duration_label:rules.duration});
+  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   patch.effetti_attivi=appendEffect(rows,row);
  }
  return patch;

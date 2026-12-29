@@ -1,3 +1,5 @@
+import {DamageRulesPanel} from "@/components/AdvancedClassPanel";
+import {canResolveDamage} from "@/lib/advancedClassRules";
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
 import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
 import {managedClassResource,classFeatures,matchesFeature,gameClassContexts,classSpellcasting} from "@/lib/classFeatures";
@@ -37,7 +39,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
  const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
- const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"&&(contexts.length>1||["rogue","paladin","monk","artificer"].includes(c.id))),false,contexts.some(c=>c.id==="artificer"));
+ const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"));
  const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
@@ -67,6 +69,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <Button type="button" data-testid="play-damage" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"damage",amount))} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
    <Button type="button" data-testid="play-heal" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
+  {canResolveDamage(attributes,sourceRefs,dynamic)&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} amount={amount} onChange={onChange}/>}
   <details className="text-xs text-muted-foreground">
    <summary className="cursor-pointer">Regola PF attuali e temporanei</summary>
    <div className="mt-2 flex flex-wrap gap-2">

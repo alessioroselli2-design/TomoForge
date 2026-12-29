@@ -30,3 +30,14 @@ test("replication is separate per learned item and follows actual artificer leve
  expect(infusionOptions(a,catalog).map(r=>r.optionKey)).toContain("replica:borsa conservante");
  expect(infusionOptions(a,catalog).map(r=>r.optionKey)).not.toContain("replica:stivali alati");
 });
+\n
+test("attunement capacity follows artificer level; ring charges recover only at dawn",()=>{
+ const {attunementCapacity,attuneInfusion,useInfusion,recoverAllInfusionsAtDawn}=require("./artificerInfusions");
+ const a={classe:"Artefice",livello:10,punti_ferita:30,pf_attuali:20,slot_incantesimi:[{livello:1,totale:4,usati:1}],privilegi_classe_gioco:{version:1,active:{},marks:{},items:{},short:false,long:true},infusioni_artefice:{version:1,known:["anello ricarica incantesimi"],active:[{key:"anello ricarica incantesimi",target:"ring",name:"Anello Ricarica Incantesimi",item:"Anello",attune:true,charges:1}],replacedAt:0}};
+ expect(attunementCapacity(a)).toBe(4);
+ expect(()=>useInfusion(a,"anello ricarica incantesimi","recover-slot",{slot:0})).toThrow(/sintonia/);
+ const b={...a,...attuneInfusion(a,"anello ricarica incantesimi",true)};
+ const p=useInfusion(b,"anello ricarica incantesimi","recover-slot",{slot:0});
+ expect(p.slot_incantesimi[0].usati).toBe(0);expect(p.infusioni_artefice.active[0].charges).toBe(0);
+ expect(recoverAllInfusionsAtDawn({...b,...p}).infusioni_artefice.active[0].charges).toBe(1);
+});

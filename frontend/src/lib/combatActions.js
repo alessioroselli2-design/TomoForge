@@ -1,3 +1,4 @@
+import {criticalThreshold} from "./advancedClassRules";
 // The imported 2014 class progressions establish unlock levels. Weapon facts
 // come from the user's verified equipment table; physical roll/target facts
 // are recorded once, not as player attestations of rule eligibility.
@@ -43,12 +44,15 @@ export function recordClassAttack(a,context,catalog,input){
  if(input.weaponId!=="unarmed"&&!weapon)throw Error("Arma non presente nell’equipaggiamento e nel manuale.");
  if(!attackKinds.includes(input.mode)||!rollModes.includes(input.roll)||!outcomes.includes(input.outcome)||!targetKinds.includes(input.target)||typeof input.nearbyEnemy!=="boolean")throw Error("Dati dell’attacco incompleti.");
  if(input.mode==="melee"&&weapon&&!isWeaponMelee(weapon)||input.mode==="ranged"&&(!weapon||!isWeaponRanged(weapon)&&!weapon.thrown))throw Error("Modalità di attacco non prevista per questa arma.");
+ const natural=input.naturalRoll===undefined||input.naturalRoll===""?null:Number(input.naturalRoll);
+ if(natural!==null&&(!Number.isInteger(natural)||natural<1||natural>20))throw Error("Risultato del d20 non valido.");
+ const outcome=natural===1?"miss":natural!==null&&natural>=criticalThreshold(a)?"critical":input.outcome;
  const turn=turnState(a);
  const taken=turn.attackActions??(turn.attackAction?1:0);
  const continuing=attackLedger(a).length<taken*attackCapacity(a,context,catalog);
  const patch=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,"action");
  const attackActions=continuing?taken:taken+1;
- const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:input.roll,outcome:input.outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:input.roll,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  return {...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:true,attackActions,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
 }

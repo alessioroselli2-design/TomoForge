@@ -11,7 +11,7 @@ test("advance exactly the selected class with its own die, proficiency and new s
  expect(p.livello).toBe(6);expect(p.livelli_classi.map(r=>r.livello)).toEqual([3,3]);
  expect(p.punti_ferita).toBe("48");expect(p.pf_attuali).toBe("38");expect(p.dadi_vita).toBe("3d8 + 3d10");
  expect(a.livelli_classi[1].livello).toBe(2);
- const rogue=multiclassLevelUpPatch(a,{name:"Ladro",hpMode:"roll",roll:1},catalog);
+ const rogue=multiclassLevelUpPatch(a,{name:"Ladro",hpMode:"roll",roll:1,asi:{mode:"scores",first:"des",second:"des"}},catalog);
  expect(rogue.livelli_classi.map(r=>r.livello)).toEqual([4,2]);expect(rogue.punti_ferita).toBe("43");
 });
 test("new class starts at level one and checks all prerequisites without reapplying initial hit points",()=>{
