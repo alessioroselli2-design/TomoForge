@@ -4,7 +4,7 @@ import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
 import {activeEffects,endEffect,nextRound} from "@/lib/characterLivingCards";
 import {readStarryState,STARRY_VARIANTS,STARRY_ID} from "@/lib/transformationState";
-import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,activateStarryForm,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal} from "@/lib/starryForm";
+import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal} from "@/lib/starryForm";
 
 const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",Icon:Wine,summary:"Cura aggiuntiva"},{id:"dragon",Icon:Shield,summary:"Prove e concentrazione"}];
 const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
@@ -63,9 +63,11 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
    </>:<>
     {eligible.ok&&!error&&<><p className="text-sm">10 minuti · azione bonus · {pool?.unlimited?"utilizzi illimitati":"1 utilizzo di Forma Selvatica"}</p>
      {!selecting&&<Button type="button" data-testid="starry-open" disabled={blocked||!pool||pool.available<=0} onClick={()=>setSelecting(true)} className="w-full bg-gold text-obsidian hover:bg-gold-deep">ATTIVA FORMA</Button>}
-     {pool?.created&&<p className="text-xs text-muted-foreground">Non hai ancora un contatore condiviso: verrà creato con 2 utilizzi standard al primo utilizzo. Se ne hai già consumati al tavolo, configura prima il contatore Forma Selvatica sotto Privilegi.</p>}
+
      {pool&&pool.available<=0&&<p className="text-sm text-amber-200">Nessun utilizzo disponibile. Recuperali con il riposo previsto.</p>}</>}
    </>}
+   {pool?.merged&&<div className="border border-gold-deep/40 p-2 text-sm"><p>Contatori condivisi: {pool.available}/{pool.total}. Gli utilizzi consumati saranno conservati al prossimo salvataggio.</p><Button type="button" size="sm" variant="outline" disabled={blocked} onClick={()=>apply(a=>adjustWildShape(a))}>UNIFICA CONTATORI</Button></div>}
+   {pool&&!pool.unlimited&&<details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Correggi utilizzi condivisi</summary><div className="mt-2 flex items-center justify-between gap-2"><Button type="button" variant="outline" disabled={blocked||pool.available===0} onClick={()=>apply(a=>adjustWildShape(a,1))}>− Utilizzo</Button><strong>{pool.available}/{pool.total}</strong><Button type="button" variant="outline" disabled={blocked||pool.used===0} onClick={()=>apply(a=>adjustWildShape(a,-1))}>+ Utilizzo</Button></div></details>}
    {selecting&&eligible.ok&&!error&&<div className="space-y-2">
     {row&&<p className="text-sm text-muted-foreground">All’inizio del tuo turno, scegli la nuova costellazione. Non consuma un utilizzo.</p>}
     <div className="grid grid-cols-3 gap-1.5 sm:gap-3">{forms.map(({id,Icon,summary})=><button type="button" key={id} disabled={blocked||(row&&row.variant===id)} aria-pressed={!row&&selected===id} data-testid={`starry-select-${id}`} onClick={()=>choose(id)} className={`min-w-0 min-h-24 border px-1 py-3 text-center text-gold transition-colors disabled:opacity-50 ${(!row&&selected===id)||(row&&row.variant===id)?"border-gold bg-indigo-900/65":"border-gold-deep/45 bg-obsidian/60"}`}><Icon className="mx-auto mb-2 h-6 w-6"/><span className="block font-heading text-sm">{STARRY_VARIANTS[id]}</span><span className="block text-[10px] text-muted-foreground leading-tight mt-1">{summary}</span></button>)}</div>
@@ -75,3 +77,4 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
   </div>
  </section>;
 }
+

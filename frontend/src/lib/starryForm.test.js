@@ -1,4 +1,4 @@
-import {activateStarryForm,switchStarryForm,sharedWildShape,starryEligibility,starryRollTotal} from "./starryForm";
+import {activateStarryForm,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal} from "./starryForm";
 import {activeEffects,sessionEffects,nextRound,endEffect,addCondition} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {STARRY_ID,readStarryState} from "./transformationState";
@@ -24,7 +24,7 @@ test("reuses a saved resource and does not recreate, reset or refund charges",()
  const ended={...used,...endEffect(used,STARRY_ID)};
  expect(ended.risorse_gioco[0].usati).toBe(2);
  expect(()=>activateStarryForm(ended,"dragon")).toThrow("Non hai utilizzi");
- expect(()=>sharedWildShape({...attrs,risorse_gioco:[...attrs.risorse_gioco,{nome:"Forma Siderale",totale:2,usati:0}]})).toThrow("più contatori");
+ expect(()=>sharedWildShape({...attrs,risorse_gioco:[...attrs.risorse_gioco,{nome:"Forma Siderale",totale:2,usati:0}]})).toThrow("incompatibili");
 });
 test("the shared round button advances spells and expires the form without changing slot use",()=>{
  const next=activate();
@@ -75,4 +75,17 @@ test("malformed transformation data is never overwritten by a round",()=>{
  const corrupt={...druid,trasformazione_attiva:{...activate().trasformazione_attiva,remaining_rounds:101}};
  expect(()=>nextRound(corrupt)).toThrow("Trasformazione salvata non riconosciuta");
  expect(activeEffects(corrupt)).toEqual([spell]);
+});
+
+
+test("unifies the two screenshot counters without restoring spent charges or changing other resources",()=>{
+ const other={id:"other",nome:"Ira",totale:3,usati:1,recupero:"lungo"};
+ const attrs={...druid,risorse_gioco:[{id:"old",nome:"Forma selvatica / forma siderale",totale:2,usati:0,recupero:"breve"},other,{id:"new",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]};
+ expect(sharedWildShape(attrs)).toMatchObject({available:1,total:2,merged:true});
+ expect(adjustWildShape(attrs).risorse_gioco).toEqual([{id:"old",nome:"Forma Selvatica / Forma Siderale",totale:2,usati:1,recupero:"breve"},other]);
+ const activated=activate(attrs);
+ expect(activated.risorse_gioco).toHaveLength(2);
+ expect(activated.risorse_gioco[0].usati).toBe(2);
+ expect(activated.risorse_gioco[1]).toEqual(other);
+ expect(sharedWildShape({...attrs,risorse_gioco:[{...attrs.risorse_gioco[0],usati:1},...attrs.risorse_gioco.slice(1)]}).available).toBe(0);
 });

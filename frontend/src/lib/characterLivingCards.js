@@ -1,8 +1,9 @@
 import { gameNumber } from "./characterPlay.js";
+import {splitSpellDescription} from "./spellCardView";
 import {STARRY_ID,isIncapacitating,readStarryState} from "./transformationState";
 
 // All changes are patches to the existing, versioned session draft.
-// No independent writes, timers or automatic interpretation of spell rules.
+// Spell mechanics come from saved card fields, never from per-cast overrides.
 export function spellLevel(value){
  const raw=String(value??"").trim().toLowerCase();
  if(raw==="trucchetto"||raw==="0")return 0;
@@ -19,14 +20,29 @@ export function availableSpellSlots(attrs,level){
     ?[{index,level:slotLevel,total,used}]:[];
  }).sort((a,b)=>a.level-b.level||a.index-b.index);
 }
-const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it");
+const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
+const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card){
- const known=Array.isArray(attrs.incantesimi)?attrs.incantesimi:[];
+ const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
  const name=normalize(card?.name);
- const refs=Array.isArray(card?.reference_ids)?card.reference_ids:[];
- return known.some(k=>k&&(typeof k==="object"&&k.reference_id&&refs.includes(k.reference_id)
+ const refs=[...(Array.isArray(card?.reference_ids)?card.reference_ids:[]),...(Array.isArray(card?.spell_ids)?card.spell_ids:[])];
+ return known.some(k=>k&&(typeof k!=="object"||k.preparato!==false&&k.prepared!==false)&&
+   (typeof k==="object"&&(k.card_id===card?.id&&Boolean(card?.id)||k.reference_id&&refs.includes(k.reference_id))
    ||name&&normalize(typeof k==="string"?k:k.nome||k.name)===name));
 }
+// The personal spell list represents the player's known/prepared selection,
+// not the full class spell catalogue.
+export function prepareSpell(attrs,card){
+ if(card?.type!=="spell"||!card.name||!card.id)throw Error("Carta incantesimo non valida.");
+ if(knownSpell(attrs,card))return {};
+ const existing=attrs.incantesimi;
+ if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
+ const list=asSpells(existing);
+ const match=k=>typeof k==="object"&&k&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
+ return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true}:k):[...list,{nome:card.name,card_id:card.id}]};
+}
+export const cardSpellLevel=card=>spellLevel(card?.attributes?.livello??card?.attributes?.level??card?.attributes?.livello_incantesimo);
+const MAX_SPELL_ROUNDS=5256000; // one year in six-second rounds
 const validText=(v,max)=>typeof v==="string"&&v.length<=max;
 export function activeEffects(attrs={}){
  const rows=attrs.effetti_attivi;
@@ -40,7 +56,7 @@ export function activeEffects(attrs={}){
    ||!validText(row.note,300)||!validText(row.duration_label,160)
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
-   ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>999))
+   ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
    ||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
@@ -53,8 +69,9 @@ export function sessionEffects(attrs){
  return starry?[...rows,starry]:rows;
 }
 function makeEffect({id,kind,name,source_card_id,concentration=false,mode,rounds,note="",duration_label=""}){
- if(mode==="rounds"&&!gameNumber(rounds,999))throw Error("Inserisci da 1 a 999 round.");
- const row={id,kind,name:String(name??"").trim(),concentration,mode,remaining_rounds:mode==="rounds"?gameNumber(rounds,999):null,note:String(note).trim(),duration_label:String(duration_label).slice(0,160)};
+ const limit=kind==="spell"?MAX_SPELL_ROUNDS:999;
+ if(mode==="rounds"&&!gameNumber(rounds,limit))throw Error("Durata in round non valida.");
+ const row={id,kind,name:String(name??"").trim(),concentration,mode,remaining_rounds:mode==="rounds"?gameNumber(rounds,limit):null,note:String(note).trim(),duration_label:String(duration_label).slice(0,160)};
  if(source_card_id!==undefined)row.source_card_id=source_card_id;
  activeEffects({effetti_attivi:[row]});
  return row;
@@ -64,37 +81,52 @@ function appendEffect(rows,row){
  if(rows.length>=50)throw Error("Massimo 50 effetti attivi");
  return [...rows,row];
 }
+const cleanRule=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
+const present=value=>typeof value==="string"&&value.trim()&&!/^[—–-]+$/.test(value.trim());
+const positive=/^(?:true|1|si|yes|concentrazione|concentration|concentracion)$/;
+const negative=/^(?:false|0|no|nessuna|non richiesta|non richiede concentrazione)$/;
 export function spellDefaults(card){
  const a=card?.attributes||{};
- const duration=typeof a.durata==="string"?a.durata.trim():"";
- const concentration=a.concentrazione===true||/^(s[iì]|true|yes|concentrazione)$/i.test(String(a.concentrazione??"").trim())||/^concentrazione\b/i.test(duration);
- const instant=!concentration&&/^istantane[ao]$/i.test(duration);
- return {duration,concentration,mode:instant?"instant":"manual"};
+ const duration=[a.durata,a.duration,splitSpellDescription(card?.description||a.effetto||"").fields.durata].find(present)?.trim()||"";
+ const raw=cleanRule(duration);
+ const prefix=/^(?:concentrazione|concentration|concentracion|conc\.)\s*[,;:.–-]?\s*/;
+ const marked=prefix.test(raw)||/\(\s*(?:concentrazione|concentration|concentracion)\s*\)$/.test(raw);
+ const flag=cleanRule(a.concentrazione??a.concentration);
+ const concentration=marked||positive.test(flag);
+ const base=raw.replace(prefix,"").replace(/\(\s*(?:concentrazione|concentration|concentracion)\s*\)$/,"").trim().replace(/^(?:fino a|up to|hasta)\s+/,"").replace(/\.$/,"").trim();
+ const failure={duration,concentration,mode:null,rounds:null};
+ if(!duration||marked&&negative.test(flag)||flag&&!positive.test(flag)&&!negative.test(flag)&&!/^[-—–]+$/.test(flag))return failure;
+ if(/^(?:istantane[ao]|instantaneous|instantanea|instantaneo|instant)$/.test(base))return concentration?failure:{duration,concentration:false,mode:"instant",rounds:null};
+ const time=base.match(/^(\d+)\s*(rounds?|turn[oi]s?|minut[oi]s?|minutes?|min\.?|or[ae]|horas?|hours?|h|giorn[oi]|days?|dias?|settimane?|weeks?|semanas?)$/);
+ if(time){
+  const n=Number(time[1]),unit=time[2];
+  const rounds=n*(/^(?:round|turn)/.test(unit)?1:/^(?:min)/.test(unit)?10:/^(?:or[ae]|hor|hour|h$)/.test(unit)?600:/^(?:giorn|day|dia)/.test(unit)?14400:100800);
+  if(!Number.isSafeInteger(rounds)||rounds<1)return failure;
+  return {duration,concentration,mode:rounds<=MAX_SPELL_ROUNDS?"rounds":"manual",rounds:rounds<=MAX_SPELL_ROUNDS?rounds:null};
+ }
+ if(/^(?:permanente|permanent|fino a (?:dissoluzione|che|quando)|finche|until|hasta que|speciale|special|especial)/.test(raw.replace(prefix,"")))return {duration,concentration,mode:"manual",rounds:null};
+ return failure;
 }
-export function activateSpell(attrs,card,options){
- const level=spellLevel(card?.attributes?.livello);
+export function activateSpell(attrs,card,options={}){
+ const level=cardSpellLevel(card),rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
- if(!knownSpell(attrs,card)&&options.confirmKnown!==true)throw Error("Conferma che il personaggio possa lanciare questo incantesimo.");
- if(!["instant","manual","rounds"].includes(options.mode))throw Error("Scegli come gestire la durata.");
+ if(!knownSpell(attrs,card))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
+ if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
  const rows=activeEffects(attrs);
- const concentration=options.concentration===true;
- if(concentration&&options.mode==="instant")throw Error("Un effetto in concentrazione deve restare attivo.");
  const patch={};
  if(level>0){
-  if(options.slot==="free"){
-   if(options.confirmFree!==true)throw Error("Conferma che le regole consentano il lancio senza slot.");
-  }else{
-   const index=gameNumber(options.slot);
-   const slot=availableSpellSlots(attrs,level).find(s=>s.index===index);
-   if(!slot)throw Error("Scegli uno slot disponibile di livello sufficiente.");
+  const slots=availableSpellSlots(attrs,level);
+  // A special casting is a deliberate action in advanced controls, not an
+  // automatically inferred entitlement or a normal per-cast confirmation.
+  if(options.slot==="free"&&options.specialCast===true){}else{
+   const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
+   if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
   }
  }
- if(options.mode!=="instant"){
-  const old=rows.find(r=>r.concentration);
-  if(concentration&&old&&options.replaceConcentration!==true)throw Error("Conferma la fine della concentrazione precedente.");
-  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration,mode:options.mode,rounds:options.rounds,note:options.note,duration_label:spellDefaults(card).duration});
-  patch.effetti_attivi=appendEffect(concentration?rows.filter(r=>!r.concentration):rows,row);
+ if(rules.mode!=="instant"){
+  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:options.note,duration_label:rules.duration});
+  patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
  }
  return patch;
 }
@@ -117,4 +149,5 @@ export function nextRound(attrs){
  if(starry)patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return patch;
 }
+
 

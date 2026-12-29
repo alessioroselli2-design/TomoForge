@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, FileText, Loader2, Pencil, Printer, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -198,7 +199,7 @@ export default function CharacterSheet() {
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
   const changeGame=patch=>{if(saveLock.current||gameConflict||levelUpOpen||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
-  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");return true;}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");return false;}finally{saveLock.current=false;setGameSaving(false);}};
+  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const draft={...attributes,...gameDraft};let unified={};if(starryEligibility(draft,card.source_refs).ok){try{if(sharedWildShape(draft).merged)unified=adjustWildShape(draft);}catch{/* Conflicting legacy counters need manual review. Keep original values. */}}const {data}=await api.put(`/cards/${id}`,{attributes:{...draft,...unified},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");return true;}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");return false;}finally{saveLock.current=false;setGameSaving(false);}};
   const discardGame=()=>{if(!window.confirm("Annullare le modifiche non salvate della sessione?"))return;setGameDraft(null);};
   const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
   const returnToCard=async()=>{if(gameSaving||gameConflict||levelUpOpen||levelUpSaving||manualReloadNeeded)return;if(gameDirty&&!(await saveGame()))return;navigate("/carta/"+id);};
@@ -579,6 +580,7 @@ export default function CharacterSheet() {
     </div>
   );
 }
+
 
 
 

@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { CardFront } from "@/components/TradingCard";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { sessionEffects, spellLevel, availableSpellSlots, knownSpell, spellDefaults, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import { sessionEffects, cardSpellLevel, availableSpellSlots, knownSpell, prepareSpell, spellDefaults, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import {gameSlots,changeSlot} from "@/lib/characterPlay";
 import { STARRY_VARIANTS, isStarryEffect } from "@/lib/transformationState";
 
 const conditions=["Accecato","Affascinato","Afferrato","Assordato","Avvelenato","Incapacitato","Incosciente","Invisibile","Paralizzato","Pietrificato","Prono","Spaventato","Stordito","Trattenuto"];
 const field="w-full min-h-11 bg-input border border-border px-3 py-2 text-base";
 const newId=()=>globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2);
-const blank={mode:"manual",rounds:"1",concentration:false,note:"",slot:"",confirmKnown:false,confirmFree:false,replaceConcentration:false};
+const blank={mode:"manual",rounds:"1",note:"",slot:"auto"};
 const levelLabel=l=>l===0?"Trucchetto":l===null?"Livello da verificare":"Livello "+l;
 function Duration({value,set,instant=false,disabled}){
  return <div className="space-y-2">
@@ -44,18 +45,18 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
   return()=>controller.abort();
  },[open,view,attempt]);
  const chooseCard=card=>{
-  const d=spellDefaults(card),level=spellLevel(card.attributes?.livello);
-  setSelected(card);setShowCard(false);setForm({...blank,...d,slot:level>0?String(availableSpellSlots(attributes,level)[0]?.index??""):""});
+  setSelected(card);setShowCard(false);setForm(blank);
  };
  const apply=(fn,success)=>{if(disabled||error)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);if(success)toast.success(success);return true;}catch(e){toast.error(e.message);return false;}};
- const cast=()=>{
-  if(apply(a=>activateSpell(a,selected,{...form,id:newId()}),selected.name+": incantesimo lanciato")){
+ const cast=(special=false)=>{
+  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
    chooseView("effects");
   }
  };
  const add=()=>{if(apply(a=>addCondition(a,{...form,id:newId(),name:condition==="custom"?custom:condition}),"Condizione aggiunta"))chooseView("effects");};
  const visible=cards.filter(c=>(!onlyKnown||knownSpell(attributes,c))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
- const level=spellLevel(selected?.attributes?.livello),slots=availableSpellSlots(attributes,level);
+ const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected);
+ const counters=gameSlots(attributes);
  const blocked=disabled||Boolean(error);
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
   <button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);chooseView("effects");}} className="w-full flex items-center gap-3 p-4 text-left">
@@ -74,29 +75,32 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
     </article>)}
     <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={blocked||!effects.some(r=>r.mode==="rounds")} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button><Button type="button" variant="outline" disabled={blocked} onClick={()=>chooseView("condition")}>+ CONDIZIONE</Button></div>
    </>}
+   {view==="spells"&&<div className="space-y-2 border border-gold-deep/40 p-3" data-testid="grimoire-slots">
+    <h4 className="font-heading text-gold">Slot disponibili</h4>
+    {counters.length?<div className="flex flex-wrap gap-2">{counters.map(r=><div key={r.index} className="min-w-[66px] flex-1 border border-gold-deep/30 p-2 text-center"><span className="block text-xs text-muted-foreground">Liv. {r.level}</span><strong className="text-lg text-gold tabular-nums">{r.total-r.used}/{r.total}</strong></div>)}</div>:<p className="text-sm text-muted-foreground">Nessuno slot configurato.</p>}
+    {counters.length>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Correggi slot e recupero</summary><div className="mt-2 space-y-2">{counters.map(r=><div key={r.index} className="flex flex-wrap items-center justify-between gap-2 border border-border p-2"><span className="text-sm">Liv. {r.level}</span><select aria-label={"Recupero slot livello "+r.level} className="bg-input border border-border p-2 text-sm" disabled={blocked} value={r.recovery} onChange={e=>apply(a=>changeSlot(a,r.index,e.target.value))}><option value="lungo">Riposo lungo</option><option value="breve">Riposo breve o lungo</option><option value="manuale">Manuale</option></select><div className="flex items-center gap-2"><Button type="button" size="sm" variant="outline" aria-label={"Usa slot livello "+r.level} disabled={blocked||r.used===r.total} onClick={()=>apply(a=>changeSlot(a,r.index,1))}>−</Button><span>{r.total-r.used}/{r.total}</span><Button type="button" size="sm" variant="outline" aria-label={"Recupera slot livello "+r.level} disabled={blocked||!r.used} onClick={()=>apply(a=>changeSlot(a,r.index,-1))}>+</Button></div></div>)}</div></details>}
+   </div>}
    {view==="spells"&&!selected&&<>
     <label className="block text-sm text-gold">Cerca una carta<input aria-label="Cerca incantesimi" className={field} value={search} onChange={e=>{setSearch(e.target.value);setLimit(12);}} placeholder="Nome incantesimo"/></label>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyKnown} onChange={e=>{setOnlyKnown(e.target.checked);setLimit(12);}}/> Solo incantesimi nella scheda</label>
     {status==="loading"&&<p role="status" className="text-sm">Caricamento grimorio…</p>}
     {status==="error"&&<div role="alert">Non riesco a caricare le carte. <Button type="button" variant="outline" onClick={()=>setAttempt(a=>a+1)}>RIPROVA</Button></div>}
     {status==="ready"&&<>{!visible.length&&<p className="text-sm text-muted-foreground">{onlyKnown?"Nessuna carta corrispondente. Disattiva il filtro per vedere tutta la collezione.":"Nessuna carta incantesimo trovata nella collezione."}</p>}
-    <div className="grid gap-2 sm:grid-cols-2">{visible.slice(0,limit).map(card=><button type="button" key={card.id} disabled={blocked} onClick={()=>chooseCard(card)} className="border border-gold-deep/40 bg-card p-3 text-left disabled:opacity-50"><span className="block font-heading text-lg text-gold break-words">{card.name}</span><span className="block text-xs text-muted-foreground">{levelLabel(spellLevel(card.attributes?.livello))}{typeof card.attributes?.scuola==="string"&&card.attributes.scuola?" · "+card.attributes.scuola:""}</span></button>)}</div>{visible.length>limit&&<Button type="button" variant="outline" onClick={()=>setLimit(n=>n+12)}>MOSTRA ALTRE CARTE</Button>}</>}
+    <div className="grid gap-2 sm:grid-cols-2">{visible.slice(0,limit).map(card=><button type="button" key={card.id} disabled={blocked} onClick={()=>chooseCard(card)} className="border border-gold-deep/40 bg-card p-3 text-left disabled:opacity-50"><span className="block font-heading text-lg text-gold break-words">{card.name}</span><span className="block text-xs text-muted-foreground">{levelLabel(cardSpellLevel(card))}{typeof card.attributes?.scuola==="string"&&card.attributes.scuola?" · "+card.attributes.scuola:""}</span></button>)}</div>{visible.length>limit&&<Button type="button" variant="outline" onClick={()=>setLimit(n=>n+12)}>MOSTRA ALTRE CARTE</Button>}</>}
    </>}
    {view==="spells"&&selected&&<div className="space-y-3">
     <Button type="button" variant="outline" size="sm" onClick={()=>setSelected(null)}>TORNA AL GRIMORIO</Button>
-    <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{spellDefaults(selected).duration&&<p className="text-sm mt-2">Durata della carta: {spellDefaults(selected).duration}</p>}</div>
+    <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
     <Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>
     {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
-    {level===null?<p role="alert" className="text-sm">Il livello non è riconosciuto. Completa la carta prima di lanciarla.</p>:<>
-     {!knownSpell(attributes,selected)&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.confirmKnown} disabled={blocked} onChange={e=>patchForm({confirmKnown:e.target.checked})}/> Confermo che il personaggio può lanciarlo secondo le sue regole.</label>}
-     {level>0&&<><label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={form.slot} disabled={blocked} onChange={e=>patchForm({slot:e.target.value,confirmFree:false})}><option value="">Scegli uno slot</option>{slots.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level} · {s.total-s.used} disponibili</option>)}<option value="free">Senza consumare slot (regole speciali)</option></select></label>
-     {!slots.length&&<p className="text-xs text-muted-foreground">Nessuno slot utilizzabile. Controlla i contatori o le regole speciali.</p>}
-     {form.slot==="free"&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.confirmFree} disabled={blocked} onChange={e=>patchForm({confirmFree:e.target.checked})}/> Confermo che questo lancio non consuma slot.</label>}</>}
+    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
+     {level>0&&slots.length>0&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slots.length>1&&slots.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level} · {s.total-s.used} disponibili</option>)}</select></label>}
+     {level>0&&!slots.length&&<p className="text-sm text-amber-200">Nessuno slot disponibile.</p>}
      {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.</p>}
-     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.concentration} disabled={blocked} onChange={e=>patchForm({concentration:e.target.checked,mode:e.target.checked&&form.mode==="instant"?"manual":form.mode,replaceConcentration:false})}/> Richiede concentrazione</label>
-     {form.concentration&&concentration&&<label className="flex items-start gap-2 text-sm text-gold"><input type="checkbox" checked={form.replaceConcentration} disabled={blocked} onChange={e=>patchForm({replaceConcentration:e.target.checked})}/> Termina la concentrazione precedente: {concentration.name}</label>}
-     <Duration value={form} set={patchForm} instant disabled={blocked}/>
-     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked} onClick={cast}>LANCIA INCANTESIMO</Button>
+     {rules.concentration&&concentration&&<p className="text-sm text-amber-200">Questo lancio termina la concentrazione su {concentration.name}.</p>}
+     <details><summary className="cursor-pointer text-sm text-muted-foreground">Nota (facoltativa)</summary><input className={field} maxLength={300} disabled={blocked} value={form.note} onChange={e=>patchForm({note:e.target.value})} placeholder="Bersaglio o promemoria"/></details>
+     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||level>0&&!slots.length} onClick={()=>cast()}>{rules.concentration&&concentration?"LANCIA E SOSTITUISCI":"LANCIA INCANTESIMO"}</Button>
+     {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (rituale, tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
     </>}
    </div>}
    {view==="condition"&&<div className="space-y-3">
@@ -105,8 +109,9 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
     <Duration value={form} set={patchForm} disabled={blocked}/>
     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||!condition||(condition==="custom"&&!custom.trim())} onClick={add}>AGGIUNGI EFFETTO</Button>
    </div>}
-   <p className="text-xs text-muted-foreground">Gestisci bersagli, durata e conseguenze secondo le regole del tavolo. Salva la sessione per conservare le modifiche; i riposi terminano la Forma Siderale ma non gli altri effetti.</p>
+   <p className="text-xs text-muted-foreground">Salva la sessione per conservare le modifiche. I round avanzano con il tuo comando.</p>
   </div>}
  </section>;
 }
+
 

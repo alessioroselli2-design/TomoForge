@@ -3,8 +3,10 @@ import {useNavigate,useLocation} from "react-router-dom";
 import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { gameVitals,gameNumber,gameSlots,gameResources,changeVitals,changeSlot,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
+import { gameVitals,gameNumber,gameResources,changeVitals,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
 import { toast } from "sonner";
+import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
+import {isWildShapeResource} from "@/lib/wildShapeResource";
 import LivingCardsPanel from "@/components/LivingCardsPanel";
 import StarryFormPanel from "@/components/StarryFormPanel";
 import EquipmentPlayPanel from "@/components/EquipmentPlayPanel";
@@ -28,10 +30,13 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [recovery,setRecovery]=React.useState("manuale");
  const [confirmRest,setConfirmRest]=React.useState(null);
  const [confirmRemove,setConfirmRemove]=React.useState(null);
- const hp=gameVitals(attributes),slots=gameSlots(attributes),resources=gameResources(attributes);
+ const hp=gameVitals(attributes);
+ let managedShape=false;
+ if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
+ const resources=gameResources(attributes).filter(r=>!managedShape||!isWildShapeResource(r.name));
  const validAmount=gameNumber(amount)!==null;
  const apply=fn=>{try{onChange(fn(attributes));}catch(e){toast.error(e.message);}};
- const add=()=>{try{const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
+ const add=()=>{try{if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
  const controlsDisabled=busy||conflict;
  return <section data-testid="character-play" className="no-print mt-6 space-y-4 border border-gold-deep/65 bg-card/85 p-4 sm:p-6">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-label tracking-widest text-[10px] text-gold">MODALITÀ GIOCO</p><h2 className="font-heading text-2xl text-gold">Il tuo personaggio in sessione</h2></div><Swords className="w-7 h-7 text-gold" aria-hidden="true"/></div>
@@ -63,32 +68,25 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   <LivingCardsPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange}/>
   <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
-  <section className="border-t border-border pt-4 space-y-3">
-   <h3 className="font-heading text-xl text-gold">Slot incantesimo</h3>
-   {!slots.length&&<p className="text-sm text-muted-foreground">Nessuno slot configurato. Inseriscili in Modifica dati.</p>}
-   {slots.map(row=><div key={row.index} className="flex flex-wrap justify-between items-center gap-2 border border-border p-3">
-    <div><p className="font-heading text-gold">Livello {row.level}</p><select aria-label={"Recupero slot livello "+row.level} disabled={controlsDisabled} value={row.recovery} onChange={e=>apply(a=>changeSlot(a,row.index,e.target.value))} className="bg-input border border-border text-sm p-2 mt-1">{recoveries.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></div>
-    <Counter label={"slot livello "+row.level} used={row.used} total={row.total} disabled={controlsDisabled} onChange={delta=>apply(a=>changeSlot(a,row.index,delta))}/>
-   </div>)}
-   {slots.length>0&&<p className="text-xs text-muted-foreground">Gli slot senza indicazione di recupero sono impostati su riposo lungo; configura quelli speciali secondo le regole del personaggio.</p>}
-  </section>
-  <section className="border-t border-border pt-4 space-y-3">
-   <h3 className="font-heading text-xl text-gold">Privilegi e altre risorse</h3>
-   <p className="text-sm text-muted-foreground">Aggiungi i contatori che usi, ad esempio Forma Selvatica, Ira o Ispirazione Bardica, con il numero di utilizzi e il tipo di recupero corretto.</p>
+  <details className="border-t border-border pt-4">
+   <summary className="cursor-pointer font-heading text-gold">Risorse manuali{resources.length?" ("+resources.length+")":""}</summary>
+   <div className="mt-3 space-y-3">
+   <p className="text-sm text-muted-foreground">Solo risorse non ancora gestite automaticamente.</p>
    {resources.map(row=><div key={row.index+":"+row.id} className="border border-border p-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><strong className="text-gold break-words">{row.name}</strong><p className="text-xs text-muted-foreground">{recoveries.find(([v])=>v===row.recovery)?.[1]}</p></div><Counter label={row.name} used={row.used} total={row.total} disabled={controlsDisabled} onChange={delta=>apply(a=>changeResource(a,row.index,delta))}/></div>
     {confirmRemove===row.index?<div className="mt-2 flex flex-wrap gap-2"><span className="text-sm">Rimuovere il contatore?</span><Button type="button" size="sm" disabled={controlsDisabled} onClick={()=>{apply(a=>removeGameResource(a,row.index));setConfirmRemove(null);}}>CONFERMA</Button><Button type="button" size="sm" variant="outline" onClick={()=>setConfirmRemove(null)}>ANNULLA</Button></div>:<button type="button" disabled={controlsDisabled} onClick={()=>setConfirmRemove(row.index)} className="mt-2 text-xs text-muted-foreground underline">Rimuovi contatore</button>}
    </div>)}
    <div className="border border-gold-deep/30 p-3 space-y-2">
-    <label className="block text-xs text-gold" htmlFor="resource-name">Nome risorsa</label><Input id="resource-name" value={name} onChange={e=>setName(e.target.value)} maxLength={80} placeholder="Es. Forma Selvatica" className={field}/>
+    <label className="block text-xs text-gold" htmlFor="resource-name">Nome risorsa</label><Input id="resource-name" value={name} onChange={e=>setName(e.target.value)} maxLength={80} placeholder="Es. Ira" className={field}/>
     <div className="grid grid-cols-2 gap-2"><div><label className="text-xs text-gold" htmlFor="resource-total">Utilizzi massimi</label><Input id="resource-total" type="number" min="1" max="99" inputMode="numeric" value={total} onChange={e=>setTotal(e.target.value)} className={field}/></div><div><label className="text-xs text-gold" htmlFor="resource-recovery">Recupero</label><select id="resource-recovery" value={recovery} onChange={e=>setRecovery(e.target.value)} className="w-full bg-input border border-border h-10 text-sm">{recoveries.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></div></div>
     <Button type="button" variant="outline" data-testid="play-add-resource" disabled={controlsDisabled||!name.trim()||!gameNumber(total,99)} onClick={add}><Plus className="w-4 h-4 mr-1"/> AGGIUNGI CONTATORE</Button>
    </div>
-  </section>
+   </div>
+  </details>
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Riposi</h3>
    <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("breve")}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("lungo")}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
-   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>restGame(a,confirmRest));setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
+   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>{const pool=managedShape?sharedWildShape(a):null;const unified=pool?.merged?adjustWildShape(a):{};return {...unified,...restGame({...a,...unified},confirmRest)};});setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
    <p className="text-xs text-muted-foreground">Le risorse speciali, i dadi vita e i recuperi parziali vanno gestiti secondo le regole del personaggio. Non vengono calcolati automaticamente.</p>
   </section>
   <div className="border-t border-gold-deep/40 pt-4 space-y-2">
@@ -97,6 +95,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   </div>
  </section>;
 }
+
 
 
 

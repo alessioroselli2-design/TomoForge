@@ -185,6 +185,43 @@ describe("CharacterSheet printable layout", () => {
     expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("1/2");
   });
 
+  it("casts prepared cards from the single grimoire with their saved duration and concentration, no redundant prompts",async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",sottoclasse:"Circolo delle Stelle",incantesimi:["Dissolvi Magie","Incantesimo di prova"],slot_incantesimi:[{livello:3,totale:3,usati:0}],risorse_gioco:[{id:"old",nome:"Forma selvatica / forma siderale",totale:2,usati:0,recupero:"breve"},{id:"new",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]}};
+    const cards=[{id:"dispel",type:"spell",name:"Dissolvi Magie",attributes:{livello:3,durata:"Istantanea"}},{id:"timed",type:"spell",name:"Incantesimo di prova",attributes:{livello:3,durata:"Concentrazione, fino a 1 minuto"}}];
+    await renderSheet(character,{"/cards":cards});
+    const living=container.querySelector('[data-testid="living-cards"]');
+    const press=async (label,scope=living)=>{
+      const button=[...scope.querySelectorAll("button")].find(b=>b.textContent.trim()===label);
+      expect(button).toBeDefined();
+      await act(async()=>button.click());
+    };
+    expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("1/2");
+    await act(async()=>living.querySelector("button").click());
+    await press("GRIMORIO");
+    expect(living.querySelector('[data-testid="grimoire-slots"]').textContent).toContain("3/3");
+    await press("Dissolvi MagieLivello 3");
+    expect(living.textContent).not.toContain("Confermo che");
+    expect(living.querySelector('select[aria-label="Durata in gioco"]')).toBeNull();
+    expect(living.textContent).toContain("Senza concentrazione");
+    await press("LANCIA INCANTESIMO");
+    expect(living.textContent).toContain("Nessun effetto attivo");
+    await press("GRIMORIO");
+    expect(living.querySelector('[data-testid="grimoire-slots"]').textContent).toContain("2/3");
+    await press("Incantesimo di provaLivello 3");
+    expect(living.textContent).toContain("10 round");
+    await press("LANCIA INCANTESIMO");
+    expect(living.textContent).toContain("10 round rimanenti");
+    await press("AVANZA DI UN ROUND");
+    expect(living.textContent).toContain("9 round rimanenti");
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
+    await click("play-save");
+    const saved=api.put.mock.calls[0][1].attributes;
+    expect(saved.risorse_gioco).toHaveLength(1);
+    expect(saved.risorse_gioco[0].usati).toBe(1);
+    expect(saved.slot_incantesimi[0].usati).toBe(2);
+    expect(saved.effetti_attivi[0]).toMatchObject({remaining_rounds:9,concentration:true});
+  });
+
   it("takes a physical hit-die roll, updates matching slots and saves exactly once without overwriting game state",async()=>{
     const slots=[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}];
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",dadi_vita:"5d8",cos:"16",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:slots}};
@@ -329,6 +366,7 @@ describe("CharacterSheet printable layout", () => {
     expect(css).toMatch(/\.tf-print-back-columns\s*\{[\s\S]*minmax\(0, 1\.15fr\) minmax\(0, \.85fr\) !important;/);
   });
 });
+
 
 
 

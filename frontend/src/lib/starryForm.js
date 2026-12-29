@@ -1,10 +1,10 @@
 import {gameNumber,gameResources,gameVitals} from "./characterPlay";
+import {reconcileWildShape} from "./wildShapeResource";
 import {activeEffects} from "./characterLivingCards";
 import {STARRY_ID,STARRY_ROUNDS,STARRY_VARIANTS,normalizeRuleName,readStarryState,isIncapacitating} from "./transformationState";
 
 const classes=["druido","druida","druid"];
 const subclasses=["circolo delle stelle","circle of stars","circle of the stars"];
-const resourceNames=["forma selvatica","wild shape","forma siderale","starry form"];
 const multi=attrs=>["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(attrs[k]));
 export const isStarsCharacter=attrs=>classes.includes(normalizeRuleName(attrs?.classe))&&subclasses.includes(normalizeRuleName(attrs?.sottoclasse));
 export const starryLevel=attrs=>gameNumber(attrs?.livello,20);
@@ -17,18 +17,21 @@ export function starryEligibility(attrs,sourceRefs=[]){
 }
 export function sharedWildShape(attrs){
  if(starryLevel(attrs)===20&&!multi(attrs))return {unlimited:true,available:Infinity,total:Infinity};
- const list=attrs.risorse_gioco??[];
- if(!Array.isArray(list))throw Error("Contatori non riconosciuti: verifica le risorse della scheda.");
- const matches=list.map((r,index)=>({r,index})).filter(({r})=>resourceNames.includes(normalizeRuleName(r?.nome)));
- if(matches.length>1)throw Error("Ci sono più contatori di Forma Selvatica/Siderale. Mantieni un solo contatore condiviso.");
- if(matches.length===1){
-  const {r,index}=matches[0],row=gameResources(attrs).find(s=>s.index===index),used=gameNumber(r.usati??0,99);
-  if(!row||used===null||used>row.total)throw Error("Contatore Forma Selvatica non valido: correggi gli utilizzi.");
-  return {row,available:row.total-used,total:row.total,used,created:false};
+ const pool=reconcileWildShape(attrs),{list,index}=pool;
+ if(index>=0){
+  const row=gameResources({...attrs,risorse_gioco:list}).find(s=>s.index===index);
+  return {...pool,row,available:pool.total-pool.used,created:false};
  }
  if(list.some(r=>r?.id==="tf:wild-shape")||list.length>=50)throw Error("Impossibile creare un contatore condiviso: verifica le risorse della scheda.");
- return {available:2,total:2,used:0,created:true};
+ return {list,available:2,total:2,used:0,created:true};
 }
+export function adjustWildShape(attrs,delta=0){
+ const pool=sharedWildShape(attrs);
+ if(pool.unlimited)return {};
+ const used=Math.max(0,Math.min(pool.total,pool.used+delta));
+ return {risorse_gioco:pool.created?[...pool.list,{id:"tf:wild-shape",nome:"Forma Selvatica",totale:2,usati:used,recupero:"breve"}]:pool.list.map((r,i)=>i===pool.row.index?{...r,usati:used}:r)};
+}
+
 const shapeRow=variant=>({id:STARRY_ID,kind:"transformation",transformation:"starry",variant,name:"Forma Siderale",mode:"rounds",remaining_rounds:STARRY_ROUNDS,concentration:false,note:"",duration_label:"10 minuti"});
 export function activateStarryForm(attrs,variant,sourceRefs=[]){
  const eligibility=starryEligibility(attrs,sourceRefs);
@@ -41,7 +44,7 @@ export function activateStarryForm(attrs,variant,sourceRefs=[]){
  if(pool.available<=0)throw Error("Non hai utilizzi di Forma Selvatica disponibili.");
  const patch={trasformazione_attiva:shapeRow(variant)};
  if(!pool.unlimited){
-  const list=attrs.risorse_gioco??[];
+  const list=pool.list;
   patch.risorse_gioco=pool.created?[...list,{id:"tf:wild-shape",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]:list.map((r,i)=>i===pool.row.index?{...r,usati:pool.used+1}:r);
  }
  readStarryState({...attrs,...patch});
@@ -71,3 +74,4 @@ export function starryRollTotal(attrs,variant,rolls,liveScore){
  if(dice.some(n=>!n)||mod===null)throw Error("Servono risultati del d8 validi e Saggezza.");
  return Math.max(0,dice.reduce((sum,n)=>sum+n,0)+mod);
 }
+
