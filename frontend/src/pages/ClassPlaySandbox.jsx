@@ -21,7 +21,7 @@ export default function ClassPlaySandbox(){
  const activeClass=(catalog?.classes||[]).find(r=>norm(r.name)===norm(choice)),activeSub=subclasses.find(r=>norm(r.name)===norm(subclass));
  const switchTo=(name,l,sub="")=>{setChoice(name);setLevel(l);setSubclass(sub);setAttrs(sandboxCharacter(name,l,sub));reset(n=>n+1);};
  const multi=Array.isArray(attrs.livelli_classi);
- const switchMulti=(patch)=>{const [first,other]=patch?.livelli_classi??[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Guerriero",livello:2,sottoclasse:""}];const next=sandboxMultiCharacter(first.classe,Number(first.livello),Number(other.livello),first.sottoclasse,other.sottoclasse);setChoice(first.classe);setLevel(next.livello);setSubclass(first.sottoclasse);setAttrs(next);reset(n=>n+1);};
+ const switchMulti=(patch)=>{const rows=patch?.livelli_classi??[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Guerriero",livello:2,sottoclasse:""}];const first=rows[0],next=sandboxMultiCharacter(rows);setChoice(first.classe);setLevel(next.livello);setSubclass(first.sottoclasse);setAttrs(next);reset(n=>n+1);};
  const sourceRefs=activeClass?[{ruleset:activeClass.source.edition}]:[];
  const localSpells=sandboxSpells(attrs,catalog);
  return <div className="min-h-screen bg-obsidian"><Navbar hidePrimaryNav/><main className="mx-auto max-w-3xl px-3 sm:px-6 py-3 space-y-2">
@@ -29,13 +29,13 @@ export default function ClassPlaySandbox(){
   <div className="border border-gold-deep/60 bg-card p-3 sm:p-5 space-y-2">
    <h1 className="flex items-center gap-2 font-heading text-xl text-gold"><FlaskConical className="w-6 h-6"/> Collaudo personaggi</h1>
    <p className="text-sm text-muted-foreground">Personaggi dimostrativi · nessuna carta, credito o salvataggio.</p>
-   {multi?<MulticlassSplit rows={attrs.livelli_classi} catalog={catalog} onChange={switchMulti} onRemove={()=>switchTo("Ladro",5)}/>:<><div className="grid grid-cols-2 gap-3">
+   {multi?<MulticlassSplit rows={attrs.livelli_classi} catalog={catalog} onChange={switchMulti} onRemove={()=>switchTo(attrs.livelli_classi[0].classe,attrs.livelli_classi[0].livello,attrs.livelli_classi[0].sottoclasse)}/>:<><div className="grid grid-cols-2 gap-3">
     <label className="text-gold text-sm">Classe<select className={input} value={choice} onChange={e=>switchTo(e.target.value,level)}>{DEMO_CLASSES.map(c=><option key={c}>{c}</option>)}</select></label>
     <label className="text-gold text-sm">Livello<select className={input} value={level} onChange={e=>switchTo(choice,Number(e.target.value))}>{Array.from({length:20},(_,i)=><option key={i+1}>{i+1}</option>)}</select></label>
    </div>
    {subclasses.length>0&&<label className="block text-gold text-sm">Sottoclasse<select className={input} value={subclass} onChange={e=>switchTo(choice,level,e.target.value)}><option value="">Nessuna (prova classe base)</option>{subclasses.map(s=><option key={s.id}>{s.name}</option>)}</select></label>}
    {choice==="Druido"&&level>=2&&!subclasses.some(s=>norm(s.name)==="circolo delle stelle")&&<Button type="button" variant="outline" onClick={()=>switchTo(choice,level,"Circolo delle Stelle")}>PROVA CIRCOLO DELLE STELLE</Button>}
-   <Button type="button" data-testid="demo-multiclass" variant="outline" className="w-full" onClick={()=>switchMulti()}>+ MULTICLASSE · LADRO/GUERRIERO</Button></>}
+   <Button type="button" data-testid="demo-multiclass" variant="outline" className="w-full" onClick={()=>switchMulti()}>+ MULTICLASSE</Button></>}
    <div className="flex flex-wrap gap-1.5">
     {["Ladro","Chierico","Stregone"].map(name=><Button key={name} type="button" size="sm" variant={choice===name?"default":"outline"} data-testid={"demo-"+name} onClick={()=>switchTo(name,5)}>{name}</Button>)}
     <Button type="button" size="sm" variant="outline" onClick={()=>multi?switchMulti(attrs):switchTo(choice,level,subclass)}><RotateCcw className="w-3.5 h-3.5 mr-1"/> RIPRISTINA LA PROVA</Button>
@@ -44,10 +44,10 @@ export default function ClassPlaySandbox(){
    {status==="error"&&<div role="alert" className="text-sm text-amber-200">Biblioteca non raggiungibile. Le funzioni che richiedono dati del manuale restano bloccate.<Button type="button" variant="outline" onClick={retry}>RIPROVA</Button></div>}
   </div>
   <details className="border border-gold-deep/45 p-2.5 bg-card">
-   <summary className="cursor-pointer font-heading text-gold">{multi?"Ladro / Guerriero":choice} dimostrativo · Livello {level} · Guida alla prova</summary><p className="text-xs text-muted-foreground mt-2">{subclass||"Classe base"} · Regole 2014</p>
-   <p className="mt-3 text-sm">{multi?"Registra un attacco idoneo con lo Stocco e usa Attacco Furtivo, poi prova Azione Impetuosa e Recuperare Energie. I livelli delle due classi sono separati; PF e turno sono condivisi.":demoGuide[choice]}</p>
+   <summary className="cursor-pointer font-heading text-gold">{multi?attrs.livelli_classi.map(r=>r.classe+" "+r.livello).join(" / "):choice} dimostrativo · Livello {level} · Guida alla prova</summary><p className="text-xs text-muted-foreground mt-2">{subclass||"Classe base"} · Regole 2014</p>
+   <p className="mt-3 text-sm">{multi?"Prova i privilegi delle singole classi nel turno condiviso. Gli slot e i recuperi seguono la composizione scelta.":demoGuide[choice]}</p>
    <div className="grid grid-cols-6 gap-1 mt-4 text-center text-xs">{["for","des","cos","int","sag","car"].map(k=><div key={k} className="border border-gold-deep/30 p-1.5"><span className="block text-gold">{k.toUpperCase()}</span><strong>{attrs[k]}</strong></div>)}</div>
-   {!multi&&<div className="mt-2 space-y-2"><Progression record={activeClass} level={level} title="Progressione classe"/><Progression record={activeSub} level={level} title="Progressione sottoclasse"/></div>}
+   {multi?<div className="mt-2 space-y-2">{attrs.livelli_classi.map(r=><React.Fragment key={r.classe}><Progression record={(catalog?.classes||[]).find(c=>norm(c.name)===norm(r.classe))} level={r.livello} title={"Progressione "+r.classe}/><Progression record={(catalog?.subclasses||[]).find(c=>norm(c.name)===norm(r.sottoclasse)&&norm(c.parent)===norm(r.classe))} level={r.livello} title={r.sottoclasse}/></React.Fragment>)}</div>:<div className="mt-2 space-y-2"><Progression record={activeClass} level={level} title="Progressione classe"/><Progression record={activeSub} level={level} title="Progressione sottoclasse"/></div>}
   </details>
   <CharacterPlayPanel key={revision} demo demoCatalog={catalog} demoSpells={localSpells} attributes={attrs} sourceRefs={sourceRefs} onChange={p=>setAttrs(a=>({...a,...p}))} busy={false} conflict={false} dynamic={{enabled:false,status:"ready",scores:attrs}}/>
  </main></div>;

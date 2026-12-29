@@ -1,4 +1,4 @@
-import {classSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
+import {classSpellBlock,multiclassSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
@@ -19,7 +19,7 @@ export function availableSpellSlots(attrs,level){
   const slotLevel=spellLevel(row.livello),total=gameNumber(row.totale,99);
   const used=row.usati===undefined||row.usati===""?0:gameNumber(row.usati,99);
   return slotLevel!==null&&slotLevel>=level&&total>0&&used!==null&&used<total
-    ?[{index,level:slotLevel,total,used}]:[];
+    ?[{index,level:slotLevel,total,used,...(row.origine==="tf:pact"?{pact:true}:{})}]:[];
  }).sort((a,b)=>a.level-b.level||a.index-b.index);
 }
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
@@ -37,6 +37,7 @@ export function knownSpell(attrs,card){
 export function prepareSpell(attrs,card){
  if(card?.type!=="spell"||!card.name||!card.id)throw Error("Carta incantesimo non valida.");
  if(knownSpell(attrs,card))return {};
+ const multiBlock=multiclassSpellBlock(attrs,card,cardSpellLevel(card),{arcanum:cardSpellLevel(card)>=6});if(multiBlock&&multiclassSpellBlock(attrs,card,cardSpellLevel(card)))throw Error(multiBlock);
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
@@ -132,6 +133,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
  const level=cardSpellLevel(card),rules=spellDefaults(card),time=spellCastingTime(card);
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
+ const multiBlock=multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
  if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
  if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}

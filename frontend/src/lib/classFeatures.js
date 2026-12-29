@@ -22,49 +22,107 @@ export function classContext(a={},refs=[]){
  if(!id||!level||["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(a[k])))return null;
  return {id,name:names[id][0],level,edition,sub:norm(a.sottoclasse)};
 }
-// Canonical multiclass composition: the card's level is total, while each
-// row carries its own class level. Legacy flags are never guessed as a split.
-// First supported and tested composition: 2014 Rogue/Fighter, noncasting subclasses.
+// The total level determines proficiency; each row independently unlocks its class features.
 export const hasMulticlass=a=>["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(a?.[k]));
+const subLevels={cleric:1,sorcerer:1,warlock:1,druid:2,wizard:2};
+const dieById={barbarian:12,fighter:10,paladin:10,ranger:10,sorcerer:6,wizard:6};
+export const subclassUnlock=name=>subLevels[classContext({classe:name,livello:1})?.id]??3;
+export const classHitDie=name=>dieById[classContext({classe:name,livello:1})?.id]??8;
 export function multiclassContexts(a={},refs=[]){
  const rows=a.livelli_classi;
- if(!Array.isArray(rows)||rows.length!==2||gameRuleset(a,refs)!=="2014")return [];
+ if(!Array.isArray(rows)||rows.length<2||rows.length>CLASS_NAMES.length||gameRuleset(a,refs)!=="2014")return [];
  const contexts=rows.map(r=>r&&classContext({classe:r.classe,livello:r.livello,sottoclasse:r.sottoclasse,regolamento:"2014"}));
- if(contexts.some(r=>!r)||new Set(contexts.map(r=>r.id)).size!==2||!contexts.every(r=>["rogue","fighter"].includes(r.id)))return [];
+ if(contexts.some(r=>!r)||new Set(contexts.map(r=>r.id)).size!==rows.length)return [];
  if(contexts.reduce((sum,r)=>sum+r.level,0)!==integer(a.livello,2,20)||norm(a.classe)!==norm(contexts[0].name)||norm(a.sottoclasse)!==contexts[0].sub)return [];
- if(contexts.some(r=>r.sub&&r.level<3||["cavaliere mistico","eldritch knight","mistificatore arcano","arcane trickster"].includes(r.sub)))return [];
+ if(contexts.some(r=>r.sub&&r.level<subclassUnlock(r.name)))return [];
  return contexts;
 }
 export function gameClassContexts(a={},refs=[]){
  const single=classContext(a,refs);
  return single?[single]:multiclassContexts(a,refs);
 }
-export function rogueFighterPrerequisite(a={}){
- return (integer(a.des,1,30)??0)>=13;
+const requirements={barbarian:[["for"]],bard:[["car"]],cleric:[["sag"]],druid:[["sag"]],fighter:[["for","des"]],monk:[["des"],["sag"]],paladin:[["for"],["car"]],ranger:[["des"],["sag"]],rogue:[["des"]],sorcerer:[["car"]],warlock:[["car"]],wizard:[["int"]],artificer:[["int"]]};
+export function multiclassPrerequisiteErrors(a={},refs=[]){
+ return multiclassContexts(a,refs).flatMap(c=>requirements[c.id].filter(group=>!group.some(k=>(integer(a[k],1,30)??0)>=13)).map(group=>c.name+": "+group.map(k=>k.toUpperCase()).join(" o ")+" almeno 13"));
 }
-export function rogueFighterComposition(primary,firstLevel,secondLevel,firstSub="",secondSub=""){
- if(!["Ladro","Guerriero"].includes(primary)||!integer(firstLevel,1,19)||!integer(secondLevel,1,19)||Number(firstLevel)+Number(secondLevel)>20)throw Error("La somma dei livelli deve essere tra 2 e 20.");
- const other=primary==="Ladro"?"Guerriero":"Ladro";
- const rows=[{classe:primary,livello:Number(firstLevel),sottoclasse:firstSub||""},{classe:other,livello:Number(secondLevel),sottoclasse:secondSub||""}];
- const total=Number(firstLevel)+Number(secondLevel);
- const patch={classe:primary,livello:total,sottoclasse:firstSub||"",livelli_classi:rows,regolamento:"2014",bonus_competenza:2+Math.floor((total-1)/4),dadi_vita:rows.map(r=>r.livello+(r.classe==="Ladro"?"d8":"d10")).join(" + ")};
- if(!multiclassContexts(patch).length)throw Error("Questa sottoclasse richiede ancora verifica della multiclasse incantatrice.");
+export function multiclassComposition(input){
+ if(!Array.isArray(input)||input.length<2||input.length>CLASS_NAMES.length)throw Error("Scegli da 2 a 13 classi diverse.");
+ const rows=input.map(r=>{
+  const c=classContext({classe:r?.classe,livello:r?.livello,sottoclasse:r?.sottoclasse,regolamento:"2014"});
+  if(!c)throw Error("Classe o livello non valido.");
+  return {classe:c.name,livello:c.level,sottoclasse:String(r.sottoclasse??"")};
+ });
+ const total=rows.reduce((n,r)=>n+r.livello,0);
+ const patch={classe:rows[0].classe,livello:total,sottoclasse:rows[0].sottoclasse,livelli_classi:rows,regolamento:"2014",bonus_competenza:2+Math.floor((total-1)/4),dadi_vita:rows.map(r=>r.livello+"d"+classHitDie(r.classe)).join(" + ")};
+ if(!multiclassContexts(patch).length)throw Error("Classi diverse, sottoclassi dal livello corretto e massimo 20 livelli complessivi.");
  return patch;
+}
+// Compatibility with existing playtest data and callers.
+export function rogueFighterPrerequisite(a={}){return (integer(a.des,1,30)??0)>=13;}
+export function rogueFighterComposition(primary,firstLevel,secondLevel,firstSub="",secondSub=""){
+ if(!["Ladro","Guerriero"].includes(primary))throw Error("Classe non valida.");
+ return multiclassComposition([{classe:primary,livello:firstLevel,sottoclasse:firstSub},{classe:primary==="Ladro"?"Guerriero":"Ladro",livello:secondLevel,sottoclasse:secondSub}]);
 }
 const fullSlots=[
  [],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],
  [4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],
  [4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]
 ];
+const fullCasters=["bard","cleric","druid","sorcerer","wizard"];
+const halfCasters=["paladin","ranger"];
+const thirdCaster=c=>c.level>=3&&(c.id==="fighter"&&["cavaliere mistico","cavaliere arcano","eldritch knight"].includes(c.sub)||c.id==="rogue"&&["mistificatore arcano","arcane trickster"].includes(c.sub));
+const ordinaryCaster=c=>fullCasters.includes(c.id)||c.id==="artificer"&&c.edition==="2014"||halfCasters.includes(c.id)&&(c.level>=2||c.edition==="2024")||thirdCaster(c);
+function casterLevel(c,combined=false){
+ if(fullCasters.includes(c.id))return c.level;
+ if(c.id==="artificer"&&c.edition==="2014")return Math.ceil(c.level/2);
+ if(halfCasters.includes(c.id)&&(c.level>=2||c.edition==="2024"))return combined?Math.floor(c.level/2):Math.ceil(c.level/2);
+ if(thirdCaster(c))return combined?Math.floor(c.level/3):Math.ceil(c.level/3);
+ return 0;
+}
+const ordinarySlots=n=>(fullSlots[n]||[]).map((total,i)=>({livello:i+1,totale:total,usati:0,recupero:"lungo"}));
+const pactSlots=(l,multi=false)=>[{livello:Math.min(5,Math.ceil(l/2)),totale:l===1?1:l<11?2:l<17?3:4,usati:0,recupero:"breve",...(multi?{origine:"tf:pact"}:{})}];
 export function classSlots(a,refs=[]){
- const c=classContext(a,refs);if(!c)return [];
- const {id,level:l,edition,sub}=c;
- if(id==="warlock")return [{livello:Math.min(5,Math.ceil(l/2)),totale:l===1?1:l<11?2:l<17?3:4,usati:0,recupero:"breve"}];
- let caster=0;
- if(["bard","cleric","druid","sorcerer","wizard"].includes(id))caster=l;
- if(id==="artificer"&&edition==="2014"||["paladin","ranger"].includes(id)&&(l>=2||edition==="2024"))caster=Math.ceil(l/2);
- if(l>=3&&(id==="fighter"&&["cavaliere mistico","eldritch knight"].includes(sub)||id==="rogue"&&["mistificatore arcano","arcane trickster"].includes(sub)))caster=Math.ceil(l/3);
- return fullSlots[caster].map((total,i)=>({livello:i+1,totale:total,usati:0,recupero:"lungo"}));
+ const contexts=gameClassContexts(a,refs);
+ const casters=contexts.filter(ordinaryCaster),warlock=contexts.find(c=>c.id==="warlock");
+ // When only one class grants Spellcasting, retain its own class table.
+ // Pact Magic is independent; it never increases effective caster level.
+ const combined=casters.length>1;
+ return [...ordinarySlots(casters.reduce((n,c)=>n+casterLevel(c,combined),0)),...(warlock?pactSlots(warlock.level,contexts.length>1):[])];
+}
+export function classSpellcasting(a,refs=[]){
+ return gameClassContexts(a,refs).filter(c=>ordinaryCaster(c)||c.id==="warlock").map(c=>{
+  const ability=({bard:"car",cleric:"sag",druid:"sag",sorcerer:"car",wizard:"int",artificer:"int",paladin:"car",ranger:"sag",warlock:"car",fighter:"int",rogue:"int"})[c.id];
+  const score=integer(a[ability],1,30),prof=2+Math.floor((Number(a.livello)-1)/4),mod=score==null?null:Math.floor((score-10)/2);
+  return {...c,ability,maxSpellLevel:c.id==="warlock"?pactSlots(c.level)[0].livello:ordinarySlots(casterLevel(c)).length,maxKnownLevel:c.id==="warlock"?Math.max(pactSlots(c.level)[0].livello,c.level>=17?9:c.level>=15?8:c.level>=13?7:c.level>=11?6:0):ordinarySlots(casterLevel(c)).length,dc:mod==null?null:8+prof+mod,attack:mod==null?null:prof+mod};
+ });
+}
+// Slot level is not the level of spell a class can know. A higher shared
+// slot may upcast a known lower-level spell, not unlock new class spells.
+export function multiclassSpellBlock(a,card,level,options={}){
+ if(!hasMulticlass(a)||level==null||level===0||options.specialCast)return "";
+ const casters=classSpellcasting(a,options.sourceRefs);
+ if(!casters.length)return "Nessuna classe incantatrice nella composizione.";
+ const listed=card?.attributes?.classi??card?.classes??card?.attributes?.classes;
+ const text=Array.isArray(listed)?listed.map(v=>typeof v==="string"?v:v?.nome??v?.name??"").join(","):String(listed??"");
+ const canon=norm(text),tokens=canon.split(/[^a-z]+/).filter(Boolean);
+ const listedIds=Object.entries(names).filter(([,aliases])=>aliases.some(n=>tokens.includes(norm(n)))).map(([id])=>id);
+ let candidates=casters.filter(c=>!listedIds.length||listedIds.includes(c.id));
+ // Domain/oath/patron and other expanded lists are not necessarily in a
+ // spell card's base-class metadata. Keep a known subclass spell eligible,
+ // but do not infer a higher casting level from combined slots.
+ if(!candidates.length)candidates=casters.filter(c=>c.sub);
+ if(options.arcanum)return candidates.some(c=>c.id==="warlock"&&level>=6&&c.maxKnownLevel>=level)?"":"Arcanum non disponibile per questo incantesimo.";
+ return candidates.some(c=>c.maxSpellLevel>=level)?"":"Livello di incantesimo non disponibile per le singole classi; gli slot superiori servono a potenziare gli incantesimi conosciuti.";
+}
+// Regenerate only rule-derived capacity when an explicit composition is edited;
+// preserve consumption of compatible pools and temporary slots of a retained sorcerer.
+export function recomposeSlots(previous,next,refs=[]){
+ const prior=Array.isArray(previous.slot_incantesimi)?previous.slot_incantesimi:[];
+ const base=classSlots(next,refs),key=r=>Number(r.livello)+":"+(r.recupero==="breve"?"pact":"ordinary");
+ const used=new Map();
+ for(const r of prior)if(r?.origine!=="tf:sorcery"&&r?.recupero!=="manuale")used.set(key(r),(used.get(key(r))||0)+(integer(r.usati??0,0,99)??0));
+ const retained=base.map(r=>({...r,usati:Math.min(r.totale,used.get(key(r))||0)}));
+ return [...retained,...(gameClassContexts(next,refs).some(c=>c.id==="sorcerer"&&c.level>=2)?prior.filter(r=>r?.origine==="tf:sorcery"):[])];
 }
 export function withClassSlots(a,refs=[]){
  if(a.slot_incantesimi!=null&&(!Array.isArray(a.slot_incantesimi)||a.slot_incantesimi.length))return a;
@@ -111,7 +169,15 @@ function featuresFor(a,c){
  }
  return rows.filter(r=>r.level<=l).map(r=>({...r,classId:c.id}));
 }
-export function classFeatures(a,refs=[]){return gameClassContexts(a,refs).flatMap(c=>featuresFor(a,c));}
+export function classFeatures(a,refs=[]){
+ const contexts=gameClassContexts(a,refs),features=contexts.flatMap(c=>featuresFor(a,c));
+ // 2014 divine channeling is a single shared pool. Oath-specific effects
+ // remain governed by their verified subclass rules; do not invent timing.
+ const paladin=contexts.find(c=>c.id==="paladin"&&c.level>=3&&c.edition==="2014");
+ if(paladin&&features.some(f=>f.id==="channel")){const channel=features.find(f=>f.id==="channel");channel.details+=" Riserva condivisa anche con il giuramento del paladino; le opzioni del giuramento si gestiscono al tavolo.";}
+ if(paladin&&!features.some(f=>f.id==="channel"))features.push({...resource("channel","Incanalare Divinità",3,1,"breve","Riserva condivisa delle opzioni del giuramento; scegli l’opzione secondo il suo tempo di attivazione al tavolo.",{mode:"oath-channel",aliases:["channel divinity","incanalare divinita"]}),classId:"paladin"});
+ return features;
+}
 const isResource=f=>Object.hasOwn(f,"total");
 export const matchesFeature=(f,row)=>row?.id==="tf:"+f.id||f.id==="wild-shape"&&isWildShapeResource(row?.nome??row?.name)||[f.label,...(f.aliases||[])].some(n=>norm(n)===norm(row?.nome??row?.name));
 export function featurePool(a,f){
@@ -149,9 +215,9 @@ export function classState(a){
 const statePatch=s=>({privilegi_classe_gioco:s});
 export function classIncapacitated(a){return integer(a.pf_attuali,0,9999)===0||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
 export function classSpellBlock(a){
- const s=classState(a),id=classContext(a)?.id;
- if(id==="barbarian"&&s.active.rage)return "Non puoi lanciare incantesimi durante l'Ira.";
- if(id==="druid"&&s.active.wild&&integer(a.livello,1,20)<18)return "Non puoi lanciare incantesimi in Forma Selvatica.";
+ const s=classState(a),contexts=gameClassContexts(a);
+ if(contexts.some(c=>c.id==="barbarian")&&s.active.rage)return "Non puoi lanciare incantesimi durante l'Ira.";
+ if(contexts.some(c=>c.id==="druid"&&c.level<18)&&s.active.wild)return "Non puoi lanciare incantesimi in Forma Selvatica.";
  return "";
 }
 export function classEndActive(a,key){
@@ -171,7 +237,7 @@ export function classRoundPatch(a){
  if(a.privilegi_classe_gioco==null)return {};
  const s=classState(a),active={};
  for(const [k,r] of Object.entries(s.active)){
-  if(r.rounds<=1||k==="rage"&&Number(a.livello)<15&&!r.sustained)continue;
+  if(r.rounds<=1||k==="rage"&&(gameClassContexts(a).find(c=>c.id==="barbarian")?.level??0)<15&&!r.sustained)continue;
   active[k]={...r,rounds:r.rounds-1,...(k==="rage"?{sustained:false}:{})};
  }
  return statePatch({...s,active,short:false,long:false});
@@ -209,6 +275,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";
+  if(f.mode==="oath-channel")return "Opzioni del giuramento non ancora automatizzate: usa il contatore condiviso in Correggi utilizzi."
   if(["sneak","smite"].includes(f.mode)||f.mode==="martial"&&c.edition==="2014"){
    if(c.edition!=="2014"||!importedFeature(catalog,c,f.label))return "Automazione in attesa dei dati verificati del manuale.";
    if(f.mode==="sneak"&&!eligibleSneak(a))return "Nessun colpo idoneo registrato: registra l’attacco nel turno.";
@@ -257,7 +324,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  }else if(mode==="once"||mode==="sneak"){
   next.marks={...s.marks,[id]:t.round};
  }else if(mode==="smite"||mode==="awareness"){
-  const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total);
+  const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total&&(mode!=="awareness"||r.recovery==="lungo"||r.origin==="tf:sorcery"));
   if(!slot)throw Error("Scegli uno slot disponibile.");
   if(mode==="smite")Object.assign(patch,smitePatch(a,input.attack??eligibleSmite(a)[0]?.index));
   Object.assign(patch,alterSlot(a,slot.i,1));

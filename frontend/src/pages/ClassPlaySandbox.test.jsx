@@ -133,6 +133,16 @@ test("multiclass laboratory selects verified rogue/fighter split, displays class
   expect(byId("multiclass-split").textContent).toContain("Livello 8");
   expect(byId("play-attack").textContent).toContain("(2)");
   expect(byId("class-pool-surge").textContent).toBe("1/1");
+  await click("multi-add-class");
+  expect(byId("multi-class-2")).toBeTruthy();
+  await act(async()=>{byId("multi-class-2").value="Stregone";byId("multi-class-2").dispatchEvent(new Event("change",{bubbles:true}));});
+  await act(async()=>{byId("multi-level-2").value="3";byId("multi-level-2").dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(byId("multiclass-split").textContent).toContain("Livello 11");
+  expect(byId("class-features").textContent).toContain("Stregone · Livello 3");
+  expect(byId("class-pool-sorcery").textContent).toBe("3/3");
+  expect(byId("play-slot-summary").textContent).toContain("4/4");
+  await click("multi-remove-2");
+  expect(byId("multiclass-split").textContent).toContain("Livello 8");
   expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());node.remove();}
 });

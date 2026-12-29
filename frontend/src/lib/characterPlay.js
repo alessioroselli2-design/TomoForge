@@ -69,6 +69,7 @@ export function gameSlotSummary(attrs={}){
  for(const r of gameSlots(attrs)){
   const key=String(r.level),row=byLevel.get(key)??{level:r.level,total:0,available:0,createdTotal:0,createdAvailable:0};
   row.total+=r.total;row.available+=r.total-r.used;
+  if(attrs.slot_incantesimi[r.index]?.origine==="tf:pact"){row.pactTotal=(row.pactTotal||0)+r.total;row.pactAvailable=(row.pactAvailable||0)+r.total-r.used;}
   if(attrs.slot_incantesimi[r.index]?.origine==="tf:sorcery"){
    row.createdTotal+=r.total;row.createdAvailable+=r.total-r.used;
   }

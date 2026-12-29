@@ -1,14 +1,14 @@
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
-import {gameClassContexts,classIncapacitated} from "@/lib/classFeatures";
+import {gameClassContexts,classIncapacitated,classState,sustainRage} from "@/lib/classFeatures";
 import {ownedWeapons,isWeaponMelee,isWeaponRanged} from "@/lib/classPlayCatalog";
-import {attackRemaining,attackLedger,recordClassAttack} from "@/lib/combatActions";
+import {attackRemaining,attackLedger,recordClassAttack,attackCapacity} from "@/lib/combatActions";
 import {actionBlock,recordAttackAction,turnState} from "@/lib/turnActions";
 const field="w-full min-h-11 border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const outcomes={miss:"Mancato",hit:"Colpito",critical:"Critico"};
 export default function CombatAttackPanel({attributes,sourceRefs,catalog,disabled,onChange}){
- const contexts=gameClassContexts(attributes,sourceRefs),context=contexts.find(r=>["rogue","paladin","monk"].includes(r.id))??contexts[0];
+ const contexts=gameClassContexts(attributes,sourceRefs),context=contexts.find(r=>["rogue","paladin","monk"].includes(r.id))??contexts[0],hasRogue=contexts.some(r=>r.id==="rogue"),hasPaladin=contexts.some(r=>r.id==="paladin");
  const [open,setOpen]=React.useState(false),[weaponId,setWeapon]=React.useState(""),[mode,setMode]=React.useState("melee"),[roll,setRoll]=React.useState("normal"),[outcome,setOutcome]=React.useState(""),[nearby,setNearby]=React.useState("no"),[target,setTarget]=React.useState("other");
  // Detailed facts are necessary only for conditional class privileges. For
  // other classes, Attack is one action (including any Extra Attacks at the
@@ -16,10 +16,10 @@ export default function CombatAttackPanel({attributes,sourceRefs,catalog,disable
  if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)){
   let turn,block="";try{turn=turnState(attributes);block=actionBlock(attributes,"action");}catch(err){block=err.message;}
   const unavailable=disabled||classIncapacitated(attributes)||Boolean(block);
-  const attack=()=>{if(unavailable)return;try{onChange(recordAttackAction(attributes));}catch(err){toast.error(err.message);}};
+  const attack=()=>{if(unavailable)return;try{onChange({...recordAttackAction(attributes),...(classState(attributes).active.rage?sustainRage(attributes):{})});}catch(err){toast.error(err.message);}};
   return <div data-testid="combat-attack-panel" className="space-y-1">
    <Button type="button" data-testid="play-attack" disabled={unavailable} onClick={attack} className="w-full min-h-11 bg-gold text-obsidian">ATTACCA</Button>
-   {turn?.attackAction&&<p role="status" className="text-xs text-gold">Attacco registrato</p>}
+   {turn?.attackAction&&<p role="status" className="text-xs text-gold">Attacco registrato</p>}{contexts.length>1&&attackCapacity(attributes,context,catalog)>1&&<p className="text-xs text-muted-foreground">{attackCapacity(attributes,context,catalog)} attacchi per azione Attacco</p>}
   </div>;
  }
  let remaining=0,attacks=[],error="";
@@ -39,8 +39,8 @@ export default function CombatAttackPanel({attributes,sourceRefs,catalog,disable
     {chosen&&<p className="text-xs text-muted-foreground">{chosen.properties} · {chosen.source.title}{chosen.source.page?" p. "+chosen.source.page:""}</p>}
     {melee&&ranged&&<label className="block text-sm text-gold">Modalità<select className={field} value={mode} onChange={e=>setMode(e.target.value)}><option value="melee">Mischia</option><option value="ranged">Lancio</option></select></label>}
     <label className="block text-sm text-gold">Esito del tiro<select className={field} value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Scegli esito</option><option value="hit">Colpito</option><option value="miss">Mancato</option><option value="critical">Critico</option></select></label>
-    {context.id==="rogue"&&<><label className="block text-sm text-gold">Tipo di tiro<select className={field} value={roll} onChange={e=>setRoll(e.target.value)}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label>{roll==="normal"&&<label className="block text-sm text-gold">Un altro nemico del bersaglio entro 1,5 m<select className={field} value={nearby} onChange={e=>setNearby(e.target.value)}><option value="no">Nessuno o incapacitato</option><option value="yes">Presente e in grado di agire</option></select></label>}</>}
-    {context.id==="paladin"&&<label className="block text-sm text-gold">Tipo di bersaglio<select className={field} value={target} onChange={e=>setTarget(e.target.value)}><option value="other">Altra creatura</option><option value="undead">Non morto</option><option value="fiend">Immondo</option></select></label>}
+    {hasRogue&&<><label className="block text-sm text-gold">Tipo di tiro<select className={field} value={roll} onChange={e=>setRoll(e.target.value)}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label>{roll==="normal"&&<label className="block text-sm text-gold">Un altro nemico del bersaglio entro 1,5 m<select className={field} value={nearby} onChange={e=>setNearby(e.target.value)}><option value="no">Nessuno o incapacitato</option><option value="yes">Presente e in grado di agire</option></select></label>}</>}
+    {hasPaladin&&<label className="block text-sm text-gold">Tipo di bersaglio<select className={field} value={target} onChange={e=>setTarget(e.target.value)}><option value="other">Altra creatura</option><option value="undead">Non morto</option><option value="fiend">Immondo</option></select></label>}
     <Button type="button" className="w-full bg-gold text-obsidian" disabled={disabled||!weaponId||!outcome||!remaining||Boolean(error)||classIncapacitated(attributes)} onClick={use}>REGISTRA ESITO</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button>
    </div>}
   </>}

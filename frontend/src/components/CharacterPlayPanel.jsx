@@ -1,6 +1,6 @@
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
 import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
-import {managedClassResource,classFeatures,matchesFeature,gameClassContexts} from "@/lib/classFeatures";
+import {managedClassResource,classFeatures,matchesFeature,gameClassContexts,classSpellcasting} from "@/lib/classFeatures";
 import React from "react";
 import {useNavigate,useLocation} from "react-router-dom";
 import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift, BookOpen, Backpack } from "lucide-react";
@@ -36,8 +36,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [confirmRest,setConfirmRest]=React.useState(null);
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
- const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0];
- const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>["rogue","paladin","monk"].includes(c.id)&&c.edition==="2014"));
+ const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
+ const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"&&(contexts.length>1||["rogue","paladin","monk"].includes(c.id))));
  const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
@@ -74,7 +74,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="mt-1">I PF temporanei vengono sostituiti, non sommati.</p>
   </details>
-  {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.level} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.available}/{row.total}</strong>{row.createdTotal>0&&<small className="ml-1 text-muted-foreground" title="Slot creati fino al riposo lungo">(+{row.createdTotal} {row.createdTotal===1?"creato":"creati"})</small>}</span>)}</div>}
+  {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.level} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.available}/{row.total}</strong>{row.pactTotal>0&&<small className="ml-1 text-muted-foreground">({row.pactAvailable}/{row.pactTotal} patto)</small>}{row.createdTotal>0&&<small className="ml-1 text-muted-foreground" title="Slot creati fino al riposo lungo">(+{row.createdTotal} {row.createdTotal===1?"creato":"creati"})</small>}</span>)}</div>}
   <nav aria-label="Sezioni modalità gioco" className="grid grid-cols-4 gap-1 border-y border-gold-deep/40 py-1.5">
    {tabs.map(([id,label,Icon])=><button type="button" key={id} data-testid={"play-tab-"+id} aria-pressed={tab===id} aria-controls={"play-section-"+id} onClick={()=>setTab(id)} className={"min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 rounded-sm border px-0.5 py-1.5 text-[11px] sm:text-xs leading-tight break-words "+(tab===id?"border-gold bg-gold/20 text-gold":"border-transparent text-muted-foreground hover:text-gold")}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span></button>)}
   </nav>
@@ -85,6 +85,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   </div>
   <div id="play-section-spells" hidden={tab!=="spells"} className="space-y-3">
+   {casting.length>0&&<div className="space-y-1 border border-gold-deep/40 p-2 text-sm"><h4 className="font-heading text-gold">Magia per classe</h4>{casting.map(c=><p key={c.id}>{c.name} · {c.ability.toUpperCase()} · CD {c.dc??"—"} · Attacco {c.attack==null?"—":c.attack>=0?"+"+c.attack:c.attack} · Incantesimi fino al liv. {c.maxKnownLevel}</p>)}</div>}
    <LivingCardsPanel embedded active={tab==="spells"} demoCards={demo?demoSpells:undefined} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   </div>
   <div id="play-section-equipment" hidden={tab!=="equipment"} className="space-y-3">

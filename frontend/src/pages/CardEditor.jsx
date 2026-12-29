@@ -14,7 +14,7 @@ import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { useAuth } from "@/context/AuthContext";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
-import {multiclassContexts,rogueFighterPrerequisite} from "@/lib/classFeatures";
+import {multiclassContexts,multiclassPrerequisiteErrors} from "@/lib/classFeatures";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { ArtworkGalleryPicker } from "@/components/ArtworkGallery";
@@ -950,8 +950,8 @@ export default function CardEditor() {
   const save = async () => {
     if (!card.name.trim()) { toast.error("Dai un nome alla carta"); return; }
     if(card.type==="character"&&Array.isArray(card.attributes?.livelli_classi)){
-      if(multiclassContexts(card.attributes,card.source_refs).length!==2){toast.error("Composizione multiclasse non verificata: controlla classi e livelli.");return;}
-      if(!rogueFighterPrerequisite(card.attributes)){toast.error("Ladro/Guerriero richiede Destrezza almeno 13.");return;}
+      if(multiclassContexts(card.attributes,card.source_refs).length<2){toast.error("Composizione multiclasse non verificata: controlla classi e livelli.");return;}
+      const requirements=multiclassPrerequisiteErrors(card.attributes,card.source_refs);if(requirements.length){toast.error("Requisiti multiclasse: "+requirements.join("; "));return;}
     }
     setSaving(true);
     try {

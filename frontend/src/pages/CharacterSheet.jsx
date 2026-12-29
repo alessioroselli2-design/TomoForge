@@ -349,7 +349,7 @@ export default function CharacterSheet() {
         <div className="no-print mt-5 flex flex-wrap items-center gap-3">
           <Button data-testid="open-level-up" type="button" disabled={isMulti||gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={openLevelUp} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
           {Number(attributes.livello)===20&&<span className="text-sm text-muted-foreground">Livello massimo raggiunto.</span>}
-          {isMulti&&<span className="text-xs text-muted-foreground">Per ora modifica i livelli delle due classi da Modifica dati; la progressione guidata multiclasse è da completare.</span>}
+          {isMulti&&<span className="text-xs text-muted-foreground">Per ora modifica i livelli delle singole classi da Modifica dati; la progressione guidata multiclasse è da completare.</span>}
           {gameDirty&&<span className="text-sm text-muted-foreground">Salva la sessione prima di salire di livello.</span>}
           {!nextCharacterLevel(attributes)&&Number(attributes.livello)!==20&&<span className="text-sm text-muted-foreground">Inserisci il livello nella scheda prima di proseguire.</span>}
           {levelUpNotice&&<p role="status" className="text-sm text-gold">{levelUpNotice}</p>}

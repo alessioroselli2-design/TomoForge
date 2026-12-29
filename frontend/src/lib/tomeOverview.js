@@ -13,7 +13,7 @@ export function latestCampaign(campaigns = []) {
 }
 export function characterSubtitle(card) {
   const attrs=card?.attributes || {};
-  const name=typeof attrs.classe === "string" ? attrs.classe.trim() : "";
+  const name=Array.isArray(attrs.livelli_classi)&&attrs.livelli_classi.length>=2?attrs.livelli_classi.map(r=>r.classe+" "+r.livello).join(" / "):typeof attrs.classe === "string" ? attrs.classe.trim() : "";
   const level=typeof attrs.livello === "string" || typeof attrs.livello === "number" ? String(attrs.livello).trim() : "";
   return [name,level ? "Livello "+level : ""].filter(Boolean).join(" · ") || "Scheda personaggio";
 }

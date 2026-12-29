@@ -2,10 +2,10 @@
 // come from the user's verified equipment table; physical roll/target facts
 // are recorded once, not as player attestations of rule eligibility.
 import {turnState,consumeTurnAction} from "./turnActions";
-import {isIncapacitating} from "./transformationState";
-import {multiclassContexts} from "./classFeatures";
+import {isIncapacitating,normalizeRuleName as norm} from "./transformationState";
+import {gameClassContexts,classState,sustainRage} from "./classFeatures";
 import {ownedWeapons,importedFeature,catalogClass,canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
-const classes=["rogue","paladin","monk"];
+const extraAttackClasses=["fighter","barbarian","paladin","ranger","monk"];
 const attackKinds=["melee","ranged"];
 const rollModes=["advantage","normal","disadvantage"];
 const outcomes=["miss","hit","critical"];
@@ -16,13 +16,17 @@ export function attackLedger(a){
  return entries;
 }
 export function attackCapacity(a,context,catalog){
- if(context?.edition!=="2014"||!classes.includes(context.id)||!catalogClass(catalog,context))return 0;
- const fighter=multiclassContexts(a).find(c=>c.id==="fighter");
- if(fighter&&context.id==="rogue"&&fighter.level>=5){
-  if(!catalogClass(catalog,fighter)||!importedFeature(catalog,fighter,"Attacco Extra"))return 0;
-  return fighter.level>=11?3:2;
+ if(context?.edition!=="2014"||!catalogClass(catalog,context))return 0;
+ const contexts=gameClassContexts(a),relevant=contexts.length?contexts:[context];
+ let capacity=1;
+ for(const c of relevant){
+  if(c.level>=5&&extraAttackClasses.includes(c.id)&&importedFeature(catalog,c,"Attacco Extra"))capacity=Math.max(capacity,c.id==="fighter"?(c.level>=20?4:c.level>=11?3:2):2);
+  // Some subclasses grant their own Extra Attack; only use an actual
+  // imported subclass progression, never total level or a guessed invocation.
+  const sub=(catalog?.subclasses||[]).find(r=>r.source?.edition===c.edition&&norm(r.parent)===norm(c.name)&&norm(r.name)===c.sub);
+  if(c.sub&&sub?.progression?.some(r=>r.level<=c.level&&norm(r.label).includes("attacco extra")))capacity=Math.max(capacity,2);
  }
- return ["paladin","monk"].includes(context.id)&&importedFeature(catalog,context,"Attacco Extra")?2:1;
+ return capacity;
 }
 export function attackRemaining(a,context,catalog){
  const turn=turnState(a),entries=attackLedger(a),capacity=attackCapacity(a,context,catalog);
@@ -46,7 +50,7 @@ export function recordClassAttack(a,context,catalog,input){
  const attackActions=continuing?taken:taken+1;
  const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:input.roll,outcome:input.outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
- return {turno_gioco:{...patch.turno_gioco,attackAction:true,attackActions,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
+ return {...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:true,attackActions,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
 }
 export function eligibleSneak(a){
  return attackLedger(a).some(r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy));

@@ -21,8 +21,8 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
  let block=error||featureBlock(attrs,f,refs,catalog);
  const activeId=f.mode==="rage"?"rage":f.mode==="wild"?"wild":f.mode==="awareness"?"awareness":null;
  const active=state.active[activeId];
- const slots=classSlotRows(attrs),available=slots.filter(r=>r.used<r.total);
- const slotChoices=Array.from(available.reduce((m,r)=>{const old=m.get(r.level);if(old){old.available+=r.total-r.used;old.total+=r.total;}else m.set(r.level,{...r,available:r.total-r.used});return m;},new Map()).values());
+ const slots=classSlotRows(attrs),available=slots.filter(r=>r.used<r.total&&(f.mode!=="awareness"||r.recovery==="lungo"||r.origin==="tf:sorcery"));
+ const slotChoices=Array.from(available.reduce((m,r)=>{const key=r.level+":"+(r.recovery==="breve"?"pact":"ordinary");const old=m.get(key);if(old){old.available+=r.total-r.used;old.total+=r.total;}else m.set(key,{...r,available:r.total-r.used});return m;},new Map()).values());
  const items=state.items[f.id]||[];
  let smites=[];try{if(f.mode==="smite")smites=eligibleSmite(attrs);}catch{}
  const sharedStarry=f.id==="wild-shape"&&context.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(context.sub);
@@ -39,7 +39,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
    setOpen(false);setForm({});
   }
  };
- const selector=<label className="block text-sm text-gold">Slot<select className={field} value={form.slot??String(available[0]?.i??"")} onChange={e=>set("slot",e.target.value)}>{slotChoices.length?slotChoices.map(r=><option key={r.i} value={r.i}>Livello {r.level} · {r.available} disponibili</option>):<option value="">Nessuno slot disponibile</option>}</select></label>;
+ const selector=<label className="block text-sm text-gold">Slot<select className={field} value={form.slot??String(available[0]?.i??"")} onChange={e=>set("slot",e.target.value)}>{slotChoices.length?slotChoices.map(r=><option key={r.i} value={r.i}>Livello {r.level}{r.recovery==="breve"&&Array.isArray(attrs.livelli_classi)?" · Patto":""} · {r.available} disponibili</option>):<option value="">Nessuno slot disponibile</option>}</select></label>;
  const attackNeeded=context.edition==="2014"&&f.id==="ki"&&(form.choice??f.choices?.[0])==="Raffica di Colpi"&&!turnState(attrs).attackAction;
  return <div data-testid={"class-feature-"+f.id} className={compact?"space-y-1.5 border border-gold-deep/40 bg-obsidian/50 p-2.5":"space-y-2 border border-gold-deep/40 bg-obsidian/50 p-3"}>
   <div className="flex items-start justify-between gap-2"><div><h4 className="font-heading text-lg text-gold">{f.label}</h4><p className="text-xs text-muted-foreground">{[labels[f.action],pool&&pool.total!==Infinity?(f.partial?"1 al riposo breve · tutti al lungo":recoveryLabel[f.recovery]):null].filter(Boolean).join(" · ")}</p></div>{pool&&!sharedStarry&&<strong data-testid={"class-pool-"+f.id} className="shrink-0 text-xl text-gold tabular-nums">{pool.total===Infinity?"∞":pool.available+"/"+pool.total}</strong>}</div>

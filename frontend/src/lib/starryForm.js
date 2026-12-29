@@ -1,24 +1,22 @@
-import {classState} from "./classFeatures";
+import {classState,gameClassContexts,hasMulticlass} from "./classFeatures";
 import {gameNumber,gameResources,gameVitals} from "./characterPlay";
 import {reconcileWildShape} from "./wildShapeResource";
 import {consumeTurnAction} from "./turnActions";
 import {activeEffects} from "./characterLivingCards";
-import {STARRY_ID,STARRY_ROUNDS,STARRY_VARIANTS,normalizeRuleName,readStarryState,isIncapacitating} from "./transformationState";
+import {STARRY_ID,STARRY_ROUNDS,STARRY_VARIANTS,readStarryState,isIncapacitating} from "./transformationState";
 
-const classes=["druido","druida","druid"];
 const subclasses=["circolo delle stelle","circle of stars","circle of the stars"];
-const multi=attrs=>["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(attrs[k]));
-export const isStarsCharacter=attrs=>classes.includes(normalizeRuleName(attrs?.classe))&&subclasses.includes(normalizeRuleName(attrs?.sottoclasse));
-export const starryLevel=attrs=>gameNumber(attrs?.livello,20);
+const druidContext=attrs=>gameClassContexts(attrs).find(c=>c.id==="druid");
+export const isStarsCharacter=attrs=>subclasses.includes(druidContext(attrs)?.sub);
+export const starryLevel=attrs=>druidContext(attrs)?.level??null;
 export function starryEligibility(attrs,sourceRefs=[]){
  if(!isStarsCharacter(attrs))return {ok:false,reason:"Disponibile per il Druido del Circolo delle Stelle."};
- if(multi(attrs))return {ok:false,reason:"Per il multiclasse servono i livelli effettivi da druido: gestisci la forma manualmente."};
  if((Array.isArray(sourceRefs)&&sourceRefs.some(r=>String(r?.ruleset)==="2024"))||String(attrs.regolamento||"").includes("2024"))return {ok:false,reason:"Questa automazione usa le regole 2014; per il regolamento 2024 gestisci gli utilizzi manualmente."};
  if(!(starryLevel(attrs)>=2))return {ok:false,reason:"La Forma Siderale è disponibile dal livello 2 da druido."};
  return {ok:true};
 }
 export function sharedWildShape(attrs){
- if(starryLevel(attrs)===20&&!multi(attrs))return {unlimited:true,available:Infinity,total:Infinity};
+ if(starryLevel(attrs)===20&&!hasMulticlass(attrs))return {unlimited:true,available:Infinity,total:Infinity};
  const pool=reconcileWildShape(attrs),{list,index}=pool;
  if(index>=0){
   const row=gameResources({...attrs,risorse_gioco:list}).find(s=>s.index===index);

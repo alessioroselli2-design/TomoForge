@@ -1,4 +1,4 @@
-import {withClassSlots,CLASS_NAMES,rogueFighterComposition} from "./classFeatures";
+import {withClassSlots,CLASS_NAMES,rogueFighterComposition,multiclassComposition,classSpellcasting,classSlots,classHitDie} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 export const DEMO_CLASSES=CLASS_NAMES;
 const weapons={
@@ -12,6 +12,9 @@ export function sandboxCharacter(name="Ladro",level=5,subclass=""){
  return withClassSlots({classe:name,livello:level,sottoclasse:subclass,regolamento:"2014",for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:max,pf_attuali:Math.max(1,max-7),classe_armatura:13,equipaggiamento:[...(weapons[name]||[])],incantesimi:[...(spells[name]||[])]});
 }
 export function sandboxSpells(attrs,catalog){
+ const multi=Array.isArray(attrs.livelli_classi);
+ const casters=classSpellcasting(attrs);
+ if(multi)return (catalog?.spells||[]).filter(s=>casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
  const shortlist=new Set((spells[attrs.classe]||[]).map(norm));
  const maxSlot=Math.max(0,...(attrs.slot_incantesimi||[]).map(r=>Number(r.livello)||0));
  return (catalog?.spells||[]).filter(s=>shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
@@ -33,10 +36,9 @@ export const demoGuide={
 };
 
 export function sandboxMultiCharacter(primary="Ladro",primaryLevel=3,otherLevel=2,primarySub="",otherSub=""){
- const patch=rogueFighterComposition(primary,primaryLevel,otherLevel,primarySub,otherSub),other=patch.livelli_classi[1].classe;
- const a=sandboxCharacter(primary,patch.livello,primarySub);
- const die1=hitDie[primary]??8,die2=hitDie[other]??8;
- const max=die1+2+(primaryLevel-1)*(die1/2+3)+otherLevel*(die2/2+3);
- return {...a,...patch,punti_ferita:max,pf_attuali:Math.max(1,max-7),bonus_competenza:2+Math.floor((patch.livello-1)/4),
-   equipaggiamento:[...new Set([...(weapons[primary]||[]),...(weapons[other]||[])])],incantesimi:[],slot_incantesimi:[]};
+ const patch=Array.isArray(primary)?multiclassComposition(primary):rogueFighterComposition(primary,primaryLevel,otherLevel,primarySub,otherSub);
+ const rows=patch.livelli_classi,first=rows[0],a=sandboxCharacter(first.classe,patch.livello,first.sottoclasse);
+ const max=rows.reduce((n,r,i)=>{const die=classHitDie(r.classe);return n+(i===0?die+2+(r.livello-1)*(die/2+3):r.livello*(die/2+3));},0);
+ const next={...a,...patch,punti_ferita:max,pf_attuali:Math.max(1,max-7),equipaggiamento:[...new Set(rows.flatMap(r=>weapons[r.classe]||[]))],incantesimi:[...new Set(rows.flatMap(r=>spells[r.classe]||[]))]};
+ return {...next,slot_incantesimi:classSlots(next)};
 }

@@ -1,4 +1,4 @@
-import {CLASS_NAMES,classContext,gameClassContexts,rogueFighterComposition,rogueFighterPrerequisite,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
+import {CLASS_NAMES,classContext,gameClassContexts,rogueFighterComposition,rogueFighterPrerequisite,multiclassComposition,multiclassPrerequisiteErrors,classSpellcasting,multiclassSpellBlock,recomposeSlots,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
 import {changeVitals,restGame} from "./characterPlay";
 import {catalog} from "./wildShapeFixtures";
 import {consumeTurnAction,actionBlock,turnState,recordAttackAction} from "./turnActions";
@@ -122,5 +122,72 @@ test("rogue/fighter split uses distinct class levels, total proficiency and shar
  a=rest(a,"breve");expect(pool(a,"second-wind").available).toBe(1);expect(pool(a,"surge").available).toBe(1);
  expect(gameClassContexts({...a,livello:6})).toEqual([]);
  expect(()=>rogueFighterComposition("Ladro",19,2)).toThrow();
- expect(()=>rogueFighterComposition("Ladro",3,2,"Mistificatore Arcano")).toThrow();
+ expect(classSlots(rogueFighterComposition("Ladro",3,2,"Mistificatore Arcano"))).toEqual([{livello:1,totale:2,usati:0,recupero:"lungo"}]);
+});
+
+const rows=(...pairs)=>pairs.map(([classe,livello,sottoclasse=""])=>({classe,livello,sottoclasse}));
+const multi=(...pairs)=>withClassSlots({for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:50,pf_attuali:35,...multiclassComposition(rows(...pairs))});
+test("all 78 class pairs and every subset of 2–13 classes use the same generic composition",()=>{
+ let count=0,pairs=0;
+ for(let mask=1;mask<(1<<CLASS_NAMES.length);mask++){
+  const selected=CLASS_NAMES.filter((_,i)=>mask&(1<<i));
+  if(selected.length<2)continue;
+  const a=multi(...selected.map(c=>[c,1]));
+  expect(gameClassContexts(a).map(c=>c.name)).toEqual(selected);
+  expect(a.livello).toBe(selected.length);
+  expect(a.bonus_competenza).toBe(2+Math.floor((selected.length-1)/4));
+  expect(multiclassPrerequisiteErrors(a)).toEqual([]);
+  expect(classSlots(a).every(r=>r.totale>0&&r.livello>=1&&r.livello<=9)).toBe(true);
+  if(selected.length===2)pairs++;
+  count++;
+ }
+ expect(count).toBe(8178);expect(pairs).toBe(78);
+});
+test("each prerequisite is checked from all classes, including flexible fighter and double requirements",()=>{
+ let a=multi(["Guerriero",2],["Paladino",3],["Ranger",2],["Monaco",2],["Artefice",1]);
+ a={...a,for:12,des:13,car:12,sag:12,int:12};
+ expect(multiclassPrerequisiteErrors(a)).toEqual(["Paladino: FOR almeno 13","Paladino: CAR almeno 13","Ranger: SAG almeno 13","Monaco: SAG almeno 13","Artefice: INT almeno 13"]);
+ expect(()=>multiclassComposition(rows(["Druido",10],["Druido",2]))).toThrow();
+ expect(()=>multiclassComposition(rows(["Druido",19],["Ranger",2]))).toThrow();
+ expect(()=>multiclassComposition(rows(["Mago",1,"Invocazione"],["Ranger",2]))).toThrow();
+ expect(gameClassContexts(multi(["Chierico",1,"Dominio della Vita"],["Warlock",1,"L'Immondo"])).map(c=>c.level)).toEqual([1,1]);
+});
+test("shared spellcasting rounds correctly, pact slots remain independent, and class ability uses total proficiency",()=>{
+ const a=multi(["Druido",3],["Ranger",3],["Artefice",3],["Guerriero",3,"Cavaliere Mistico"],["Ladro",3,"Mistificatore Arcano"],["Warlock",2]);
+ // 3 + floor(3/2) + ceil(3/2) + floor(3/3) + floor(3/3) = 8.
+ expect(classSlots(a).map(r=>[r.livello,r.totale,r.recupero])).toEqual([[1,4,"lungo"],[2,3,"lungo"],[3,3,"lungo"],[4,2,"lungo"],[1,2,"breve"]]);
+ expect(a.slot_incantesimi.at(-1).origine).toBe("tf:pact");
+ expect(classSlots(multi(["Paladino",3],["Guerriero",2])).map(r=>r.totale)).toEqual([3]);
+ expect(classSlots(multi(["Artefice",1],["Chierico",1])).map(r=>r.totale)).toEqual([3]);
+ expect(classSpellcasting(a).find(c=>c.name==="Druido")).toMatchObject({maxSpellLevel:2,ability:"sag",dc:17,attack:9});
+ expect(multiclassSpellBlock(a,{attributes:{classi:"Druido"}},4)).toMatch(/singole classi/);
+ expect(multiclassSpellBlock(a,{attributes:{classi:"Druido"}},2)).toBe("");
+ expect(multiclassSpellBlock(a,{attributes:{classi:"Ranger"}},2)).toMatch(/singole classi/);
+ expect(multiclassSpellBlock(a,{attributes:{classi:"Warlock"}},1)).toBe("");
+ const spent={...a,slot_incantesimi:a.slot_incantesimi.map(r=>({...r,usati:1}))};
+ const short=rest(spent,"breve");
+ expect(short.slot_incantesimi.map(r=>r.usati)).toEqual([1,1,1,1,0]);
+ expect(rest(short,"lungo").slot_incantesimi.every(r=>r.usati===0)).toBe(true);
+ expect(recomposeSlots(spent,a).every(r=>r.usati===1)).toBe(true);
+});
+test("Druid starry form and barbarian rage use their actual class level, not total",()=>{
+ let d=multi(["Guerriero",8],["Druido",2,"Circolo delle Stelle"]);
+ d=merge(d,activateStarryForm(d,"archer"));
+ expect(d.trasformazione_attiva.variant).toBe("archer");
+ expect(sharedWildShape(d).available).toBe(1);
+ let b=multi(["Mago",10],["Barbaro",5]);
+ b=use(b,"rage");
+ expect(spellCastBlock(b,spell("Dardo Incantato"))).toMatch(/Ira/);
+ b=round(b);expect(classState(b).active.rage).toBeUndefined();
+});
+test("cleric/paladin share Channel Divinity and sorcerer/warlock keep their slot pools separate",()=>{
+ let a=multi(["Paladino",3,"Giuramento di Devozione"],["Chierico",6,"Dominio della Vita"]);
+ expect(classFeatures(a).filter(f=>f.id==="channel")).toHaveLength(1);
+ a=use(a,"channel",{choice:"Scacciare Non Morti"});expect(pool(a,"channel").available).toBe(1);
+ let s=multi(["Stregone",3],["Warlock",2]);
+ const baseline=s.slot_incantesimi.length;
+ s=use(s,"sorcery",{direction:"slot",level:1});
+ expect(s.slot_incantesimi).toHaveLength(baseline+1);
+ expect(pool(s,"sorcery").available).toBe(1);
+ expect(rest(s,"lungo").slot_incantesimi).toHaveLength(baseline);
 });
