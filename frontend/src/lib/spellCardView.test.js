@@ -186,3 +186,20 @@ describe('spell timing and range well legibility',()=>{
   expect(css).toContain('font-size:1.95cqw');
  });
 });
+
+describe("completezza dei campi incantesimo",()=>{
+ it("riconosce un attacco magico a distanza esplicito",()=>{
+  const v=buildSpellCardView({description:"Effettua un attacco a distanza con incantesimo. Infligge 2d8 danni da fuoco."},{bonusCompetenza:3,modificatoreIncantatore:4});
+  expect(v.combat[0].value).toBe("Att. Distanza magico +7");
+  expect(v.damageFormula).toBe("2d8");
+ });
+ it("non presenta un dado aggiunto a una prova come dado dei danni",()=>{
+  const v=buildSpellCardView({description:"Il bersaglio aggiunge 1d4 a una prova di caratteristica."});
+  expect(v.damageFormula).toBe("");
+  expect(v.description).toContain("1d4");
+ });
+ it("conserva la formula di cura esplicita e ignora un segnaposto nel campo",()=>{
+  const v=buildSpellCardView({attributes:{danno:"—"},description:"Il bersaglio recupera 2d8 punti ferita."});
+  expect(v.damageFormula).toBe("2d8");
+ });
+});

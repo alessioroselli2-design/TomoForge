@@ -21,7 +21,7 @@ const simple = value => {
   if (Array.isArray(value)) return value.map(simple).filter(Boolean).join(', ');
   return '';
 };
-const pick = (attrs,keys) => keys.map(key=>simple(attrs[key])).find(Boolean)||'';
+const pick = (attrs,keys) => keys.map(key=>simple(attrs[key])).find(v=>v&&!/^[—–-]$/.test(v))||'';
 const flag = x => x === true || /^(?:true|1|si|sì|yes|rituale|concentrazione)$/i.test(simple(x));
 const shrink = (text,limit=95) => {
   const s=String(text||'').replace(/\s+/g,' ').trim();
@@ -146,7 +146,9 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
   const originalNarrative=parsed.narrative;
   const save=normalSave(pick(a,['tiro_salvezza','tipo_tiro_salvezza','caratteristica_tiro_salvezza','ts','saving_throw','salvezza'])||inferredSave(fullEffect));
   const outcome=saveOutcome(pick(a,['esito_tiro_salvezza','effetto_tiro_salvezza','esito_ts','effetto_ts','salvezza_riuscita','successo_ts','save_success']),fullEffect);
-  const attack=pick(a,['tipo_attacco','attacco_incantesimo','attacco_magico','spell_attack','attacco'])||(/attacco in mischia con incantesimo/i.test(fullEffect)?'Mischia magico':'');
+  const attack=pick(a,['tipo_attacco','attacco_incantesimo','attacco_magico','spell_attack','attacco'])||
+    (/\battacco (?:a distanza|a lungo raggio) (?:con (?:un )?incantesim[oi]|magico)\b|\branged spell attack\b/i.test(fullEffect)?'Distanza magico':
+      /\battacco in mischia (?:con (?:un )?incantesim[oi]|magico)\b|\bmelee spell attack\b/i.test(fullEffect)?'Mischia magico':'');
   const pb=spellcasting?.bonusCompetenza, ability=spellcasting?.modificatoreIncantatore;
   const hasCasting=Number.isInteger(Number(pb))&&Number.isInteger(Number(ability))
     &&pb!=null&&ability!=null&&Number(pb)>=1&&Number(pb)<=6
@@ -159,8 +161,14 @@ export const buildSpellCardView = (card={},spellcasting=null) => {
   const quickEffect=pick(a,['effetto_rapido','effetto_breve','sintesi_effetto','quick_effect']);
   const area=pick(a,['area_effetto','area','forma_area','area_di_effetto','bersagli','bersaglio','target'])||inferredArea(fullEffect)||'—';
   const dtype=pick(a,['tipo_danno','damage_type','tipo_di_danno','condizione','effetto_tipo'])||inferredDamageType(fullEffect)||inferredDamageType(pick(a,['formula_danno','danno','danni','damage']))||'—';
-  const damageSource=pick(a,['formula_danno','danno','danni','damage'])||fullEffect;
-  const dice=(damageSource.match(/\b\d+d(?:4|6|8|10|12|20)(?:\s*[+-]\s*\d+)?\b/i)||[])[0]?.replace(/\s+/g,'')||'';
+  const damageSource=pick(a,['formula_danno','danno','danni','damage']);
+  // A die in the prose might be a bonus to a check, not damage/healing.
+  // Read an unstructured die only beside an explicitly named damage or HP effect.
+  const formula=String.raw`\b\d+d(?:4|6|8|10|12|20)(?:\s*[+-]\s*\d+)?\b`;
+  const damageDice=new RegExp("("+formula+")\\s+(?:dann[oi]|punti ferita|PF)\\b|\\b(?:dann[oi]|punti ferita|PF)\\s+(?:pari a\\s+|di\\s+)?("+formula+")","i");
+  const explicitDice=damageSource.match(new RegExp(formula,"i"))?.[0];
+  const proseDice=fullEffect.match(damageDice);
+  const dice=(explicitDice||proseDice?.[1]||proseDice?.[2]||'').replace(/\s+/g,'');
   const die= (dice.match(/d(?:4|6|8|10|12|20)/i)||[])[0]?.toLowerCase()||'';
   const dieAsset=die?`/card-art/spell-dice/${die}-${['d12','d20'].includes(die)?'clean-v32':'blank-v31'}.webp`:'';
   const upcast=pick(a,['aumento_livello','livelli_superiori','ai_livelli_superiori','a_livelli_superiori','potenziamento','livelli_piu_alti','higher_levels','scaling'])||parsed.upcast;

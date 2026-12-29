@@ -222,13 +222,13 @@ describe("Class v40 compact printed values only",()=>{
  });
  it("does not advertise armor for a class that explicitly lacks armor proficiency",()=>{
    const full="Armi: pugnali, dardi, fionde, bastoni e balestre leggere; nessuna armatura; 2 abilità a scelta";
-   const value=buildFrontBlueprint({type:"class",name:"Mago",attributes:{competenze:full}}).highlights[0];
+   const value=buildFrontBlueprint({type:"class",name:"Mago",attributes:{competenze:full}}).highlights.find(x=>x.label==="Competenze");
    expect(value.value).not.toContain("Armature");
    expect(value.fullValue).toBe(full);
  });
  it("shortens unfamiliar class proficiencies at a word boundary rather than spilling over",()=>{
    const full="Strumenti artigianali specifici e una lunga serie di abilità specialistiche";
-   const item=buildFrontBlueprint({type:"class",name:"Prova",attributes:{competenze:full}}).highlights[0];
+   const item=buildFrontBlueprint({type:"class",name:"Prova",attributes:{competenze:full}}).highlights.find(x=>x.label==="Competenze");
    expect(item.value.length).toBeLessThanOrEqual(36);
    expect(item.value.endsWith("…")).toBe(true);
    expect(item.fullValue).toBe(full);
@@ -320,4 +320,23 @@ test("Stars character narrative mentions only attained privileges and background
  expect(buildFrontBlueprint({...card,attributes:{...card.attributes,abilita_sottoclasse:[{nome:"Forma Siderale"}]}}).description).not.toContain("Profezia Cosmica");
  expect(buildFrontBlueprint({...card,story:"Custodisce una foresta antica."})).toMatchObject({descriptionLabel:"Background",description:"Custodisce una foresta antica."});
  expect(buildFrontBlueprint({...card,description:"Un viandante solitario."}).description).toBe("Un viandante solitario.");
+});
+
+test("class and subclass projections retain known alternative source fields",()=>{
+ const v=buildFrontBlueprint({type:"class",name:"Prova",attributes:{caratteristica_primaria:"Saggezza",saving_throws:"Saggezza",competenza_armature:"Armature leggere",competenze_armi:"Armi semplici",hit_die:"d8"}});
+ expect(v.highlights[0].value).toBe("Saggezza");
+ expect(v.highlights[1].value).toBe("Saggezza");
+ expect(v.highlights[2].fullValue).toBe("Armature leggere · Armi semplici");
+ expect(v.dice).toBe("d8");
+});
+test("monster aliases preserve explicit zero challenge and actual ability values",()=>{
+ const v=buildFrontBlueprint({type:"monster",name:"Prova",attributes:{armor_class:12,hit_points:5,speed:"9 m",challenge_rating:0,strength:10,dexterity:12}});
+ expect(v.highlights.map(x=>x.value)).toEqual(["12","5","9 m"]);
+ expect(v.badge).toEqual({top:"GS",value:"0"});
+ expect(v.abilities.map(x=>x.value)).toEqual(["10 (+0)","12 (+1)"]);
+});
+
+test("a class with one populated field keeps the three printed labels aligned",()=>{
+ const v=buildFrontBlueprint({type:"class",attributes:{competenze:"Armi semplici"}});
+ expect(v.highlights.map(x=>[x.label,x.value])).toEqual([["Abilità primaria","—"],["Tiri salvezza","—"],["Competenze","Armi semplici"]]);
 });

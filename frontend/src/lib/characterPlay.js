@@ -17,12 +17,13 @@ export function changeVitals(attrs,kind,amount){
  if(n===null)throw Error("Inserisci un numero intero valido");
  if(kind==="temporary")return {pf_temporanei:String(n)};
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
+ const withVitals=patch=>validTransformation(attrs.trasformazione_attiva)&&(patch.pf_attuali==="0"||hp.current===0)?{...patch,trasformazione_attiva:null}:patch;
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  return {pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)};
+  return withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)});
  }
- if(kind==="heal")return {pf_attuali:String(Math.min(hp.max,hp.current+n))};
- if(kind==="current")return {pf_attuali:String(Math.min(hp.max,n))};
+ if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
+ if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
  throw Error("Operazione non valida");
 }
 const recoverType=value=>["breve","lungo","manuale"].includes(value)?value:"manuale";

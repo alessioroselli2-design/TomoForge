@@ -7,13 +7,13 @@ const asText=value=>{
  if(typeof value==="string"||typeof value==="number")return String(value).trim();
  return "";
 };
-const first=(a,keys)=>keys.map(k=>asText(a?.[k])).find(Boolean)||"";
+const first=(a,keys)=>keys.map(k=>asText(a?.[k])).find(v=>v&&!/^[—–-]$/.test(v))||"";
 const NORMALIZED_NUMBER={un:1,uno:1,una:1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8,nove:9,dieci:10};
 const countValue=value=>String(NORMALIZED_NUMBER[value.toLowerCase()]??value);
 const NUM="(?:\\d+|un|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)";
 const sentences=s=>String(s||"").replace(/\s+/g," ").trim().split(/(?<=[.!?])\s+/).filter(Boolean);
 const introRemoved=s=>String(s||"")
- .replace(/^[^.:;]{1,80},\s*\d+\s*[°º]?\s*livello\s*:\s*/i,"")
+ .replace(/^[^.:;]{1,80},\s*\d+\s*[°º]?\s*livello\s*[:.]\s*/i,"")
  .replace(/^privilegio\s+(?:di|del|della)\s+[^.!?]{0,75}\blivello\s*[.!?]\s*/i,"");
 const isOnlyCountAndRecovery=s=>new RegExp(
  "^\\s*"+NUM+"\\s+(?:usi|utilizzi)\\s+(?:per|tra)\\s+(?:un\\s+)?riposo\\s+(?:breve\\s+o\\s+lungo|lungo\\s+o\\s+breve|breve|lungo)\\.?\\s*$","i").test(s);
@@ -26,7 +26,7 @@ const rawEvidence=(description,a)=>{
 // Only an action clearly describing the feature's use. Don't read a later
 // bonus action used to END Wild Shape as its activation.
 const parseActivation=source=>{
- const parts=sentences(source).filter(s=>!isOnlyCountAndRecovery(s));
+ const parts=sentences(introRemoved(source)).filter(s=>!isOnlyCountAndRecovery(s));
  for(const part of parts.slice(0,3)){
   const s=introRemoved(part);
   if(/^(?:privilegio\s+(?:di|del)\s+\d+\s*[°º]?\s+livello)\.?$/i.test(s))continue;
@@ -108,17 +108,35 @@ export const featureEffectOnly=(description,{activation="",uses="",recovery=""}=
  }
  return capitalization(source.replace(/\s{2,}/g," ").trim());
 };
-export const extractFeatureMetadata=(a={},description="")=>{
+// The only inferred shared pool here is the documented 2014 level-2 Stars
+// feature, identified by name, class, level and the actual cost in the source.
+// Do not treat the cost of a different resource as the number of available uses.
+const starryPool2014=(a,description,card)=>{
+ const norm=v=>asText(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const name=norm(card?.name);
+ const characterClass=norm(first(a,["classe","classe_genitore","parent_class","class_name","classe_origine"])||card?.parent_class);
+ const level=first(a,["livello","livello_richiesto","level","livello_classe","livello_acquisizione"])||asText(card?.level);
+ const subclass=norm(first(a,["sottoclasse","parent_subclass","subclass"])||card?.parent_subclass);
+ const sources=[...(Array.isArray(card?.source_refs)?card.source_refs:[]),...(Array.isArray(card?.rule_sources)?card.rule_sources:[])];
+ const edition=[a.regolamento,a.ruleset,card?.ruleset,...sources.map(s=>s?.ruleset)].map(asText);
+ if(edition.some(v=>/2024/.test(v)))return null;
+ if(name!=="forma siderale"||characterClass!=="druido"||!/^2(?:°|º)?$/.test(level))return null;
+ if(subclass!=="circolo delle stelle"&&!/\bcircolo delle stelle\b/i.test(description))return null;
+ if(!/\b(?:spend(?:e|i|ere|endo)|consum(?:a|i|are|ando))\s+un\s+(?:uso|utilizzo)\s+(?:di|della)\s+forma selvatica\b/i.test(description))return null;
+ return {uses:"2 (Forma Selvatica)",recovery:"Riposo breve o lungo"};
+};
+export const extractFeatureMetadata=(a={},description="",card={})=>{
  const evidence=rawEvidence(description,a);
+ const pool=starryPool2014(a,evidence.join(" "),card);
  const activation=first(a,["tipo_attivazione","attivazione","tempo_attivazione","action_type",
     "tipo_azione","activation","activation_type","azione"])
     ||evidence.map(parseActivation).find(Boolean)||"";
  const uses=first(a,["utilizzi_disponibili","numero_utilizzi","numero_di_utilizzi",
     "utilizzi_per_riposo","utilizzi","usi","uses","cariche","charges"])
-    ||evidence.map(parseUses).find(Boolean)||"";
+    ||evidence.map(parseUses).find(Boolean)||pool?.uses||"";
  const recovery=first(a,["recupero_utilizzi","recupero_degli_utilizzi","recupero",
     "ricarica","ripristino_utilizzi","ripristino","recharge","recovery"])
-    ||evidence.map(parseRecovery).find(Boolean)||"";
+    ||evidence.map(parseRecovery).find(Boolean)||pool?.recovery||"";
  const normalizedActivation=/^passiv[ao]$/i.test(activation)?"Passivo":activation;
  return {activation:normalizedActivation,uses,recovery,
   cleanDescription:featureEffectOnly(description,{activation:normalizedActivation,uses,recovery})};

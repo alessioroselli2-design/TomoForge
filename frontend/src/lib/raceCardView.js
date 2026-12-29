@@ -19,7 +19,8 @@ const traitEntry=(trait)=>{
 };
 export const raceTraits=(card={})=>{
  const attrs=card.attributes||{};
- const raw=attrs.tratti_razza??attrs.tratti_razziali??attrs.tratti??attrs.traits;
+ const hasTraits=v=>Array.isArray(v)?v.some(Boolean):v&&typeof v==="object"?Object.keys(v).length>0:typeof v==="string"&&v.trim()!=="";
+ const raw=[attrs.tratti_razza,attrs.tratti_razziali,attrs.tratti,attrs.traits].find(hasTraits);
  if(Array.isArray(raw)){
   const entries=raw.map(traitEntry).filter(Boolean);
   if(entries.length)return entries;
@@ -44,7 +45,9 @@ export const raceLineagesForCard=(value)=>String(value||"")
 export const raceCardView=(card={})=>{
  const attrs=card.attributes||{};
  const traits=raceTraits(card);
- const directDark=first(attrs,["scurovisione","visione_oscurita","scurovisione_m","scurovisione_metri","darkvision"]);
+ const directDark=first(attrs,["scurovisione","visione_oscurita","darkvision"]);
+ const darkMetres=first(attrs,["scurovisione_m","scurovisione_metri"]);
+ const darkFlag=["scurovisione","visione_oscurita","darkvision"].map(k=>attrs[k]).find(v=>typeof v==="boolean");
  const fromTrait=traits.find(x=>/^scurovisione$|^darkvision$/i.test(x.name));
  const fields=[{label:"Taglia",value:first(attrs,["taglia","size"])},{label:"Velocità",value:first(attrs,["velocita","velocità","speed","velocita_base"])},{label:"Linguaggi",value:first(attrs,["linguaggi","lingue","languages","language"])}];
  const displayTraits=traits.map(t=>({...t,description:narrativeOnly(t.description,fields)})).filter(t=>t.name||t.description);
@@ -52,7 +55,7 @@ export const raceCardView=(card={})=>{
   name:plain(card.name)||"Senza nome",
   size:first(attrs,["taglia","size"])||"—",
   speed:first(attrs,["velocita","velocità","speed","velocita_base"])||"—",
-  darkvision:directDark||(fromTrait?.description||"—"),
+  darkvision:directDark||(darkMetres?(/^\d+(?:[.,]\d+)?$/.test(darkMetres)?darkMetres+" m":darkMetres):"")||(fromTrait?.description||(darkFlag===false?"No":darkFlag===true?"Sì":"—")),
   languages:first(attrs,["linguaggi","lingue","languages","language"])||"—",
   traits:displayTraits,
   lineages:raceLineagesForCard(first(attrs,["sottorazze","sottorazza","lignaggi","lignaggio","subraces","subrace","lineages","lineage"])),

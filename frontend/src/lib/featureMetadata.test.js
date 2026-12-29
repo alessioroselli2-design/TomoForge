@@ -89,3 +89,29 @@ describe("tutti i Privilegi: campi dinamici e descrizione solo effetto",()=>{
   expect([v.activation,v.uses,v.recovery]).toEqual(["","",""]);
  });
 });
+
+describe("completezza dei privilegi: intestazioni e risorse condivise",()=>{
+ const description="Druido, Circolo delle Stelle, 2° livello. Come azione bonus spende un uso di Forma Selvatica e assume una forma luminosa per 10 minuti. Sceglie una costellazione.";
+ const card={type:"feature",name:"Forma Siderale",description,attributes:{classe:"Druido",livello:2}};
+ it("popola i tre riquadri dalla regola 2014 senza duplicare l'attivazione",()=>{
+  const v=buildFeatureCardView(card);
+  expect([v.activation,v.uses,v.recovery]).toEqual(["Azione bonus","2 (Forma Selvatica)","Riposo breve o lungo"]);
+  expect(v.displayDescription).toMatch(/^Spende un uso di Forma Selvatica/);
+  expect(v.description).toBe(description);
+ });
+ it("non trasferisce il contatore a fonti 2024 o privilegi diversi",()=>{
+  const updated=buildFeatureCardView({...card,source_refs:[{ruleset:"2024"}]});
+  expect([updated.activation,updated.uses,updated.recovery]).toEqual(["Azione bonus","",""]);
+  const other=buildFeatureCardView({...card,name:"Altro privilegio"});
+  expect([other.uses,other.recovery]).toEqual(["",""]);
+ });
+ it("riconosce una intestazione terminata da un punto senza rilevare azioni successive",()=>{
+  const v=buildFeatureCardView({description:"Guerriero, 2° livello. Come reazione, riduce un danno. Può usare un'azione bonus in seguito.",attributes:{}});
+  expect(v.activation).toBe("Reazione");
+  expect(v.displayDescription).toMatch(/^Riduce/);
+ });
+ it("i campi strutturati prevalgono e un trattino non blocca un valore ricavabile",()=>{
+  const v=buildFeatureCardView({...card,attributes:{...card.attributes,tipo_attivazione:"—",utilizzi:3,recupero:"Riposo lungo"}});
+  expect([v.activation,v.uses,v.recovery]).toEqual(["Azione bonus","3","Riposo lungo"]);
+ });
+});

@@ -29,3 +29,12 @@ test("custom resource use and recovery do not invent class rules",()=>{
  expect(restGame(b,"breve").risorse_gioco[0].usati).toBe(0);
  expect(()=>addGameResource(a,{name:"",total:2})).toThrow();
 });
+
+test("Starry Form ends at zero HP, not when temporary HP absorb all damage",()=>{
+ const form={id:"tf:starry-form",kind:"transformation",transformation:"starry",variant:"archer",name:"Forma Siderale",mode:"rounds",remaining_rounds:100,concentration:false,note:"",duration_label:"10 minuti"};
+ const a={punti_ferita:"10",pf_attuali:"2",pf_temporanei:"3",trasformazione_attiva:form};
+ expect(changeVitals(a,"damage",3)).toEqual({pf_attuali:"2",pf_temporanei:"0"});
+ expect(changeVitals(a,"damage",5)).toEqual({pf_attuali:"0",pf_temporanei:"0",trasformazione_attiva:null});
+ expect(changeVitals(a,"current",0)).toEqual({pf_attuali:"0",trasformazione_attiva:null});
+ expect(changeVitals({...a,pf_attuali:"0"},"heal",2)).toEqual({pf_attuali:"2",trasformazione_attiva:null});
+});
