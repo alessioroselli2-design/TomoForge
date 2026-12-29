@@ -1,4 +1,4 @@
-import {gameNumber,gameVitals,changeVitals,gameSlots,changeSlot,addGameResource,gameResources,changeResource,restGame} from "./characterPlay";
+import {gameNumber,gameVitals,changeVitals,gameSlots,gameSlotSummary,changeSlot,addGameResource,gameResources,changeResource,restGame} from "./characterPlay";
 test("damage consumes temporary HP first, healing is capped and zero stays zero",()=>{
  const a={punti_ferita:"40",pf_attuali:"30",pf_temporanei:"5"};
  expect(changeVitals(a,"damage",8)).toEqual({pf_attuali:"27",pf_temporanei:"0"});
@@ -34,4 +34,13 @@ test("falling to zero PF ends concentration but does not erase unrelated effects
  const a={punti_ferita:10,pf_attuali:3,effetti_attivi:[{id:"spell",concentration:true},{id:"condition",concentration:false}]};
  expect(changeVitals(a,"damage",3)).toMatchObject({pf_attuali:"0",effetti_attivi:[{id:"condition",concentration:false}]});
  expect(changeVitals(a,"damage",1)).not.toHaveProperty("effetti_attivi");
+});
+
+test("slot summary combines normal and created slots by level without altering recovery rows",()=>{
+ const a={slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"},{livello:3,totale:2,usati:1,recupero:"lungo"},{livello:3,totale:1,usati:0,recupero:"manuale",origine:"tf:sorcery"},{livello:1,totale:1,usati:0,recupero:"manuale",origine:"tf:sorcery"}]};
+ expect(gameSlotSummary(a)).toEqual([{level:1,total:5,available:5,createdTotal:1,createdAvailable:1},{level:3,total:3,available:2,createdTotal:1,createdAvailable:1}]);
+ const spent={...a,...changeSlot(a,3,1)};
+ expect(gameSlotSummary(spent)[0]).toEqual({level:1,total:5,available:4,createdTotal:1,createdAvailable:0});
+ expect(gameSlots(a)).toHaveLength(4);
+ expect(a.slot_incantesimi[3].usati).toBe(0);
 });

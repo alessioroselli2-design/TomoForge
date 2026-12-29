@@ -50,7 +50,7 @@ test("compact shared game panel: cleric channel, spell, concentration and sorcer
   await click("class-open-channel");await click("class-use-channel");
   expect(byId("class-pool-channel").textContent).toBe("0/1");
   expect(byId("class-open-channel").disabled).toBe(true);
-  expect(byId("turn-action").disabled).toBe(true);
+  expect(byId("play-attack").disabled).toBe(true);
   await click("play-tab-rest");await click("play-short-rest");await press("CONFERMA RIPOSO");
   await click("play-tab-combat");expect(byId("class-pool-channel").textContent).toBe("1/1");
   await click("turn-next-round");
@@ -58,16 +58,58 @@ test("compact shared game panel: cleric channel, spell, concentration and sorcer
   await press("BenedizioneLivello 1");await press("LANCIA INCANTESIMO");
   expect(byId("play-slot-summary").textContent).toContain("3/4");
   expect(byId("turn-actions").textContent).toContain("Benedizione");
-  expect(byId("turn-action").disabled).toBe(true);
+  expect(byId("play-attack").disabled).toBe(true);
   await click("demo-Stregone");
   expect(byId("class-pool-sorcery").textContent).toBe("5/5");
   await click("class-open-sorcery");await click("class-use-sorcery");
   expect(byId("class-pool-sorcery").textContent).toBe("3/5");
-  expect(byId("turn-bonus").disabled).toBe(true);
-  expect(byId("play-slot-summary").textContent).toContain("1/1");
+  expect(byId("class-open-sorcery").disabled).toBe(true);
+  expect(byId("play-attack").disabled).toBe(false);
+  expect(byId("play-slot-summary").textContent).toContain("L1 5/5");
+  expect(byId("play-slot-summary").textContent).toContain("(+1 creato)");
   await click("play-tab-rest");await click("play-long-rest");await press("CONFERMA RIPOSO");
   await click("play-tab-combat");expect(byId("class-pool-sorcery").textContent).toBe("5/5");
-  expect(byId("play-slot-summary").textContent).not.toContain("1/1");
+  expect(byId("play-slot-summary").textContent).toContain("L1 4/4");
+  expect(byId("play-slot-summary").textContent).not.toContain("creato");
+  expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
+ }finally{await act(async()=>root.unmount());node.remove();}
+});
+
+test("cleric chooses actual attacks and spells, with automatic action economy and independent reaction",async()=>{
+ const node=document.createElement("div");document.body.appendChild(node);const root=createRoot(node);
+ api.get.mockClear();api.post.mockClear();api.put.mockClear();api.delete.mockClear();
+ const spell=(id,name,time)=>({id,type:"spell",name,attributes:{livello:1,tempo_lancio:time,durata:"Istantanea"}});
+ api.get.mockResolvedValue({data:{...catalog,classes:[...catalog.classes,{name:"Chierico",source:src}],spells:[spell("word","Parola Guaritrice","1 azione bonus"),spell("cure","Cura Ferite","1 azione")]}});
+ const byId=id=>node.querySelector('[data-testid="'+id+'"]');
+ const click=async id=>{expect(byId(id)).toBeTruthy();await act(async()=>byId(id).click());};
+ const button=text=>[...node.querySelectorAll("button")].find(b=>b.textContent.trim()===text&&!b.closest("[hidden]"));
+ const press=async text=>{const btn=button(text);expect(btn).toBeTruthy();await act(async()=>btn.click());};
+ try{
+  await act(async()=>root.render(<MemoryRouter><ClassPlaySandbox/></MemoryRouter>));
+  expect(byId("turn-action")).toBeNull();expect(byId("turn-bonus")).toBeNull();
+  expect(byId("play-attack").disabled).toBe(false);
+  await click("play-attack");
+  expect(byId("play-attack").disabled).toBe(true);
+  expect(byId("turn-reaction").disabled).toBe(false);
+  expect(byId("class-open-channel").disabled).toBe(true);
+  await click("play-tab-spells");
+  await press("Parola GuaritriceLivello 1");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await press("LANCIA INCANTESIMO");
+  expect(byId("play-slot-summary").textContent).toContain("3/4");
+  await press("GRIMORIO");await press("Parola GuaritriceLivello 1");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  await press("TORNA AL GRIMORIO");await press("Cura FeriteLivello 1");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  expect(byId("play-slot-summary").textContent).toContain("3/4");
+  await click("turn-reaction");expect(byId("turn-reaction").disabled).toBe(true);
+  await click("turn-next-round");
+  expect(byId("turn-reaction").disabled).toBe(false);
+  await click("play-tab-combat");expect(byId("play-attack").disabled).toBe(false);
+  await click("play-tab-spells");await press("TORNA AL GRIMORIO");
+  await press("Parola GuaritriceLivello 1");expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await press("LANCIA INCANTESIMO");await click("play-tab-combat");
+  expect(byId("play-attack").disabled).toBe(false);await click("play-attack");expect(byId("play-attack").disabled).toBe(true);
   expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());node.remove();}
 });

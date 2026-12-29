@@ -4,7 +4,7 @@ export const DEMO_CLASSES=CLASS_NAMES;
 const weapons={
  Barbaro:["Ascia Bipenne","Ascia da Battaglia"],Bardo:["Stocco","Pugnale"],Chierico:["Mazza"],Druido:["Bastone Ferrato"],Guerriero:["Spada Lunga","Arco Lungo"],Ladro:["Stocco","Arco Corto","Pugnale","Spada Lunga"],Mago:["Bastone Ferrato","Pugnale"],Monaco:["Bastone Ferrato","Spada Corta","Arco Corto","Ascia Bipenne"],Paladino:["Spada Lunga","Giavellotto","Arco Corto"],Ranger:["Arco Lungo","Spada Corta"],Stregone:["Pugnale"],Warlock:["Pugnale"],Artefice:["Pugnale","Balestra Leggera"]
 };
-const spells={Bardo:["Parola Guaritrice","Cura Ferite","Dissolvi Magie"],Chierico:["Guida","Benedizione","Cura Ferite","Dissolvi Magie"],Druido:["Guida","Cura Ferite","Parola Guaritrice","Dissolvi Magie"],Mago:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Paladino:["Cura Ferite","Benedizione","Dissolvi Magie"],Ranger:["Marchio Del Cacciatore","Cura Ferite"],Stregone:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Warlock:["Deflagrazione Occulta","Sortilegio","Dissolvi Magie"],Artefice:["Guida","Cura Ferite","Dissolvi Magie"]};
+const spells={Bardo:["Parola Guaritrice","Cura Ferite","Dissolvi Magie"],Chierico:["Guida","Benedizione","Cura Ferite","Parola Guaritrice","Dissolvi Magie"],Druido:["Guida","Cura Ferite","Parola Guaritrice","Dissolvi Magie"],Mago:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Paladino:["Cura Ferite","Benedizione","Dissolvi Magie"],Ranger:["Marchio Del Cacciatore","Cura Ferite"],Stregone:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Warlock:["Deflagrazione Occulta","Sortilegio","Dissolvi Magie"],Artefice:["Guida","Cura Ferite","Dissolvi Magie"]};
 const hitDie={Barbaro:12,Guerriero:10,Paladino:10,Ranger:10,Mago:6,Stregone:6};
 export function sandboxCharacter(name="Ladro",level=5,subclass=""){
  if(!DEMO_CLASSES.includes(name)||!Number.isInteger(level)||level<1||level>20)throw Error("Personaggio dimostrativo non valido.");
@@ -26,7 +26,7 @@ export const demoGuide={
  Mago:"Lancia un incantesimo di prova dal grimorio e fai un riposo breve. Verifica Recupero Arcano.",
  Warlock:"Lancia Sortilegio e controlla che gli slot del patto si recuperino al riposo breve.",
  Stregone:"In Combatti converti 2 punti stregoneria in uno slot di livello 1. Verifica il consumo dell’azione bonus, poi prova il recupero con Riposo lungo. In Grimorio lancia Dardo Incantato; la Metamagia non è ancora automatizzata.",
- Chierico:"In Combatti usa Incanalare Divinità (Scacciare Non Morti). Verifica il blocco e il recupero con Riposo breve. In Grimorio lancia Benedizione e controlla slot e concentrazione.",
+ Chierico:"Premi Attacca, poi in Grimorio lancia Parola Guaritrice: entrambe sono consentite nello stesso turno, ma non puoi lanciarla due volte. Prova anche Incanalare Divinità e il riposo breve, e la concentrazione di Benedizione in un turno successivo.",
  Bardo:"Usa Ispirazione Bardica e verifica il numero di utilizzi e il riposo.",
  Barbaro:"Attiva Ira, subisci danni, avanza il turno e verifica la durata. Prova il riposo lungo.",
  Ranger:"Lancia Marchio del Cacciatore e verifica la concentrazione e il consumo dello slot."

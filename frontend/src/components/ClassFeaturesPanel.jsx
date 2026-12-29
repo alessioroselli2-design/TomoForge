@@ -22,6 +22,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
  const activeId=f.mode==="rage"?"rage":f.mode==="wild"?"wild":f.mode==="awareness"?"awareness":null;
  const active=state.active[activeId];
  const slots=classSlotRows(attrs),available=slots.filter(r=>r.used<r.total);
+ const slotChoices=Array.from(available.reduce((m,r)=>{const old=m.get(r.level);if(old){old.available+=r.total-r.used;old.total+=r.total;}else m.set(r.level,{...r,available:r.total-r.used});return m;},new Map()).values());
  const items=state.items[f.id]||[];
  let smites=[];try{if(f.mode==="smite")smites=eligibleSmite(attrs);}catch{}
  const sharedStarry=f.id==="wild-shape"&&context.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(context.sub);
@@ -32,12 +33,13 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
   const input={...form,catalog,attack:form.attack??smiteDefault(),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
   if(apply(a=>applyClassFeature(a,f.id,input,refs))){
    if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));const hit=smites.find(r=>r.index===Number(input.attack));setNotice("Danni radiosi aggiuntivi: "+smiteDice(hit,slot?.level??1)+"d8.");}
+   else if(f.mode==="sorcery")setNotice(input.direction==="slot"?"Slot di livello "+input.level+" creato.": "Conversione in punti stregoneria completata.");
    else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+sneakDice(attrs,context.level)+"d6.");
    else setNotice(f.label+": utilizzo registrato.");
    setOpen(false);setForm({});
   }
  };
- const selector=<label className="block text-sm text-gold">Slot<select className={field} value={form.slot??String(available[0]?.i??"")} onChange={e=>set("slot",e.target.value)}>{available.length?available.map(r=><option key={r.i} value={r.i}>Livello {r.level} · {r.total-r.used}/{r.total}</option>):<option value="">Nessuno slot disponibile</option>}</select></label>;
+ const selector=<label className="block text-sm text-gold">Slot<select className={field} value={form.slot??String(available[0]?.i??"")} onChange={e=>set("slot",e.target.value)}>{slotChoices.length?slotChoices.map(r=><option key={r.i} value={r.i}>Livello {r.level} · {r.available} disponibili</option>):<option value="">Nessuno slot disponibile</option>}</select></label>;
  const attackNeeded=context.edition==="2014"&&f.id==="ki"&&(form.choice??f.choices?.[0])==="Raffica di Colpi"&&!turnState(attrs).attackAction;
  return <div data-testid={"class-feature-"+f.id} className={compact?"space-y-1.5 border border-gold-deep/40 bg-obsidian/50 p-2.5":"space-y-2 border border-gold-deep/40 bg-obsidian/50 p-3"}>
   <div className="flex items-start justify-between gap-2"><div><h4 className="font-heading text-lg text-gold">{f.label}</h4><p className="text-xs text-muted-foreground">{[labels[f.action],pool&&pool.total!==Infinity?(f.partial?"1 al riposo breve · tutti al lungo":recoveryLabel[f.recovery]):null].filter(Boolean).join(" · ")}</p></div>{pool&&!sharedStarry&&<strong data-testid={"class-pool-"+f.id} className="shrink-0 text-xl text-gold tabular-nums">{pool.total===Infinity?"∞":pool.available+"/"+pool.total}</strong>}</div>

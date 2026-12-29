@@ -62,6 +62,20 @@ export function gameSlots(attrs={}){
   return {index,level:slot.livello||index+1,total,used:Math.min(total,gameNumber(slot.usati,99)??0),recovery:slot.recupero===undefined||slot.recupero===""?"lungo":recoverType(slot.recupero)};
  });
 }
+// Aggregate only the display. Each slot row stays separate for its own
+// recovery and the expiration of slots created by Flexible Casting.
+export function gameSlotSummary(attrs={}){
+ const byLevel=new Map();
+ for(const r of gameSlots(attrs)){
+  const key=String(r.level),row=byLevel.get(key)??{level:r.level,total:0,available:0,createdTotal:0,createdAvailable:0};
+  row.total+=r.total;row.available+=r.total-r.used;
+  if(attrs.slot_incantesimi[r.index]?.origine==="tf:sorcery"){
+   row.createdTotal+=r.total;row.createdAvailable+=r.total-r.used;
+  }
+  byLevel.set(key,row);
+ }
+ return [...byLevel.values()].sort((a,b)=>Number(a.level)-Number(b.level));
+}
 export function changeSlot(attrs,index,change){
  const row=gameSlots(attrs).find(s=>s.index===index);
  if(!row)return {};

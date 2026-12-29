@@ -6,7 +6,7 @@ import {useNavigate,useLocation} from "react-router-dom";
 import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift, BookOpen, Backpack } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { gameVitals,gameSlots,gameNumber,gameResources,changeVitals,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
+import { gameVitals,gameSlotSummary,gameNumber,gameResources,changeVitals,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
 import { toast } from "sonner";
 import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
 import {isWildShapeResource} from "@/lib/wildShapeResource";
@@ -35,7 +35,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [recovery,setRecovery]=React.useState("manuale");
  const [confirmRest,setConfirmRest]=React.useState(null);
  const [confirmRemove,setConfirmRemove]=React.useState(null);
- const hp=gameVitals(attributes),slots=gameSlots(attributes);
+ const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
  const cls=classContext(attributes,sourceRefs);
  const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&["rogue","paladin","monk"].includes(cls?.id)&&cls?.edition==="2014");
  const catalog=demo?demoCatalog:catalogState.data;
@@ -74,7 +74,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="mt-1">I PF temporanei vengono sostituiti, non sommati.</p>
   </details>
-  {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.index} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.total-row.used}/{row.total}</strong></span>)}</div>}
+  {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.level} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.available}/{row.total}</strong>{row.createdTotal>0&&<small className="ml-1 text-muted-foreground" title="Slot creati fino al riposo lungo">(+{row.createdTotal} {row.createdTotal===1?"creato":"creati"})</small>}</span>)}</div>}
   <nav aria-label="Sezioni modalità gioco" className="grid grid-cols-4 gap-1 border-y border-gold-deep/40 py-1.5">
    {tabs.map(([id,label,Icon])=><button type="button" key={id} data-testid={"play-tab-"+id} aria-pressed={tab===id} aria-controls={"play-section-"+id} onClick={()=>setTab(id)} className={"min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 rounded-sm border px-0.5 py-1.5 text-[11px] sm:text-xs leading-tight break-words "+(tab===id?"border-gold bg-gold/20 text-gold":"border-transparent text-muted-foreground hover:text-gold")}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span></button>)}
   </nav>
