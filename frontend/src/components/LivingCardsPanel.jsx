@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CardFront } from "@/components/TradingCard";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { sessionEffects, cardSpellLevel, availableSpellSlots, knownSpell, prepareSpell, spellDefaults, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import { sessionEffects, cardSpellLevel, availableSpellSlots, knownSpell, prepareSpell, spellDefaults, spellCastBlock, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
 import {gameSlots,changeSlot} from "@/lib/characterPlay";
 import { STARRY_VARIANTS, isStarryEffect } from "@/lib/transformationState";
 
@@ -58,6 +58,8 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
  const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected);
  const counters=gameSlots(attributes);
  const blocked=disabled||Boolean(error);
+ let castingBlock="";
+ try{castingBlock=spellCastBlock(attributes);}catch(e){castingBlock=e.message;}
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
   <button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);chooseView("effects");}} className="w-full flex items-center gap-3 p-4 text-left">
    <Sparkles className="w-6 h-6 shrink-0 text-gold"/><div className="min-w-0 flex-1"><h3 className="font-heading text-xl text-gold">Carte viventi</h3><p className="text-sm text-muted-foreground">{effects.length?effects.length+" effetti in gioco":"Lancia le carte del tuo grimorio"}</p></div><ChevronDown className={"w-5 h-5 text-gold shrink-0 "+(open?"rotate-180":"")}/>
@@ -94,13 +96,15 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
     <Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>
     {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
     {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
-     {level>0&&slots.length>0&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slots.length>1&&slots.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level} · {s.total-s.used} disponibili</option>)}</select></label>}
+     {level>0&&slots.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slots[0].level}.</p>}
+     {level>0&&slots.length>1&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slots.length>1&&slots.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level} · {s.total-s.used} disponibili</option>)}</select></label>}
+     {castingBlock&&<p role="alert" className="text-sm text-amber-200">{castingBlock}</p>}
      {level>0&&!slots.length&&<p className="text-sm text-amber-200">Nessuno slot disponibile.</p>}
      {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.</p>}
      {rules.concentration&&concentration&&<p className="text-sm text-amber-200">Questo lancio termina la concentrazione su {concentration.name}.</p>}
      <details><summary className="cursor-pointer text-sm text-muted-foreground">Nota (facoltativa)</summary><input className={field} maxLength={300} disabled={blocked} value={form.note} onChange={e=>patchForm({note:e.target.value})} placeholder="Bersaglio o promemoria"/></details>
-     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||level>0&&!slots.length} onClick={()=>cast()}>{rules.concentration&&concentration?"LANCIA E SOSTITUISCI":"LANCIA INCANTESIMO"}</Button>
-     {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (rituale, tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
+     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>{rules.concentration&&concentration?"LANCIA E SOSTITUISCI":"LANCIA INCANTESIMO"}</Button>
+     {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (rituale, tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked||Boolean(castingBlock)} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
     </>}
    </div>}
    {view==="condition"&&<div className="space-y-3">

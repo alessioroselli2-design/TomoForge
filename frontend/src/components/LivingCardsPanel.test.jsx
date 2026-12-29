@@ -21,8 +21,10 @@ test("opens collection only on demand, shows the original card and stages a cast
   await click("GRIMORIO");expect(api.get).toHaveBeenCalledTimes(1);
   await click("Luce stellare");
   await click("MOSTRA CARTA ORIGINALE");expect(host.textContent).toContain("Luce stellare originale");
-  const duration=host.querySelector('select[aria-label="Durata in gioco"]');
-  await act(async()=>{duration.value="rounds";duration.dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(host.querySelector('select[aria-label="Durata in gioco"]')).toBeNull();
+  expect(host.textContent).toContain("Concentrazione richiesta");
+  expect(host.textContent).toContain("1 round");
+  expect(host.textContent).not.toContain("Confermo che");
   await click("LANCIA INCANTESIMO");
   expect(updates).toHaveBeenCalledTimes(1);
   expect(updates.mock.calls[0][0].slot_incantesimi[0].usati).toBe(1);
@@ -33,3 +35,4 @@ test("opens collection only on demand, shows the original card and stages a cast
   expect(api.get).toHaveBeenCalledTimes(1);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+

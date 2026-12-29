@@ -70,3 +70,9 @@ test("malformed saved effects are not overwritten and slot change is atomic",()=
  expect(attrs.slot_incantesimi[0].usati).toBe(1);
 });
 
+
+test("a character at zero HP or incapacitated cannot spend a slot",()=>{
+ expect(()=>activateSpell({...attrs,pf_attuali:0},spell(),options)).toThrow(/0 PF/);
+ const condition=addCondition(attrs,{id:"incap",name:"Incapacitato",mode:"manual",note:""});
+ expect(()=>activateSpell({...attrs,...condition},spell(),options)).toThrow(/incapacitato/);
+});

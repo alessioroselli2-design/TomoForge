@@ -1,4 +1,4 @@
-import { gameNumber } from "./characterPlay.js";
+import { gameNumber, gameVitals } from "./characterPlay.js";
 import {splitSpellDescription} from "./spellCardView";
 import {STARRY_ID,isIncapacitating,readStarryState} from "./transformationState";
 
@@ -107,11 +107,19 @@ export function spellDefaults(card){
  if(/^(?:permanente|permanent|fino a (?:dissoluzione|che|quando)|finche|until|hasta que|speciale|special|especial)/.test(raw.replace(prefix,"")))return {duration,concentration,mode:"manual",rounds:null};
  return failure;
 }
+export function spellCastBlock(attrs){
+ const hp=gameVitals(attrs);
+ if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0))return "Il personaggio è a 0 PF.";
+ if(activeEffects(attrs).some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
+ return "";
+}
 export function activateSpell(attrs,card,options={}){
  const level=cardSpellLevel(card),rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
  if(!knownSpell(attrs,card))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
  if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
+ const blocked=spellCastBlock(attrs);
+ if(blocked)throw Error(blocked);
  const rows=activeEffects(attrs);
  const patch={};
  if(level>0){
