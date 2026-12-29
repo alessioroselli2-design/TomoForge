@@ -9,6 +9,8 @@ import Navbar from "@/components/Navbar";
 import useDynamicEquipment from "@/lib/useDynamicEquipment";
 import CharacterPlayPanel from "@/components/CharacterPlayPanel";
 import CharacterLevelUpPanel from "@/components/CharacterLevelUpPanel";
+import MulticlassLevelUpPanel from "@/components/MulticlassLevelUpPanel";
+import {levelUpRows} from "@/lib/multiclassLevelUp";
 import { nextCharacterLevel } from "@/lib/characterLevelUp";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { Button } from "@/components/ui/button";
@@ -105,6 +107,7 @@ export default function CharacterSheet() {
   const [gameConflict,setGameConflict]=useState(false);
   const saveLock=useRef(false);
   const [levelUpOpen,setLevelUpOpen]=useState(false);
+  const [multiLevelMode,setMultiLevelMode]=useState(false);
   const [levelUpSaving,setLevelUpSaving]=useState(false);
   const [levelUpNotice,setLevelUpNotice]=useState("");
 
@@ -205,9 +208,11 @@ export default function CharacterSheet() {
   const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
   const returnToCard=async()=>{if(gameSaving||gameConflict||levelUpOpen||levelUpSaving||manualReloadNeeded)return;if(gameDirty&&!(await saveGame()))return;navigate("/carta/"+id);};
   const leaveGame=path=>{if(gameSaving||levelUpSaving||levelUpOpen||manualReloadNeeded)return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
-  const openLevelUp=()=>{
+  const canMultiLevel=levelUpRows(attributes,card.source_refs).length>0;
+  const openLevelUp=(addClass=false)=>{
     if(gameLocked||saveLock.current||manualLock.current||historyBusy||manualPreview||!nextCharacterLevel(attributes))return;
     setLevelUpNotice("");
+    setMultiLevelMode(isMulti||addClass===true);
     setLevelUpOpen(true);
   };
   const saveLevelUp=async patch=>{
@@ -347,16 +352,16 @@ export default function CharacterSheet() {
         </div>
 
         <div className="no-print mt-5 flex flex-wrap items-center gap-3">
-          <Button data-testid="open-level-up" type="button" disabled={isMulti||gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={openLevelUp} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
+          <Button data-testid="open-level-up" type="button" disabled={(isMulti&&!canMultiLevel)||gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={()=>openLevelUp()} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
           {Number(attributes.livello)===20&&<span className="text-sm text-muted-foreground">Livello massimo raggiunto.</span>}
-          {isMulti&&<span className="text-xs text-muted-foreground">Per ora modifica i livelli delle singole classi da Modifica dati; la progressione guidata multiclasse è da completare.</span>}
+          {!isMulti&&canMultiLevel&&<Button type="button" data-testid="open-new-class-level" variant="outline" disabled={gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview} onClick={()=>openLevelUp(true)}>AVANZA IN UNA NUOVA CLASSE</Button>}
           {gameDirty&&<span className="text-sm text-muted-foreground">Salva la sessione prima di salire di livello.</span>}
           {!nextCharacterLevel(attributes)&&Number(attributes.livello)!==20&&<span className="text-sm text-muted-foreground">Inserisci il livello nella scheda prima di proseguire.</span>}
           {levelUpNotice&&<p role="status" className="text-sm text-gold">{levelUpNotice}</p>}
           {manualReloadNeeded&&levelUpNotice&&<Button type="button" variant="outline" disabled={manualReloading} onClick={reloadAfterManualUpdate}>RICARICA SCHEDA</Button>}
-          {levelUpNotice&&!manualReloadNeeded&&!levelUpOpen&&!manualPreview&&<Button data-testid="level-up-check-privileges" type="button" variant="outline" disabled={gameLocked||completing||previewingManual} onClick={previewManualCompletion} className="rounded-none border-gold-deep/60 font-label text-xs text-gold">VERIFICA NUOVI PRIVILEGI</Button>}
+          {!isMulti&&levelUpNotice&&!manualReloadNeeded&&!levelUpOpen&&!manualPreview&&<Button data-testid="level-up-check-privileges" type="button" variant="outline" disabled={gameLocked||completing||previewingManual} onClick={previewManualCompletion} className="rounded-none border-gold-deep/60 font-label text-xs text-gold">VERIFICA NUOVI PRIVILEGI</Button>}
         </div>
-        {levelUpOpen&&<CharacterLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>}
+        {levelUpOpen&&(multiLevelMode?<MulticlassLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>:<CharacterLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>)}
         <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dynamic={dynamic} sourceRefs={card.source_refs} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading||levelUpOpen||levelUpSaving} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">

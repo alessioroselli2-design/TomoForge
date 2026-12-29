@@ -37,7 +37,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
  const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
- const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"&&(contexts.length>1||["rogue","paladin","monk"].includes(c.id))));
+ const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"&&(contexts.length>1||["rogue","paladin","monk","artificer"].includes(c.id))),false,contexts.some(c=>c.id==="artificer"));
  const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}

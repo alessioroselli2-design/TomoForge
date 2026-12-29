@@ -26,3 +26,16 @@ def test_only_verified_phb_spells_no_description_or_raw_text():
     assert len(catalog["spells"]) == 1
     assert catalog["spells"][0]["id"].startswith("demo:")
     assert "description" not in catalog["spells"][0]
+
+
+def test_verified_infusions_and_replica_tables_project_eligibility_only():
+    refs = [{"logical_source_id": "tce_2020_it", "source_role": "owner_original_pdf_visual_verified", "page": 22}]
+    weapon = base("Colpo Ripetuto", "class_feature", {"tipo_contenuto": "infusione_artefice", "livello": 2}, refs)
+    replacement = base("Ritorno Dell'Arma", "class_feature", {"tipo_contenuto": "infusione", "livello": 2}, refs)
+    table = base("Oggetti Replicabili (Artefice Di 2° Livello)", "other", {"tipo_contenuto": "tabella_repliche", "numero_oggetti_tabella": 2}, refs)
+    table["full_text"] = "Oggetto Magico | Sintonia Borsa conservante | No Bacchetta dei segreti | No"
+    rows = class_play_catalog([weapon, replacement, table, {**weapon, "review_status": "needs_review"}], "2014")
+    assert [r["target"] for r in rows["infusions"]] == ["ammunition", "thrown"]
+    assert {r["name"] for r in rows["replicas"]} == {"Borsa conservante", "Bacchetta dei segreti"}
+    assert "full_text" not in rows["replicas"][0]
+    assert class_play_catalog([weapon], "2024")["infusions"] == []

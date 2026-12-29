@@ -1,0 +1,32 @@
+import {learnInfusion,applyInfusion,infusionState,infusionLimits,infusionOptions,infusionTargets,infusionBonus} from "./artificerInfusions";
+import {restGame} from "./characterPlay";
+import {multiclassComposition} from "./classFeatures";
+const src={edition:"2014",title:"Tasha"},record=(key,target,level=2)=>({id:key,key,name:key,target,level,source:src});
+const catalog={edition:"2014",infusions:[record("arma migliorata","weapon"),record("ritorno dell arma","thrown"),record("colpo ripetuto","ammunition"),record("difesa potenziata","defense"),record("armatura resistente","armor",6),record("replicare un oggetto magico","replica")],replicas:[{id:"bag",name:"Borsa conservante",level:2,source:src},{id:"boots",name:"Stivali alati",level:10,source:src}],weapons:[{id:"p",name:"Pugnale",thrown:true,source:src},{id:"a",name:"Arco Corto",ammunition:true,source:src}],gear:[{id:"s",name:"Scudo",kind:"shield",source:src}]};
+const base={classe:"Artefice",livello:2,int:16,punti_ferita:20,pf_attuali:20,equipaggiamento:["Pugnale","Arco Corto","Scudo","Borsa",{nome:"Pugnale",magico:true}]};
+const merge=(a,p)=>({...a,...p});
+test("learn up to four and infuse up to two, checked targets, oldest ends, long rest required",()=>{
+ let a=base;
+ for(const k of ["arma migliorata","ritorno dell arma","colpo ripetuto","difesa potenziata"])a=merge(a,learnInfusion(a,catalog,k));
+ expect(infusionState(a).known).toHaveLength(4);
+ expect(()=>learnInfusion(a,catalog,"replica:borsa conservante")).toThrow(/Limite/);
+ expect(()=>learnInfusion(a,catalog,"armatura resistente")).toThrow();
+ const [dagger,bow,shield]=infusionTargets(a,catalog);
+ expect(infusionTargets(a,catalog)).toHaveLength(4);
+ expect(()=>applyInfusion(a,catalog,"arma migliorata",dagger.id)).toThrow(/riposo lungo/);
+ a=merge(a,restGame(a,"lungo"));
+ expect(()=>applyInfusion(a,catalog,"ritorno dell arma",bow.id)).toThrow(/compatibile/);
+ a=merge(a,applyInfusion(a,catalog,"ritorno dell arma",dagger.id));
+ expect(()=>applyInfusion(a,catalog,"arma migliorata",dagger.id)).toThrow(/già infuso/);
+ a=merge(a,applyInfusion(a,catalog,"colpo ripetuto",bow.id));
+ a=merge(a,applyInfusion(a,catalog,"difesa potenziata",shield.id));
+ expect(infusionState(a).active.map(r=>r.key)).toEqual(["colpo ripetuto","difesa potenziata"]);
+ expect(infusionBonus(infusionState(a).active[1],{...a,livello:10})).toBe(2);
+ expect(infusionState(merge(a,restGame(a,"breve"))).active).toHaveLength(2);
+});
+test("replication is separate per learned item and follows actual artificer level",()=>{
+ const a={...base,...multiclassComposition([{classe:"Artefice",livello:2},{classe:"Chierico",livello:10}])};
+ expect(infusionLimits(a)).toEqual({level:2,known:4,active:2});
+ expect(infusionOptions(a,catalog).map(r=>r.optionKey)).toContain("replica:borsa conservante");
+ expect(infusionOptions(a,catalog).map(r=>r.optionKey)).not.toContain("replica:stivali alati");
+});

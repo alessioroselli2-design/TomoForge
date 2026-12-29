@@ -4,6 +4,7 @@ import {FlaskConical,RotateCcw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import CharacterPlayPanel from "@/components/CharacterPlayPanel";
+import MulticlassLevelUpPanel from "@/components/MulticlassLevelUpPanel";
 import MulticlassSplit from "@/components/MulticlassSplit";
 import {DEMO_CLASSES,sandboxCharacter,sandboxMultiCharacter,sandboxSpells,demoGuide} from "@/lib/classSandbox";
 import {normalizeRuleName as norm} from "@/lib/transformationState";
@@ -15,13 +16,14 @@ function Progression({record,level,title}){
 }
 export default function ClassPlaySandbox(){
  const [choice,setChoice]=React.useState("Chierico"),[level,setLevel]=React.useState(5),[subclass,setSubclass]=React.useState(""),[revision,reset]=React.useState(0);
+ const [advancing,setAdvancing]=React.useState(false);
  const [attrs,setAttrs]=React.useState(()=>sandboxCharacter("Chierico",5));
  const {data:catalog,status,retry}=useClassPlayCatalog("2014",true,true);
  const subclasses=Array.from(new Map((catalog?.subclasses||[]).filter(r=>norm(r.parent)===norm(choice)&&r.progression.some(p=>p.level<=level)).map(r=>[norm(r.name),r])).values());
  const activeClass=(catalog?.classes||[]).find(r=>norm(r.name)===norm(choice)),activeSub=subclasses.find(r=>norm(r.name)===norm(subclass));
- const switchTo=(name,l,sub="")=>{setChoice(name);setLevel(l);setSubclass(sub);setAttrs(sandboxCharacter(name,l,sub));reset(n=>n+1);};
+ const switchTo=(name,l,sub="")=>{setAdvancing(false);setChoice(name);setLevel(l);setSubclass(sub);setAttrs(sandboxCharacter(name,l,sub));reset(n=>n+1);};
  const multi=Array.isArray(attrs.livelli_classi);
- const switchMulti=(patch)=>{const rows=patch?.livelli_classi??[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Guerriero",livello:2,sottoclasse:""}];const first=rows[0],next=sandboxMultiCharacter(rows);setChoice(first.classe);setLevel(next.livello);setSubclass(first.sottoclasse);setAttrs(next);reset(n=>n+1);};
+ const switchMulti=(patch)=>{setAdvancing(false);const rows=patch?.livelli_classi??[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Guerriero",livello:2,sottoclasse:""}];const first=rows[0],next=sandboxMultiCharacter(rows);setChoice(first.classe);setLevel(next.livello);setSubclass(first.sottoclasse);setAttrs(next);reset(n=>n+1);};
  const sourceRefs=activeClass?[{ruleset:activeClass.source.edition}]:[];
  const localSpells=sandboxSpells(attrs,catalog);
  return <div className="min-h-screen bg-obsidian"><Navbar hidePrimaryNav/><main className="mx-auto max-w-3xl px-3 sm:px-6 py-3 space-y-2">
@@ -40,6 +42,8 @@ export default function ClassPlaySandbox(){
     {["Ladro","Chierico","Stregone"].map(name=><Button key={name} type="button" size="sm" variant={choice===name?"default":"outline"} data-testid={"demo-"+name} onClick={()=>switchTo(name,5)}>{name}</Button>)}
     <Button type="button" size="sm" variant="outline" onClick={()=>multi?switchMulti(attrs):switchTo(choice,level,subclass)}><RotateCcw className="w-3.5 h-3.5 mr-1"/> RIPRISTINA LA PROVA</Button>
    </div>
+   {multi&&level<20&&<Button type="button" data-testid="demo-level-up" className="w-full bg-gold text-obsidian" onClick={()=>setAdvancing(true)}>SALI DI LIVELLO</Button>}
+   {advancing&&<MulticlassLevelUpPanel demo demoCatalog={catalog} card={{name:"Personaggio dimostrativo",attributes:attrs,source_refs:sourceRefs}} onCancel={()=>setAdvancing(false)} onSave={patch=>{setAttrs(a=>({...a,...patch}));setLevel(patch.livello);setAdvancing(false);reset(n=>n+1);}}/>}
    {status==="loading"&&<p role="status" className="text-xs text-muted-foreground">Caricamento della biblioteca verificata…</p>}
    {status==="error"&&<div role="alert" className="text-sm text-amber-200">Biblioteca non raggiungibile. Le funzioni che richiedono dati del manuale restano bloccate.<Button type="button" variant="outline" onClick={retry}>RIPROVA</Button></div>}
   </div>

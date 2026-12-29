@@ -5,6 +5,28 @@ PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio de
 
 from reference_library import normalize_reference_name, reference_is_trusted
 
+# Rules keyed by the owner's reviewed infusion records. The projection carries
+# only eligibility metadata; no source paragraphs or generated cards.
+INFUSION_RULES = {
+    "anello ricarica incantesimi": ("ring", True), "arma migliorata": ("weapon", False),
+    "arma splendente": ("weapon", True), "armatura a propulsione arcana": ("armor", True),
+    "armatura della forza magica": ("armor", True), "armatura resistente": ("armor", True),
+    "colpo ripetuto": ("ammunition", True), "difesa potenziata": ("defense", False),
+    "elmo della consapevolezza": ("helmet", True), "focus arcano potenziato": ("focus", True),
+    "mente acuta": ("armor_robe", False), "replicare un oggetto magico": ("replica", False),
+    "ritorno dell arma": ("thrown", False), "scudo repellente": ("shield", True),
+    "servo omuncolo": ("gem", False), "stivali del sentiero tortuoso": ("boots", True),
+}
+REPLICA_TABLES = {f"oggetti replicabili artefice di {level} livello" for level in (2, 6, 10, 14)}
+
+def _infusion_record(row):
+    attrs = row.get("attributes") or {}
+    return row.get("reference_type") == "class_feature" and (attrs.get("tipo_privilegio") == "infusione_artefice" or attrs.get("tipo_contenuto") in ("infusione", "infusione_artefice"))
+
+def _replica_table(row):
+    return row.get("reference_type") == "other" and (row.get("attributes") or {}).get("tipo_contenuto") in ("tabella_repliche", "tabella_12") and re.match(r"oggetti replicabili", str(row.get("name", "")), re.I)
+
+
 
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
@@ -33,9 +55,14 @@ def _source(record, edition):
             and ref.get("language") == "it" and "TASHA" in str(ref.get("filename", "")).upper()
             and isinstance(ref.get("page"), int)
         )
-        if direct or weapon_table or artificer or stars:
-            return {"title": ref.get("source_title") or ("Calderone Omnicomprensivo di Tasha" if artificer or stars else "Manuale del Giocatore"),
-                    "page": ref.get("page") or ref.get("page_start") or ref.get("physical_page_start"), "edition": edition}
+        infusion = edition == "2014" and (_infusion_record(record) or _replica_table(record)) and (
+            ref.get("logical_source_id") == "tce_2020_it" and ref.get("source_role") in ("owner_original_pdf_visual_verified", "owner_original_full_page_visual_verified", "original_pdf_visual_verified")
+            or _infusion_record(record) and isinstance(ref.get("page"), int) and bool(attrs.get("verifica_20261025"))
+        )
+        mundane = edition == "2014" and record.get("reference_type") in ("armor", "shield") and ref.get("edition") == edition and ref.get("logical_source_id") == "phb_2014_it" and ref.get("source_role") == "owner_original_pdf_visual_checked"
+        if direct or weapon_table or artificer or stars or infusion or mundane:
+            return {"title": ref.get("source_title") or ("Calderone Omnicomprensivo di Tasha" if artificer or stars or infusion else "Manuale del Giocatore"),
+                    "page": ref.get("page") or ref.get("page_start") or ref.get("physical_page_start") or attrs.get("pagina_originale") or next((r.get("page") for r in record.get("source_refs") or [] if isinstance(r, dict) and isinstance(r.get("page"), int)), None), "edition": edition}
     return None
 
 
@@ -65,7 +92,7 @@ def _progression(attrs):
 
 
 def class_play_catalog(records, edition):
-    classes, subclasses, weapons, spells = [], [], [], []
+    classes, subclasses, weapons, spells, infusions, replicas, gear = [], [], [], [], [], [], []
     for row in records:
         source = _source(row, edition)
         if not source:
@@ -94,6 +121,22 @@ def class_play_catalog(records, edition):
             if fields["livello"] is None or not fields["durata"] or not fields["tempo_lancio"]:
                 continue
             spells.append({"id": "demo:" + rid, "type": "spell", "name": name, "attributes": fields, "source": source})
+        elif _infusion_record(row):
+            key = normalize_reference_name(name).replace("’", "'")
+            rule = INFUSION_RULES.get(key)
+            raw = attrs.get("prerequisito_livello_artefice") or attrs.get("livello") or row.get("level")
+            if rule and str(raw).isdigit() and 2 <= int(raw) <= 20:
+                infusions.append({"id": rid, "name": name, "key": key, "level": int(raw), "target": rule[0], "attune": rule[1], "source": source})
+        elif _replica_table(row):
+            level = re.search(r"\b(2|6|10|14)\s*°", name)
+            raw = str(row.get("full_text") or "")
+            raw = re.sub(r"^\s*Oggetto Magico\s*\|\s*Sintonia\s*(?:---\s*\|\s*---)?", "", raw, flags=re.I)
+            entries = re.findall(r"\s*([^|]+?)\s*\|\s*(S[ìi]|No)(?=\s|$)", raw, re.I)
+            count = attrs.get("numero_oggetti_tabella") or attrs.get("numero_voci")
+            if level and isinstance(count, int) and len(entries) == count:
+                replicas.extend({"id": rid + ":" + str(i), "name": item.strip(), "level": int(level[1]), "attune": attune.casefold() != "no", "source": source} for i, (item, attune) in enumerate(entries))
+        elif kind in ("armor", "shield"):
+            gear.append({"id": rid, "name": name, "kind": kind, "source": source})
         elif kind == "weapon":
             category = attrs.get("categoria_arma")
             props = attrs.get("proprieta")
@@ -105,8 +148,9 @@ def class_play_catalog(records, edition):
             weapons.append({
                 "id": rid, "name": name, "source": source, "category": category,
                 "finesse": "accurata" in words, "thrown": "lancio" in words,
-                "heavy": "pesante" in words, "twoHanded": "due mani" in norm,
+                "heavy": "pesante" in words, "twoHanded": "due mani" in norm, "ammunition": "munizioni" in words,
                 "properties": props,
             })
     return {"edition": edition, "classes": classes, "subclasses": subclasses,
-            "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells}
+            "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
+            "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}

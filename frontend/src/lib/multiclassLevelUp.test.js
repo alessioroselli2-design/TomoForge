@@ -1,0 +1,33 @@
+import {multiclassLevelUpPatch,advancementOptions,advancementOption} from "./multiclassLevelUp";
+import {multiclassComposition,classSlots,classFeatures} from "./classFeatures";
+const base={for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:40,pf_attuali:30,regolamento:"2014"};
+const multi=(...pairs)=>{const a={...base,...multiclassComposition(pairs.map(([classe,livello,sottoclasse=""])=>({classe,livello,sottoclasse})))};return {...a,slot_incantesimi:classSlots(a)};};
+const src={edition:"2014",title:"Manuale"};
+const catalog={edition:"2014",classes:[],subclasses:[{name:"Campione",parent:"Guerriero",source:src}]};
+test("advance exactly the selected class with its own die, proficiency and new subclass",()=>{
+ const a=multi(["Ladro",3,"Furfante"],["Guerriero",2]);
+ expect(()=>multiclassLevelUpPatch(a,{name:"Guerriero"},catalog)).toThrow(/sottoclasse/);
+ const p=multiclassLevelUpPatch(a,{name:"Guerriero",subclass:"Campione"},catalog);
+ expect(p.livello).toBe(6);expect(p.livelli_classi.map(r=>r.livello)).toEqual([3,3]);
+ expect(p.punti_ferita).toBe("48");expect(p.pf_attuali).toBe("38");expect(p.dadi_vita).toBe("3d8 + 3d10");
+ expect(a.livelli_classi[1].livello).toBe(2);
+ const rogue=multiclassLevelUpPatch(a,{name:"Ladro",hpMode:"roll",roll:1},catalog);
+ expect(rogue.livelli_classi.map(r=>r.livello)).toEqual([4,2]);expect(rogue.punti_ferita).toBe("43");
+});
+test("new class starts at level one and checks all prerequisites without reapplying initial hit points",()=>{
+ const a={...base,classe:"Druido",sottoclasse:"Circolo delle Stelle",livello:4};
+ const p=multiclassLevelUpPatch(a,{name:"Guerriero"},catalog);
+ expect(p.livelli_classi).toMatchObject([{classe:"Druido",livello:4},{classe:"Guerriero",livello:1}]);
+ expect(p.punti_ferita).toBe("48");expect(p.bonus_competenza).toBe(3);
+ expect(advancementOption({...a,for:8,des:8},"Guerriero").errors).toContain("Guerriero: FOR o DES almeno 13");
+ expect(()=>multiclassLevelUpPatch({...a,for:8,des:8},{name:"Guerriero"},catalog)).toThrow(/13/);
+ expect(advancementOptions({...a,livello:20})).toEqual([]);
+});
+test("pact upgrade preserves expended uses and ordinary pools, no free rest",()=>{
+ const a=multi(["Warlock",2,"Patrono"],["Stregone",3,"Origine"]);
+ a.slot_incantesimi=a.slot_incantesimi.map(r=>({...r,usati:1}));
+ const p=multiclassLevelUpPatch(a,{name:"Warlock"},catalog);
+ expect(p.slot_incantesimi.find(r=>r.recupero==="breve")).toMatchObject({livello:2,totale:2,usati:1});
+ expect(p.slot_incantesimi.filter(r=>r.recupero==="lungo").map(r=>r.usati)).toEqual([1,1]);
+ expect(classFeatures({...a,...p}).find(r=>r.id==="sorcery").total).toBe(3);
+});

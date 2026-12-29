@@ -2,7 +2,7 @@ import {withClassSlots,CLASS_NAMES,rogueFighterComposition,multiclassComposition
 import {normalizeRuleName as norm} from "./transformationState";
 export const DEMO_CLASSES=CLASS_NAMES;
 const weapons={
- Barbaro:["Ascia Bipenne","Ascia da Battaglia"],Bardo:["Stocco","Pugnale"],Chierico:["Mazza"],Druido:["Bastone Ferrato"],Guerriero:["Spada Lunga","Arco Lungo"],Ladro:["Stocco","Arco Corto","Pugnale","Spada Lunga"],Mago:["Bastone Ferrato","Pugnale"],Monaco:["Bastone Ferrato","Spada Corta","Arco Corto","Ascia Bipenne"],Paladino:["Spada Lunga","Giavellotto","Arco Corto"],Ranger:["Arco Lungo","Spada Corta"],Stregone:["Pugnale"],Warlock:["Pugnale"],Artefice:["Pugnale","Balestra Leggera"]
+ Barbaro:["Ascia Bipenne","Ascia da Battaglia"],Bardo:["Stocco","Pugnale"],Chierico:["Mazza"],Druido:["Bastone Ferrato"],Guerriero:["Spada Lunga","Arco Lungo"],Ladro:["Stocco","Arco Corto","Pugnale","Spada Lunga"],Mago:["Bastone Ferrato","Pugnale"],Monaco:["Bastone Ferrato","Spada Corta","Arco Corto","Ascia Bipenne"],Paladino:["Spada Lunga","Giavellotto","Arco Corto"],Ranger:["Arco Lungo","Spada Corta"],Stregone:["Pugnale"],Warlock:["Pugnale"],Artefice:["Pugnale","Balestra Leggera","Cuoio","Scudo","Anello","Stivali","Veste","Bacchetta","Borsa","Elmo",{nome:"Gemma",valore_mo:100}]
 };
 const spells={Bardo:["Parola Guaritrice","Cura Ferite","Dissolvi Magie"],Chierico:["Guida","Benedizione","Cura Ferite","Parola Guaritrice","Dissolvi Magie"],Druido:["Guida","Cura Ferite","Parola Guaritrice","Dissolvi Magie"],Mago:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Paladino:["Cura Ferite","Benedizione","Dissolvi Magie"],Ranger:["Marchio Del Cacciatore","Cura Ferite"],Stregone:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Warlock:["Deflagrazione Occulta","Sortilegio","Dissolvi Magie"],Artefice:["Guida","Cura Ferite","Dissolvi Magie"]};
 const hitDie={Barbaro:12,Guerriero:10,Paladino:10,Ranger:10,Mago:6,Stregone:6};
@@ -23,7 +23,7 @@ export const demoGuide={
  Ladro:"Registra uno Stocco con esito «Colpito» e vantaggio: Attacco Furtivo si abilita. Provalo una seconda volta nello stesso turno, poi prova un colpo senza vantaggio né nemici vicini.",
  Paladino:"Registra un colpo in mischia con la Spada Lunga, usa Punizione Divina e verifica che lo slot diminuisca. Un attacco a distanza non la abilita.",
  Monaco:"Registra un attacco con il Bastone Ferrato o senz’armi: puoi usare Arti Marziali con l’azione bonus. Prova anche Raffica di Colpi e il recupero del Ki.",
- Artefice:"Prova slot e Lampo di Genio (dal livello 7). Le infusioni non sono ancora completamente collegate al catalogo e restano bloccate.",
+ Artefice:"Prova slot e Lampo di Genio (dal livello 7). Impara infusioni compatibili, fai un riposo lungo e infondi gli oggetti dimostrativi.",
  Druido:"Prova Forma Selvatica, Forma Siderale (Circolo delle Stelle), durata, PF e utilizzi condivisi.",
  Guerriero:"Recupera Energie con un risultato del d10, poi usa un’azione e Azione Impetuosa. Verifica le risorse al riposo breve.",
  Mago:"Lancia un incantesimo di prova dal grimorio e fai un riposo breve. Verifica Recupero Arcano.",

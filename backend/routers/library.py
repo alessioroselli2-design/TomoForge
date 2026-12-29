@@ -18,7 +18,7 @@ from reference_library import (
 
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
-from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -295,18 +295,20 @@ async def read_only_class_play_catalog(
     response: Response,
     edition: str = Query("2014", pattern="^(2014|2024)$"),
     demo: bool = False,
+    artificer: bool = False,
     user: User = Depends(get_current_user),
     db: SupabaseDatabase = Depends(get_db),
 ):
-    """Verified structured progressions and weapon properties, not PDF text."""
+    """Verified structured progressions, weapon and infusion properties, not PDF text."""
     response.headers["Cache-Control"] = "private, no-store"
     references = await private_reference_records(
-        user.user_id, db=db, reference_types={"class", "subclass", "weapon"} if demo else {"class", "weapon"},
+        user.user_id, db=db, reference_types={"class", "subclass", "weapon", "armor", "shield"} if demo or artificer else {"class", "subclass", "weapon"},
     )
     spells = await private_reference_records(
         user.user_id, db=db, reference_types={"spell"}, normalized_names=PLAY_SPELL_NAMES,
     ) if demo else []
-    return class_play_catalog([*references, *spells], edition)
+    infusion_records = await private_reference_records(user.user_id, db=db, reference_types={"class_feature", "other"}, normalized_names=set(INFUSION_RULES) | REPLICA_TABLES) if edition == "2014" and (demo or artificer) else []
+    return class_play_catalog([*references, *spells, *infusion_records], edition)
 
 
 @router.get("/library/{reference_id}")
