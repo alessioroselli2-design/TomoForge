@@ -2,7 +2,7 @@ import React from "react";
 import {Button} from "@/components/ui/button";
 import {Sparkles} from "lucide-react";
 import {toast} from "sonner";
-import {classContext,classFeatures,classState,featurePool,featureBlock,applyClassFeature,adjustClassPool,classEndActive,sustainRage,classSlotRows,removeClassItem} from "@/lib/classFeatures";
+import {gameClassContexts,classFeatures,classState,featurePool,featureBlock,applyClassFeature,adjustClassPool,classEndActive,sustainRage,classSlotRows,removeClassItem} from "@/lib/classFeatures";
 import WildShapePicker,{FormStats} from "@/components/WildShapePicker";
 import {activeWildForm} from "@/lib/wildShapeRules";
 import {eligibleSmite,smiteDice,sneakDice} from "@/lib/combatActions";
@@ -69,16 +69,16 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
  </div>;
 }
 export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange,catalog,compact=false}){
- const context=classContext(attributes,sourceRefs);
- if(!context)return attributes.classe?<p className="text-xs text-muted-foreground">Per automatizzare i privilegi serve una classe singola e un livello validi.</p>:null;
+ const contexts=gameClassContexts(attributes,sourceRefs);
+ if(!contexts.length)return attributes.classe?<p className="text-xs text-muted-foreground">Composizione non ancora supportata o livelli non validi: i privilegi non vengono applicati automaticamente.</p>:null;
  let state,error="";
  try{state=classState(attributes);}catch(e){error=e.message;}
  const features=classFeatures(attributes,sourceRefs);
  const apply=fn=>{if(disabled)return false;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);return true;}catch(e){toast.error(e.message);return false;}};
  return <section data-testid="class-features" className={compact?"space-y-2":"space-y-3 border border-gold-deep/65 bg-card/80 p-3 sm:p-4"}>
-  <h3 className="flex items-center gap-2 font-heading text-lg text-gold"><Sparkles className="w-4 h-4"/> Privilegi di {context.name}</h3>
-  {!compact&&<p className="text-xs text-muted-foreground">Livello {context.level} · Regole {context.edition} · Si sbloccano con il livello.</p>}
-  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?features.map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog} compact={compact}/>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
-  <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Regole e copertura</summary><p className="mt-1">I privilegi non ancora collegati a dati verificati non vengono attivati automaticamente. {context.edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p></details>
+  <h3 className="flex items-center gap-2 font-heading text-lg text-gold"><Sparkles className="w-4 h-4"/> {contexts.length===1?"Privilegi di "+contexts[0].name:"Privilegi multiclasse"}</h3>
+  {!compact&&contexts.length===1&&<p className="text-xs text-muted-foreground">Livello {contexts[0].level} · Regole {contexts[0].edition} · Si sbloccano con il livello.</p>}
+  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?contexts.map(context=><div key={context.id} className="space-y-2">{contexts.length>1&&<h4 className="font-heading text-gold">{context.name} · Livello {context.level}</h4>}{features.filter(f=>f.classId===context.id).map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog} compact={compact}/>)}</div>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
+  <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Regole e copertura</summary><p className="mt-1">I privilegi non ancora collegati a dati verificati non vengono attivati automaticamente. {contexts[0].edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p></details>
  </section>;
 }

@@ -1,4 +1,4 @@
-import {CLASS_NAMES,classContext,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
+import {CLASS_NAMES,classContext,gameClassContexts,rogueFighterComposition,rogueFighterPrerequisite,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
 import {changeVitals,restGame} from "./characterPlay";
 import {catalog} from "./wildShapeFixtures";
 import {consumeTurnAction,actionBlock,turnState,recordAttackAction} from "./turnActions";
@@ -107,4 +107,20 @@ test("2024 ranger marks a target without a card or slot, concentration and resou
  expect(r.effetti_attivi[0]).toMatchObject({name:"Marchio del Cacciatore",concentration:true,remaining_rounds:600,note:"Lupo"});
  r=round(r);expect(()=>use(r,"hunter-mark",{name:"Orco"})).toThrow(/concentrazione/);
  expect(spellCastBlock(r,spell("Test",1,true),{sourceRefs:[]})).toMatch(/Concentrazione/);
+});
+
+test("rogue/fighter split uses distinct class levels, total proficiency and shared bonus/action and rest",()=>{
+ let a=character("Ladro",5,{...rogueFighterComposition("Ladro",3,2),des:16});
+ expect(gameClassContexts(a).map(c=>[c.id,c.level])).toEqual([["rogue",3],["fighter",2]]);
+ expect(a.bonus_competenza).toBe(3);expect(a.dadi_vita).toBe("3d8 + 2d10");
+ expect(rogueFighterPrerequisite(a)).toBe(true);
+ expect(classFeatures(a).find(f=>f.id==="sneak").details).toContain("2d6");
+ expect(classFeatures(a).map(f=>f.id)).toEqual(["sneak","cunning","second-wind","surge"]);
+ a=use(a,"second-wind",{amount:5});expect(Number(a.pf_attuali)).toBe(27);
+ expect(()=>use(a,"cunning",{choice:"Scatto"})).toThrow(/già utilizzata/i);
+ a=use(a,"surge");expect(turnState(a).extraAction).toBe(true);expect(pool(a,"surge").available).toBe(0);
+ a=rest(a,"breve");expect(pool(a,"second-wind").available).toBe(1);expect(pool(a,"surge").available).toBe(1);
+ expect(gameClassContexts({...a,livello:6})).toEqual([]);
+ expect(()=>rogueFighterComposition("Ladro",19,2)).toThrow();
+ expect(()=>rogueFighterComposition("Ladro",3,2,"Mistificatore Arcano")).toThrow();
 });

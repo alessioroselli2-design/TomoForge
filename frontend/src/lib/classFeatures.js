@@ -22,6 +22,35 @@ export function classContext(a={},refs=[]){
  if(!id||!level||["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(a[k])))return null;
  return {id,name:names[id][0],level,edition,sub:norm(a.sottoclasse)};
 }
+// Canonical multiclass composition: the card's level is total, while each
+// row carries its own class level. Legacy flags are never guessed as a split.
+// First supported and tested composition: 2014 Rogue/Fighter, noncasting subclasses.
+export const hasMulticlass=a=>["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(a?.[k]));
+export function multiclassContexts(a={},refs=[]){
+ const rows=a.livelli_classi;
+ if(!Array.isArray(rows)||rows.length!==2||gameRuleset(a,refs)!=="2014")return [];
+ const contexts=rows.map(r=>r&&classContext({classe:r.classe,livello:r.livello,sottoclasse:r.sottoclasse,regolamento:"2014"}));
+ if(contexts.some(r=>!r)||new Set(contexts.map(r=>r.id)).size!==2||!contexts.every(r=>["rogue","fighter"].includes(r.id)))return [];
+ if(contexts.reduce((sum,r)=>sum+r.level,0)!==integer(a.livello,2,20)||norm(a.classe)!==norm(contexts[0].name)||norm(a.sottoclasse)!==contexts[0].sub)return [];
+ if(contexts.some(r=>r.sub&&r.level<3||["cavaliere mistico","eldritch knight","mistificatore arcano","arcane trickster"].includes(r.sub)))return [];
+ return contexts;
+}
+export function gameClassContexts(a={},refs=[]){
+ const single=classContext(a,refs);
+ return single?[single]:multiclassContexts(a,refs);
+}
+export function rogueFighterPrerequisite(a={}){
+ return (integer(a.des,1,30)??0)>=13;
+}
+export function rogueFighterComposition(primary,firstLevel,secondLevel,firstSub="",secondSub=""){
+ if(!["Ladro","Guerriero"].includes(primary)||!integer(firstLevel,1,19)||!integer(secondLevel,1,19)||Number(firstLevel)+Number(secondLevel)>20)throw Error("La somma dei livelli deve essere tra 2 e 20.");
+ const other=primary==="Ladro"?"Guerriero":"Ladro";
+ const rows=[{classe:primary,livello:Number(firstLevel),sottoclasse:firstSub||""},{classe:other,livello:Number(secondLevel),sottoclasse:secondSub||""}];
+ const total=Number(firstLevel)+Number(secondLevel);
+ const patch={classe:primary,livello:total,sottoclasse:firstSub||"",livelli_classi:rows,regolamento:"2014",bonus_competenza:2+Math.floor((total-1)/4),dadi_vita:rows.map(r=>r.livello+(r.classe==="Ladro"?"d8":"d10")).join(" + ")};
+ if(!multiclassContexts(patch).length)throw Error("Questa sottoclasse richiede ancora verifica della multiclasse incantatrice.");
+ return patch;
+}
 const fullSlots=[
  [],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],
  [4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],
@@ -45,8 +74,7 @@ export function withClassSlots(a,refs=[]){
 const modifier=(a,key)=>{const n=integer(a[key],1,30);return n===null?null:Math.max(1,Math.floor((n-10)/2));};
 const feature=(id,label,level,details,extra={})=>({id,label,level,details,...extra});
 const resource=(id,label,level,total,recovery,details,extra={})=>feature(id,label,level,details,{total,recovery,...extra});
-export function classFeatures(a,refs=[]){
- const c=classContext(a,refs);if(!c)return [];
+function featuresFor(a,c){
  const {id,level:l,edition:e,sub}=c,old=e==="2014";
  let rows=[];
  switch(id){
@@ -81,8 +109,9 @@ export function classFeatures(a,refs=[]){
   resource("flash","Lampo di Genio",7,modifier(a,"int"),"lungo","Aggiungi il modificatore di Intelligenza a una prova o tiro salvezza di una creatura idonea.",{action:"reaction",aliases:["flash of genius","lampo di genio"]})
  ];break;
  }
- return rows.filter(r=>r.level<=l);
+ return rows.filter(r=>r.level<=l).map(r=>({...r,classId:c.id}));
 }
+export function classFeatures(a,refs=[]){return gameClassContexts(a,refs).flatMap(c=>featuresFor(a,c));}
 const isResource=f=>Object.hasOwn(f,"total");
 export const matchesFeature=(f,row)=>row?.id==="tf:"+f.id||f.id==="wild-shape"&&isWildShapeResource(row?.nome??row?.name)||[f.label,...(f.aliases||[])].some(n=>norm(n)===norm(row?.nome??row?.name));
 export function featurePool(a,f){
@@ -148,8 +177,8 @@ export function classRoundPatch(a){
  return statePatch({...s,active,short:false,long:false});
 }
 export function classRestPatch(a,rest,refs=[]){
- const c=classContext(a,refs);
- if(!c&&a.privilegi_classe_gioco==null)return {};
+ const contexts=gameClassContexts(a,refs);
+ if(!contexts.length&&a.privilegi_classe_gioco==null)return {};
  const s=classState(a);
  const active=rest==="breve"&&s.active.wild?.rounds>600?{wild:{...s.active.wild,rounds:s.active.wild.rounds-600}}:{};
  const patch=statePatch({...s,active,marks:{},short:rest==="breve",long:rest==="lungo"});
@@ -176,7 +205,7 @@ const shortText=v=>String(v??"").trim().slice(0,100);
 export function featureBlock(a,f,refs=[],catalog=null){
  try{
   if(classIncapacitated(a))return "Personaggio incapacitato o a 0 PF.";
-  const s=classState(a),t=turnState(a),c=classContext(a,refs);
+  const s=classState(a),t=turnState(a),c=gameClassContexts(a,refs).find(r=>r.id===f.classId)??classContext(a,refs);
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";
@@ -197,7 +226,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
  }catch(e){return e.message;}
 }
 export function applyClassFeature(a,id,input={},refs=[]){
- const c=classContext(a,refs),f=classFeatures(a,refs).find(r=>r.id===id);
+ const f=classFeatures(a,refs).find(r=>r.id===id),c=gameClassContexts(a,refs).find(r=>r.id===f?.classId);
  if(!c||!f)throw Error("Privilegio non disponibile.");
  const s=classState(a),t=turnState(a),l=c.level,mode=f.mode;
  const blocked=featureBlock(a,f,refs,input.catalog);if(blocked)throw Error(blocked);

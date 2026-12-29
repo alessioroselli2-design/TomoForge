@@ -5,6 +5,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {toast} from "sonner";
+import MulticlassSplit from "@/components/MulticlassSplit";
+import {classContext,hasMulticlass,multiclassContexts,rogueFighterComposition} from "@/lib/classFeatures";
+import {gameRuleset} from "@/lib/turnActions";
+import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
 
 const inputCls = "bg-input border-border rounded-none font-body focus-visible:ring-gold text-sm";
 
@@ -57,8 +62,15 @@ const StringListEditor = ({ value, onChange }) => {
   );
 };
 
-export default function AttributeEditor({ attributes, onChange, allowCustomFields }) {
+export default function AttributeEditor({ attributes, onChange, allowCustomFields, characterMode=false, sourceRefs=[] }) {
   const attrs = attributes || {};
+  const split=characterMode&&multiclassContexts(attrs,sourceRefs).length===2;
+  const legacyMulti=characterMode&&hasMulticlass(attrs)&&!split;
+  const currentClass=classContext({...attrs,livello:1},sourceRefs);
+  const eligible=characterMode&&gameRuleset(attrs,sourceRefs)==="2014"&&!legacyMulti&&(!attrs.classe||["rogue","fighter"].includes(currentClass?.id));
+  const {data:catalog}=useClassPlayCatalog("2014",Boolean(split));
+  const startSplit=()=>{const name=currentClass?.name??"Ladro",l=Math.max(1,Math.min(19,Number(attrs.livello)||1)),sub=l>=3?attrs.sottoclasse||"":"";try{onChange({...attrs,...rogueFighterComposition(name,l,1,sub)});}catch(err){toast.error(err.message);}}
+  const removeSplit=()=>{const next={...attrs};const first=attrs.livelli_classi[0];delete next.livelli_classi;next.livello=first.livello;next.classe=first.classe;next.sottoclasse=first.sottoclasse;next.bonus_competenza=2+Math.floor((first.livello-1)/4);next.dadi_vita=first.livello+(first.classe==="Ladro"?"d8":"d10");onChange(next);};
 
   const setField = (key, val) => onChange({ ...attrs, [key]: val });
   const removeField = (key) => {
@@ -75,7 +87,8 @@ export default function AttributeEditor({ attributes, onChange, allowCustomField
 
   return (
     <div className="space-y-5">
-      {Object.entries(attrs).map(([key, val]) => {
+      {characterMode&&(split?<MulticlassSplit rows={attrs.livelli_classi} catalog={catalog} onChange={patch=>onChange({...attrs,...patch})} onRemove={removeSplit}/>:<div className="space-y-1"><Button type="button" data-testid="add-multiclass" variant="outline" disabled={!eligible} onClick={startSplit}><Plus className="w-4 h-4 mr-1"/> MULTICLASSE · LADRO/GUERRIERO</Button>{!eligible&&<p className="text-xs text-muted-foreground">Prima combinazione verificata: Ladro e Guerriero, regole 2014, senza sottoclassi incantatrici.</p>}</div>)}
+      {Object.entries(attrs).filter(([key])=>!(split&&["classe","sottoclasse","livello","livelli_classi","bonus_competenza","dadi_vita","regolamento"].includes(key))).map(([key, val]) => {
         const isObjList = Array.isArray(val) && val.length > 0 && typeof val[0] === "object";
         const isStrList = Array.isArray(val) && !isObjList;
         const isLong = typeof val === "string" && val.length > 60;

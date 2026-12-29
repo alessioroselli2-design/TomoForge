@@ -1,5 +1,5 @@
-import {sandboxCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
-import {classContext,classFeatures,featureBlock,applyClassFeature} from "./classFeatures";
+import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
+import {classContext,gameClassContexts,classFeatures,featureBlock,applyClassFeature} from "./classFeatures";
 import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice} from "./combatActions";
 import {nextRound} from "./characterLivingCards";
 const source={title:"Manuale del Giocatore",edition:"2014",page:149};
@@ -55,4 +55,21 @@ test("missing sources or unowned weapon do not allow fabricated attacks",()=>{
  const a=sandboxCharacter("Ladro",5);expect(()=>hit(a,"Ascia Bipenne")).toThrow(/equipaggiamento/);
  expect(()=>recordClassAttack(a,classContext(a),null,{})).toThrow();
  expect(()=>hit({...a,pf_attuali:0},"Stocco",{roll:"advantage"})).toThrow(/incapacitato/);
+});
+
+test("rogue/fighter Extra Attack does not increase Sneak Attack, Action Surge adds one attack action not infinite attacks",()=>{
+ const multiCatalog={...catalog,classes:[...catalog.classes,{name:"Guerriero",source,progression:[{level:2,label:"Azione Impetuosa"},{level:5,label:"Attacco Extra"}]}]};
+ let a=sandboxMultiCharacter("Ladro",3,5);
+ const context=()=>gameClassContexts(a).find(c=>c.id==="rogue");
+ const attack=()=>{a=merge(a,recordClassAttack(a,context(),multiCatalog,{weaponId:"Stocco",mode:"melee",roll:"advantage",outcome:"hit",target:"other",nearbyEnemy:false}));};
+ expect(attackRemaining(a,context(),multiCatalog)).toBe(2);
+ attack();expect(sneakDice(a,context().level)).toBe(2);
+ a=merge(a,applyClassFeature(a,"sneak",{catalog:multiCatalog}));
+ attack();expect(attackRemaining(a,context(),multiCatalog)).toBe(0);
+ a=merge(a,applyClassFeature(a,"surge",{}));
+ expect(attackRemaining(a,context(),multiCatalog)).toBe(2);
+ attack();expect(a.turno_gioco.extraAction).toBe(false);attack();
+ expect(attackRemaining(a,context(),multiCatalog)).toBe(0);
+ expect(()=>attack()).toThrow();
+ expect(()=>applyClassFeature(a,"sneak",{catalog:multiCatalog})).toThrow(/Già utilizzato/);
 });

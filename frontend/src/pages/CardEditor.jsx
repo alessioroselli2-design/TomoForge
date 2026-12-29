@@ -14,6 +14,7 @@ import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { useAuth } from "@/context/AuthContext";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
+import {multiclassContexts,rogueFighterPrerequisite} from "@/lib/classFeatures";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { ArtworkGalleryPicker } from "@/components/ArtworkGallery";
@@ -948,6 +949,10 @@ export default function CardEditor() {
 
   const save = async () => {
     if (!card.name.trim()) { toast.error("Dai un nome alla carta"); return; }
+    if(card.type==="character"&&Array.isArray(card.attributes?.livelli_classi)){
+      if(multiclassContexts(card.attributes,card.source_refs).length!==2){toast.error("Composizione multiclasse non verificata: controlla classi e livelli.");return;}
+      if(!rogueFighterPrerequisite(card.attributes)){toast.error("Ladro/Guerriero richiede Destrezza almeno 13.");return;}
+    }
     setSaving(true);
     try {
       const payload = {
@@ -1558,7 +1563,7 @@ export default function CardEditor() {
             {/* Attributes */}
              <div id="editor-stats" className="scroll-mt-28 border-t border-border pt-6">
               <h2 className="font-heading text-2xl text-foreground mb-4">Statistiche & Attributi</h2>
-              <AttributeEditor attributes={card.type==="character"?Object.fromEntries(Object.entries(card.attributes||{}).filter(([k])=>k!=="descrizione_sottoclasse")):card.attributes} onChange={(a) => set({ attributes: card.type==="character"&&card.attributes?.descrizione_sottoclasse?{...a,descrizione_sottoclasse:card.attributes.descrizione_sottoclasse}:a })} allowCustomFields={card.type === "custom"} />
+              <AttributeEditor characterMode={card.type==="character"} sourceRefs={card.source_refs} attributes={card.type==="character"?Object.fromEntries(Object.entries(card.attributes||{}).filter(([k])=>k!=="descrizione_sottoclasse")):card.attributes} onChange={(a) => set({ attributes: card.type==="character"&&card.attributes?.descrizione_sottoclasse?{...a,descrizione_sottoclasse:card.attributes.descrizione_sottoclasse}:a })} allowCustomFields={card.type === "custom"} />
             </div>
 
              <Accordion type="multiple" defaultValue={["appearance", "back"]} className="border-y border-border">

@@ -3,6 +3,7 @@
 // are recorded once, not as player attestations of rule eligibility.
 import {turnState,consumeTurnAction} from "./turnActions";
 import {isIncapacitating} from "./transformationState";
+import {multiclassContexts} from "./classFeatures";
 import {ownedWeapons,importedFeature,catalogClass,canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
 const classes=["rogue","paladin","monk"];
 const attackKinds=["melee","ranged"];
@@ -16,12 +17,19 @@ export function attackLedger(a){
 }
 export function attackCapacity(a,context,catalog){
  if(context?.edition!=="2014"||!classes.includes(context.id)||!catalogClass(catalog,context))return 0;
+ const fighter=multiclassContexts(a).find(c=>c.id==="fighter");
+ if(fighter&&context.id==="rogue"&&fighter.level>=5){
+  if(!catalogClass(catalog,fighter)||!importedFeature(catalog,fighter,"Attacco Extra"))return 0;
+  return fighter.level>=11?3:2;
+ }
  return ["paladin","monk"].includes(context.id)&&importedFeature(catalog,context,"Attacco Extra")?2:1;
 }
 export function attackRemaining(a,context,catalog){
- const turn=turnState(a),entries=attackLedger(a);
- if(turn.action&&!turn.attackAction)return 0;
- return Math.max(0,attackCapacity(a,context,catalog)-entries.length);
+ const turn=turnState(a),entries=attackLedger(a),capacity=attackCapacity(a,context,catalog);
+ const taken=turn.attackActions??(turn.attackAction?1:0);
+ const left=Math.max(0,taken*capacity-entries.length);
+ if(left)return left;
+ return !turn.action||turn.extraAction?capacity:0;
 }
 export function recordClassAttack(a,context,catalog,input){
  if(String(a.pf_attuali)==="0"||a.effetti_attivi?.some?.(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Personaggio incapacitato o a 0 PF.");
@@ -32,10 +40,13 @@ export function recordClassAttack(a,context,catalog,input){
  if(!attackKinds.includes(input.mode)||!rollModes.includes(input.roll)||!outcomes.includes(input.outcome)||!targetKinds.includes(input.target)||typeof input.nearbyEnemy!=="boolean")throw Error("Dati dell’attacco incompleti.");
  if(input.mode==="melee"&&weapon&&!isWeaponMelee(weapon)||input.mode==="ranged"&&(!weapon||!isWeaponRanged(weapon)&&!weapon.thrown))throw Error("Modalità di attacco non prevista per questa arma.");
  const turn=turnState(a);
- const patch=turn.action?{turno_gioco:{...turn}}:consumeTurnAction(a,"action");
+ const taken=turn.attackActions??(turn.attackAction?1:0);
+ const continuing=attackLedger(a).length<taken*attackCapacity(a,context,catalog);
+ const patch=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,"action");
+ const attackActions=continuing?taken:taken+1;
  const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:input.roll,outcome:input.outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
- return {turno_gioco:{...patch.turno_gioco,attackAction:true,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
+ return {turno_gioco:{...patch.turno_gioco,attackAction:true,attackActions,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
 }
 export function eligibleSneak(a){
  return attackLedger(a).some(r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy));

@@ -166,10 +166,11 @@ export const buildFrontBlueprint = (card = {}) => {
       "Privilegio di Classe",
     ];
     if (isSubclass) return [parent, "Sottoclasse"];
-    if (type === "character") return [
-      pick(attrs, ["classe", "class"]),
-      pick(attrs, ["sottoclasse", "subclass"]),
-    ];
+    if (type === "character") {
+      const split=attrs.livelli_classi;
+      if(Array.isArray(split)&&split.length===2&&split.every(r=>typeof r?.classe==="string"&&Number.isInteger(Number(r.livello))&&Number(r.livello)>0)&&split.reduce((n,r)=>n+Number(r.livello),0)===Number(attrs.livello))return split.map(r=>r.classe+" "+r.livello);
+      return [pick(attrs, ["classe", "class"]),pick(attrs, ["sottoclasse", "subclass"])];
+    }
     if (type === "race") return ["Razza"];
     if (type === "class") return ["Classe"];
     if (type === "feat") return ["Talento"];

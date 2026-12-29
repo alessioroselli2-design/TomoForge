@@ -1,4 +1,4 @@
-import {withClassSlots,CLASS_NAMES} from "./classFeatures";
+import {withClassSlots,CLASS_NAMES,rogueFighterComposition} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 export const DEMO_CLASSES=CLASS_NAMES;
 const weapons={
@@ -31,3 +31,12 @@ export const demoGuide={
  Barbaro:"Attiva Ira, subisci danni, avanza il turno e verifica la durata. Prova il riposo lungo.",
  Ranger:"Lancia Marchio del Cacciatore e verifica la concentrazione e il consumo dello slot."
 };
+
+export function sandboxMultiCharacter(primary="Ladro",primaryLevel=3,otherLevel=2,primarySub="",otherSub=""){
+ const patch=rogueFighterComposition(primary,primaryLevel,otherLevel,primarySub,otherSub),other=patch.livelli_classi[1].classe;
+ const a=sandboxCharacter(primary,patch.livello,primarySub);
+ const die1=hitDie[primary]??8,die2=hitDie[other]??8;
+ const max=die1+2+(primaryLevel-1)*(die1/2+3)+otherLevel*(die2/2+3);
+ return {...a,...patch,punti_ferita:max,pf_attuali:Math.max(1,max-7),bonus_competenza:2+Math.floor((patch.livello-1)/4),
+   equipaggiamento:[...new Set([...(weapons[primary]||[]),...(weapons[other]||[])])],incantesimi:[],slot_incantesimi:[]};
+}

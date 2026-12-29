@@ -1,4 +1,4 @@
-import {withClassSlots} from "@/lib/classFeatures";
+import {withClassSlots,multiclassContexts,hasMulticlass} from "@/lib/classFeatures";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
 import { useNavigate, useParams } from "react-router-dom";
@@ -193,9 +193,9 @@ export default function CharacterSheet() {
 
   const level = attributes.livello || "—";
   const proficiency = attributes.bonus_competenza || derivedProficiency(level);
-  const identity = [
-    attributes.razza, attributes.sottorazza, attributes.classe, attributes.sottoclasse,
-  ].filter(Boolean).join(" · ");
+  const multi=multiclassContexts(attributes,card.source_refs);
+  const isMulti=hasMulticlass(attributes);
+  const identity=[attributes.razza,attributes.sottorazza,...(multi.length?multi.map(c=>c.name+" "+c.level+(c.sub?" · "+(attributes.livelli_classi.find(r=>r.classe===c.name)?.sottoclasse||""):"")):[attributes.classe,attributes.sottoclasse])].filter(Boolean).join(" · ");
   const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
@@ -347,8 +347,9 @@ export default function CharacterSheet() {
         </div>
 
         <div className="no-print mt-5 flex flex-wrap items-center gap-3">
-          <Button data-testid="open-level-up" type="button" disabled={gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={openLevelUp} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
+          <Button data-testid="open-level-up" type="button" disabled={isMulti||gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={openLevelUp} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
           {Number(attributes.livello)===20&&<span className="text-sm text-muted-foreground">Livello massimo raggiunto.</span>}
+          {isMulti&&<span className="text-xs text-muted-foreground">Per ora modifica i livelli delle due classi da Modifica dati; la progressione guidata multiclasse è da completare.</span>}
           {gameDirty&&<span className="text-sm text-muted-foreground">Salva la sessione prima di salire di livello.</span>}
           {!nextCharacterLevel(attributes)&&Number(attributes.livello)!==20&&<span className="text-sm text-muted-foreground">Inserisci il livello nella scheda prima di proseguire.</span>}
           {levelUpNotice&&<p role="status" className="text-sm text-gold">{levelUpNotice}</p>}
@@ -484,7 +485,7 @@ export default function CharacterSheet() {
             </div>
             <div className="flex items-center gap-2">
               {loadingLinks && <Loader2 className="h-4 w-4 animate-spin text-sky-200" />}
-              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={gameLocked || loadingLinks || completing || previewingManual } className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
+              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={isMulti || gameLocked || loadingLinks || completing || previewingManual } className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
                 {(completing || previewingManual) ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <BookOpen className="mr-1 h-3 w-3" />} COMPLETA DAI MANUALI
               </Button>
             </div>

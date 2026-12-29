@@ -1,14 +1,14 @@
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
-import {classContext,classIncapacitated} from "@/lib/classFeatures";
+import {gameClassContexts,classIncapacitated} from "@/lib/classFeatures";
 import {ownedWeapons,isWeaponMelee,isWeaponRanged} from "@/lib/classPlayCatalog";
 import {attackRemaining,attackLedger,recordClassAttack} from "@/lib/combatActions";
 import {actionBlock,recordAttackAction,turnState} from "@/lib/turnActions";
 const field="w-full min-h-11 border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const outcomes={miss:"Mancato",hit:"Colpito",critical:"Critico"};
 export default function CombatAttackPanel({attributes,sourceRefs,catalog,disabled,onChange}){
- const context=classContext(attributes,sourceRefs);
+ const contexts=gameClassContexts(attributes,sourceRefs),context=contexts.find(r=>["rogue","paladin","monk"].includes(r.id))??contexts[0];
  const [open,setOpen]=React.useState(false),[weaponId,setWeapon]=React.useState(""),[mode,setMode]=React.useState("melee"),[roll,setRoll]=React.useState("normal"),[outcome,setOutcome]=React.useState(""),[nearby,setNearby]=React.useState("no"),[target,setTarget]=React.useState("other");
  // Detailed facts are necessary only for conditional class privileges. For
  // other classes, Attack is one action (including any Extra Attacks at the

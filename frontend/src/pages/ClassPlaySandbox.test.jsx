@@ -113,3 +113,26 @@ test("cleric chooses actual attacks and spells, with automatic action economy an
   expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());node.remove();}
 });
+
+test("multiclass laboratory selects verified rogue/fighter split, displays class levels, shared privileges and reset",async()=>{
+ const node=document.createElement("div");document.body.appendChild(node);const root=createRoot(node);
+ api.get.mockResolvedValue({data:{...catalog,classes:[...catalog.classes,{name:"Guerriero",source:src,progression:[{level:2,label:"Azione Impetuosa"},{level:5,label:"Attacco Extra"}]}]}});
+ const byId=id=>node.querySelector('[data-testid="'+id+'"]');
+ const click=async id=>{expect(byId(id)).toBeTruthy();await act(async()=>byId(id).click());};
+ try{
+  await act(async()=>root.render(<MemoryRouter><ClassPlaySandbox/></MemoryRouter>));
+  await click("demo-multiclass");
+  expect(byId("multiclass-split").textContent).toContain("Livello 5");
+  expect(byId("multi-level-0").value).toBe("3");expect(byId("multi-level-1").value).toBe("2");
+  expect(byId("class-features").textContent).toContain("Ladro · Livello 3");
+  expect(byId("class-features").textContent).toContain("Guerriero · Livello 2");
+  expect(byId("class-feature-sneak").textContent).toContain("2d6");
+  expect(byId("class-pool-surge").textContent).toBe("1/1");
+  await click("class-use-surge");expect(byId("class-pool-surge").textContent).toBe("0/1");
+  await act(async()=>{byId("multi-level-1").value="5";byId("multi-level-1").dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(byId("multiclass-split").textContent).toContain("Livello 8");
+  expect(byId("play-attack").textContent).toContain("(2)");
+  expect(byId("class-pool-surge").textContent).toBe("1/1");
+  expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
+ }finally{await act(async()=>root.unmount());node.remove();}
+});

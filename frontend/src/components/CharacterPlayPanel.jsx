@@ -1,6 +1,6 @@
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
 import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
-import {managedClassResource,classFeatures,matchesFeature,classContext} from "@/lib/classFeatures";
+import {managedClassResource,classFeatures,matchesFeature,gameClassContexts} from "@/lib/classFeatures";
 import React from "react";
 import {useNavigate,useLocation} from "react-router-dom";
 import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift, BookOpen, Backpack } from "lucide-react";
@@ -36,8 +36,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [confirmRest,setConfirmRest]=React.useState(null);
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
- const cls=classContext(attributes,sourceRefs);
- const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&["rogue","paladin","monk"].includes(cls?.id)&&cls?.edition==="2014");
+ const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0];
+ const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>["rogue","paladin","monk"].includes(c.id)&&c.edition==="2014"));
  const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
@@ -49,7 +49,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const armorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
  return <section data-testid="character-play" className="no-print mt-6 space-y-3 border border-gold-deep/65 bg-card/85 p-2.5 sm:p-5">
-  <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{cls?" · "+cls.name+" "+cls.level:""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>
+  <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{contexts.length?" · "+contexts.map(c=>c.name+" "+c.level).join(" / "):""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>
   <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
    <div className="min-w-0 border border-gold-deep/40 bg-obsidian/50 px-1 py-2 text-center">
     <h3 className="flex items-center justify-center gap-1 text-xs text-gold"><Heart className="w-4 h-4 shrink-0"/> PF</h3>
