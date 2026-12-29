@@ -3,7 +3,9 @@ import {Button} from "@/components/ui/button";
 import {Sparkles} from "lucide-react";
 import {toast} from "sonner";
 import {classContext,classFeatures,classState,featurePool,featureBlock,applyClassFeature,adjustClassPool,classEndActive,sustainRage,classSlotRows,removeClassItem} from "@/lib/classFeatures";
-import {actionBlock} from "@/lib/turnActions";
+import WildShapePicker,{FormStats} from "@/components/WildShapePicker";
+import {activeWildForm} from "@/lib/wildShapeRules";
+import {actionBlock,turnState} from "@/lib/turnActions";
 const field="w-full border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const button="w-full bg-gold text-obsidian";
 const recoveryLabel={breve:"Riposo breve o lungo",lungo:"Riposo lungo"};
@@ -21,7 +23,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state}){
  const slots=classSlotRows(attrs),available=slots.filter(r=>r.used<r.total);
  const items=state.items[f.id]||[];
  const sharedStarry=f.id==="wild-shape"&&context.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(context.sub);
- const simple=!f.mode||["rage","surge","once"].includes(f.mode)||f.mode==="martial"&&context.edition==="2024";
+ const simple=!f.mode||["rage","surge","once"].includes(f.mode)||f.mode==="martial";
  const label=f.mode==="surge"?"OTTIENI AZIONE AGGIUNTIVA":f.mode==="once"?"REGISTRA":f.mode==="rage"?"ENTRA IN IRA":f.mode==="pact"?"":"USA "+f.label.toUpperCase();
  const use=()=>{
   const input={...form,slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
@@ -33,29 +35,25 @@ function Feature({f,attrs,refs,disabled,apply,context,state}){
   }
  };
  const selector=<label className="block text-sm text-gold">Slot<select className={field} value={form.slot??String(available[0]?.i??"")} onChange={e=>set("slot",e.target.value)}>{available.length?available.map(r=><option key={r.i} value={r.i}>Livello {r.level} · {r.total-r.used}/{r.total}</option>):<option value="">Nessuno slot disponibile</option>}</select></label>;
- const confirm=(label)=><label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={Boolean(form.confirm)} onChange={e=>set("confirm",e.target.checked)}/>{label}</label>;
+ const attackNeeded=context.edition==="2014"&&f.id==="ki"&&(form.choice??f.choices?.[0])==="Raffica di Colpi"&&!turnState(attrs).attackAction;
  return <div data-testid={"class-feature-"+f.id} className="space-y-2 border border-gold-deep/40 bg-obsidian/50 p-3">
   <div className="flex items-start justify-between gap-2"><div><h4 className="font-heading text-lg text-gold">{f.label}</h4><p className="text-xs text-muted-foreground">{[labels[f.action],pool&&pool.total!==Infinity?(f.partial?"1 al riposo breve · tutti al lungo":recoveryLabel[f.recovery]):null].filter(Boolean).join(" · ")}</p></div>{pool&&!sharedStarry&&<strong data-testid={"class-pool-"+f.id} className="shrink-0 text-xl text-gold tabular-nums">{pool.total===Infinity?"∞":pool.available+"/"+pool.total}</strong>}</div>
   <p className="text-sm">{f.details}</p>
   {f.mode==="pact"&&<p className="font-heading text-gold">{slots.filter(r=>r.recovery==="breve").map(r=>r.total-r.used+"/"+r.total+" · liv. "+r.level).join(" · ")||"Controlla gli slot nel grimorio."}</p>}
-  {active&&<div className="space-y-2 border-y border-gold-deep/30 py-2"><p className="text-sm text-gold">{active.name} · {active.rounds} round rimanenti</p>{activeId==="rage"&&context.level<15&&<Button type="button" variant="outline" className="w-full" disabled={disabled||active.sustained} onClick={()=>apply(sustainRage)}> {active.sustained?"IRA MANTENUTA":context.edition==="2024"?"HO ATTACCATO / PROVOCATO TS":"HO ATTACCATO UN NEMICO"} </Button>}{activeId==="rage"&&context.edition==="2024"&&context.level<15&&!active.sustained&&<Button type="button" variant="outline" disabled={disabled||Boolean(actionBlock(attrs,"bonus"))} onClick={()=>apply(a=>sustainRage(a,true))}>MANTIENI IRA (AZIONE BONUS)</Button>}{activeId==="wild"&&<p className="text-xs text-muted-foreground">PF e statistiche della bestia si gestiscono al tavolo; qui vengono registrati forma, tempo e utilizzi.</p>}<Button type="button" variant="outline" disabled={disabled||(["rage","wild"].includes(activeId)&&Boolean(actionBlock(attrs,"bonus")))} onClick={()=>apply(a=>classEndActive(a,activeId))}>TERMINA {activeId==="awareness"?"EFFETTO":"(AZIONE BONUS)"}</Button></div>}
+  {active&&<div className="space-y-2 border-y border-gold-deep/30 py-2"><p className="text-sm text-gold">{active.name} · {active.rounds} round rimanenti</p>{activeId==="rage"&&context.level<15&&<Button type="button" variant="outline" className="w-full" disabled={disabled||active.sustained} onClick={()=>apply(sustainRage)}> {active.sustained?"IRA MANTENUTA":context.edition==="2024"?"HO ATTACCATO / PROVOCATO TS":"HO ATTACCATO UN NEMICO"} </Button>}{activeId==="rage"&&context.edition==="2024"&&context.level<15&&!active.sustained&&<Button type="button" variant="outline" disabled={disabled||Boolean(actionBlock(attrs,"bonus"))} onClick={()=>apply(a=>sustainRage(a,true))}>MANTIENI IRA (AZIONE BONUS)</Button>}{activeId==="wild"&&(activeWildForm(attrs)?<FormStats record={active.form} hp={active.hp} attrs={attrs}/>:<p className="text-xs text-muted-foreground">Forma salvata in una versione precedente, senza dati del manuale. Termina la forma per selezionarne una verificata.</p>)}<Button type="button" variant="outline" disabled={disabled||(["rage","wild"].includes(activeId)&&Boolean(actionBlock(attrs,"bonus")))} onClick={()=>apply(a=>classEndActive(a,activeId))}>TERMINA {activeId==="awareness"?"EFFETTO":"(AZIONE BONUS)"}</Button></div>}
   {f.mode==="arcanum"&&items.length>0&&<p className="text-sm text-gold">Arcanum scelto: {items[0]}</p>}{f.mode!=="arcanum"&&items.map((name,i)=><div key={i} className="flex items-center justify-between gap-2 text-sm"><span>{name}</span><button type="button" disabled={disabled} onClick={()=>apply(a=>removeClassItem(a,f.id,i))} className="underline text-xs">Rimuovi</button></div>)}
   {!["pact","arcanum"].includes(f.mode)&&!active&&<>
    {simple?<Button type="button" data-testid={"class-use-"+f.id} className={button} disabled={disabled||Boolean(block)} onClick={use}>{label}</Button>:!open?<Button type="button" data-testid={"class-open-"+f.id} className={button} disabled={disabled||Boolean(block)} onClick={()=>setOpen(true)}>{label}</Button>:<div className="space-y-3 border-t border-gold-deep/35 pt-3">
+    {f.mode==="wild"?<WildShapePicker context={context} attrs={attrs} disabled={disabled||Boolean(block)} onActivate={(recordId,catalog)=>{if(apply(a=>applyClassFeature(a,f.id,{recordId,catalog},refs))){setOpen(false);setForm({});}}} onCancel={()=>setOpen(false)}/>:<>
     {f.mode==="choice"&&<label className="block text-sm text-gold">Opzione<select className={field} value={form.choice??f.choices[0]} onChange={e=>set("choice",e.target.value)}>{f.choices.map(v=><option key={v}>{v}</option>)}</select></label>}
-    {context.edition==="2014"&&f.id==="ki"&&(form.choice??f.choices[0])==="Raffica di Colpi"&&confirm("Ho effettuato l'azione Attacco.")}
     {["heal-d10","lay"].includes(f.mode)&&<label className="block text-sm text-gold">{f.mode==="heal-d10"?"Risultato del d10":"Punti da spendere"}<input type="number" inputMode="numeric" min="1" max={f.mode==="heal-d10"?10:pool?.available??100} className={field} value={form.amount??""} onChange={e=>set("amount",e.target.value)}/></label>}
     {f.mode==="lay"&&<label className="block text-sm text-gold">Bersaglio<select className={field} value={form.target??"self"} onChange={e=>set("target",e.target.value)}><option value="self">Me stesso (aggiorna PF)</option><option value="ally">Alleato (cura al tavolo)</option></select></label>}
-    {f.mode==="martial"&&context.edition==="2014"&&confirm("Ho effettuato l’azione Attacco con arma da monaco o colpo senz’armi.")}
     {f.mode==="hunter-mark"&&<label className="block text-sm text-gold">Bersaglio<input className={field} maxLength={100} value={form.name??""} onChange={e=>set("name",e.target.value)}/></label>}
-    {f.mode==="sneak"&&confirm("Colpo andato a segno con arma accurata o a distanza; vantaggio o alleato idoneo adiacente al bersaglio, senza svantaggio.")}
-    {f.mode==="smite"&&confirm("Ho colpito con un attacco con arma da mischia.")}
     {["smite","awareness"].includes(f.mode)&&selector}
-    {["wild","items"].includes(f.mode)&&<><label className="block text-sm text-gold">{f.mode==="wild"?"Nome della bestia":"Oggetto ed effetto (o infusione)"}<input className={field} maxLength={100} value={form.name??""} onChange={e=>set("name",e.target.value)}/></label>{confirm(f.mode==="wild"?"La bestia è consentita dal livello, movimento e circolo.":"L'oggetto e l'effetto sono consentiti.")}</>}
-    {f.mode==="wild"&&<p className="text-xs text-muted-foreground">Limite normale GS {context.level>=8?"1":context.level>=4?"1/2":"1/4"}; {context.level>=8?"volo consentito":context.level>=4||context.edition==="2024"?"niente volo":"niente volo o nuoto"}. Il Circolo della Luna ha limiti GS propri.</p>}
+    {attackNeeded&&<p className="text-xs text-amber-200">Registra prima l’azione Attacco nel turno.</p>}
     {f.mode==="sorcery"&&<><select aria-label="Conversione" className={field} value={form.direction??"slot"} onChange={e=>set("direction",e.target.value)}><option value="slot">Punti → slot</option><option value="points">Slot → punti</option></select>{(form.direction??"slot")==="points"?selector:<select aria-label="Livello dello slot da creare" className={field} value={form.level??"1"} onChange={e=>set("level",e.target.value)}>{[2,3,5,6,7].map((n,i)=><option key={i} value={i+1}>Livello {i+1} · {n} punti</option>)}</select>}</>}
     {f.mode==="arcane"&&<>{slots.filter(r=>r.used&&r.level<=5&&r.recovery==="lungo"&&!r.origin).map(r=><label key={r.i} className="block text-sm text-gold">Liv. {r.level} · {r.used} consumati<input type="number" inputMode="numeric" min="0" max={r.used} className={field} value={form.recover?.[r.i]??"0"} onChange={e=>set("recover",{...form.recover,[r.i]:e.target.value})}/></label>)}<p className="text-xs text-muted-foreground">Budget: {Math.ceil(context.level/2)} livelli di slot.</p></>}
-    <Button type="button" data-testid={"class-use-"+f.id} className={button} disabled={disabled||Boolean(block)} onClick={use}>CONFERMA</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button>
+    <Button type="button" data-testid={"class-use-"+f.id} className={button} disabled={disabled||Boolean(block)||attackNeeded} onClick={use}>USA PRIVILEGIO</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button></>}
    </div>}
   </>}
   {block&&!active&&f.mode!=="pact"&&<p className="text-xs text-amber-200">{block}</p>}
@@ -74,6 +72,6 @@ export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onCha
   <h3 className="flex items-center gap-2 font-heading text-xl text-gold"><Sparkles className="w-5 h-5"/> Privilegi di {context.name}</h3>
   <p className="text-xs text-muted-foreground">Livello {context.level} · Regole {context.edition} · Si sbloccano con il livello.</p>
   {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?features.map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state}/>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
-  <p className="text-xs text-muted-foreground">I privilegi non ancora automatizzati e le opzioni specifiche di sottoclasse restano nelle risorse manuali. {context.edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p>
+  <p className="text-xs text-muted-foreground">I privilegi non ancora collegati a dati verificati non vengono attivati automaticamente. {context.edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p>
  </section>;
 }

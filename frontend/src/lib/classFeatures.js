@@ -3,6 +3,7 @@
 // class levels stay editable in the existing manual controls.
 import {normalizeRuleName as norm,isIncapacitating} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState,grantExtraAction} from "./turnActions";
+import {resolveWildForm,activeWildForm} from "./wildShapeRules";
 import {isWildShapeResource} from "./wildShapeResource";
 
 const names={
@@ -126,9 +127,10 @@ export function classEndActive(a,key){
  const s=classState(a),active={...s.active};if(!active[key])return {};
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];return {...patch,...statePatch({...s,active})};
 }
-export function classIncapacityPatch(a){
+export function classIncapacityPatch(a,condition){
  if(a.privilegi_classe_gioco==null)return {};
- const s=classState(a);return statePatch({...s,active:{}});
+ const s=classState(a);const wild=activeWildForm(a);
+ return statePatch({...s,active:condition&&norm(condition)!=="privo di sensi"&&norm(condition)!=="incosciente"&&norm(condition)!=="unconscious"&&wild?{wild}: {}});
 }
 export function classDamagePatch(a,n){
  if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};
@@ -167,7 +169,7 @@ function alterSlot(a,index,delta){
  if(!r||r.used+delta<0||r.used+delta>r.total)throw Error("Slot non disponibile.");
  return {slot_incantesimi:a.slot_incantesimi.map((v,i)=>i===r.i?{...v,usati:r.used+delta}:v)};
 }
-const heal=(a,n)=>{const max=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??max;if(!max||current===null)throw Error("Imposta prima i PF massimi.");if(current>=max)throw Error("I PF sono già al massimo.");return {pf_attuali:String(Math.min(max,current+n))};};
+const heal=(a,n)=>{const wild=activeWildForm(a);if(wild){if(wild.hp>=wild.form.hp)throw Error("I PF sono già al massimo.");const s=classState(a);return statePatch({...s,active:{...s.active,wild:{...wild,hp:Math.min(wild.form.hp,wild.hp+n)}}});}const max=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??max;if(!max||current===null)throw Error("Imposta prima i PF massimi.");if(current>=max)throw Error("I PF sono già al massimo.");return {pf_attuali:String(Math.min(max,current+n))};};
 const shortText=v=>String(v??"").trim().slice(0,100);
 export function featureBlock(a,f,refs=[]){
  try{
@@ -175,6 +177,8 @@ export function featureBlock(a,f,refs=[]){
   const s=classState(a),t=turnState(a),c=classContext(a,refs);
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
+  if(["sneak","smite","items"].includes(f.mode))return "Automazione in attesa dei dati verificati di attacco, equipaggiamento o infusione. Nessun utilizzo verrà consumato.";
+  if(f.mode==="martial"&&c.edition==="2014"&&!t.unarmedAttack)return "Registra prima un attacco senz’armi nel turno; le armi da monaco non sono ancora collegate ai dati verificati.";
   if(f.mode==="hunter-mark"&&Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.concentration))return "Termina prima la concentrazione attiva.";
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
   if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
@@ -197,8 +201,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
   next.active={...s.active,rage:{name:f.label,rounds:c.edition==="2024"?100:10,sustained:c.edition==="2024",edition:c.edition}};
   if(Array.isArray(a.effetti_attivi))patch.effetti_attivi=a.effetti_attivi.filter(r=>!r.concentration);
  }else if(mode==="wild"){
-  const name=shortText(input.name);if(!name||!input.confirm)throw Error("Indica la bestia e conferma che sia consentita.");
-  next.active={...s.active,wild:{name,rounds:Math.floor(l/2)*600}};
+  next.active={...s.active,wild:resolveWildForm(c,input.catalog,input.recordId)};
  }else if(mode==="surge")Object.assign(patch,grantExtraAction(a,c.edition==="2024"));
  else if(mode==="heal-d10"){
   const roll=integer(input.amount,1,10);if(!roll)throw Error("Inserisci il risultato del d10 (1–10).");Object.assign(patch,heal(a,roll+l));
@@ -207,19 +210,17 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(input.target!=="ally")Object.assign(patch,heal(a,cost));
  }else if(mode==="choice"){
   if(!f.choices.includes(input.choice))throw Error("Scegli un'opzione.");
-  if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"&&(!t.action||!input.confirm))throw Error("Prima effettua l'azione Attacco e confermala.");
+  if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"&&!t.attackAction)throw Error("Prima registra l’azione Attacco nel turno.");
  }else if(mode==="martial"){
-  if(c.edition==="2014"&&(!t.action||!input.confirm))throw Error("Conferma l'Attacco con arma da monaco o colpo senz'armi.");
+  if(c.edition==="2014"&&!t.unarmedAttack)throw Error("Registra prima un attacco senz’armi.");
  }else if(mode==="hunter-mark"){
   const rows=a.effetti_attivi??[];
   if(!Array.isArray(rows)||rows.length>=50||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean"||r.concentration))throw Error("Effetti o concentrazione non disponibili.");
   const name=shortText(input.name);if(!name)throw Error("Indica il bersaglio.");
   patch.effetti_attivi=[...rows,{id:"tf:hunter-mark:"+t.round,kind:"spell",name:"Marchio del Cacciatore",concentration:true,mode:"rounds",remaining_rounds:600,note:name,duration_label:"Concentrazione, fino a 1 ora"}];
  }else if(mode==="once"||mode==="sneak"){
-  if(mode==="sneak"&&!input.confirm)throw Error("Conferma un colpo che rispetti i requisiti dell'Attacco Furtivo.");
   next.marks={...s.marks,[id]:t.round};
  }else if(mode==="smite"||mode==="awareness"){
-  if(mode==="smite"&&!input.confirm)throw Error("Conferma un attacco in mischia andato a segno.");
   const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total);
   if(!slot)throw Error("Scegli uno slot disponibile.");
   Object.assign(patch,alterSlot(a,slot.i,1));
@@ -249,13 +250,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
   }
   if(!sum||sum>Math.ceil(l/2))throw Error("Superato il budget di recupero arcano, oppure nessuno slot scelto.");
   patch.slot_incantesimi=slots;next.short=false;
- }else if(mode==="items"){
-  if(id==="infuse"&&!s.long)throw Error("Le infusioni si applicano dopo il riposo lungo.");
-  const items=s.items[id]??[],name=shortText(input.name);
-  if(!name||!f.limit||items.length>=f.limit||items.some(x=>norm(x)===norm(name)))throw Error("Nome mancante, duplicato o limite raggiunto.");
-  if(!input.confirm)throw Error("Conferma un oggetto e un effetto consentiti dal privilegio.");
-  next.items={...s.items,[id]:[...items,name]};
- }
+ }else if(mode==="items")throw Error("Infusione o oggetto non verificabili automaticamente.");
  else if(mode==="arcanum")throw Error("Lancia l’Arcanum dal grimorio.");
  else if(mode==="pact")return {};
  if(pool)Object.assign(patch,adjustClassPool(a,f,cost));

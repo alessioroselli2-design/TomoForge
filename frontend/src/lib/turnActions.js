@@ -6,7 +6,7 @@ const empty=round=>({version:1,round,action:false,bonus:false,reaction:false,bon
 export function turnState(attrs={}){
  const row=attrs.turno_gioco;
  if(row==null)return empty(1);
- if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus)||["extraAction","surgeUsed","extraActionNoMagic"].some(k=>row[k]!==undefined&&typeof row[k]!=="boolean")||(row.extraAction&&!row.surgeUsed))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
+ if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus)||["extraAction","surgeUsed","extraActionNoMagic","attackAction","unarmedAttack"].some(k=>row[k]!==undefined&&typeof row[k]!=="boolean")||(row.extraAction&&!row.surgeUsed))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
  return row;
 }
 export function gameRuleset(attrs={},sourceRefs=[]){
@@ -58,4 +58,9 @@ export function resetTurnAfterRest(attrs){
 export function grantExtraAction(attrs,noMagic=false){
  const t=turnState(attrs);if(t.surgeUsed)throw Error("Azione Impetuosa già utilizzata nel turno.");
  return {turno_gioco:{...t,surgeUsed:true,extraAction:true,extraActionNoMagic:Boolean(noMagic)}};
+}
+
+export function recordAttackAction(attrs,unarmed=false){
+ const patch=consumeTurnAction(attrs,"action");
+ return {turno_gioco:{...patch.turno_gioco,attackAction:true,unarmedAttack:Boolean(unarmed)||Boolean(turnState(attrs).unarmedAttack)}};
 }

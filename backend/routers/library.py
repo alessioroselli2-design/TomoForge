@@ -1,4 +1,5 @@
 import uuid
+import asyncio
 import logging
 from typing import Annotated
 
@@ -16,6 +17,7 @@ from reference_library import (
 )
 
 from reference_evolutions import evolution_projection
+from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -257,6 +259,36 @@ async def read_only_class_preview_records(
     return {"status": "sourced", "records": classes}
 
 
+@router.get("/library/wild-shape-options")
+async def read_only_wild_shape_options(
+    response: Response,
+    edition: str = Query("2014", pattern="^(2014|2024)$"),
+    user: User = Depends(get_current_user),
+    db: SupabaseDatabase = Depends(get_db),
+):
+    """Owner-scoped structured manual data; no imports, credits or mutations."""
+    response.headers["Cache-Control"] = "private, no-store"
+    references = await private_reference_records(
+        user.user_id, db=db, reference_types={"class_feature"},
+        normalized_names={"forma selvatica", "forme del circolo", "forma selvatica da combattimento"},
+    )
+    rules = wild_shape_rules(references, edition)
+    if rules is None:
+        return {"edition": edition, "rules": None, "records": []}
+    # These are the creature types indexed by the Italian private catalogue.
+    groups = await asyncio.gather(*(
+        private_reference_records(
+            user.user_id, db=db, reference_types={"monster"},
+            attribute_equals=("tipo_creatura", creature_type),
+        )
+        for creature_type in BEAST_TYPES
+    ))
+    return {
+        "edition": edition, "rules": rules,
+        "records": wild_shape_catalog((row for group in groups for row in group), edition),
+    }
+
+
 @router.get("/library/{reference_id}")
 async def get_private_reference(reference_id: str, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
     record = await db.private_reference_records.find_one({"id": reference_id, "user_id": user.user_id})
@@ -405,4 +437,5 @@ async def review_private_reference(
     updated = await db.private_reference_records.find_one({"id": reference_id, "user_id": user.user_id})
     fallback = {**record, **update_fields}
     return {"ok": True, **await reference_review_details(updated or fallback, db=db)}
+
 

@@ -1,5 +1,6 @@
 import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources} from "./classFeatures";
 import {resetTurnAfterRest} from "./turnActions";
+import {activeWildForm} from "./wildShapeRules";
 import {validTransformation} from "./transformationState";
 // Gameplay changes are explicit and use the existing character attributes.
 export function gameNumber(value,max=9999){
@@ -8,16 +9,35 @@ export function gameNumber(value,max=9999){
  const n=Number(raw);
  return Number.isSafeInteger(n)&&n<=max?n:null;
 }
-export function gameVitals(attrs={}){
+function baseVitals(attrs={}){
  const max=gameNumber(attrs.punti_ferita);
  const stored=gameNumber(attrs.pf_attuali);
  return {max,current:max===null?stored:Math.min(max,stored??max),temporary:gameNumber(attrs.pf_temporanei)??0,assumed:stored===null&&max!==null};
+}
+export function gameVitals(attrs={}){
+ const base=baseVitals(attrs),wild=activeWildForm(attrs);
+ return wild?{max:wild.form.hp,current:wild.hp,temporary:base.temporary,assumed:false,form:wild.name,base}:base;
 }
 export function changeVitals(attrs,kind,amount){
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
  if(kind==="temporary")return {pf_temporanei:String(n)};
+ const wild=activeWildForm(attrs);
+ if(wild){
+  const state=attrs.privilegi_classe_gioco;
+  const absorbed=kind==="damage"?Math.min(hp.temporary,n):0;
+  let current;
+  if(kind==="damage")current=wild.hp-(n-absorbed);
+  else if(kind==="heal")current=Math.min(wild.form.hp,wild.hp+n);
+  else if(kind==="current")current=Math.min(wild.form.hp,n);
+  else throw Error("Operazione non valida");
+  const active={...state.active};
+  if(current>0)active.wild={...wild,hp:current};else delete active.wild;
+  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed)}:{})};
+  // Reverting at 0 beast HP is automatic and never consumes a bonus action.
+  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current)}:patch;
+ }
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
  const withVitals=patch=>{
   if(patch.pf_attuali!=="0"&&hp.current!==0)return patch;
@@ -71,7 +91,7 @@ export function restGame(attrs,rest,sourceRefs=[]){
  const normalized=normalizeClassResources(attrs,sourceRefs);
  attrs={...attrs,...normalized};
  const patch={...normalized,...resetTurnAfterRest(attrs)};
- const hp=gameVitals(attrs);
+ const hp=baseVitals(attrs);
  if(rest==="lungo"){
   if(hp.max!==null&&hp.max>0)patch.pf_attuali=String(hp.max);
   patch.pf_temporanei="0";

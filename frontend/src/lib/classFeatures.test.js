@@ -1,6 +1,7 @@
 import {CLASS_NAMES,classContext,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
 import {changeVitals,restGame} from "./characterPlay";
-import {consumeTurnAction,actionBlock,turnState} from "./turnActions";
+import {catalog} from "./wildShapeFixtures";
+import {consumeTurnAction,actionBlock,turnState,recordAttackAction} from "./turnActions";
 import {activateSpell,nextRound,spellCastBlock} from "./characterLivingCards";
 import {activateStarryForm,sharedWildShape} from "./starryForm";
 const character=(classe,livello=5,other={})=>withClassSlots({classe,livello,car:18,int:16,sag:18,punti_ferita:50,pf_attuali:20,...other});
@@ -52,29 +53,28 @@ test("bard pool derives charisma and recovery; imported counter does not duplica
  expect(()=>use(conflict,"inspiration")).toThrow(/incompatibile/);
 });
 test("druid and Stars share exactly one resource, transforms cannot overlap",()=>{
- let a=use(character("Druido",5,{sottoclasse:"Circolo delle Stelle"}),"wild-shape",{name:"Lupo",confirm:true});
+ let a=use(character("Druido",5,{sottoclasse:"Circolo delle Stelle"}),"wild-shape",{recordId:"Lupo",catalog});
  expect(sharedWildShape(a).available).toBe(1);expect(()=>activateStarryForm(a,"archer")).toThrow(/Selvatica/);
  expect(spellCastBlock(a,spell("Test"))).toMatch(/Selvatica/);
  a=merge(a,classEndActive(a,"wild"));a=round(a);a=merge(a,activateStarryForm(a,"archer"));expect(sharedWildShape(a).available).toBe(0);expect(a.risorse_gioco).toHaveLength(1);
 });
 test("rogue cunning is separate from sneak, and ki requires the attack before flurry",()=>{
- let a=use(character("Ladro"),"sneak",{confirm:true});expect(()=>use(a,"sneak",{confirm:true})).toThrow(/turno/);
+ let a=character("Ladro");expect(()=>use(a,"sneak",{confirm:true})).toThrow(/dati verificati/);
  a=use(a,"cunning",{choice:"Scatto"});expect(turnState(a).bonus).toBe(true);
  expect(()=>use(a,"cunning",{choice:"Scatto"})).toThrow();
  expect(()=>use(character("Monaco"),"ki",{choice:"Raffica di Colpi",confirm:true})).toThrow(/Attacco/);
- let m=character("Monaco");m=merge(m,consumeTurnAction(m,"action"));m=use(m,"ki",{choice:"Raffica di Colpi",confirm:true});expect(pool(m,"ki").available).toBe(4);
+ let m=character("Monaco");m=merge(m,recordAttackAction(m,true));m=use(m,"ki",{choice:"Raffica di Colpi"});expect(pool(m,"ki").available).toBe(4);
  expect(pool(rest(m,"breve"),"ki").available).toBe(5);
 });
 test("paladin heals capped and smites using regular slots, ranger uses a slot for awareness",()=>{
  let p=use(character("Paladino",20),"lay",{amount:35,target:"self"});expect(p.pf_attuali).toBe("50");expect(pool(p,"lay").available).toBe(65);
- p=use(p,"smite",{slot:0,confirm:true});expect(p.slot_incantesimi[0].usati).toBe(1);
+ expect(()=>use(p,"smite",{slot:0,confirm:true})).toThrow(/dati verificati/);expect(p.slot_incantesimi[0].usati).toBe(0);
  const r=use(character("Ranger",5),"awareness",{slot:1});expect(r.slot_incantesimi[1].usati).toBe(1);expect(classState(r).active.awareness.rounds).toBe(20);
 });
 test("cleric channel and artificer tinkering/infusions and flash work automatically",()=>{
  const c=use(character("Chierico",6),"channel",{choice:"Scacciare Non Morti"});expect(pool(c,"channel").available).toBe(1);expect(pool(rest(c,"breve"),"channel").available).toBe(2);
- let a=use(character("Artefice",7),"tinker",{name:"Moneta luminosa",confirm:true});expect(classState(a).items.tinker).toEqual(["Moneta luminosa"]);
- expect(()=>use(a,"infuse",{name:"Scudo",confirm:true})).toThrow(/riposo lungo/);
- a=rest(a,"lungo");a=use(a,"infuse",{name:"Scudo",confirm:true});expect(classState(a).items.infuse).toEqual(["Scudo"]);
+ let a=character("Artefice",7);expect(()=>use(a,"tinker",{name:"Moneta luminosa",confirm:true})).toThrow(/dati verificati/);
+ a=rest(a,"lungo");expect(()=>use(a,"infuse",{name:"Scudo",confirm:true})).toThrow(/dati verificati/);
  a=use(a,"flash");expect(pool(a,"flash").available).toBe(2);
 });
 test("wizard recovery limits and sorcerer created slots expire only at long rest",()=>{

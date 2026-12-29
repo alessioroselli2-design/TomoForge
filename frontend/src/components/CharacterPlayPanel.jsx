@@ -49,9 +49,10 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <Button type="button" data-testid="receive-reward-character" variant="outline" className="w-full border-gold-deep/60 text-gold" disabled={busy} onClick={()=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/ricompense?from="+encodeURIComponent(location.pathname));}}><Gift className="w-4 h-4 mr-2"/> RICEVI TRAMITE LINK</Button>
   <div className="grid gap-3 sm:grid-cols-2">
    <div className="border border-border bg-obsidian/50 p-4">
-    <h3 className="flex items-center gap-2 text-gold font-heading"><Heart className="w-5 h-5"/> Punti ferita</h3>
+    <h3 className="flex items-center gap-2 text-gold font-heading"><Heart className="w-5 h-5"/> {hp.form?"PF · "+hp.form:"Punti ferita"}</h3>
     <p className="text-4xl font-heading mt-3 tabular-nums" data-testid="play-hp">{hp.current??"—"} <span className="text-lg text-muted-foreground">/ {hp.max??"—"}</span></p>
     {hp.max>0&&<div role="progressbar" aria-label="Punti ferita" aria-valuenow={hp.current} aria-valuemax={hp.max} aria-valuemin={0} className="h-2 bg-secondary mt-2"><div className="h-full bg-red-700" style={{width:100*hp.current/hp.max+"%"}}/></div>}
+    {hp.form&&<p className="text-xs text-gold mt-2">PF della forma normale conservati: {hp.base.current}/{hp.base.max}.</p>}
     {hp.assumed&&<p className="text-xs text-muted-foreground mt-2">PF attuali non impostati: la partenza è a vita piena.</p>}
     {(!hp.max)&&<p className="text-xs text-muted-foreground mt-2">Imposta i PF massimi con Modifica dati.</p>}
    </div>
