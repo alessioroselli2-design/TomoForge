@@ -196,8 +196,7 @@ describe("CharacterSheet printable layout", () => {
       await act(async()=>button.click());
     };
     expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("1/2");
-    await act(async()=>living.querySelector("button").click());
-    await press("GRIMORIO");
+    await click("play-tab-spells");
     expect(living.querySelector('[data-testid="grimoire-slots"]').textContent).toContain("3/3");
     await press("Dissolvi MagieLivello 3");
     expect(living.textContent).not.toContain("Confermo che");
@@ -212,11 +211,11 @@ describe("CharacterSheet printable layout", () => {
     const launch=[...living.querySelectorAll("button")].find(b=>b.textContent.trim()==="LANCIA INCANTESIMO");
     expect(launch.disabled).toBe(true);
     expect(living.textContent).toContain("Azione già utilizzata");
-    await press("AVANZA DI UN ROUND");
+    await click("turn-next-round");
     expect(launch.disabled).toBe(false);
     await press("LANCIA INCANTESIMO");
     expect(living.textContent).toContain("10 round rimanenti");
-    await press("AVANZA DI UN ROUND");
+    await click("turn-next-round");
     expect(living.textContent).toContain("9 round rimanenti");
     api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
     await click("play-save");

@@ -11,7 +11,7 @@ const field="w-full border border-gold-deep/40 rounded-none bg-input p-2 text-ba
 const button="w-full bg-gold text-obsidian";
 const recoveryLabel={breve:"Riposo breve o lungo",lungo:"Riposo lungo"};
 const labels={bonus:"Azione bonus",action:"Azione",reaction:"Reazione"};
-function Feature({f,attrs,refs,disabled,apply,context,state,catalog}){
+function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=false}){
  const [form,setForm]=React.useState({});
  const [open,setOpen]=React.useState(false);
  const [notice,setNotice]=React.useState("");
@@ -26,7 +26,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog}){
  let smites=[];try{if(f.mode==="smite")smites=eligibleSmite(attrs);}catch{}
  const sharedStarry=f.id==="wild-shape"&&context.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(context.sub);
  const simple=!f.mode||["rage","surge","once","sneak"].includes(f.mode)||f.mode==="martial";
- const label=f.mode==="surge"?"OTTIENI AZIONE AGGIUNTIVA":f.mode==="once"?"REGISTRA":f.mode==="rage"?"ENTRA IN IRA":f.mode==="pact"?"":"USA "+f.label.toUpperCase();
+ const label=f.mode==="surge"?"OTTIENI AZIONE AGGIUNTIVA":f.mode==="once"?"REGISTRA":f.mode==="rage"?"ENTRA IN IRA":f.mode==="pact"?"":f.mode==="sorcery"&&compact?"CONVERTI PUNTI / SLOT":"USA "+f.label.toUpperCase();
  const smiteDefault=()=>smites[0]?.index;
  const use=()=>{
   const input={...form,catalog,attack:form.attack??smiteDefault(),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
@@ -39,9 +39,9 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog}){
  };
  const selector=<label className="block text-sm text-gold">Slot<select className={field} value={form.slot??String(available[0]?.i??"")} onChange={e=>set("slot",e.target.value)}>{available.length?available.map(r=><option key={r.i} value={r.i}>Livello {r.level} · {r.total-r.used}/{r.total}</option>):<option value="">Nessuno slot disponibile</option>}</select></label>;
  const attackNeeded=context.edition==="2014"&&f.id==="ki"&&(form.choice??f.choices?.[0])==="Raffica di Colpi"&&!turnState(attrs).attackAction;
- return <div data-testid={"class-feature-"+f.id} className="space-y-2 border border-gold-deep/40 bg-obsidian/50 p-3">
+ return <div data-testid={"class-feature-"+f.id} className={compact?"space-y-1.5 border border-gold-deep/40 bg-obsidian/50 p-2.5":"space-y-2 border border-gold-deep/40 bg-obsidian/50 p-3"}>
   <div className="flex items-start justify-between gap-2"><div><h4 className="font-heading text-lg text-gold">{f.label}</h4><p className="text-xs text-muted-foreground">{[labels[f.action],pool&&pool.total!==Infinity?(f.partial?"1 al riposo breve · tutti al lungo":recoveryLabel[f.recovery]):null].filter(Boolean).join(" · ")}</p></div>{pool&&!sharedStarry&&<strong data-testid={"class-pool-"+f.id} className="shrink-0 text-xl text-gold tabular-nums">{pool.total===Infinity?"∞":pool.available+"/"+pool.total}</strong>}</div>
-  <p className="text-sm">{f.details}</p>
+  {(!compact||open)&&<p className="text-sm">{f.details}</p>}
   {f.mode==="pact"&&<p className="font-heading text-gold">{slots.filter(r=>r.recovery==="breve").map(r=>r.total-r.used+"/"+r.total+" · liv. "+r.level).join(" · ")||"Controlla gli slot nel grimorio."}</p>}
   {active&&<div className="space-y-2 border-y border-gold-deep/30 py-2"><p className="text-sm text-gold">{active.name} · {active.rounds} round rimanenti</p>{activeId==="rage"&&context.level<15&&<Button type="button" variant="outline" className="w-full" disabled={disabled||active.sustained} onClick={()=>apply(sustainRage)}> {active.sustained?"IRA MANTENUTA":context.edition==="2024"?"HO ATTACCATO / PROVOCATO TS":"HO ATTACCATO UN NEMICO"} </Button>}{activeId==="rage"&&context.edition==="2024"&&context.level<15&&!active.sustained&&<Button type="button" variant="outline" disabled={disabled||Boolean(actionBlock(attrs,"bonus"))} onClick={()=>apply(a=>sustainRage(a,true))}>MANTIENI IRA (AZIONE BONUS)</Button>}{activeId==="wild"&&(activeWildForm(attrs)?<FormStats record={active.form} hp={active.hp} attrs={attrs}/>:<p className="text-xs text-muted-foreground">Forma salvata in una versione precedente, senza dati del manuale. Termina la forma per selezionarne una verificata.</p>)}<Button type="button" variant="outline" disabled={disabled||(["rage","wild"].includes(activeId)&&Boolean(actionBlock(attrs,"bonus")))} onClick={()=>apply(a=>classEndActive(a,activeId))}>TERMINA {activeId==="awareness"?"EFFETTO":"(AZIONE BONUS)"}</Button></div>}
   {f.mode==="arcanum"&&items.length>0&&<p className="text-sm text-gold">Arcanum scelto: {items[0]}</p>}{f.mode!=="arcanum"&&items.map((name,i)=><div key={i} className="flex items-center justify-between gap-2 text-sm"><span>{name}</span><button type="button" disabled={disabled} onClick={()=>apply(a=>removeClassItem(a,f.id,i))} className="underline text-xs">Rimuovi</button></div>)}
@@ -62,20 +62,21 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog}){
   </>}
   {block&&!active&&f.mode!=="pact"&&<p className="text-xs text-amber-200">{block}</p>}
   {notice&&<p role="status" className="text-sm text-gold">{notice}</p>}
+  {compact&&!open&&<details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Come funziona</summary><p className="mt-1">{f.details}</p></details>}
   {pool&&!sharedStarry&&pool.total!==Infinity&&<details className="text-xs text-muted-foreground"><summary>Correggi utilizzi</summary><div className="mt-2 flex gap-2"><Button type="button" size="sm" variant="outline" disabled={disabled||pool.available===0} onClick={()=>apply(a=>adjustClassPool(a,f,1))}>−1</Button><Button type="button" size="sm" variant="outline" disabled={disabled||pool.used===0} onClick={()=>apply(a=>adjustClassPool(a,f,-1))}>+1</Button></div></details>}
  </div>;
 }
-export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange,catalog}){
+export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange,catalog,compact=false}){
  const context=classContext(attributes,sourceRefs);
  if(!context)return attributes.classe?<p className="text-xs text-muted-foreground">Per automatizzare i privilegi serve una classe singola e un livello validi.</p>:null;
  let state,error="";
  try{state=classState(attributes);}catch(e){error=e.message;}
  const features=classFeatures(attributes,sourceRefs);
  const apply=fn=>{if(disabled)return false;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);return true;}catch(e){toast.error(e.message);return false;}};
- return <section data-testid="class-features" className="space-y-3 border border-gold-deep/65 bg-card/80 p-3 sm:p-4">
-  <h3 className="flex items-center gap-2 font-heading text-xl text-gold"><Sparkles className="w-5 h-5"/> Privilegi di {context.name}</h3>
-  <p className="text-xs text-muted-foreground">Livello {context.level} · Regole {context.edition} · Si sbloccano con il livello.</p>
-  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?features.map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog}/>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
-  <p className="text-xs text-muted-foreground">I privilegi non ancora collegati a dati verificati non vengono attivati automaticamente. {context.edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p>
+ return <section data-testid="class-features" className={compact?"space-y-2":"space-y-3 border border-gold-deep/65 bg-card/80 p-3 sm:p-4"}>
+  <h3 className="flex items-center gap-2 font-heading text-lg text-gold"><Sparkles className="w-4 h-4"/> Privilegi di {context.name}</h3>
+  {!compact&&<p className="text-xs text-muted-foreground">Livello {context.level} · Regole {context.edition} · Si sbloccano con il livello.</p>}
+  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?features.map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog} compact={compact}/>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
+  <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Regole e copertura</summary><p className="mt-1">I privilegi non ancora collegati a dati verificati non vengono attivati automaticamente. {context.edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p></details>
  </section>;
 }

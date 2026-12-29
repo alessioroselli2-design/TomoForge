@@ -25,8 +25,8 @@ function Duration({value,set,instant=false,disabled}){
   <label className="block text-sm text-gold">Nota (facoltativa)<input className={field} maxLength={300} disabled={disabled} value={value.note} onChange={e=>set({note:e.target.value})} placeholder="Bersaglio o promemoria"/></label>
  </div>;
 }
-export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChange,demoCards}){
- const [open,setOpen]=React.useState(false),[view,setView]=React.useState("effects");
+export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChange,demoCards,embedded=false,active=true}){
+ const [open,setOpen]=React.useState(embedded),[view,setView]=React.useState(embedded?"spells":"effects");
  const [status,setStatus]=React.useState("idle"),[cards,setCards]=React.useState([]),[attempt,setAttempt]=React.useState(0);
  const [search,setSearch]=React.useState(""),[onlyKnown,setOnlyKnown]=React.useState(true),[limit,setLimit]=React.useState(12);
  const [selected,setSelected]=React.useState(null),[form,setForm]=React.useState(blank),[showCard,setShowCard]=React.useState(false);
@@ -37,7 +37,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
  try{effects=sessionEffects(attributes)}catch(e){error=e.message;}
  const concentration=effects.find(r=>r.concentration);
  React.useEffect(()=>{
-  if(!open||view!=="spells")return;
+  if(!active||!open||view!=="spells")return;
   if(demoCards!==undefined){setStatus("ready");return;}
   const controller=new AbortController();
   setStatus("loading");setCards([]);
@@ -46,7 +46,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
    if(!controller.signal.aborted){setCards(data.filter(c=>c?.type==="spell"&&typeof c.id==="string"&&typeof c.name==="string"));setStatus("ready");}
   }).catch(()=>{if(!controller.signal.aborted)setStatus("error");});
   return()=>controller.abort();
- },[open,view,attempt,demoCards]);
+ },[active,open,view,attempt,demoCards]);
  const chooseCard=card=>{
   setSelected(card);setShowCard(false);setForm(blank);
  };
@@ -72,13 +72,13 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
  }catch(e){castingBlock=specialBlock=arcBlock=e.message;}
 
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
-  <button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);chooseView("effects");}} className="w-full flex items-center gap-3 p-4 text-left">
+  {!embedded&&<button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);chooseView("effects");}} className="w-full flex items-center gap-3 p-4 text-left">
    <Sparkles className="w-6 h-6 shrink-0 text-gold"/><div className="min-w-0 flex-1"><h3 className="font-heading text-xl text-gold">Carte viventi</h3><p className="text-sm text-muted-foreground">{effects.length?effects.length+" effetti in gioco":"Lancia le carte del tuo grimorio"}</p></div><ChevronDown className={"w-5 h-5 text-gold shrink-0 "+(open?"rotate-180":"")}/>
-  </button>
+  </button>}
   {open&&<div className="space-y-4 border-t border-gold-deep/30 p-3 sm:p-4">
    {error&&<p role="alert" className="text-sm text-crimson">{error}</p>}
    <div className="grid grid-cols-2 gap-2"><Button type="button" variant={view==="effects"?"default":"outline"} onClick={()=>chooseView("effects")} className="min-h-11 whitespace-normal">EFFETTI ATTIVI</Button><Button type="button" variant={view==="spells"?"default":"outline"} onClick={()=>chooseView("spells")} className="min-h-11 whitespace-normal"><BookOpen className="w-4 h-4 mr-1"/> GRIMORIO</Button></div>
-   {turn&&<p className="text-xs text-muted-foreground">Turno {turn.round} · {Object.entries(ACTION_LABELS).map(([k,label])=>label+": "+(turn[k]&&!(k==="action"&&turn.extraAction)?"usata":"libera")).join(" · ")}</p>}
+   {!embedded&&turn&&<p className="text-xs text-muted-foreground">Turno {turn.round} · {Object.entries(ACTION_LABELS).map(([k,label])=>label+": "+(turn[k]&&!(k==="action"&&turn.extraAction)?"usata":"libera")).join(" · ")}</p>}
    {view==="effects"&&<>
     {concentration&&<div className="border border-gold-deep/50 p-3 text-sm text-gold"><Sparkles className="inline w-4 h-4 mr-1"/> Concentrazione: <strong>{concentration.name}</strong></div>}
     {!effects.length&&!error&&<p className="text-sm text-muted-foreground">Nessun effetto attivo.</p>}
@@ -87,7 +87,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
      <p className="mt-2 text-sm"><Hourglass className="inline w-4 h-4 text-gold mr-1"/>{row.mode==="rounds"?row.remaining_rounds+" round rimanenti":"Termine manuale"}</p>
      {row.duration_label&&<p className="text-xs text-muted-foreground break-words">{row.duration_label}</p>}{row.note&&<p className="mt-1 text-sm break-words">{row.note}</p>}
     </article>)}
-    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={blocked||!turn} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button><Button type="button" variant="outline" disabled={blocked} onClick={()=>chooseView("condition")}>+ CONDIZIONE</Button></div>
+    <div className="flex flex-wrap gap-2">{!embedded&&<Button type="button" variant="outline" disabled={blocked||!turn} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>}<Button type="button" variant="outline" disabled={blocked} onClick={()=>chooseView("condition")}>+ CONDIZIONE</Button></div>
    </>}
    {view==="spells"&&<div className="space-y-2 border border-gold-deep/40 p-3" data-testid="grimoire-slots">
     <h4 className="font-heading text-gold">Slot disponibili</h4>
@@ -123,14 +123,14 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
      {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked||Boolean(specialBlock)} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
     </>}
    </div>}
-   {view==="spells"&&<Button type="button" variant="outline" className="w-full" disabled={blocked||!turn} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>}
+   {!embedded&&view==="spells"&&<Button type="button" variant="outline" className="w-full" disabled={blocked||!turn} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>}
    {view==="condition"&&<div className="space-y-3">
     <label className="block text-sm text-gold">Condizione<select aria-label="Condizione" className={field} value={condition} onChange={e=>setCondition(e.target.value)} disabled={blocked}><option value="">Scegli condizione</option>{conditions.map(name=><option key={name}>{name}</option>)}<option value="custom">Effetto personalizzato</option></select></label>
     {condition==="custom"&&<label className="block text-sm text-gold">Nome effetto<input className={field} value={custom} disabled={blocked} maxLength={160} onChange={e=>setCustom(e.target.value)}/></label>}
     <Duration value={form} set={patchForm} disabled={blocked}/>
     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||!condition||(condition==="custom"&&!custom.trim())} onClick={add}>AGGIUNGI EFFETTO</Button>
    </div>}
-   <p className="text-xs text-muted-foreground">Salva la sessione per conservare le modifiche. I round avanzano con il tuo comando.</p>
+   {!embedded&&<p className="text-xs text-muted-foreground">Salva la sessione per conservare le modifiche. I round avanzano con il tuo comando.</p>}
   </div>}
  </section>;
 }

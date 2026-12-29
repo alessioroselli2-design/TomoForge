@@ -25,8 +25,8 @@ export const demoGuide={
  Guerriero:"Recupera Energie con un risultato del d10, poi usa un’azione e Azione Impetuosa. Verifica le risorse al riposo breve.",
  Mago:"Lancia un incantesimo di prova dal grimorio e fai un riposo breve. Verifica Recupero Arcano.",
  Warlock:"Lancia Sortilegio e controlla che gli slot del patto si recuperino al riposo breve.",
- Stregone:"Converti punti stregoneria in uno slot, poi prova il recupero con il riposo lungo.",
- Chierico:"Usa Incanalare Divinità e prova gli incantesimi con concentrazione.",
+ Stregone:"In Combatti converti 2 punti stregoneria in uno slot di livello 1. Verifica il consumo dell’azione bonus, poi prova il recupero con Riposo lungo. In Grimorio lancia Dardo Incantato; la Metamagia non è ancora automatizzata.",
+ Chierico:"In Combatti usa Incanalare Divinità (Scacciare Non Morti). Verifica il blocco e il recupero con Riposo breve. In Grimorio lancia Benedizione e controlla slot e concentrazione.",
  Bardo:"Usa Ispirazione Bardica e verifica il numero di utilizzi e il riposo.",
  Barbaro:"Attiva Ira, subisci danni, avanza il turno e verifica la durata. Prova il riposo lungo.",
  Ranger:"Lancia Marchio del Cacciatore e verifica la concentrazione e il consumo dello slot."

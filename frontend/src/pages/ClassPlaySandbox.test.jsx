@@ -15,6 +15,8 @@ test("local sandbox uses real session, switches profiles, resets and never write
  const click=async selector=>act(async()=>node.querySelector(selector).click());
  try{
   await act(async()=>root.render(<MemoryRouter><ClassPlaySandbox/></MemoryRouter>));
+  expect(node.textContent).toContain("Chierico dimostrativo");
+  await click('[data-testid="demo-Ladro"]');
   expect(node.textContent).toContain("Ladro dimostrativo");
   expect(node.querySelector('[data-testid="play-save"]')).toBeNull();
   expect(node.querySelector('[data-testid="receive-reward-character"]')).toBeNull();
@@ -28,6 +30,44 @@ test("local sandbox uses real session, switches profiles, resets and never write
   await act(async()=>{select.value="Paladino";select.dispatchEvent(new Event("change",{bubbles:true}));});
   expect(node.textContent).toContain("Paladino dimostrativo");
   expect(api.get.mock.calls.every(([url])=>url==="/library/class-play-catalog")).toBe(true);
+  expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
+ }finally{await act(async()=>root.unmount());node.remove();}
+});
+
+test("compact shared game panel: cleric channel, spell, concentration and sorcerer conversion/rest",async()=>{
+ const node=document.createElement("div");document.body.appendChild(node);const root=createRoot(node);
+ api.get.mockClear();api.post.mockClear();api.put.mockClear();api.delete.mockClear();
+ const spell=(id,name,duration)=>({id,type:"spell",name,attributes:{livello:1,tempo_lancio:"1 azione",durata:duration}});
+ api.get.mockResolvedValue({data:{...catalog,classes:[...catalog.classes,{name:"Chierico",source:src},{name:"Stregone",source:src}],spells:[spell("bless","Benedizione","Concentrazione, fino a 1 minuto"),spell("missile","Dardo Incantato","Istantanea")]}});
+ const byId=id=>node.querySelector('[data-testid="'+id+'"]');
+ const click=async id=>{expect(byId(id)).toBeTruthy();await act(async()=>byId(id).click());};
+ const press=async text=>{const btn=[...node.querySelectorAll("button")].find(b=>b.textContent.trim()===text&&!b.closest("[hidden]"));expect(btn).toBeTruthy();await act(async()=>btn.click());};
+ try{
+  await act(async()=>root.render(<MemoryRouter><ClassPlaySandbox/></MemoryRouter>));
+  expect(byId("play-tab-combat").getAttribute("aria-pressed")).toBe("true");
+  expect(node.querySelector("#play-section-spells").hidden).toBe(true);
+  expect(byId("class-pool-channel").textContent).toBe("1/1");
+  await click("class-open-channel");await click("class-use-channel");
+  expect(byId("class-pool-channel").textContent).toBe("0/1");
+  expect(byId("class-open-channel").disabled).toBe(true);
+  expect(byId("turn-action").disabled).toBe(true);
+  await click("play-tab-rest");await click("play-short-rest");await press("CONFERMA RIPOSO");
+  await click("play-tab-combat");expect(byId("class-pool-channel").textContent).toBe("1/1");
+  await click("turn-next-round");
+  await click("play-tab-spells");expect(node.querySelector("#play-section-combat").hidden).toBe(true);
+  await press("BenedizioneLivello 1");await press("LANCIA INCANTESIMO");
+  expect(byId("play-slot-summary").textContent).toContain("3/4");
+  expect(byId("turn-actions").textContent).toContain("Benedizione");
+  expect(byId("turn-action").disabled).toBe(true);
+  await click("demo-Stregone");
+  expect(byId("class-pool-sorcery").textContent).toBe("5/5");
+  await click("class-open-sorcery");await click("class-use-sorcery");
+  expect(byId("class-pool-sorcery").textContent).toBe("3/5");
+  expect(byId("turn-bonus").disabled).toBe(true);
+  expect(byId("play-slot-summary").textContent).toContain("1/1");
+  await click("play-tab-rest");await click("play-long-rest");await press("CONFERMA RIPOSO");
+  await click("play-tab-combat");expect(byId("class-pool-sorcery").textContent).toBe("5/5");
+  expect(byId("play-slot-summary").textContent).not.toContain("1/1");
   expect(api.post).not.toHaveBeenCalled();expect(api.put).not.toHaveBeenCalled();expect(api.delete).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());node.remove();}
 });
