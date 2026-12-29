@@ -171,6 +171,8 @@ function featuresFor(a,c){
 }
 export function classFeatures(a,refs=[]){
  const contexts=gameClassContexts(a,refs),features=contexts.flatMap(c=>featuresFor(a,c));
+ const talents=Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[];
+ if(contexts[0]?.edition==="2014"&&talents.some(t=>["fortunato","lucky"].includes(norm(typeof t==="string"?t:t?.nome||t?.name))))features.push({...resource("lucky","Fortunato",1,3,"lungo","Spendi un punto fortuna per tirare un altro d20 e scegliere quale risultato usare."),classId:contexts[0].id});
  // 2014 divine channeling is a single shared pool. Oath-specific effects
  // remain governed by their verified subclass rules; do not invent timing.
  const paladin=contexts.find(c=>c.id==="paladin"&&c.level>=3&&c.edition==="2014");

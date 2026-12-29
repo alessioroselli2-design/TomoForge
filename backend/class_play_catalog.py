@@ -3,12 +3,12 @@ import re
 
 INVOCATION_RULES = {
     "deflagrazione agonizzante": "agonizing", "deflagrazione respingente": "repelling",
-    "vista del diavolo": "devil", "armatura delle ombre": "armor", "vigore immondo": "vigor",
+    "vista del diavolo": "devil", "lancia occulta": "spear", "balzo ultraterreno": "leap", "armatura delle ombre": "armor", "vigore immondo": "vigor",
     "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight",
 }
-ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert"}
+ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato"}
 
-PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico"}
+PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto"}
 
 from reference_library import normalize_reference_name, reference_is_trusted
 

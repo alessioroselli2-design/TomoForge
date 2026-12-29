@@ -2,7 +2,7 @@ import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncap
 import {gameNumber} from "./characterPlay";
 import {normalizeRuleName as norm} from "./transformationState";
 import {classLevel} from "./advancedClassRules";
-import {hasAdvanceFeat} from "./abilityAdvance";
+import {hasAdvanceFeat,resilientAbility} from "./abilityAdvance";
 import {actionBlock} from "./turnActions";
 // D20 is the actual result read at the table. The calculation never rolls
 // for the player, decides a hidden DC, or takes a saving throw for another PC.
@@ -37,7 +37,8 @@ export function flashAvailable(a,refs=[]){
  const f=classFeatures(a,refs).find(r=>r.id==="flash");
  try{return Boolean(f&&!classIncapacitated(a)&&!actionBlock(a,"reaction")&&featurePool(a,f).available>0);}catch{return false;}
 }
-export function resolveCheck(a,{kind,ability,skill,roll,flash=false},refs=[],dynamic){
+export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>r.id==="lucky");try{return Boolean(f&&!classIncapacitated(a)&&featurePool(a,f).available>0);}catch{return false;}}
+export function resolveCheck(a,{kind,ability,skill,roll,flash=false,luckyRoll="",keepOriginal=false},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
  if(!["skill","save","ability","initiative"].includes(kind))throw Error("Tipo di tiro non valido.");
@@ -50,7 +51,7 @@ export function resolveCheck(a,{kind,ability,skill,roll,flash=false},refs=[],dyn
  let proficient=false,expert=false;
  if(kind==="save"){
   const list=names(a.tiri_salvezza);
-  proficient=classLevel(a,"monk",refs)>=14||classSaves[contexts[0].id]?.includes(key)||list.includes(key)||list.includes(aliases[key]);
+  proficient=classLevel(a,"monk",refs)>=14||classSaves[contexts[0].id]?.includes(key)||resilientAbility(a)===key||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a),skill);
   expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));
@@ -65,13 +66,14 @@ export function resolveCheck(a,{kind,ability,skill,roll,flash=false},refs=[],dyn
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
- const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11,die=reliable?Math.max(10,d20):d20;
- let patch={};
+ let patch={},selected=d20;
+ if(luckyRoll!==""){const extra=gameNumber(luckyRoll,20);if(!extra||!luckyAvailable(a,refs))throw Error("Punto fortuna o tiro aggiuntivo non disponibile.");selected=keepOriginal?d20:extra;patch=applyClassFeature(a,"lucky",{},refs);}
+ const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11,die=reliable?Math.max(10,selected):selected;
  if(flash){
   if(!flashAvailable(a,refs))throw Error("Lampo di Genio non disponibile.");
   const intelligence=gameNumber(a.int,30);if(!intelligence)throw Error("Intelligenza non valida.");
   parts.push({label:"Lampo di Genio",value:mod(intelligence)});
-  patch=applyClassFeature(a,"flash",{},refs);
+  patch={...patch,...applyClassFeature({...a,...patch},"flash",{},refs)};
  }
  return {die,rolled:d20,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
 }

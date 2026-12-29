@@ -4,6 +4,8 @@ import {gameNumber} from "./characterPlay";
 const defs={
  agonizing:{name:"Deflagrazione Agonizzante",cantrip:"Deflagrazione Occulta"},
  repelling:{name:"Deflagrazione Respingente",cantrip:"Deflagrazione Occulta"},
+ spear:{name:"Lancia Occulta",cantrip:"Deflagrazione Occulta"},
+ leap:{name:"Balzo Ultraterreno",spell:"Salto",minimum:9,selfOnly:true},
  devil:{name:"Vista del Diavolo",note:"Visione nel buio magico e non magico entro 36 m"},
  armor:{name:"Armatura delle Ombre",spell:"Armatura Magica"},
  vigor:{name:"Vigore Immondo",spell:"Vita Falsata"},
@@ -19,11 +21,11 @@ export function knownInvocations(a,refs=[]){
  if(!invocationLimit(a,refs))return [];
  const rows=a.suppliche_conosciute??[];
  if(!Array.isArray(rows)||new Set(rows).size!==rows.length||rows.some(k=>!Object.hasOwn(defs,k)))throw Error("Suppliche salvate non riconosciute.");
- return rows.slice(0,invocationLimit(a,refs)).filter(k=>!defs[k].cantrip||names(a).includes(norm(defs[k].cantrip)));
+ return rows.slice(0,invocationLimit(a,refs)).filter(k=>level(a,refs)>=(defs[k].minimum??2)&&(!defs[k].cantrip||names(a).includes(norm(defs[k].cantrip))));
 }
 export function invocationOptions(a,catalog,refs=[]){
  if(catalog?.edition!=="2014")return [];
- return (catalog.invocations||[]).filter(r=>r.source?.edition==="2014"&&Object.hasOwn(defs,r.key)&&(!defs[r.key].cantrip||names(a).includes(norm(defs[r.key].cantrip)))).map(r=>({...r,...defs[r.key]}));
+ return (catalog.invocations||[]).filter(r=>r.source?.edition==="2014"&&Object.hasOwn(defs,r.key)&&level(a,refs)>=(defs[r.key].minimum??2)&&(!defs[r.key].cantrip||names(a).includes(norm(defs[r.key].cantrip)))).map(r=>({...r,...defs[r.key]}));
 }
 export function learnInvocation(a,catalog,key,refs=[]){
  const known=knownInvocations(a,refs);
@@ -40,6 +42,7 @@ export function invocationEffect(a,card,refs=[]){
  if(norm(card?.name)==="deflagrazione occulta"){
   const car=gameNumber(a.car,30);
   if(learned.includes("agonizing")&&car!==null)notes.push("Deflagrazione Agonizzante: "+(Math.floor((car-10)/2)>=0?"+":"")+Math.floor((car-10)/2)+" ai danni di ogni raggio che colpisce.");
+  if(learned.includes("spear"))notes.push("Lancia Occulta: gittata 90 m.");
   if(learned.includes("repelling"))notes.push("Deflagrazione Respingente: puoi spingere il bersaglio fino a 3 m per colpo.");
  }
  return notes.join(" ");

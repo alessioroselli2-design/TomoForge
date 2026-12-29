@@ -14,3 +14,10 @@ test("saving throws use first class proficiency; paladin aura and monk proficien
  expect(p.total).toBe(23); // +3 DES, +6 competence, +4 aura
  expect(p.parts.filter(r=>r.label==="Competenza")).toHaveLength(1);
 });
+
+test("Resiliente grants only the selected saving throw and Lucky consumes one per rest",()=>{
+ const a={...base,classe:"Guerriero",livello:5,talenti:[{nome:"Resiliente",caratteristica:"sag"},{nome:"Fortunato"}]};
+ expect(resolveCheck(a,{kind:"save",ability:"sag",roll:10}).total).toBe(16);
+ const p=resolveCheck(a,{kind:"skill",skill:"Percezione",roll:1,luckyRoll:19});
+ expect(p.total).toBe(25);expect(p.patch.risorse_gioco[0]).toMatchObject({nome:"Fortunato",usati:1,totale:3,recupero:"lungo"});
+});
