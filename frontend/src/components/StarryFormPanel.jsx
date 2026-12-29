@@ -5,7 +5,7 @@ import {toast} from "sonner";
 import {actionBlock} from "@/lib/turnActions";
 import {activeEffects,endEffect,nextRound} from "@/lib/characterLivingCards";
 import {readStarryState,STARRY_VARIANTS,STARRY_ID} from "@/lib/transformationState";
-import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,useStarryArcher,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal} from "@/lib/starryForm";
+import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,performStarryArcherAttack,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal} from "@/lib/starryForm";
 
 const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",Icon:Wine,summary:"Cura aggiuntiva"},{id:"dragon",Icon:Shield,summary:"Prove e concentrazione"}];
 const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
@@ -60,7 +60,7 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
    {row?<>
     <div className="flex flex-wrap items-center justify-between gap-2 border-y border-gold-deep/35 py-3"><span className="text-sm"><Hourglass className="inline h-4 w-4 text-gold mr-1"/><strong data-testid="starry-remaining">{row.remaining_rounds}</strong> round rimanenti</span><Button type="button" size="sm" variant="outline" data-testid="starry-end" disabled={disabled} onClick={()=>{if(apply(a=>endEffect(a,STARRY_ID)))setSelecting(false);}}><X className="h-4 w-4 mr-1"/> TERMINA</Button></div>
     {eligible.ok&&<StarryCalculator key={`${row.variant}:${starryDiceCount(attributes)}`} attrs={attributes} form={row.variant} dynamic={dynamic} disabled={disabled}/>}
-    {eligible.ok&&row.variant==="archer"&&<div className="space-y-1"><Button type="button" variant="outline" disabled={blocked||Boolean(bonusBlock)} onClick={()=>apply(a=>useStarryArcher(a,sourceRefs))}>USA ATTACCO DELL’ARCIERE</Button>{bonusBlock&&<p className="text-xs text-muted-foreground">Azione bonus già usata. L’attacco iniziale è compreso nell’attivazione.</p>}</div>}
+    {eligible.ok&&row.variant==="archer"&&<div className="space-y-1"><Button type="button" variant="outline" disabled={blocked||Boolean(bonusBlock)} onClick={()=>apply(a=>performStarryArcherAttack(a,sourceRefs))}>USA ATTACCO DELL’ARCIERE</Button>{bonusBlock&&<p className="text-xs text-muted-foreground">Azione bonus già usata. L’attacco iniziale è compreso nell’attivazione.</p>}</div>}
     {eligible.ok&&starryLevel(attributes)>=14&&<p className="text-sm text-gold">Resistenza a danni contundenti, perforanti e taglienti. Inserisci nella scheda i danni effettivi dopo la resistenza.</p>}
     <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" data-testid="starry-next-round" disabled={disabled||Boolean(error)} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>{canChoose&&eligible.ok&&<Button type="button" variant="outline" data-testid="starry-change" disabled={blocked} onClick={()=>setSelecting(s=>!s)}>CAMBIA COSTELLAZIONE</Button>}</div>
     <p className="text-xs text-muted-foreground">Luce intensa 3 m, altri 3 m di luce fioca. Il round avanza anche gli altri effetti a tempo. La forma non occupa la concentrazione.</p>

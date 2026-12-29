@@ -1,4 +1,4 @@
-import {activateStarryForm,useStarryArcher,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal} from "./starryForm";
+import {activateStarryForm,performStarryArcherAttack,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal} from "./starryForm";
 import {activeEffects,sessionEffects,nextRound,endEffect,addCondition} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {STARRY_ID,readStarryState} from "./transformationState";
@@ -93,9 +93,9 @@ test("unifies the two screenshot counters without restoring spent charges or cha
 test("Starry Form and subsequent archer attacks consume the same bonus action used by the rest of play",()=>{
  const next=activate();
  expect(next.turno_gioco.bonus).toBe(true);
- expect(()=>useStarryArcher(next)).toThrow(/Azione bonus già utilizzata/);
+ expect(()=>performStarryArcherAttack(next)).toThrow(/Azione bonus già utilizzata/);
  expect(()=>activateStarryForm({...druid,turno_gioco:next.turno_gioco},"dragon")).toThrow(/Azione bonus già utilizzata/);
  const advanced={...next,...nextRound(next)};
- expect(useStarryArcher(advanced).turno_gioco.bonus).toBe(true);
- expect(useStarryArcher(advanced)).not.toHaveProperty("risorse_gioco");
+ expect(performStarryArcherAttack(advanced).turno_gioco.bonus).toBe(true);
+ expect(performStarryArcherAttack(advanced)).not.toHaveProperty("risorse_gioco");
 });

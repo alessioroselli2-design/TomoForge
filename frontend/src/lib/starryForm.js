@@ -51,7 +51,7 @@ export function activateStarryForm(attrs,variant,sourceRefs=[]){
  readStarryState({...attrs,...patch});
  return patch;
 }
-export function useStarryArcher(attrs,sourceRefs=[]){
+export function performStarryArcherAttack(attrs,sourceRefs=[]){
  if(!starryEligibility(attrs,sourceRefs).ok||readStarryState(attrs)?.variant!=="archer")throw Error("Forma dell’Arciere non attiva.");
  if(gameVitals(attrs).current===0||activeEffects(attrs).some(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Il personaggio è incapacitato o a 0 PF.");
  return consumeTurnAction(attrs,"bonus");
