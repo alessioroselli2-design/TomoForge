@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { CardFront } from "@/components/TradingCard";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { activeEffects, spellLevel, availableSpellSlots, knownSpell, spellDefaults, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import { sessionEffects, spellLevel, availableSpellSlots, knownSpell, spellDefaults, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import { STARRY_VARIANTS, isStarryEffect } from "@/lib/transformationState";
 
 const conditions=["Accecato","Affascinato","Afferrato","Assordato","Avvelenato","Incapacitato","Incosciente","Invisibile","Paralizzato","Pietrificato","Prono","Spaventato","Stordito","Trattenuto"];
 const field="w-full min-h-11 bg-input border border-border px-3 py-2 text-base";
@@ -30,7 +31,7 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
  const patchForm=patch=>setForm(f=>({...f,...patch}));
  const chooseView=v=>{setView(v);setSelected(null);setShowCard(false);setForm(blank);setCondition("");setCustom("");};
  let effects=[],error="";
- try{effects=activeEffects(attributes)}catch(e){error=e.message;}
+ try{effects=sessionEffects(attributes)}catch(e){error=e.message;}
  const concentration=effects.find(r=>r.concentration);
  React.useEffect(()=>{
   if(!open||view!=="spells")return;
@@ -67,7 +68,7 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
     {concentration&&<div className="border border-gold-deep/50 p-3 text-sm text-gold"><Sparkles className="inline w-4 h-4 mr-1"/> Concentrazione: <strong>{concentration.name}</strong></div>}
     {!effects.length&&!error&&<p className="text-sm text-muted-foreground">Nessun effetto attivo.</p>}
     {effects.map(row=><article key={row.id} className="border border-gold-deep/40 p-3 bg-card">
-     <div className="flex items-start gap-2">{row.kind==="spell"?<Sparkles className="w-5 h-5 text-gold shrink-0"/>:<Shield className="w-5 h-5 text-gold shrink-0"/>}<div className="flex-1 min-w-0"><h4 className="font-heading text-lg text-gold break-words">{row.name}</h4><p className="text-xs text-muted-foreground">{row.kind==="spell"?"Incantesimo":"Condizione"}{row.concentration?" · Concentrazione":""}</p></div><Button type="button" size="sm" variant="outline" aria-label={"Termina "+row.name} disabled={blocked} onClick={()=>apply(a=>endEffect(a,row.id))}><X className="w-4 h-4"/></Button></div>
+     <div className="flex items-start gap-2">{row.kind==="spell"||isStarryEffect(row)?<Sparkles className="w-5 h-5 text-gold shrink-0"/>:<Shield className="w-5 h-5 text-gold shrink-0"/>}<div className="flex-1 min-w-0"><h4 className="font-heading text-lg text-gold break-words">{row.name}</h4><p className="text-xs text-muted-foreground">{isStarryEffect(row)?"Trasformazione · "+STARRY_VARIANTS[row.variant]:row.kind==="spell"?"Incantesimo":"Condizione"}{row.concentration?" · Concentrazione":""}</p></div><Button type="button" size="sm" variant="outline" aria-label={"Termina "+row.name} disabled={blocked} onClick={()=>apply(a=>endEffect(a,row.id))}><X className="w-4 h-4"/></Button></div>
      <p className="mt-2 text-sm"><Hourglass className="inline w-4 h-4 text-gold mr-1"/>{row.mode==="rounds"?row.remaining_rounds+" round rimanenti":"Termine manuale"}</p>
      {row.duration_label&&<p className="text-xs text-muted-foreground break-words">{row.duration_label}</p>}{row.note&&<p className="mt-1 text-sm break-words">{row.note}</p>}
     </article>)}
@@ -104,7 +105,8 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
     <Duration value={form} set={patchForm} disabled={blocked}/>
     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||!condition||(condition==="custom"&&!custom.trim())} onClick={add}>AGGIUNGI EFFETTO</Button>
    </div>}
-   <p className="text-xs text-muted-foreground">Gestisci bersagli, durata e conseguenze secondo le regole del tavolo. Salva la sessione per conservare le modifiche; i riposi non terminano automaticamente gli effetti.</p>
+   <p className="text-xs text-muted-foreground">Gestisci bersagli, durata e conseguenze secondo le regole del tavolo. Salva la sessione per conservare le modifiche; i riposi terminano la Forma Siderale ma non gli altri effetti.</p>
   </div>}
  </section>;
 }
+

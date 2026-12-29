@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { gameVitals,gameNumber,gameSlots,gameResources,changeVitals,changeSlot,changeResource,addGameResource,removeGameResource,restGame } from "@/lib/characterPlay";
 import { toast } from "sonner";
 import LivingCardsPanel from "@/components/LivingCardsPanel";
+import StarryFormPanel from "@/components/StarryFormPanel";
 import EquipmentPlayPanel from "@/components/EquipmentPlayPanel";
 import CharacterRewardInbox from "@/components/CharacterRewardInbox";
 import CharacterEvolutionInbox from "@/components/CharacterEvolutionInbox";
@@ -19,7 +20,7 @@ function Counter({label,used,total,onChange,disabled}){
   <button type="button" aria-label={"Recupera "+label} disabled={disabled||used===0} onClick={()=>onChange(-1)} className="h-10 w-10 shrink-0 border border-gold-deep/60 text-gold disabled:opacity-30"><Plus className="mx-auto w-4 h-4"/></button>
  </div>;
 }
-export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic}){
+export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs}){
  const navigate=useNavigate(),location=useLocation();
  const [amount,setAmount]=React.useState("1");
  const [name,setName]=React.useState("");
@@ -59,6 +60,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="text-xs text-muted-foreground">I PF temporanei vengono sostituiti, non sommati.</p>
   </div>
+  <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   <LivingCardsPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange}/>
   <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   <section className="border-t border-border pt-4 space-y-3">
@@ -86,7 +88,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Riposi</h3>
    <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("breve")}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("lungo")}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
-   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p><div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>restGame(a,confirmRest));setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
+   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>restGame(a,confirmRest));setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
    <p className="text-xs text-muted-foreground">Le risorse speciali, i dadi vita e i recuperi parziali vanno gestiti secondo le regole del personaggio. Non vengono calcolati automaticamente.</p>
   </section>
   <div className="border-t border-gold-deep/40 pt-4 space-y-2">
@@ -95,5 +97,6 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   </div>
  </section>;
 }
+
 
 

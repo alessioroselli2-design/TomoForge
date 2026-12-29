@@ -1,0 +1,78 @@
+import {activateStarryForm,switchStarryForm,sharedWildShape,starryEligibility,starryRollTotal} from "./starryForm";
+import {activeEffects,sessionEffects,nextRound,endEffect,addCondition} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+import {STARRY_ID,readStarryState} from "./transformationState";
+
+const spell={id:"spell-1",kind:"spell",name:"Incantesimo",concentration:true,mode:"rounds",remaining_rounds:5,note:"",duration_label:"5 round"};
+const druid={classe:"Druido",sottoclasse:"Circolo delle Stelle",livello:"5",sag:"18",classe_armatura:"13",punti_ferita:"40",pf_attuali:"32",slot_incantesimi:[{livello:1,totale:4,usati:1}],effetti_attivi:[spell]};
+const activate=(attrs=druid,variant="archer")=>({...attrs,...activateStarryForm(attrs,variant)});
+
+test("uses a single shared pool and stores the transformation separately from compatible legacy effects",()=>{
+ const next=activate();
+ expect(sharedWildShape(next)).toMatchObject({available:1,total:2});
+ expect(next.risorse_gioco).toEqual([{id:"tf:wild-shape",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]);
+ expect(readStarryState(next)).toMatchObject({variant:"archer",remaining_rounds:100,concentration:false});
+ expect(activeEffects(next)).toEqual([spell]);
+ expect(sessionEffects(next)).toHaveLength(2);
+ expect(next.classe_armatura).toBe("13");expect(next.slot_incantesimi).toBe(druid.slot_incantesimi);
+ expect(()=>activateStarryForm(next,"dragon")).toThrow("già attiva");
+});
+test("reuses a saved resource and does not recreate, reset or refund charges",()=>{
+ const attrs={...druid,risorse_gioco:[{id:"manual",nome:"Forma selvatica",totale:"2",usati:1,recupero:"breve"},{id:"other",nome:"Altra risorsa",totale:3,usati:1,recupero:"lungo"}]};
+ const used=activate(attrs,"chalice");
+ expect(used.risorse_gioco).toEqual([{...attrs.risorse_gioco[0],usati:2},attrs.risorse_gioco[1]]);
+ const ended={...used,...endEffect(used,STARRY_ID)};
+ expect(ended.risorse_gioco[0].usati).toBe(2);
+ expect(()=>activateStarryForm(ended,"dragon")).toThrow("Non hai utilizzi");
+ expect(()=>sharedWildShape({...attrs,risorse_gioco:[...attrs.risorse_gioco,{nome:"Forma Siderale",totale:2,usati:0}]})).toThrow("più contatori");
+});
+test("the shared round button advances spells and expires the form without changing slot use",()=>{
+ const next=activate();
+ const patch=nextRound(next);
+ expect(patch.trasformazione_attiva.remaining_rounds).toBe(99);
+ expect(patch.effetti_attivi[0].remaining_rounds).toBe(4);
+ expect(patch).not.toHaveProperty("risorse_gioco");
+ expect(patch).not.toHaveProperty("slot_incantesimi");
+ const expired=nextRound({...next,trasformazione_attiva:{...next.trasformazione_attiva,remaining_rounds:1}});
+ expect(expired.trasformazione_attiva).toBeNull();
+ expect(expired.effetti_attivi[0].concentration).toBe(true);
+});
+test("rest ends only this short-duration transformation and restores the shared resource according to recovery",()=>{
+ const next=activate();
+ const patch=restGame(next,"breve");
+ expect(patch.trasformazione_attiva).toBeNull();
+ expect(patch.risorse_gioco[0].usati).toBe(0);
+ expect(patch).not.toHaveProperty("effetti_attivi");
+ expect(restGame(next,"lungo").trasformazione_attiva).toBeNull();
+});
+test("incapacitating conditions end the form, ordinary conditions do not and activation is blocked while incapacitated",()=>{
+ const next=activate();
+ const cond={id:"cond",name:"Stordito",mode:"manual",concentration:false,note:""};
+ const patch=addCondition(next,cond);
+ expect(patch.trasformazione_attiva).toBeNull();expect(patch.effetti_attivi[0]).toBe(spell);
+ expect(()=>activateStarryForm({...next,...patch},"archer")).toThrow("incapacitato");
+ expect(addCondition(next,{...cond,name:"Prono"})).not.toHaveProperty("trasformazione_attiva");
+});
+test("higher level constellation switching preserves duration and resource; level 20 uses are unlimited",()=>{
+ const next=activate({...druid,livello:"10"},"archer");
+ const patch=switchStarryForm(next,"dragon");
+ expect(patch).toEqual({trasformazione_attiva:{...next.trasformazione_attiva,variant:"dragon"}});
+ expect(()=>switchStarryForm(activate(),"dragon")).toThrow("livello 10");
+ const high=activate({...druid,livello:"20"});expect(sharedWildShape(high).unlimited).toBe(true);expect(high).not.toHaveProperty("risorse_gioco");
+});
+test("only valid 2014 single-class characters activate; physical dice use effective Wisdom exactly once",()=>{
+ expect(starryEligibility({...druid,regolamento:"2024"}).ok).toBe(false);
+ expect(starryEligibility({...druid,multiclasse:true}).ok).toBe(false);
+ expect(()=>activateStarryForm({...druid,sottoclasse:"Circolo della Luna"},"archer")).toThrow();
+ expect(starryRollTotal(druid,"archer",["6"])).toBe(10);
+ expect(starryRollTotal(druid,"chalice",["6"],20)).toBe(11);
+ expect(starryRollTotal({...druid,livello:"10"},"archer",["6","5"])).toBe(15);
+ expect(starryRollTotal(druid,"dragon",["4"])).toBe(10);
+ expect(starryRollTotal(druid,"dragon",["17"])).toBe(17);
+ expect(()=>starryRollTotal(druid,"archer",["9"])).toThrow();
+});
+test("malformed transformation data is never overwritten by a round",()=>{
+ const corrupt={...druid,trasformazione_attiva:{...activate().trasformazione_attiva,remaining_rounds:101}};
+ expect(()=>nextRound(corrupt)).toThrow("Trasformazione salvata non riconosciuta");
+ expect(activeEffects(corrupt)).toEqual([spell]);
+});

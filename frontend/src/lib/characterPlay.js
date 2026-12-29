@@ -1,3 +1,4 @@
+import {validTransformation} from "./transformationState";
 // Gameplay changes are explicit and use the existing character attributes.
 export function gameNumber(value,max=9999){
  const raw=String(value??"").trim();
@@ -67,5 +68,9 @@ export function restGame(attrs,rest){
  if(slots.length)patch.slot_incantesimi=attrs.slot_incantesimi.map((s,i)=>slots.some(row=>row.index===i&&restores(row.recovery))?{...s,usati:0}:s);
  const resources=gameResources(attrs);
  if(resources.length)patch.risorse_gioco=attrs.risorse_gioco.map((r,i)=>resources.some(row=>row.index===i&&restores(row.recovery))?{...r,usati:0}:r);
+ // Either rest outlasts the ten-minute transformation. No other effects are
+ // ended automatically: their durations and rest rules can be different.
+ if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
  return patch;
 }
+

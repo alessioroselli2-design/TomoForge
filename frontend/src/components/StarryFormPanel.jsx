@@ -1,0 +1,77 @@
+import React from "react";
+import {Sparkles,Target,Wine,Shield,Hourglass,X} from "lucide-react";
+import {Button} from "@/components/ui/button";
+import {toast} from "sonner";
+import {activeEffects,endEffect,nextRound} from "@/lib/characterLivingCards";
+import {readStarryState,STARRY_VARIANTS,STARRY_ID} from "@/lib/transformationState";
+import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,activateStarryForm,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal} from "@/lib/starryForm";
+
+const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",Icon:Wine,summary:"Cura aggiuntiva"},{id:"dragon",Icon:Shield,summary:"Prove e concentrazione"}];
+const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
+const signed=n=>n===null?"?":n>=0?"+"+n:String(n);
+
+function StarryCalculator({attrs,form,dynamic,disabled}){
+ const dragon=form==="dragon",count=dragon?1:starryDiceCount(attrs);
+ const [rolls,setRolls]=React.useState(()=>Array(count).fill(""));
+ const liveScore=dynamic?.status==="ready"?dynamic.scores?.sag:undefined;
+ const verified=!dynamic?.hasActive||dynamic.status==="ready";
+ const mod=verified?wisdomModifier(attrs,liveScore):null;
+ let result=null;
+ try{if(dragon||verified)result=starryRollTotal(attrs,form,rolls,liveScore);}catch{}
+ const attack=String(attrs.bonus_attacco_incantesimi??"").trim();
+ return <div className="space-y-3 border border-gold-deep/35 bg-obsidian/50 p-3">
+  {form==="archer"&&<><p className="text-sm font-heading text-gold">Attacco a distanza · azione bonus</p><p className="text-sm">18 m · danno radiante {count}d8 {signed(mod)}{attack&&<> · attacco magico in scheda {attack}</>}</p><p className="text-xs text-muted-foreground">Puoi calcolare il danno dopo un attacco riuscito; non viene applicato automaticamente.</p></>}
+  {form==="chalice"&&<><p className="text-sm font-heading text-gold">Cura aggiuntiva · su incantesimo di cura con slot</p><p className="text-sm">{count}d8 {signed(mod)} PF · te stesso o una creatura entro 9 m.</p><p className="text-xs text-muted-foreground">Usa il risultato per il bersaglio scelto. Lo slot è gestito dal grimorio.</p></>}
+  {dragon&&<><p className="text-sm font-heading text-gold">Risultato minimo del d20: 10</p><p className="text-sm">Prove di Intelligenza, Saggezza e TS di Costituzione per la concentrazione.</p>{starryLevel(attrs)>=10&&<p className="text-sm text-gold">Volo 6 m, anche stazionario.</p>}</>}
+  {!dragon&&!verified&&<p className="text-sm text-amber-200">Attendi il calcolo dell’equipaggiamento per usare il modificatore effettivo.</p>}
+  <div className="flex items-end gap-2">
+   {Array.from({length:count},(_,i)=><label className="flex-1 text-xs text-gold" key={i}>{dragon?"Tiro d20":`Tiro d8${count>1?" · "+(i+1):""}`}<input data-testid={`starry-roll-${i}`} className={input+" mt-1"} type="number" inputMode="numeric" min="1" max={dragon?20:8} disabled={disabled||(!dragon&&!verified)} placeholder={dragon?"1–20":"1–8"} value={rolls[i]??""} onChange={e=>setRolls(old=>old.map((v,j)=>j===i?e.target.value:v))}/></label>)}
+   <div className="min-w-[82px] text-right"><span className="block text-xs text-muted-foreground">{dragon?"D20 utile":form==="archer"?"Danni":"Cura"}</span><strong data-testid="starry-roll-total" className="font-heading text-2xl tabular-nums text-gold">{result??"—"}</strong></div>
+  </div>
+ </div>;
+}
+
+export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange,dynamic}){
+ const [selecting,setSelecting]=React.useState(false),[selected,setSelected]=React.useState("archer");
+ let row=null,error="",pool=null;
+ const eligible=starryEligibility(attributes,sourceRefs);
+ const stored=attributes.trasformazione_attiva!==undefined&&attributes.trasformazione_attiva!==null;
+ if(!isStarsCharacter(attributes)&&!stored)return null;
+ try{row=readStarryState(attributes);activeEffects(attributes);}catch(e){error=e.message;}
+ if(eligible.ok){try{pool=sharedWildShape(attributes);}catch(e){error=error||e.message;}}
+ const apply=fn=>{if(disabled)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);return true;}catch(e){toast.error(e.message);return false;}};
+ const blocked=disabled||Boolean(error)||!eligible.ok;
+ const label=row?STARRY_VARIANTS[row.variant]:null;
+ const choose=variant=>{if(row){if(apply(a=>switchStarryForm(a,variant,sourceRefs)))setSelecting(false);}else setSelected(variant);};
+ const activate=()=>{if(apply(a=>activateStarryForm(a,selected,sourceRefs)))setSelecting(false);};
+ const canChoose=!row||starryLevel(attributes)>=10;
+ return <section data-testid="starry-form-panel" className="overflow-hidden border border-gold-deep/65 bg-[linear-gradient(145deg,#131f35,#10101b_65%,#241910)] text-foreground">
+  <div className="flex items-start gap-3 p-4">
+   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gold-deep/70 bg-indigo-950/70 text-gold"><Sparkles className="h-6 w-6"/></div>
+   <div className="min-w-0 flex-1"><h3 className="font-heading text-xl text-gold">Forma Siderale</h3><p className="text-xs text-muted-foreground">Circolo delle Stelle · Regole 2014</p>{row&&<p data-testid="starry-active" className="mt-1 text-sm text-gold">{label} attivo</p>}</div>
+   {pool&&<div className="shrink-0 text-right"><p className="text-xs text-muted-foreground">Forma Selvatica</p><strong data-testid="starry-uses" className="font-heading text-xl text-gold tabular-nums">{pool.unlimited?"∞":`${pool.available}/${pool.total}`}</strong></div>}
+  </div>
+  <div className="space-y-3 px-4 pb-4">
+   {!eligible.ok&&<p className="text-sm text-amber-200">{eligible.reason}</p>}
+   {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}
+   {row?<>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-gold-deep/35 py-3"><span className="text-sm"><Hourglass className="inline h-4 w-4 text-gold mr-1"/><strong data-testid="starry-remaining">{row.remaining_rounds}</strong> round rimanenti</span><Button type="button" size="sm" variant="outline" data-testid="starry-end" disabled={disabled} onClick={()=>{if(apply(a=>endEffect(a,STARRY_ID)))setSelecting(false);}}><X className="h-4 w-4 mr-1"/> TERMINA</Button></div>
+    {eligible.ok&&<StarryCalculator key={`${row.variant}:${starryDiceCount(attributes)}`} attrs={attributes} form={row.variant} dynamic={dynamic} disabled={disabled}/>}
+    {eligible.ok&&starryLevel(attributes)>=14&&<p className="text-sm text-gold">Resistenza a danni contundenti, perforanti e taglienti. Inserisci nella scheda i danni effettivi dopo la resistenza.</p>}
+    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" data-testid="starry-next-round" disabled={disabled||Boolean(error)} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>{canChoose&&eligible.ok&&<Button type="button" variant="outline" data-testid="starry-change" disabled={blocked} onClick={()=>setSelecting(s=>!s)}>CAMBIA COSTELLAZIONE</Button>}</div>
+    <p className="text-xs text-muted-foreground">Luce intensa 3 m, altri 3 m di luce fioca. Il round avanza anche gli altri effetti a tempo. La forma non occupa la concentrazione.</p>
+   </>:<>
+    {eligible.ok&&!error&&<><p className="text-sm">10 minuti · azione bonus · {pool?.unlimited?"utilizzi illimitati":"1 utilizzo di Forma Selvatica"}</p>
+     {!selecting&&<Button type="button" data-testid="starry-open" disabled={blocked||!pool||pool.available<=0} onClick={()=>setSelecting(true)} className="w-full bg-gold text-obsidian hover:bg-gold-deep">ATTIVA FORMA</Button>}
+     {pool?.created&&<p className="text-xs text-muted-foreground">Non hai ancora un contatore condiviso: verrà creato con 2 utilizzi standard al primo utilizzo. Se ne hai già consumati al tavolo, configura prima il contatore Forma Selvatica sotto Privilegi.</p>}
+     {pool&&pool.available<=0&&<p className="text-sm text-amber-200">Nessun utilizzo disponibile. Recuperali con il riposo previsto.</p>}</>}
+   </>}
+   {selecting&&eligible.ok&&!error&&<div className="space-y-2">
+    {row&&<p className="text-sm text-muted-foreground">All’inizio del tuo turno, scegli la nuova costellazione. Non consuma un utilizzo.</p>}
+    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">{forms.map(({id,Icon,summary})=><button type="button" key={id} disabled={blocked||(row&&row.variant===id)} aria-pressed={!row&&selected===id} data-testid={`starry-select-${id}`} onClick={()=>choose(id)} className={`min-w-0 min-h-24 border px-1 py-3 text-center text-gold transition-colors disabled:opacity-50 ${(!row&&selected===id)||(row&&row.variant===id)?"border-gold bg-indigo-900/65":"border-gold-deep/45 bg-obsidian/60"}`}><Icon className="mx-auto mb-2 h-6 w-6"/><span className="block font-heading text-sm">{STARRY_VARIANTS[id]}</span><span className="block text-[10px] text-muted-foreground leading-tight mt-1">{summary}</span></button>)}</div>
+    {!row&&<Button type="button" data-testid="starry-activate" className="w-full bg-gold text-obsidian" disabled={blocked||!pool||pool.available<=0} onClick={activate}>ASSUMI FORMA · {STARRY_VARIANTS[selected].toUpperCase()}</Button>}
+    <Button type="button" variant="outline" className="w-full" onClick={()=>setSelecting(false)}>ANNULLA</Button>
+   </div>}
+  </div>
+ </section>;
+}

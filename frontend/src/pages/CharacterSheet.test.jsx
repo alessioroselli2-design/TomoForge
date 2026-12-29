@@ -157,6 +157,34 @@ describe("CharacterSheet printable layout", () => {
     });
   };
 
+  it("activates Starry Form directly in play, uses the shared resource, calculates real dice, advances and saves atomically", async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",sottoclasse:"Circolo delle Stelle",sag:"18",risorse_gioco:[{id:"wild",nome:"Forma Selvatica",totale:2,usati:0,recupero:"breve"}]}};
+    await renderSheet(character);
+    expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("2/2");
+    await click("starry-open");
+    await click("starry-select-archer");
+    await click("starry-activate");
+    expect(container.querySelector('[data-testid="starry-active"]').textContent).toBe("Arciere attivo");
+    expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("1/2");
+    expect(container.querySelector('[data-testid="starry-remaining"]').textContent).toBe("100");
+    await setField("starry-roll-0","6");
+    expect(container.querySelector('[data-testid="starry-roll-total"]').textContent).toBe("10");
+    await click("starry-next-round");
+    expect(container.querySelector('[data-testid="starry-remaining"]').textContent).toBe("99");
+    expect(api.put).not.toHaveBeenCalled();
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
+    await click("play-save");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    const payload=api.put.mock.calls[0][1];
+    expect(payload.version).toBe(4);
+    expect(payload.attributes).toMatchObject({classe_armatura:"14",punti_ferita:"32",risorse_gioco:[{id:"wild",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}],trasformazione_attiva:{variant:"archer",remaining_rounds:99}});
+    expect(payload.attributes.effetti_attivi).toEqual([]);
+    expect(container.querySelector('[data-testid="starry-active"]').textContent).toBe("Arciere attivo");
+    await click("starry-end");
+    expect(container.querySelector('[data-testid="starry-active"]')).toBeNull();
+    expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("1/2");
+  });
+
   it("takes a physical hit-die roll, updates matching slots and saves exactly once without overwriting game state",async()=>{
     const slots=[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}];
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",dadi_vita:"5d8",cos:"16",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:slots}};
@@ -301,5 +329,6 @@ describe("CharacterSheet printable layout", () => {
     expect(css).toMatch(/\.tf-print-back-columns\s*\{[\s\S]*minmax\(0, 1\.15fr\) minmax\(0, \.85fr\) !important;/);
   });
 });
+
 
 

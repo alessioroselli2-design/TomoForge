@@ -354,7 +354,7 @@ export default function CharacterSheet() {
           {levelUpNotice&&!manualReloadNeeded&&!levelUpOpen&&!manualPreview&&<Button data-testid="level-up-check-privileges" type="button" variant="outline" disabled={gameLocked||completing||previewingManual} onClick={previewManualCompletion} className="rounded-none border-gold-deep/60 font-label text-xs text-gold">VERIFICA NUOVI PRIVILEGI</Button>}
         </div>
         {levelUpOpen&&<CharacterLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>}
-        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dynamic={dynamic} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading||levelUpOpen||levelUpSaving} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
+        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dynamic={dynamic} sourceRefs={card.source_refs} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading||levelUpOpen||levelUpSaving} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>
@@ -579,5 +579,6 @@ export default function CharacterSheet() {
     </div>
   );
 }
+
 
 

@@ -1,4 +1,5 @@
 import { gameNumber } from "./characterPlay.js";
+import {STARRY_ID,isIncapacitating,readStarryState} from "./transformationState";
 
 // All changes are patches to the existing, versioned session draft.
 // No independent writes, timers or automatic interpretation of spell rules.
@@ -45,6 +46,11 @@ export function activeEffects(attrs={}){
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
  return rows;
+}
+// The display joins the timelines; the stored legacy list remains unchanged.
+export function sessionEffects(attrs){
+ const rows=activeEffects(attrs),starry=readStarryState(attrs);
+ return starry?[...rows,starry]:rows;
 }
 function makeEffect({id,kind,name,source_card_id,concentration=false,mode,rounds,note="",duration_label=""}){
  if(mode==="rounds"&&!gameNumber(rounds,999))throw Error("Inserisci da 1 a 999 round.");
@@ -96,11 +102,19 @@ export function addCondition(attrs,options){
  const rows=activeEffects(attrs);
  const row=makeEffect({...options,kind:"condition",concentration:false});
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
- return {effetti_attivi:appendEffect(rows,row)};
+ // Incapacitation ends Starry Form without refunding the consumed use.
+ const patch={effetti_attivi:appendEffect(rows,row)};
+ if(isIncapacitating(row.name)&&readStarryState(attrs))patch.trasformazione_attiva=null;
+ return patch;
 }
 export function endEffect(attrs,id){
+ if(id===STARRY_ID&&readStarryState(attrs))return {trasformazione_attiva:null};
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id)};
 }
 export function nextRound(attrs){
- return {effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
+ const patch={effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
+ const starry=readStarryState(attrs);
+ if(starry)patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
+ return patch;
 }
+
