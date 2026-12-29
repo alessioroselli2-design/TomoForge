@@ -1,0 +1,110 @@
+import {CLASS_NAMES,classContext,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
+import {changeVitals,restGame} from "./characterPlay";
+import {consumeTurnAction,actionBlock,turnState} from "./turnActions";
+import {activateSpell,nextRound,spellCastBlock} from "./characterLivingCards";
+import {activateStarryForm,sharedWildShape} from "./starryForm";
+const character=(classe,livello=5,other={})=>withClassSlots({classe,livello,car:18,int:16,sag:18,punti_ferita:50,pf_attuali:20,...other});
+const merge=(a,p)=>({...a,...p});
+const use=(a,id,input={})=>merge(a,applyClassFeature(a,id,input));
+const rest=(a,kind)=>merge(a,restGame(a,kind));
+const round=a=>merge(a,nextRound(a));
+const pool=(a,id)=>featurePool(a,classFeatures(a).find(f=>f.id===id));
+const spell=(name,level=1,concentration=false)=>({id:"test-"+name,type:"spell",name,attributes:{livello:level,durata:concentration?"Concentrazione, fino a 1 minuto":"Istantanea",tempo_lancio:"1 azione"}});
+test.each(CLASS_NAMES)("recognizes %s and derives real 2014 features at level 5",name=>{
+ const a=character(name);
+ expect(classContext(a).name).toBe(name);expect(classFeatures(a).length).toBeGreaterThan(0);
+});
+test("levels and aliases are respected, multiclass not guessed, slot tables preserve saved values",()=>{
+ expect(classFeatures(character("Ladra",1)).map(f=>f.id)).toEqual(["sneak"]);
+ expect(classFeatures(character("Guerriero",1)).map(f=>f.id)).toEqual(["second-wind"]);
+ expect(classContext(character("Maga",1)).id).toBe("wizard");
+ expect(classContext(character("Mago",5,{multiclasse:true}))).toBeNull();
+ expect(classSlots(character("Mago",5)).map(r=>r.totale)).toEqual([4,3,2]);
+ expect(classSlots(character("Artefice",5)).map(r=>r.totale)).toEqual([4,2]);
+ expect(classSlots(character("Paladino",1))).toEqual([]);
+ expect(classSlots(character("Paladino",1,{regolamento:"2024"}))[0].totale).toBe(2);
+ expect(classSlots(character("Warlock",11))).toEqual([{livello:5,totale:3,usati:0,recupero:"breve"}]);
+ const custom=character("Mago",5,{slot_incantesimi:[{livello:1,totale:2,usati:1}]});
+ expect(withClassSlots(custom)).toBe(custom);
+});
+test("barbarian rage consumes bonus and resource, ends concentration and blocks new spells; damage maintains it",()=>{
+ let a=character("Barbaro",5,{effetti_attivi:[{id:"old",kind:"spell",name:"Test",concentration:true,mode:"rounds",remaining_rounds:10,note:"",duration_label:"1 minuto"}]});
+ a=use(a,"rage");expect(pool(a,"rage").available).toBe(2);expect(a.effetti_attivi).toEqual([]);
+ expect(turnState(a).bonus).toBe(true);expect(spellCastBlock(a,spell("Test"))).toMatch(/Ira/);
+ a=merge(a,changeVitals(a,"damage",1));a=round(a);expect(classState(a).active.rage.rounds).toBe(9);
+ a=round(a);expect(classState(a).active.rage).toBeUndefined();
+ expect(pool(rest(a,"lungo"),"rage").available).toBe(3);
+});
+test("fighter heals using real die and level, then action surge allows exactly one added action",()=>{
+ let a=use(character("Guerriero",5),"second-wind",{amount:7});
+ expect(a.pf_attuali).toBe("32");expect(pool(a,"second-wind").available).toBe(0);
+ a=merge(a,consumeTurnAction(a,"action"));a=use(a,"surge");expect(actionBlock(a,"action")).toBe("");
+ expect(()=>use(a,"surge")).toThrow();a=merge(a,consumeTurnAction(a,"action"));expect(actionBlock(a,"action")).toMatch(/già/);
+ expect(pool(rest(a,"breve"),"second-wind").available).toBe(1);
+});
+test("bard pool derives charisma and recovery; imported counter does not duplicate or refund spent uses",()=>{
+ let a=character("Bardo",5,{risorse_gioco:[{id:"old",nome:"Ispirazione Bardica",totale:4,usati:1,recupero:"breve"}]});
+ expect(managedClassResource(a,{name:"Ispirazione Bardica"})).toBe(true);
+ a=use(a,"inspiration");expect(a.risorse_gioco).toHaveLength(1);expect(pool(a,"inspiration").available).toBe(2);
+ expect(pool(rest(a,"breve"),"inspiration").available).toBe(4);
+ expect(pool(character("Bardo",1),"inspiration").available).toBe(4);
+ const conflict=character("Bardo",5,{risorse_gioco:[{nome:"Ispirazione Bardica",totale:9,usati:1,recupero:"breve"}]});
+ expect(()=>use(conflict,"inspiration")).toThrow(/incompatibile/);
+});
+test("druid and Stars share exactly one resource, transforms cannot overlap",()=>{
+ let a=use(character("Druido",5,{sottoclasse:"Circolo delle Stelle"}),"wild-shape",{name:"Lupo",confirm:true});
+ expect(sharedWildShape(a).available).toBe(1);expect(()=>activateStarryForm(a,"archer")).toThrow(/Selvatica/);
+ expect(spellCastBlock(a,spell("Test"))).toMatch(/Selvatica/);
+ a=merge(a,classEndActive(a,"wild"));a=round(a);a=merge(a,activateStarryForm(a,"archer"));expect(sharedWildShape(a).available).toBe(0);expect(a.risorse_gioco).toHaveLength(1);
+});
+test("rogue cunning is separate from sneak, and ki requires the attack before flurry",()=>{
+ let a=use(character("Ladro"),"sneak",{confirm:true});expect(()=>use(a,"sneak",{confirm:true})).toThrow(/turno/);
+ a=use(a,"cunning",{choice:"Scatto"});expect(turnState(a).bonus).toBe(true);
+ expect(()=>use(a,"cunning",{choice:"Scatto"})).toThrow();
+ expect(()=>use(character("Monaco"),"ki",{choice:"Raffica di Colpi",confirm:true})).toThrow(/Attacco/);
+ let m=character("Monaco");m=merge(m,consumeTurnAction(m,"action"));m=use(m,"ki",{choice:"Raffica di Colpi",confirm:true});expect(pool(m,"ki").available).toBe(4);
+ expect(pool(rest(m,"breve"),"ki").available).toBe(5);
+});
+test("paladin heals capped and smites using regular slots, ranger uses a slot for awareness",()=>{
+ let p=use(character("Paladino",20),"lay",{amount:35,target:"self"});expect(p.pf_attuali).toBe("50");expect(pool(p,"lay").available).toBe(65);
+ p=use(p,"smite",{slot:0,confirm:true});expect(p.slot_incantesimi[0].usati).toBe(1);
+ const r=use(character("Ranger",5),"awareness",{slot:1});expect(r.slot_incantesimi[1].usati).toBe(1);expect(classState(r).active.awareness.rounds).toBe(20);
+});
+test("cleric channel and artificer tinkering/infusions and flash work automatically",()=>{
+ const c=use(character("Chierico",6),"channel",{choice:"Scacciare Non Morti"});expect(pool(c,"channel").available).toBe(1);expect(pool(rest(c,"breve"),"channel").available).toBe(2);
+ let a=use(character("Artefice",7),"tinker",{name:"Moneta luminosa",confirm:true});expect(classState(a).items.tinker).toEqual(["Moneta luminosa"]);
+ expect(()=>use(a,"infuse",{name:"Scudo",confirm:true})).toThrow(/riposo lungo/);
+ a=rest(a,"lungo");a=use(a,"infuse",{name:"Scudo",confirm:true});expect(classState(a).items.infuse).toEqual(["Scudo"]);
+ a=use(a,"flash");expect(pool(a,"flash").available).toBe(2);
+});
+test("wizard recovery limits and sorcerer created slots expire only at long rest",()=>{
+ let w=character("Mago",5);w.slot_incantesimi=w.slot_incantesimi.map(r=>({...r,usati:r.totale}));
+ expect(()=>use(w,"arcane",{recover:{0:1}})).toThrow(/riposo breve/);
+ w=rest(w,"breve");expect(()=>use(w,"arcane",{recover:{1:2}})).toThrow(/budget/);
+ w=use(w,"arcane",{recover:{1:1,0:1}});expect(w.slot_incantesimi.map(r=>r.usati)).toEqual([3,2,2]);expect(pool(w,"arcane").available).toBe(0);
+ let s=use(character("Stregone"),"sorcery",{direction:"slot",level:2});expect(pool(s,"sorcery").available).toBe(2);expect(s.slot_incantesimi.at(-1).origine).toBe("tf:sorcery");
+ s=round(s);s=use(s,"sorcery",{direction:"points",slot:0});expect(pool(s,"sorcery").available).toBe(3);
+ expect(rest(s,"breve").slot_incantesimi.at(-1).origine).toBe("tf:sorcery");expect(rest(s,"lungo").slot_incantesimi).toHaveLength(3);
+});
+test("warlock pact restores on short; Arcanum uses a separate pool, chosen spell, normal spell action",()=>{
+ let w=character("Warlock",11,{incantesimi:["Test A","Test B"]});
+ w.slot_incantesimi[0].usati=3;w=rest(w,"breve");expect(w.slot_incantesimi[0].usati).toBe(0);
+ w=merge(w,activateSpell(w,spell("Test A",6),{id:"a",arcanum:true}));expect(pool(w,"arcanum-6").available).toBe(0);expect(w.slot_incantesimi[0].usati).toBe(0);
+ w=rest(w,"lungo");expect(pool(w,"arcanum-6").available).toBe(1);
+ expect(()=>activateSpell(w,spell("Test B",6),{id:"b",arcanum:true})).toThrow(/già scelto/);
+});
+test("2024 partial recovery and extra action magic restriction are distinct from 2014",()=>{
+ let f=character("Guerriero",5,{regolamento:"2024"});
+ f=use(f,"second-wind",{amount:1});f=round(f);f=use(f,"second-wind",{amount:1});
+ expect(pool(f,"second-wind").available).toBe(1);f=rest(f,"breve");expect(pool(f,"second-wind").available).toBe(2);
+ f=merge(f,consumeTurnAction(f,"action"));f=use(f,"surge");expect(actionBlock(f,"action",{spell:true,ruleset:"2024"})).toMatch(/Magica/);expect(actionBlock(f,"action")).toBe("");
+ let b=use(character("Barbaro",5,{regolamento:"2024"}),"rage");expect(classState(b).active.rage.rounds).toBe(100);b=round(b);expect(classState(b).active.rage.rounds).toBe(99);b=round(b);expect(classState(b).active.rage).toBeUndefined();
+ const m=use(character("Monaco",5,{regolamento:"2024"}),"ki",{choice:"Raffica di Colpi"});expect(pool(m,"ki").available).toBe(4);
+});
+test("2024 ranger marks a target without a card or slot, concentration and resource are both enforced",()=>{
+ let r=character("Ranger",5,{regolamento:"2024"});
+ r=use(r,"hunter-mark",{name:"Lupo"});expect(pool(r,"hunter-mark").available).toBe(2);expect(r.slot_incantesimi[0].usati).toBe(0);
+ expect(r.effetti_attivi[0]).toMatchObject({name:"Marchio del Cacciatore",concentration:true,remaining_rounds:600,note:"Lupo"});
+ r=round(r);expect(()=>use(r,"hunter-mark",{name:"Orco"})).toThrow(/concentrazione/);
+ expect(spellCastBlock(r,spell("Test",1,true),{sourceRefs:[]})).toMatch(/Concentrazione/);
+});

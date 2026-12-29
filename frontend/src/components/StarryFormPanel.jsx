@@ -1,3 +1,4 @@
+import {classState} from "@/lib/classFeatures";
 import React from "react";
 import {Sparkles,Target,Wine,Shield,Hourglass,X} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -42,7 +43,7 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
  if(eligible.ok){try{pool=sharedWildShape(attributes);}catch(e){error=error||e.message;}}
  const apply=fn=>{if(disabled)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);return true;}catch(e){toast.error(e.message);return false;}};
  let bonusBlock="";
- try{bonusBlock=actionBlock(attributes,"bonus");}catch(e){bonusBlock=e.message;}
+ try{bonusBlock=classState(attributes).active.wild?"Termina prima la Forma Selvatica.":actionBlock(attributes,"bonus");}catch(e){bonusBlock=e.message;}
  const blocked=disabled||Boolean(error)||!eligible.ok;
  const label=row?STARRY_VARIANTS[row.variant]:null;
  const choose=variant=>{if(row){if(apply(a=>switchStarryForm(a,variant,sourceRefs)))setSelecting(false);}else setSelected(variant);};

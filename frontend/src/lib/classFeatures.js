@@ -1,0 +1,284 @@
+// Local, deterministic 5e class mechanics. No generated cards or network calls.
+// Only features with an implemented ruleset are automated; unknown or mixed
+// class levels stay editable in the existing manual controls.
+import {normalizeRuleName as norm,isIncapacitating} from "./transformationState";
+import {gameRuleset,actionBlock,consumeTurnAction,turnState,grantExtraAction} from "./turnActions";
+import {isWildShapeResource} from "./wildShapeResource";
+
+const names={
+ barbarian:["Barbaro","barbara","barbarian"],bard:["Bardo","barda","bard"],cleric:["Chierico","chierica","cleric"],
+ druid:["Druido","druida","druid"],fighter:["Guerriero","guerriera","fighter"],monk:["Monaco","monaca","monk"],
+ paladin:["Paladino","paladina","paladin"],ranger:["Ranger"],rogue:["Ladro","ladra","rogue"],
+ sorcerer:["Stregone","stregona","sorcerer"],warlock:["Warlock"],wizard:["Mago","maga","wizard"],artificer:["Artefice","artificer"]
+};
+export const CLASS_NAMES=Object.values(names).map(x=>x[0]);
+const integer=(v,min,max)=>/^\d+$/.test(String(v??"").trim())&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+export function classContext(a={},refs=[]){
+ const id=Object.keys(names).find(key=>names[key].some(n=>norm(n)===norm(a.classe)));
+ const level=integer(a.livello,1,20),edition=gameRuleset(a,refs);
+ if(!id||!level||["multiclasse","multiclass","classi_multiple","livelli_classi"].some(k=>Boolean(a[k])))return null;
+ return {id,name:names[id][0],level,edition,sub:norm(a.sottoclasse)};
+}
+const fullSlots=[
+ [],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],
+ [4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],
+ [4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]
+];
+export function classSlots(a,refs=[]){
+ const c=classContext(a,refs);if(!c)return [];
+ const {id,level:l,edition,sub}=c;
+ if(id==="warlock")return [{livello:Math.min(5,Math.ceil(l/2)),totale:l===1?1:l<11?2:l<17?3:4,usati:0,recupero:"breve"}];
+ let caster=0;
+ if(["bard","cleric","druid","sorcerer","wizard"].includes(id))caster=l;
+ if(id==="artificer"&&edition==="2014"||["paladin","ranger"].includes(id)&&(l>=2||edition==="2024"))caster=Math.ceil(l/2);
+ if(l>=3&&(id==="fighter"&&["cavaliere mistico","eldritch knight"].includes(sub)||id==="rogue"&&["mistificatore arcano","arcane trickster"].includes(sub)))caster=Math.ceil(l/3);
+ return fullSlots[caster].map((total,i)=>({livello:i+1,totale:total,usati:0,recupero:"lungo"}));
+}
+export function withClassSlots(a,refs=[]){
+ if(a.slot_incantesimi!=null&&(!Array.isArray(a.slot_incantesimi)||a.slot_incantesimi.length))return a;
+ const slots=classSlots(a,refs);
+ return slots.length?{...a,slot_incantesimi:slots}:a;
+}
+const modifier=(a,key)=>{const n=integer(a[key],1,30);return n===null?null:Math.max(1,Math.floor((n-10)/2));};
+const feature=(id,label,level,details,extra={})=>({id,label,level,details,...extra});
+const resource=(id,label,level,total,recovery,details,extra={})=>feature(id,label,level,details,{total,recovery,...extra});
+export function classFeatures(a,refs=[]){
+ const c=classContext(a,refs);if(!c)return [];
+ const {id,level:l,edition:e,sub}=c,old=e==="2014";
+ let rows=[];
+ switch(id){
+ case "barbarian":rows=[
+  resource("rage","Ira",1,old&&l===20?Infinity:l>=17?6:l>=12?5:l>=6?4:l>=3?3:2,"lungo",(old?"10 round":"100 round")+" al massimo; resistenza ai danni fisici, bonus ai danni +"+(l>=16?4:l>=9?3:2)+". Non puoi lanciare incantesimi né concentrarti.",{action:"bonus",mode:"rage",partial:!old}),
+  feature("reckless","Attacco Irruento",2,(old?"Vantaggio agli attacchi in mischia basati su Forza":"Vantaggio agli attacchi basati su Forza")+"; gli attacchi contro di te hanno vantaggio fino al prossimo turno.",{mode:"once"})
+ ];break;
+ case "bard":rows=[resource("inspiration","Ispirazione Bardica",1,modifier(a,"car"),l>=5?"breve":"lungo","Assegna un d"+(l>=15?12:l>=10?10:l>=5?8:6)+" a un alleato.",{action:"bonus",aliases:["ispirazione bardica","bardic inspiration"]})];break;
+ case "cleric":rows=[resource("channel","Incanalare Divinità",2,old?(l>=18?3:l>=6?2:1):(l>=18?4:l>=6?3:2),old?"breve":"lungo",(old?"Scacciare Non Morti":"Scacciare Non Morti o Scintilla Divina")+"; le opzioni del dominio con tempi diversi restano gestite al tavolo.",{action:"action",partial:!old,aliases:["incanalare divinita","channel divinity"],mode:"choice",choices:old?["Scacciare Non Morti"]:["Scacciare Non Morti","Scintilla Divina"]})];break;
+ case "druid":rows=[resource("wild-shape","Forma Selvatica",2,old?(l===20?Infinity:2):(l>=17?4:l>=6?3:2),old?"breve":"lungo",(old?"Condivisa con Forma Siderale. ":"")+"Durata massima "+Math.floor(l/2)+" ore; scegli una bestia consentita dal livello e dal circolo.",{action:!old||["circolo della luna","circle of the moon","circle of moon"].includes(sub)?"bonus":"action",mode:"wild",partial:!old})];break;
+ case "fighter":rows=[
+  resource("second-wind","Recuperare Energie",1,old?1:l>=10?4:l>=4?3:2,old?"breve":"lungo","Tira 1d10 e recupera il risultato più il livello da guerriero.",{action:"bonus",mode:"heal-d10",partial:!old,aliases:["second wind","recupero energie","recuperare energie"]}),
+  resource("surge","Azione Impetuosa",2,l>=17?2:1,"breve","Ottieni un'azione in più nel turno, una sola attivazione per turno."+(old?"":" Non può essere un'azione Magica."),{mode:"surge",aliases:["action surge","azione impetuosa"]}),
+  ...(old?[resource("indomitable","Indomito",9,l>=17?3:l>=13?2:1,"lungo","Ritira un tiro salvezza fallito; usa il nuovo risultato.",{aliases:["indomitable"]})]:[])
+ ];break;
+ case "monk":rows=[feature("martial","Arti Marziali",1,old?"Colpo senz’armi come azione bonus dopo un attacco idoneo.":"Colpo senz’armi come azione bonus.",{action:"bonus",mode:"martial"}),resource("ki",old?"Punti Ki":"Punti Focalizzazione",2,l,"breve",old?"Scegli una tecnica. Raffica di Colpi richiede che tu abbia effettuato l'azione Attacco.":"Tecniche a pagamento: Raffica, Disimpegno + Schivata, Disimpegno + Scatto.",{action:"bonus",mode:"choice",choices:old?["Raffica di Colpi","Difesa Paziente","Passo del Vento"]:["Raffica di Colpi","Difesa Paziente (+ Schivata)","Passo del Vento (+ Disimpegno)"],aliases:["ki","punti ki","focus points","punti focalizzazione","punti di focalizzazione"]}),...(!old?[feature("monk-free","Tecniche senza punti",2,"Disimpegno o Scatto con l’azione bonus, senza consumare focalizzazione.",{action:"bonus",mode:"choice",choices:["Disimpegno","Scatto"]})]:[])];break;
+ case "paladin":rows=[
+  resource("lay","Imposizione delle Mani",1,5*l,"lungo","Cura te stesso o un alleato usando i punti della riserva.",{action:old?"action":"bonus",mode:"lay",aliases:["lay on hands","imposizione delle mani"]}),
+  ...(old?[feature("smite","Punizione Divina",2,"Dopo un colpo in mischia, consuma uno slot per aggiungere danni radiosi.",{mode:"smite"})]:[])
+ ];break;
+ case "ranger":rows=old?[feature("awareness","Consapevolezza Primordiale",3,"Consuma uno slot per percepire creature previste dal privilegio; il Master fornisce il risultato.",{action:"action",mode:"awareness"})]:[resource("hunter-mark","Marchio del Cacciatore",1,l>=17?6:l>=13?5:l>=9?4:l>=5?3:2,"lungo","Lancio gratuito di livello 1, concentrazione fino a un’ora. +1d6 danni da forza sui colpi contro la creatura marchiata.",{action:"bonus",mode:"hunter-mark"})];break;
+ case "rogue":rows=[
+  feature("sneak","Attacco Furtivo",1,Math.ceil(l/2)+"d6 aggiuntivi su un colpo idoneo. Una volta per turno; qui è registrato il tuo turno personale (reazioni al tavolo).",{mode:"sneak"}),
+  feature("cunning","Azione Scaltra",2,"Scatto, Disimpegno o Nascondersi come azione bonus.",{action:"bonus",mode:"choice",choices:["Scatto","Disimpegno","Nascondersi"]})
+ ];break;
+ case "sorcerer":rows=[resource("sorcery","Punti Stregoneria",2,l,"lungo","Converti slot in punti o punti in slot. La Metamagia dipende dalle opzioni conosciute.",{action:old?"bonus":undefined,mode:"sorcery",aliases:["sorcery points","punti stregoneria"]})];break;
+ case "warlock":rows=[feature("pact","Magia del Patto",1,"Gli slot del patto si recuperano con un riposo breve o lungo.",{mode:"pact"}),...[6,7,8,9].map(n=>resource("arcanum-"+n,"Arcanum Mistico — livello "+n,2*n-1,1,"lungo","Scegli il tuo incantesimo Arcanum conosciuto nel grimorio. Il lancio usa questo privilegio invece di uno slot.",{mode:"arcanum",spellLevel:n}))];break;
+ case "wizard":rows=[resource("arcane","Recupero Arcano",1,1,"lungo","Dopo un riposo breve, recupera slot per un totale di "+Math.ceil(l/2)+" livelli, nessuno superiore al 5°.",{mode:"arcane",aliases:["arcane recovery"]})];break;
+ case "artificer":if(old)rows=[
+  feature("tinker","Magia Minore",1,"Registra gli oggetti dotati di un piccolo effetto magico. Massimo "+(modifier(a,"int")??"—")+".",{action:"action",mode:"items",limit:modifier(a,"int")}),
+  feature("infuse","Infondere Oggetti",2,"Tieni traccia delle infusioni applicate dopo il riposo lungo; oggetti e proprietà devono rispettare le infusioni conosciute.",{mode:"items",limit:l>=18?6:l>=14?5:l>=10?4:l>=6?3:2}),
+  resource("flash","Lampo di Genio",7,modifier(a,"int"),"lungo","Aggiungi il modificatore di Intelligenza a una prova o tiro salvezza di una creatura idonea.",{action:"reaction",aliases:["flash of genius","lampo di genio"]})
+ ];break;
+ }
+ return rows.filter(r=>r.level<=l);
+}
+const isResource=f=>Object.hasOwn(f,"total");
+export const matchesFeature=(f,row)=>row?.id==="tf:"+f.id||f.id==="wild-shape"&&isWildShapeResource(row?.nome??row?.name)||[f.label,...(f.aliases||[])].some(n=>norm(n)===norm(row?.nome??row?.name));
+export function featurePool(a,f){
+ if(!isResource(f))return null;
+ if(f.total===null)throw Error("Completa il punteggio di caratteristica richiesto.");
+ const list=a.risorse_gioco??[];
+ if(!Array.isArray(list))throw Error("Risorse salvate non riconosciute.");
+ const matching=list.map((r,i)=>({r,i})).filter(({r})=>matchesFeature(f,r));
+ if(f.total===Infinity)return {total:Infinity,used:0,available:Infinity,list,matching};
+ if(matching.some(({r})=>integer(r.totale,1,100)===null||integer(r.usati??0,0,100)===null||Number(r.usati??0)>Number(r.totale)||(r.id!=="tf:"+f.id&&(r.recupero!==f.recovery||Number(r.totale)!==f.total))))throw Error("Contatore manuale incompatibile: correggi o rimuovi il duplicato nelle risorse manuali.");
+ const used=Math.min(f.total,matching.reduce((n,{r})=>n+Number(r.usati??0),0));
+ return {total:f.total,used,available:f.total-used,list,matching};
+}
+export function managedClassResource(a,row,refs=[]){
+ return classFeatures(a,refs).some(f=>isResource(f)&&matchesFeature(f,row)&&(()=>{try{featurePool(a,f);return true;}catch{return false;}})());
+}
+export function adjustClassPool(a,f,delta){
+ const p=featurePool(a,f);
+ if(!p||!Number.isInteger(delta)||p.used+delta<0||delta>p.available)throw Error("Utilizzi non disponibili.");
+ if(p.total===Infinity)return {};
+ if(!p.matching.length&&p.list.length>=50)throw Error("Troppe risorse salvate.");
+ const canonical={id:"tf:"+f.id,nome:f.label,totale:p.total,usati:p.used+delta,recupero:f.recovery};
+ const indexes=new Set(p.matching.map(x=>x.i));
+ return {risorse_gioco:p.matching.length?p.list.flatMap((r,i)=>i===p.matching[0].i?[canonical]:indexes.has(i)?[]:[r]):[...p.list,canonical]};
+}
+const emptyState=()=>({version:1,active:{},marks:{},items:{},short:false,long:false});
+export function classState(a){
+ const s=a.privilegi_classe_gioco;
+ if(s==null)return emptyState();
+ if(s.version!==1||!s.active||typeof s.active!=="object"||Array.isArray(s.active)||!s.marks||typeof s.marks!=="object"||!s.items||typeof s.items!=="object"||typeof s.short!=="boolean"||typeof s.long!=="boolean"||
+ Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100)||
+ Object.values(s.marks).some(n=>!integer(n,1,999999))||Object.values(s.items).some(list=>!Array.isArray(list)||list.length>20||list.some(v=>typeof v!=="string"||v.length>100)))throw Error("Stato dei privilegi non riconosciuto: nessun dato modificato.");
+ return s;
+}
+const statePatch=s=>({privilegi_classe_gioco:s});
+export function classIncapacitated(a){return integer(a.pf_attuali,0,9999)===0||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
+export function classSpellBlock(a){
+ const s=classState(a),id=classContext(a)?.id;
+ if(id==="barbarian"&&s.active.rage)return "Non puoi lanciare incantesimi durante l'Ira.";
+ if(id==="druid"&&s.active.wild&&integer(a.livello,1,20)<18)return "Non puoi lanciare incantesimi in Forma Selvatica.";
+ return "";
+}
+export function classEndActive(a,key){
+ const s=classState(a),active={...s.active};if(!active[key])return {};
+ const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];return {...patch,...statePatch({...s,active})};
+}
+export function classIncapacityPatch(a){
+ if(a.privilegi_classe_gioco==null)return {};
+ const s=classState(a);return statePatch({...s,active:{}});
+}
+export function classDamagePatch(a,n){
+ if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};
+ const s=classState(a);return statePatch({...s,active:{...s.active,rage:{...s.active.rage,sustained:true}}});
+}
+export function classRoundPatch(a){
+ if(a.privilegi_classe_gioco==null)return {};
+ const s=classState(a),active={};
+ for(const [k,r] of Object.entries(s.active)){
+  if(r.rounds<=1||k==="rage"&&Number(a.livello)<15&&!r.sustained)continue;
+  active[k]={...r,rounds:r.rounds-1,...(k==="rage"?{sustained:false}:{})};
+ }
+ return statePatch({...s,active,short:false,long:false});
+}
+export function classRestPatch(a,rest,refs=[]){
+ const c=classContext(a,refs);
+ if(!c&&a.privilegi_classe_gioco==null)return {};
+ const s=classState(a);
+ const active=rest==="breve"&&s.active.wild?.rounds>600?{wild:{...s.active.wild,rounds:s.active.wild.rounds-600}}:{};
+ const patch=statePatch({...s,active,marks:{},short:rest==="breve",long:rest==="lungo"});
+ if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
+ if(rest==="lungo"&&Array.isArray(a.slot_incantesimi)&&a.slot_incantesimi.some(r=>r.origine==="tf:sorcery"))patch.slot_incantesimi=a.slot_incantesimi.filter(r=>r.origine!=="tf:sorcery");
+ return patch;
+}
+export function normalizeClassResources(a,refs=[]){
+ let working=a,patch={};
+ for(const f of classFeatures(a,refs).filter(isResource)){
+  try{const p=featurePool(working,f);if(p.matching.length&&p.total!==Infinity&&(p.matching.length>1||p.matching[0].r.id==="tf:"+f.id)){const next=adjustClassPool(working,f,0);patch={...patch,...next};working={...working,...next};}}catch{/* retain conflicting manual values */}
+ }
+ return patch;
+}
+function slotRows(a){return (Array.isArray(a.slot_incantesimi)?a.slot_incantesimi:[]).flatMap((r,i)=>{const level=integer(r?.livello,1,9),total=integer(r?.totale,1,99),used=integer(r?.usati??0,0,99);return level&&total&&used!==null&&used<=total?[{i,level,total,used,recovery:r.recupero||"lungo",origin:r.origine}]:[];});}
+export const classSlotRows=slotRows;
+function alterSlot(a,index,delta){
+ const r=slotRows(a).find(row=>row.i===integer(index,0,99));
+ if(!r||r.used+delta<0||r.used+delta>r.total)throw Error("Slot non disponibile.");
+ return {slot_incantesimi:a.slot_incantesimi.map((v,i)=>i===r.i?{...v,usati:r.used+delta}:v)};
+}
+const heal=(a,n)=>{const max=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??max;if(!max||current===null)throw Error("Imposta prima i PF massimi.");if(current>=max)throw Error("I PF sono già al massimo.");return {pf_attuali:String(Math.min(max,current+n))};};
+const shortText=v=>String(v??"").trim().slice(0,100);
+export function featureBlock(a,f,refs=[]){
+ try{
+  if(classIncapacitated(a))return "Personaggio incapacitato o a 0 PF.";
+  const s=classState(a),t=turnState(a),c=classContext(a,refs);
+  if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
+  if(f.mode==="pact")return "";
+  if(f.mode==="hunter-mark"&&Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.concentration))return "Termina prima la concentrazione attiva.";
+  if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
+  if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
+  if(f.mode==="rage"&&s.active.rage||f.mode==="wild"&&(s.active.wild||a.trasformazione_attiva))return "Trasformazione già attiva.";
+  if(f.mode==="surge"&&t.surgeUsed||["once","sneak"].includes(f.mode)&&s.marks[f.id]===t.round)return "Già utilizzato in questo turno.";
+  const pool=featurePool(a,f);
+  if(pool&&pool.available<=0&&f.mode!=="sorcery")return "Utilizzi esauriti.";
+  return f.action?actionBlock(a,f.action):"";
+ }catch(e){return e.message;}
+}
+export function applyClassFeature(a,id,input={},refs=[]){
+ const c=classContext(a,refs),f=classFeatures(a,refs).find(r=>r.id===id);
+ if(!c||!f)throw Error("Privilegio non disponibile.");
+ const s=classState(a),t=turnState(a),l=c.level,mode=f.mode;
+ const blocked=featureBlock(a,f,refs);if(blocked)throw Error(blocked);
+ let patch={},next={...s},cost=1;
+ const pool=isResource(f)?featurePool(a,f):null;
+ if(f.action)Object.assign(patch,consumeTurnAction(a,f.action,mode==="hunter-mark"?{spell:true,ruleset:c.edition}:{}));
+ if(mode==="rage"){
+  next.active={...s.active,rage:{name:f.label,rounds:c.edition==="2024"?100:10,sustained:c.edition==="2024",edition:c.edition}};
+  if(Array.isArray(a.effetti_attivi))patch.effetti_attivi=a.effetti_attivi.filter(r=>!r.concentration);
+ }else if(mode==="wild"){
+  const name=shortText(input.name);if(!name||!input.confirm)throw Error("Indica la bestia e conferma che sia consentita.");
+  next.active={...s.active,wild:{name,rounds:Math.floor(l/2)*600}};
+ }else if(mode==="surge")Object.assign(patch,grantExtraAction(a,c.edition==="2024"));
+ else if(mode==="heal-d10"){
+  const roll=integer(input.amount,1,10);if(!roll)throw Error("Inserisci il risultato del d10 (1–10).");Object.assign(patch,heal(a,roll+l));
+ }else if(mode==="lay"){
+  cost=integer(input.amount,1,100);if(!cost)throw Error("Indica i punti da spendere.");
+  if(input.target!=="ally")Object.assign(patch,heal(a,cost));
+ }else if(mode==="choice"){
+  if(!f.choices.includes(input.choice))throw Error("Scegli un'opzione.");
+  if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"&&(!t.action||!input.confirm))throw Error("Prima effettua l'azione Attacco e confermala.");
+ }else if(mode==="martial"){
+  if(c.edition==="2014"&&(!t.action||!input.confirm))throw Error("Conferma l'Attacco con arma da monaco o colpo senz'armi.");
+ }else if(mode==="hunter-mark"){
+  const rows=a.effetti_attivi??[];
+  if(!Array.isArray(rows)||rows.length>=50||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean"||r.concentration))throw Error("Effetti o concentrazione non disponibili.");
+  const name=shortText(input.name);if(!name)throw Error("Indica il bersaglio.");
+  patch.effetti_attivi=[...rows,{id:"tf:hunter-mark:"+t.round,kind:"spell",name:"Marchio del Cacciatore",concentration:true,mode:"rounds",remaining_rounds:600,note:name,duration_label:"Concentrazione, fino a 1 ora"}];
+ }else if(mode==="once"||mode==="sneak"){
+  if(mode==="sneak"&&!input.confirm)throw Error("Conferma un colpo che rispetti i requisiti dell'Attacco Furtivo.");
+  next.marks={...s.marks,[id]:t.round};
+ }else if(mode==="smite"||mode==="awareness"){
+  if(mode==="smite"&&!input.confirm)throw Error("Conferma un attacco in mischia andato a segno.");
+  const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total);
+  if(!slot)throw Error("Scegli uno slot disponibile.");
+  Object.assign(patch,alterSlot(a,slot.i,1));
+  if(mode==="awareness")next.active={...s.active,awareness:{name:f.label,rounds:slot.level*10}};
+ }else if(mode==="sorcery"){
+  if(input.direction==="points"){
+   const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total);
+   if(!slot||pool.used<slot.level)throw Error("Slot non disponibile o troppi punti rispetto al massimo.");
+   cost=-slot.level;Object.assign(patch,alterSlot(a,slot.i,1));
+  }else if(input.direction==="slot"){
+   const level=integer(input.level,1,5);if(!level)throw Error("Scegli il livello dello slot.");
+   if(c.edition==="2024"&&l<[0,2,3,5,7,9][level])throw Error("Non hai ancora il livello da stregone necessario.");
+   if(c.edition==="2024")Object.assign(patch,consumeTurnAction(a,"bonus"));
+   cost=[0,2,3,5,6,7][level];
+   if(cost>pool.available)throw Error("Punti Stregoneria insufficienti.");
+   const list=a.slot_incantesimi??[];if(!Array.isArray(list)||list.length>=50)throw Error("Troppi slot.");
+   patch.slot_incantesimi=[...list,{livello:level,totale:1,usati:0,recupero:"manuale",origine:"tf:sorcery"}];
+  }else throw Error("Scegli una conversione.");
+ }else if(mode==="arcane"){
+  const picks=input.recover??{};let sum=0;
+  let slots=a.slot_incantesimi??[];
+  for(const [i,n] of Object.entries(picks)){
+   if(!Number(n))continue;
+   const row=slotRows(a).find(r=>r.i===integer(i,0,99)&&r.level<=5&&r.recovery==="lungo"&&!r.origin);
+   const count=integer(n,1,99);if(!row||!count||count>row.used)throw Error("Slot da recuperare non valido.");
+   sum+=row.level*count;slots=slots.map((r,j)=>j===row.i?{...r,usati:row.used-count}:r);
+  }
+  if(!sum||sum>Math.ceil(l/2))throw Error("Superato il budget di recupero arcano, oppure nessuno slot scelto.");
+  patch.slot_incantesimi=slots;next.short=false;
+ }else if(mode==="items"){
+  if(id==="infuse"&&!s.long)throw Error("Le infusioni si applicano dopo il riposo lungo.");
+  const items=s.items[id]??[],name=shortText(input.name);
+  if(!name||!f.limit||items.length>=f.limit||items.some(x=>norm(x)===norm(name)))throw Error("Nome mancante, duplicato o limite raggiunto.");
+  if(!input.confirm)throw Error("Conferma un oggetto e un effetto consentiti dal privilegio.");
+  next.items={...s.items,[id]:[...items,name]};
+ }
+ else if(mode==="arcanum")throw Error("Lancia l’Arcanum dal grimorio.");
+ else if(mode==="pact")return {};
+ if(pool)Object.assign(patch,adjustClassPool(a,f,cost));
+ if(!["pact"].includes(mode))Object.assign(patch,statePatch(next));
+ return patch;
+}
+export function removeClassItem(a,id,index){
+ const s=classState(a);
+ if(!["tinker","infuse"].includes(id))throw Error("Oggetto non valido.");
+ return statePatch({...s,items:{...s.items,[id]:(s.items[id]??[]).filter((_,i)=>i!==index)}});
+}
+export function sustainRage(a,bonus=false){
+ const s=classState(a);if(!s.active.rage)throw Error("Ira non attiva.");
+ return {...(bonus?consumeTurnAction(a,"bonus"):{}),...statePatch({...s,active:{...s.active,rage:{...s.active.rage,sustained:true}}})};
+}
+
+export function arcanumFeature(a,level,refs=[]){return classFeatures(a,refs).find(f=>f.mode==="arcanum"&&f.spellLevel===level);}
+export function arcanumBlock(a,card,level,refs=[]){
+ const f=arcanumFeature(a,level,refs);if(!f)return "Arcanum non disponibile.";
+ const chosen=classState(a).items[f.id]?.[0];if(chosen&&norm(chosen)!==norm(card.name))return "Hai già scelto "+chosen+" come Arcanum di questo livello.";
+ return featurePool(a,f).available>0?"":"Arcanum già utilizzato: serve un riposo lungo.";
+}
+export function castArcanum(a,card,level,refs=[]){
+ const blocked=arcanumBlock(a,card,level,refs);if(blocked)throw Error(blocked);
+ const f=arcanumFeature(a,level,refs),s=classState(a);return {...adjustClassPool(a,f,1),...statePatch({...s,items:{...s.items,[f.id]:[shortText(card.name)]}})};
+}

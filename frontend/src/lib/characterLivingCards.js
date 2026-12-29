@@ -1,3 +1,4 @@
+import {classSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
@@ -128,13 +129,15 @@ export function spellCastBlock(attrs,card=null,options={}){
  const rows=activeEffects(attrs);
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
+ const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
  const level=cardSpellLevel(card),rules=spellDefaults(card),time=spellCastingTime(card);
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
  if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
  if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
+ if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
  const active=rows.find(r=>r.concentration);
  if(rules.concentration&&active)return "Concentrazione già occupata da "+active.name+". Terminala prima di lanciare questo incantesimo.";
- return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
 
 }
 export function activateSpell(attrs,card,options={}){
@@ -146,12 +149,13 @@ export function activateSpell(attrs,card,options={}){
  if(blocked)throw Error(blocked);
  const rows=activeEffects(attrs);
  const time=spellCastingTime(card);
- const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
  if(level>0){
   const slots=availableSpellSlots(attrs,level);
   // A special casting is a deliberate action in advanced controls, not an
   // automatically inferred entitlement or a normal per-cast confirmation.
-  if(options.slot==="free"&&options.specialCast===true){}else{
+  if(options.arcanum)Object.assign(patch,castArcanum(attrs,card,level,options.sourceRefs));
+  else if(options.slot==="free"&&options.specialCast===true){}else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
@@ -169,7 +173,7 @@ export function addCondition(attrs,options){
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
  const patch={effetti_attivi:appendEffect(isIncapacitating(row.name)?rows.filter(r=>!r.concentration):rows,row)};
- if(isIncapacitating(row.name)&&readStarryState(attrs))patch.trasformazione_attiva=null;
+ if(isIncapacitating(row.name)){if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs));}
  return patch;
 }
 export function endEffect(attrs,id){
@@ -177,7 +181,7 @@ export function endEffect(attrs,id){
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id)};
 }
 export function nextRound(attrs){
- const patch={...advanceTurn(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
+ const patch={...advanceTurn(attrs),...classRoundPatch(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
  const starry=readStarryState(attrs);
  if(starry)patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return patch;

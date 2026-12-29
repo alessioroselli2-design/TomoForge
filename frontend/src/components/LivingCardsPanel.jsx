@@ -1,3 +1,4 @@
+import {arcanumFeature} from "@/lib/classFeatures";
 import React from "react";
 import { BookOpen, Sparkles, Hourglass, Shield, X, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -49,8 +50,8 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
   setSelected(card);setShowCard(false);setForm(blank);
  };
  const apply=(fn,success)=>{if(disabled||error)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);if(success)toast.success(success);return true;}catch(e){toast.error(e.message);return false;}};
- const cast=(special=false)=>{
-  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
+ const cast=(special=false,arcanum=false)=>{
+  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,arcanum,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
    chooseView("effects");
   }
  };
@@ -60,12 +61,14 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
  const counters=gameSlots(attributes);
  const blocked=disabled||Boolean(error);
  const time=spellCastingTime(selected);
- let castingBlock="",specialBlock="",turn=null;
+ const arcanum=arcanumFeature(attributes,level,sourceRefs);
+ let castingBlock="",specialBlock="",arcBlock="",turn=null;
  try{
   turn=turnState(attributes);
   castingBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside});
   specialBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside,slot:"free",specialCast:true});
- }catch(e){castingBlock=specialBlock=e.message;}
+  if(arcanum)arcBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside,arcanum:true});
+ }catch(e){castingBlock=specialBlock=arcBlock=e.message;}
 
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
   <button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);chooseView("effects");}} className="w-full flex items-center gap-3 p-4 text-left">
@@ -74,7 +77,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
   {open&&<div className="space-y-4 border-t border-gold-deep/30 p-3 sm:p-4">
    {error&&<p role="alert" className="text-sm text-crimson">{error}</p>}
    <div className="grid grid-cols-2 gap-2"><Button type="button" variant={view==="effects"?"default":"outline"} onClick={()=>chooseView("effects")} className="min-h-11 whitespace-normal">EFFETTI ATTIVI</Button><Button type="button" variant={view==="spells"?"default":"outline"} onClick={()=>chooseView("spells")} className="min-h-11 whitespace-normal"><BookOpen className="w-4 h-4 mr-1"/> GRIMORIO</Button></div>
-   {turn&&<p className="text-xs text-muted-foreground">Turno {turn.round} · {Object.entries(ACTION_LABELS).map(([k,label])=>label+": "+(turn[k]?"usata":"libera")).join(" · ")}</p>}
+   {turn&&<p className="text-xs text-muted-foreground">Turno {turn.round} · {Object.entries(ACTION_LABELS).map(([k,label])=>label+": "+(turn[k]&&!(k==="action"&&turn.extraAction)?"usata":"libera")).join(" · ")}</p>}
    {view==="effects"&&<>
     {concentration&&<div className="border border-gold-deep/50 p-3 text-sm text-gold"><Sparkles className="inline w-4 h-4 mr-1"/> Concentrazione: <strong>{concentration.name}</strong></div>}
     {!effects.length&&!error&&<p className="text-sm text-muted-foreground">Nessun effetto attivo.</p>}
@@ -88,7 +91,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
    {view==="spells"&&<div className="space-y-2 border border-gold-deep/40 p-3" data-testid="grimoire-slots">
     <h4 className="font-heading text-gold">Slot disponibili</h4>
     {counters.length?<div className="flex flex-wrap gap-2">{counters.map(r=><div key={r.index} className="min-w-[66px] flex-1 border border-gold-deep/30 p-2 text-center"><span className="block text-xs text-muted-foreground">Liv. {r.level}</span><strong className="text-lg text-gold tabular-nums">{r.total-r.used}/{r.total}</strong></div>)}</div>:<p className="text-sm text-muted-foreground">Nessuno slot configurato.</p>}
-    {counters.length>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Correggi slot e recupero</summary><div className="mt-2 space-y-2">{counters.map(r=><div key={r.index} className="flex flex-wrap items-center justify-between gap-2 border border-border p-2"><span className="text-sm">Liv. {r.level}</span><select aria-label={"Recupero slot livello "+r.level} className="bg-input border border-border p-2 text-sm" disabled={blocked} value={r.recovery} onChange={e=>apply(a=>changeSlot(a,r.index,e.target.value))}><option value="lungo">Riposo lungo</option><option value="breve">Riposo breve o lungo</option><option value="manuale">Manuale</option></select><div className="flex items-center gap-2"><Button type="button" size="sm" variant="outline" aria-label={"Usa slot livello "+r.level} disabled={blocked||r.used===r.total} onClick={()=>apply(a=>changeSlot(a,r.index,1))}>−</Button><span>{r.total-r.used}/{r.total}</span><Button type="button" size="sm" variant="outline" aria-label={"Recupera slot livello "+r.level} disabled={blocked||!r.used} onClick={()=>apply(a=>changeSlot(a,r.index,-1))}>+</Button></div></div>)}</div></details>}
+    {counters.length>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Correggi slot e recupero</summary><div className="mt-2 space-y-2">{counters.map(r=><div key={r.index} className="flex flex-wrap items-center justify-between gap-2 border border-border p-2"><span className="text-sm">Liv. {r.level}</span><select aria-label={"Recupero slot livello "+r.level} className="bg-input border border-border p-2 text-sm" disabled={blocked||attributes.slot_incantesimi?.[r.index]?.origine==="tf:sorcery"} value={r.recovery} onChange={e=>apply(a=>changeSlot(a,r.index,e.target.value))}><option value="lungo">Riposo lungo</option><option value="breve">Riposo breve o lungo</option><option value="manuale">Manuale</option></select><div className="flex items-center gap-2"><Button type="button" size="sm" variant="outline" aria-label={"Usa slot livello "+r.level} disabled={blocked||r.used===r.total} onClick={()=>apply(a=>changeSlot(a,r.index,1))}>−</Button><span>{r.total-r.used}/{r.total}</span><Button type="button" size="sm" variant="outline" aria-label={"Recupera slot livello "+r.level} disabled={blocked||!r.used} onClick={()=>apply(a=>changeSlot(a,r.index,-1))}>+</Button></div></div>)}</div></details>}
    </div>}
    {view==="spells"&&!selected&&<>
     <label className="block text-sm text-gold">Cerca una carta<input aria-label="Cerca incantesimi" className={field} value={search} onChange={e=>{setSearch(e.target.value);setLimit(12);}} placeholder="Nome incantesimo"/></label>
@@ -111,11 +114,11 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
      {rules.concentration&&concentration&&<Button type="button" variant="outline" disabled={blocked} onClick={()=>apply(a=>endEffect(a,concentration.id),"Concentrazione terminata")}>TERMINA CONCENTRAZIONE</Button>}
      {turn&&castingBlock&&!rules.concentration&&time.kind!=="reaction"&&turn[time.kind]&&<p className="text-xs text-muted-foreground">Attendi il tuo turno successivo.</p>}
 
-     {level>0&&!slots.length&&<p className="text-sm text-amber-200">Nessuno slot disponibile.</p>}
+     {level>0&&!slots.length&&!arcanum&&<p className="text-sm text-amber-200">Nessuno slot disponibile.</p>}
      {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.</p>}
 
      <details><summary className="cursor-pointer text-sm text-muted-foreground">Nota (facoltativa)</summary><input className={field} maxLength={300} disabled={blocked} value={form.note} onChange={e=>patchForm({note:e.target.value})} placeholder="Bersaglio o promemoria"/></details>
-     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>LANCIA INCANTESIMO</Button>
+     {arcanum?<><Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(arcBlock)} onClick={()=>cast(false,true)}>LANCIA ARCANUM MISTICO</Button>{arcBlock&&<p className="text-sm text-amber-200">{arcBlock}</p>}</>:<Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>LANCIA INCANTESIMO</Button>}
      {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked||Boolean(specialBlock)} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
     </>}
    </div>}

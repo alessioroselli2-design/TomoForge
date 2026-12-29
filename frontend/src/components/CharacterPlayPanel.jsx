@@ -1,3 +1,5 @@
+import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
+import {managedClassResource,classFeatures,matchesFeature} from "@/lib/classFeatures";
 import React from "react";
 import {useNavigate,useLocation} from "react-router-dom";
 import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift } from "lucide-react";
@@ -34,10 +36,10 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const hp=gameVitals(attributes);
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
- const resources=gameResources(attributes).filter(r=>!managedShape||!isWildShapeResource(r.name));
+ const resources=gameResources(attributes).filter(r=>(!managedShape||!isWildShapeResource(r.name))&&!managedClassResource(attributes,r,sourceRefs));
  const validAmount=gameNumber(amount)!==null;
  const apply=fn=>{try{onChange(fn(attributes));}catch(e){toast.error(e.message);}};
- const add=()=>{try{if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
+ const add=()=>{try{if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
  const controlsDisabled=busy||conflict;
  return <section data-testid="character-play" className="no-print mt-6 space-y-4 border border-gold-deep/65 bg-card/85 p-4 sm:p-6">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-label tracking-widest text-[10px] text-gold">MODALITÀ GIOCO</p><h2 className="font-heading text-2xl text-gold">Il tuo personaggio in sessione</h2></div><Swords className="w-7 h-7 text-gold" aria-hidden="true"/></div>
@@ -67,6 +69,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    </div><p className="text-xs text-muted-foreground">I PF temporanei vengono sostituiti, non sommati.</p>
   </div>
   <TurnActionsPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+  <ClassFeaturesPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   <LivingCardsPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
@@ -88,7 +91,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Riposi</h3>
    <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("breve")}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("lungo")}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
-   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>{const pool=managedShape?sharedWildShape(a):null;const unified=pool?.merged?adjustWildShape(a):{};return {...unified,...restGame({...a,...unified},confirmRest)};});setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
+   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>{const pool=managedShape?sharedWildShape(a):null;const unified=pool?.merged?adjustWildShape(a):{};return {...unified,...restGame({...a,...unified},confirmRest,sourceRefs)};});setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
    <p className="text-xs text-muted-foreground">Le risorse speciali, i dadi vita e i recuperi parziali vanno gestiti secondo le regole del personaggio. Non vengono calcolati automaticamente.</p>
   </section>
   <div className="border-t border-gold-deep/40 pt-4 space-y-2">

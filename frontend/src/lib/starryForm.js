@@ -1,3 +1,4 @@
+import {classState} from "./classFeatures";
 import {gameNumber,gameResources,gameVitals} from "./characterPlay";
 import {reconcileWildShape} from "./wildShapeResource";
 import {consumeTurnAction} from "./turnActions";
@@ -39,6 +40,7 @@ export function activateStarryForm(attrs,variant,sourceRefs=[]){
  if(!eligibility.ok)throw Error(eligibility.reason);
  if(!Object.hasOwn(STARRY_VARIANTS,variant))throw Error("Scegli una costellazione.");
  const rows=activeEffects(attrs);
+ if(classState(attrs).active.wild)throw Error("Termina prima la Forma Selvatica.");
  if(readStarryState(attrs))throw Error("La Forma Siderale è già attiva.");
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name))||gameVitals(attrs).current===0)throw Error("Il personaggio è incapacitato o a 0 PF.");
  const pool=sharedWildShape(attrs);

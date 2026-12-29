@@ -6,7 +6,7 @@ const empty=round=>({version:1,round,action:false,bonus:false,reaction:false,bon
 export function turnState(attrs={}){
  const row=attrs.turno_gioco;
  if(row==null)return empty(1);
- if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
+ if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus)||["extraAction","surgeUsed","extraActionNoMagic"].some(k=>row[k]!==undefined&&typeof row[k]!=="boolean")||(row.extraAction&&!row.surgeUsed))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
  return row;
 }
 export function gameRuleset(attrs={},sourceRefs=[]){
@@ -21,7 +21,8 @@ export function gameRuleset(attrs={},sourceRefs=[]){
 export function actionBlock(attrs,kind,{spell=false,cantrip=false,spendsSlot=false,reactionOutside=false,ruleset="2014"}={}){
  if(!kinds.includes(kind))return "Tempo di lancio non riconosciuto.";
  const turn=turnState(attrs);
- if(turn[kind])return ACTION_LABELS[kind]+" già utilizzata in questo turno.";
+ if(turn[kind]&&!(kind==="action"&&turn.extraAction))return ACTION_LABELS[kind]+" già utilizzata in questo turno.";
+ if(kind==="action"&&turn.action&&turn.extraActionNoMagic&&spell)return "L’azione aggiuntiva non può essere un’azione Magica (2024).";
  if(!spell||(kind==="reaction"&&reactionOutside))return "";
  if(ruleset==="2024"){
   if(spendsSlot&&turn.slotSpell)return "Hai già consumato uno slot per un incantesimo in questo turno (regole 2024).";
@@ -36,6 +37,7 @@ export function consumeTurnAction(attrs,kind,options={}){
  if(block)throw Error(block);
  const current=turnState(attrs);
  const row={...current,[kind]:true};
+ if(kind==="action"&&current.action&&current.extraAction)row.extraAction=false;
  if(options.spell&&!(kind==="reaction"&&options.reactionOutside)){
   if(kind==="bonus")row.bonusSpell=true;
   else if(!(kind==="action"&&options.cantrip))row.otherSpell=true;
@@ -51,4 +53,9 @@ export function advanceTurn(attrs){
 export function resetTurnAfterRest(attrs){
  // A rest begins a new period of play; do not overwrite malformed legacy data.
  return attrs.turno_gioco==null?{}:{turno_gioco:empty(turnState(attrs).round)};
+}
+
+export function grantExtraAction(attrs,noMagic=false){
+ const t=turnState(attrs);if(t.surgeUsed)throw Error("Azione Impetuosa già utilizzata nel turno.");
+ return {turno_gioco:{...t,surgeUsed:true,extraAction:true,extraActionNoMagic:Boolean(noMagic)}};
 }

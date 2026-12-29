@@ -1,3 +1,4 @@
+import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources} from "./classFeatures";
 import {resetTurnAfterRest} from "./turnActions";
 import {validTransformation} from "./transformationState";
 // Gameplay changes are explicit and use the existing character attributes.
@@ -21,13 +22,14 @@ export function changeVitals(attrs,kind,amount){
  const withVitals=patch=>{
   if(patch.pf_attuali!=="0"&&hp.current!==0)return patch;
   if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
+  Object.assign(patch,classIncapacityPatch(attrs));
   const rows=attrs.effetti_attivi;
   if(Array.isArray(rows)&&rows.every(r=>r&&typeof r.concentration==="boolean"&&typeof r.id==="string")&&rows.some(r=>r.concentration))patch.effetti_attivi=rows.filter(r=>!r.concentration);
   return patch;
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  return withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)});
+  return {...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -46,7 +48,7 @@ export function changeSlot(attrs,index,change){
  return {slot_incantesimi:attrs.slot_incantesimi.map((s,i)=>i!==index?s:{...s,...(typeof change==="number"?{usati:Math.min(row.total,Math.max(0,row.used+change))}:{recupero:recoverType(change)})})};
 }
 export function gameResources(attrs={}){
- return (Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).map((r,index)=>({r,index})).filter(({r})=>r&&typeof r==="object"&&String(r.nome||"").trim()&&gameNumber(r.totale,99)>0).map(({r,index})=>({index,id:String(r.id||index),name:String(r.nome),total:gameNumber(r.totale,99),used:Math.min(gameNumber(r.totale,99),gameNumber(r.usati,99)??0),recovery:recoverType(r.recupero)}));
+ return (Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).map((r,index)=>({r,index})).filter(({r})=>r&&typeof r==="object"&&String(r.nome||"").trim()&&gameNumber(r.totale,100)>0).map(({r,index})=>({index,id:String(r.id||index),name:String(r.nome),total:gameNumber(r.totale,100),used:Math.min(gameNumber(r.totale,100),gameNumber(r.usati,100)??0),recovery:recoverType(r.recupero)}));
 }
 export function addGameResource(attrs,{id,name,total,recovery}){
  const n=gameNumber(total,99),title=String(name||"").trim().slice(0,80);
@@ -63,10 +65,12 @@ export function changeResource(attrs,index,delta){
 export function removeGameResource(attrs,index){
  return {risorse_gioco:(Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).filter((_,i)=>i!==index)};
 }
-export function restGame(attrs,rest){
+export function restGame(attrs,rest,sourceRefs=[]){
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
- const patch=resetTurnAfterRest(attrs);
+ const normalized=normalizeClassResources(attrs,sourceRefs);
+ attrs={...attrs,...normalized};
+ const patch={...normalized,...resetTurnAfterRest(attrs)};
  const hp=gameVitals(attrs);
  if(rest==="lungo"){
   if(hp.max!==null&&hp.max>0)patch.pf_attuali=String(hp.max);
@@ -79,6 +83,7 @@ export function restGame(attrs,rest){
  // Either rest outlasts the ten-minute transformation. No other effects are
  // ended automatically: their durations and rest rules can be different.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
+ Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
  return patch;
 }
 
