@@ -4,6 +4,8 @@
 import {normalizeRuleName as norm,isIncapacitating} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState,grantExtraAction} from "./turnActions";
 import {resolveWildForm,activeWildForm} from "./wildShapeRules";
+import {importedFeature,canUseMartialArts} from "./classPlayCatalog";
+import {attackLedger,eligibleSneak,eligibleSmite,smitePatch} from "./combatActions";
 import {isWildShapeResource} from "./wildShapeResource";
 
 const names={
@@ -171,14 +173,19 @@ function alterSlot(a,index,delta){
 }
 const heal=(a,n)=>{const wild=activeWildForm(a);if(wild){if(wild.hp>=wild.form.hp)throw Error("I PF sono già al massimo.");const s=classState(a);return statePatch({...s,active:{...s.active,wild:{...wild,hp:Math.min(wild.form.hp,wild.hp+n)}}});}const max=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??max;if(!max||current===null)throw Error("Imposta prima i PF massimi.");if(current>=max)throw Error("I PF sono già al massimo.");return {pf_attuali:String(Math.min(max,current+n))};};
 const shortText=v=>String(v??"").trim().slice(0,100);
-export function featureBlock(a,f,refs=[]){
+export function featureBlock(a,f,refs=[],catalog=null){
  try{
   if(classIncapacitated(a))return "Personaggio incapacitato o a 0 PF.";
   const s=classState(a),t=turnState(a),c=classContext(a,refs);
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
-  if(["sneak","smite","items"].includes(f.mode))return "Automazione in attesa dei dati verificati di attacco, equipaggiamento o infusione. Nessun utilizzo verrà consumato.";
-  if(f.mode==="martial"&&c.edition==="2014"&&!t.unarmedAttack)return "Registra prima un attacco senz’armi nel turno; le armi da monaco non sono ancora collegate ai dati verificati.";
+  if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";
+  if(["sneak","smite"].includes(f.mode)||f.mode==="martial"&&c.edition==="2014"){
+   if(c.edition!=="2014"||!importedFeature(catalog,c,f.label))return "Automazione in attesa dei dati verificati del manuale.";
+   if(f.mode==="sneak"&&!eligibleSneak(a))return "Nessun colpo idoneo registrato: registra l’attacco nel turno.";
+   if(f.mode==="smite"&&!eligibleSmite(a).length)return "Nessun colpo con arma in mischia disponibile.";
+   if(f.mode==="martial"&&(!canUseMartialArts(a,null,"melee",catalog)||!attackLedger(a).some(r=>r.monkWeapon)))return "Serve un attacco senz’armi o con arma da monaco; senza armatura e scudo.";
+  }
   if(f.mode==="hunter-mark"&&Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.concentration))return "Termina prima la concentrazione attiva.";
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
   if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
@@ -193,7 +200,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  const c=classContext(a,refs),f=classFeatures(a,refs).find(r=>r.id===id);
  if(!c||!f)throw Error("Privilegio non disponibile.");
  const s=classState(a),t=turnState(a),l=c.level,mode=f.mode;
- const blocked=featureBlock(a,f,refs);if(blocked)throw Error(blocked);
+ const blocked=featureBlock(a,f,refs,input.catalog);if(blocked)throw Error(blocked);
  let patch={},next={...s},cost=1;
  const pool=isResource(f)?featurePool(a,f):null;
  if(f.action)Object.assign(patch,consumeTurnAction(a,f.action,mode==="hunter-mark"?{spell:true,ruleset:c.edition}:{}));
@@ -212,7 +219,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(!f.choices.includes(input.choice))throw Error("Scegli un'opzione.");
   if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"&&!t.attackAction)throw Error("Prima registra l’azione Attacco nel turno.");
  }else if(mode==="martial"){
-  if(c.edition==="2014"&&!t.unarmedAttack)throw Error("Registra prima un attacco senz’armi.");
+  if(c.edition==="2014"&&!attackLedger(a).some(r=>r.monkWeapon))throw Error("Registra prima un attacco con arma da monaco o senz’armi.");
  }else if(mode==="hunter-mark"){
   const rows=a.effetti_attivi??[];
   if(!Array.isArray(rows)||rows.length>=50||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean"||r.concentration))throw Error("Effetti o concentrazione non disponibili.");
@@ -223,6 +230,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  }else if(mode==="smite"||mode==="awareness"){
   const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total);
   if(!slot)throw Error("Scegli uno slot disponibile.");
+  if(mode==="smite")Object.assign(patch,smitePatch(a,input.attack??eligibleSmite(a)[0]?.index));
   Object.assign(patch,alterSlot(a,slot.i,1));
   if(mode==="awareness")next.active={...s.active,awareness:{name:f.label,rounds:slot.level*10}};
  }else if(mode==="sorcery"){
@@ -277,3 +285,4 @@ export function castArcanum(a,card,level,refs=[]){
  const blocked=arcanumBlock(a,card,level,refs);if(blocked)throw Error(blocked);
  const f=arcanumFeature(a,level,refs),s=classState(a);return {...adjustClassPool(a,f,1),...statePatch({...s,items:{...s.items,[f.id]:[shortText(card.name)]}})};
 }
+

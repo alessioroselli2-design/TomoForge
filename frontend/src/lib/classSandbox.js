@@ -1,0 +1,33 @@
+import {withClassSlots,CLASS_NAMES} from "./classFeatures";
+import {normalizeRuleName as norm} from "./transformationState";
+export const DEMO_CLASSES=CLASS_NAMES;
+const weapons={
+ Barbaro:["Ascia Bipenne","Ascia da Battaglia"],Bardo:["Stocco","Pugnale"],Chierico:["Mazza"],Druido:["Bastone Ferrato"],Guerriero:["Spada Lunga","Arco Lungo"],Ladro:["Stocco","Arco Corto","Pugnale","Spada Lunga"],Mago:["Bastone Ferrato","Pugnale"],Monaco:["Bastone Ferrato","Spada Corta","Arco Corto","Ascia Bipenne"],Paladino:["Spada Lunga","Giavellotto","Arco Corto"],Ranger:["Arco Lungo","Spada Corta"],Stregone:["Pugnale"],Warlock:["Pugnale"],Artefice:["Pugnale","Balestra Leggera"]
+};
+const spells={Bardo:["Parola Guaritrice","Cura Ferite","Dissolvi Magie"],Chierico:["Guida","Benedizione","Cura Ferite","Dissolvi Magie"],Druido:["Guida","Cura Ferite","Parola Guaritrice","Dissolvi Magie"],Mago:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Paladino:["Cura Ferite","Benedizione","Dissolvi Magie"],Ranger:["Marchio Del Cacciatore","Cura Ferite"],Stregone:["Dardo Incantato","Scudo","Palla di Fuoco","Dissolvi Magie"],Warlock:["Deflagrazione Occulta","Sortilegio","Dissolvi Magie"],Artefice:["Guida","Cura Ferite","Dissolvi Magie"]};
+const hitDie={Barbaro:12,Guerriero:10,Paladino:10,Ranger:10,Mago:6,Stregone:6};
+export function sandboxCharacter(name="Ladro",level=5,subclass=""){
+ if(!DEMO_CLASSES.includes(name)||!Number.isInteger(level)||level<1||level>20)throw Error("Personaggio dimostrativo non valido.");
+ const die=hitDie[name]??8,max=die+2+(level-1)*(die/2+3);
+ return withClassSlots({classe:name,livello:level,sottoclasse:subclass,regolamento:"2014",for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:max,pf_attuali:Math.max(1,max-7),classe_armatura:13,equipaggiamento:[...(weapons[name]||[])],incantesimi:[...(spells[name]||[])]});
+}
+export function sandboxSpells(attrs,catalog){
+ const shortlist=new Set((spells[attrs.classe]||[]).map(norm));
+ const maxSlot=Math.max(0,...(attrs.slot_incantesimi||[]).map(r=>Number(r.livello)||0));
+ return (catalog?.spells||[]).filter(s=>shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
+}
+export const demoGuide={
+ Ladro:"Registra uno Stocco con esito «Colpito» e vantaggio: Attacco Furtivo si abilita. Provalo una seconda volta nello stesso turno, poi prova un colpo senza vantaggio né nemici vicini.",
+ Paladino:"Registra un colpo in mischia con la Spada Lunga, usa Punizione Divina e verifica che lo slot diminuisca. Un attacco a distanza non la abilita.",
+ Monaco:"Registra un attacco con il Bastone Ferrato o senz’armi: puoi usare Arti Marziali con l’azione bonus. Prova anche Raffica di Colpi e il recupero del Ki.",
+ Artefice:"Prova slot e Lampo di Genio (dal livello 7). Le infusioni non sono ancora completamente collegate al catalogo e restano bloccate.",
+ Druido:"Prova Forma Selvatica, Forma Siderale (Circolo delle Stelle), durata, PF e utilizzi condivisi.",
+ Guerriero:"Recupera Energie con un risultato del d10, poi usa un’azione e Azione Impetuosa. Verifica le risorse al riposo breve.",
+ Mago:"Lancia un incantesimo di prova dal grimorio e fai un riposo breve. Verifica Recupero Arcano.",
+ Warlock:"Lancia Sortilegio e controlla che gli slot del patto si recuperino al riposo breve.",
+ Stregone:"Converti punti stregoneria in uno slot, poi prova il recupero con il riposo lungo.",
+ Chierico:"Usa Incanalare Divinità e prova gli incantesimi con concentrazione.",
+ Bardo:"Usa Ispirazione Bardica e verifica il numero di utilizzi e il riposo.",
+ Barbaro:"Attiva Ira, subisci danni, avanza il turno e verifica la durata. Prova il riposo lungo.",
+ Ranger:"Lancia Marchio del Cacciatore e verifica la concentrazione e il consumo dello slot."
+};

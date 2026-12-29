@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { PremiumDialog } from "@/components/PremiumDialog";
 import { useI18n } from "@/lib/i18n";
+import {deploymentEnvironment} from "@/lib/deploymentEnvironment";
 import PrimaryNavigation, { isNavigationHub } from "@/components/PrimaryNavigation";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -84,6 +85,7 @@ export default function Navbar({ hidePrimaryNav = false } = {}) {
               <DropdownMenuItem data-testid="nav-campaigns" onClick={()=>navigate("/campagne")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold"><Compass className="w-4 h-4 mr-2"/> CAMPAGNE</DropdownMenuItem>
               <DropdownMenuItem data-testid="nav-dm" onClick={()=>navigate("/dungeon-master")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold">DUNGEON MASTER</DropdownMenuItem>
               <DropdownMenuItem data-testid="nav-gallery" onClick={()=>navigate("/galleria")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold">GALLERIA ARTWORK</DropdownMenuItem>
+              {deploymentEnvironment(window.location.hostname)==="preview"&&<DropdownMenuItem data-testid="nav-class-test" onClick={()=>navigate("/collaudo-personaggi")} className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-gold">COLLAUDO PERSONAGGI</DropdownMenuItem>}
               <DropdownMenuItem data-testid="nav-logout" onClick={doLogout}
                 className="font-label text-xs tracking-wide cursor-pointer focus:bg-secondary focus:text-crimson">
                 <LogOut className="w-4 h-4 mr-2" /> ESCI DAL TOMO
@@ -97,3 +99,4 @@ export default function Navbar({ hidePrimaryNav = false } = {}) {
     </>
   );
 }
+

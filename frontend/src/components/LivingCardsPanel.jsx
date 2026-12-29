@@ -25,7 +25,7 @@ function Duration({value,set,instant=false,disabled}){
   <label className="block text-sm text-gold">Nota (facoltativa)<input className={field} maxLength={300} disabled={disabled} value={value.note} onChange={e=>set({note:e.target.value})} placeholder="Bersaglio o promemoria"/></label>
  </div>;
 }
-export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChange}){
+export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChange,demoCards}){
  const [open,setOpen]=React.useState(false),[view,setView]=React.useState("effects");
  const [status,setStatus]=React.useState("idle"),[cards,setCards]=React.useState([]),[attempt,setAttempt]=React.useState(0);
  const [search,setSearch]=React.useState(""),[onlyKnown,setOnlyKnown]=React.useState(true),[limit,setLimit]=React.useState(12);
@@ -38,6 +38,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
  const concentration=effects.find(r=>r.concentration);
  React.useEffect(()=>{
   if(!open||view!=="spells")return;
+  if(demoCards!==undefined){setStatus("ready");return;}
   const controller=new AbortController();
   setStatus("loading");setCards([]);
   api.get("/cards",{params:{type:"spell"},timeout:15000,signal:controller.signal}).then(({data})=>{
@@ -45,7 +46,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
    if(!controller.signal.aborted){setCards(data.filter(c=>c?.type==="spell"&&typeof c.id==="string"&&typeof c.name==="string"));setStatus("ready");}
   }).catch(()=>{if(!controller.signal.aborted)setStatus("error");});
   return()=>controller.abort();
- },[open,view,attempt]);
+ },[open,view,attempt,demoCards]);
  const chooseCard=card=>{
   setSelected(card);setShowCard(false);setForm(blank);
  };
@@ -56,7 +57,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
   }
  };
  const add=()=>{if(apply(a=>addCondition(a,{...form,id:newId(),name:condition==="custom"?custom:condition}),"Condizione aggiunta"))chooseView("effects");};
- const visible=cards.filter(c=>(!onlyKnown||knownSpell(attributes,c))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const visible=(demoCards??cards).filter(c=>(!onlyKnown||knownSpell(attributes,c))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
  const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected);
  const counters=gameSlots(attributes);
  const blocked=disabled||Boolean(error);
@@ -104,7 +105,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
    {view==="spells"&&selected&&<div className="space-y-3">
     <Button type="button" variant="outline" size="sm" onClick={()=>setSelected(null)}>TORNA AL GRIMORIO</Button>
     <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{time.label&&<p className="text-sm mt-2">Lancio: {time.label}</p>}{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
-    <Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>
+    {demoCards===undefined&&<Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>}
     {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
     {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
      {level>0&&slots.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slots[0].level}.</p>}

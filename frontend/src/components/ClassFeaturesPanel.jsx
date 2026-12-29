@@ -5,31 +5,34 @@ import {toast} from "sonner";
 import {classContext,classFeatures,classState,featurePool,featureBlock,applyClassFeature,adjustClassPool,classEndActive,sustainRage,classSlotRows,removeClassItem} from "@/lib/classFeatures";
 import WildShapePicker,{FormStats} from "@/components/WildShapePicker";
 import {activeWildForm} from "@/lib/wildShapeRules";
+import {eligibleSmite,smiteDice,sneakDice} from "@/lib/combatActions";
 import {actionBlock,turnState} from "@/lib/turnActions";
 const field="w-full border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const button="w-full bg-gold text-obsidian";
 const recoveryLabel={breve:"Riposo breve o lungo",lungo:"Riposo lungo"};
 const labels={bonus:"Azione bonus",action:"Azione",reaction:"Reazione"};
-function Feature({f,attrs,refs,disabled,apply,context,state}){
+function Feature({f,attrs,refs,disabled,apply,context,state,catalog}){
  const [form,setForm]=React.useState({});
  const [open,setOpen]=React.useState(false);
  const [notice,setNotice]=React.useState("");
  const set=(key,value)=>setForm(old=>({...old,[key]:value}));
  let pool=null,error="";
  try{pool=featurePool(attrs,f);}catch(e){error=e.message;}
- let block=error||featureBlock(attrs,f,refs);
+ let block=error||featureBlock(attrs,f,refs,catalog);
  const activeId=f.mode==="rage"?"rage":f.mode==="wild"?"wild":f.mode==="awareness"?"awareness":null;
  const active=state.active[activeId];
  const slots=classSlotRows(attrs),available=slots.filter(r=>r.used<r.total);
  const items=state.items[f.id]||[];
+ let smites=[];try{if(f.mode==="smite")smites=eligibleSmite(attrs);}catch{}
  const sharedStarry=f.id==="wild-shape"&&context.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(context.sub);
- const simple=!f.mode||["rage","surge","once"].includes(f.mode)||f.mode==="martial";
+ const simple=!f.mode||["rage","surge","once","sneak"].includes(f.mode)||f.mode==="martial";
  const label=f.mode==="surge"?"OTTIENI AZIONE AGGIUNTIVA":f.mode==="once"?"REGISTRA":f.mode==="rage"?"ENTRA IN IRA":f.mode==="pact"?"":"USA "+f.label.toUpperCase();
+ const smiteDefault=()=>smites[0]?.index;
  const use=()=>{
-  const input={...form,slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
+  const input={...form,catalog,attack:form.attack??smiteDefault(),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
   if(apply(a=>applyClassFeature(a,f.id,input,refs))){
-   if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));setNotice("Danni radiosi aggiuntivi: "+Math.min(5,(slot?.level??1)+1)+"d8 (un d8 in più contro immondi o non morti).");}
-   else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+Math.ceil(context.level/2)+"d6.");
+   if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));const hit=smites.find(r=>r.index===Number(input.attack));setNotice("Danni radiosi aggiuntivi: "+smiteDice(hit,slot?.level??1)+"d8.");}
+   else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+sneakDice(attrs,context.level)+"d6.");
    else setNotice(f.label+": utilizzo registrato.");
    setOpen(false);setForm({});
   }
@@ -49,6 +52,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state}){
     {["heal-d10","lay"].includes(f.mode)&&<label className="block text-sm text-gold">{f.mode==="heal-d10"?"Risultato del d10":"Punti da spendere"}<input type="number" inputMode="numeric" min="1" max={f.mode==="heal-d10"?10:pool?.available??100} className={field} value={form.amount??""} onChange={e=>set("amount",e.target.value)}/></label>}
     {f.mode==="lay"&&<label className="block text-sm text-gold">Bersaglio<select className={field} value={form.target??"self"} onChange={e=>set("target",e.target.value)}><option value="self">Me stesso (aggiorna PF)</option><option value="ally">Alleato (cura al tavolo)</option></select></label>}
     {f.mode==="hunter-mark"&&<label className="block text-sm text-gold">Bersaglio<input className={field} maxLength={100} value={form.name??""} onChange={e=>set("name",e.target.value)}/></label>}
+    {f.mode==="smite"&&smites.length>1&&<label className="block text-sm text-gold">Colpo<select className={field} value={form.attack??smiteDefault()} onChange={e=>set("attack",e.target.value)}>{smites.map(r=><option key={r.index} value={r.index}>{r.weapon} · {r.outcome==="critical"?"Critico":"Colpito"}</option>)}</select></label>}
     {["smite","awareness"].includes(f.mode)&&selector}
     {attackNeeded&&<p className="text-xs text-amber-200">Registra prima l’azione Attacco nel turno.</p>}
     {f.mode==="sorcery"&&<><select aria-label="Conversione" className={field} value={form.direction??"slot"} onChange={e=>set("direction",e.target.value)}><option value="slot">Punti → slot</option><option value="points">Slot → punti</option></select>{(form.direction??"slot")==="points"?selector:<select aria-label="Livello dello slot da creare" className={field} value={form.level??"1"} onChange={e=>set("level",e.target.value)}>{[2,3,5,6,7].map((n,i)=><option key={i} value={i+1}>Livello {i+1} · {n} punti</option>)}</select>}</>}
@@ -61,7 +65,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state}){
   {pool&&!sharedStarry&&pool.total!==Infinity&&<details className="text-xs text-muted-foreground"><summary>Correggi utilizzi</summary><div className="mt-2 flex gap-2"><Button type="button" size="sm" variant="outline" disabled={disabled||pool.available===0} onClick={()=>apply(a=>adjustClassPool(a,f,1))}>−1</Button><Button type="button" size="sm" variant="outline" disabled={disabled||pool.used===0} onClick={()=>apply(a=>adjustClassPool(a,f,-1))}>+1</Button></div></details>}
  </div>;
 }
-export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange}){
+export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange,catalog}){
  const context=classContext(attributes,sourceRefs);
  if(!context)return attributes.classe?<p className="text-xs text-muted-foreground">Per automatizzare i privilegi serve una classe singola e un livello validi.</p>:null;
  let state,error="";
@@ -71,7 +75,7 @@ export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onCha
  return <section data-testid="class-features" className="space-y-3 border border-gold-deep/65 bg-card/80 p-3 sm:p-4">
   <h3 className="flex items-center gap-2 font-heading text-xl text-gold"><Sparkles className="w-5 h-5"/> Privilegi di {context.name}</h3>
   <p className="text-xs text-muted-foreground">Livello {context.level} · Regole {context.edition} · Si sbloccano con il livello.</p>
-  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?features.map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state}/>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
+  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?features.map(f=><Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog}/>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
   <p className="text-xs text-muted-foreground">I privilegi non ancora collegati a dati verificati non vengono attivati automaticamente. {context.edition==="2024"?"Le capacità aggiornate non ancora verificate non usano le regole 2014.":""}</p>
  </section>;
 }

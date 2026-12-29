@@ -1,5 +1,6 @@
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
-import {managedClassResource,classFeatures,matchesFeature} from "@/lib/classFeatures";
+import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
+import {managedClassResource,classFeatures,matchesFeature,classContext} from "@/lib/classFeatures";
 import React from "react";
 import {useNavigate,useLocation} from "react-router-dom";
 import { Heart, Shield, Moon, Sun, Plus, Minus, Save, Swords, Gift } from "lucide-react";
@@ -25,7 +26,7 @@ function Counter({label,used,total,onChange,disabled}){
   <button type="button" aria-label={"Recupera "+label} disabled={disabled||used===0} onClick={()=>onChange(-1)} className="h-10 w-10 shrink-0 border border-gold-deep/60 text-gold disabled:opacity-30"><Plus className="mx-auto w-4 h-4"/></button>
  </div>;
 }
-export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs}){
+export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
  const navigate=useNavigate(),location=useLocation();
  const [amount,setAmount]=React.useState("1");
  const [name,setName]=React.useState("");
@@ -34,6 +35,9 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [confirmRest,setConfirmRest]=React.useState(null);
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes);
+ const cls=classContext(attributes,sourceRefs);
+ const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&["rogue","paladin","monk"].includes(cls?.id)&&cls?.edition==="2014");
+ const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
  const resources=gameResources(attributes).filter(r=>(!managedShape||!isWildShapeResource(r.name))&&!managedClassResource(attributes,r,sourceRefs));
@@ -43,10 +47,10 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const controlsDisabled=busy||conflict;
  return <section data-testid="character-play" className="no-print mt-6 space-y-4 border border-gold-deep/65 bg-card/85 p-4 sm:p-6">
   <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-label tracking-widest text-[10px] text-gold">MODALITÀ GIOCO</p><h2 className="font-heading text-2xl text-gold">Il tuo personaggio in sessione</h2></div><Swords className="w-7 h-7 text-gold" aria-hidden="true"/></div>
-  <p className="text-sm text-muted-foreground">Usa i contatori durante il gioco e salva insieme tutte le modifiche. I valori massimi, la classe e le fonti della scheda non vengono cambiati.</p>
-  <CharacterEvolutionInbox key={"evolution:"+characterId} characterId={characterId} disabled={busy} onApplied={dynamic?.refresh} onOpenCard={id=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/carta/"+encodeURIComponent(id));}}/>
+  <p className="text-sm text-muted-foreground">{demo?"Prova le stesse funzioni di gioco della scheda reale. Nessuna modifica viene salvata.":"Usa i contatori durante il gioco e salva insieme tutte le modifiche. I valori massimi, la classe e le fonti della scheda non vengono cambiati."}</p>
+  {!demo&&<><CharacterEvolutionInbox key={"evolution:"+characterId} characterId={characterId} disabled={busy} onApplied={dynamic?.refresh} onOpenCard={id=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/carta/"+encodeURIComponent(id));}}/>
   <CharacterRewardInbox key={characterId} characterId={characterId} disabled={busy} onOpenCard={id=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/carta/"+encodeURIComponent(id));}}/>
-  <Button type="button" data-testid="receive-reward-character" variant="outline" className="w-full border-gold-deep/60 text-gold" disabled={busy} onClick={()=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/ricompense?from="+encodeURIComponent(location.pathname));}}><Gift className="w-4 h-4 mr-2"/> RICEVI TRAMITE LINK</Button>
+  <Button type="button" data-testid="receive-reward-character" variant="outline" className="w-full border-gold-deep/60 text-gold" disabled={busy} onClick={()=>{if(dirty&&!window.confirm("Ci sono modifiche non salvate. Uscire dalla scheda?"))return;navigate("/ricompense?from="+encodeURIComponent(location.pathname));}}><Gift className="w-4 h-4 mr-2"/> RICEVI TRAMITE LINK</Button></>}
   <div className="grid gap-3 sm:grid-cols-2">
    <div className="border border-border bg-obsidian/50 p-4">
     <h3 className="flex items-center gap-2 text-gold font-heading"><Heart className="w-5 h-5"/> {hp.form?"PF · "+hp.form:"Punti ferita"}</h3>
@@ -69,11 +73,12 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="text-xs text-muted-foreground">I PF temporanei vengono sostituiti, non sommati.</p>
   </div>
-  <TurnActionsPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-  <ClassFeaturesPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+  {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
+  <TurnActionsPanel catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+  <ClassFeaturesPanel catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
-  <LivingCardsPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-  <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
+  <LivingCardsPanel demoCards={demo?demoSpells:undefined} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+  {!demo&&<EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>}
   <details className="border-t border-border pt-4">
    <summary className="cursor-pointer font-heading text-gold">Risorse manuali{resources.length?" ("+resources.length+")":""}</summary>
    <div className="mt-3 space-y-3">
@@ -95,12 +100,13 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>{const pool=managedShape?sharedWildShape(a):null;const unified=pool?.merged?adjustWildShape(a):{};return {...unified,...restGame({...a,...unified},confirmRest,sourceRefs)};});setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
    <p className="text-xs text-muted-foreground">Le risorse speciali, i dadi vita e i recuperi parziali vanno gestiti secondo le regole del personaggio. Non vengono calcolati automaticamente.</p>
   </section>
-  <div className="border-t border-gold-deep/40 pt-4 space-y-2">
+  {!demo&&<div className="border-t border-gold-deep/40 pt-4 space-y-2">
    {conflict?<p role="alert" className="text-sm text-crimson">La versione salvata è cambiata. Ricarica la scheda prima di continuare: le modifiche locali non saranno sovrascritte automaticamente.</p>:<p role="status" className="text-sm text-gold">{busy?"Salvataggio…":dirty?"Modifiche della sessione da salvare":"Nessuna modifica in sospeso"}</p>}
    <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-save" disabled={controlsDisabled||!dirty} onClick={onSave} className="bg-gold text-obsidian"><Save className="w-4 h-4 mr-2"/> SALVA SESSIONE</Button>{dirty&&<Button type="button" variant="outline" disabled={busy} onClick={onDiscard}>ANNULLA MODIFICHE</Button>}{conflict&&<Button type="button" variant="outline" disabled={busy} onClick={onReload}>RICARICA SCHEDA</Button>}</div>
-  </div>
+  </div>}
  </section>;
 }
+
 
 
 

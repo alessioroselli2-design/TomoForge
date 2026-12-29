@@ -1,0 +1,57 @@
+// The imported 2014 class progressions establish unlock levels. Weapon facts
+// come from the user's verified equipment table; physical roll/target facts
+// are recorded once, not as player attestations of rule eligibility.
+import {turnState,consumeTurnAction} from "./turnActions";
+import {isIncapacitating} from "./transformationState";
+import {ownedWeapons,importedFeature,catalogClass,canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
+const classes=["rogue","paladin","monk"];
+const attackKinds=["melee","ranged"];
+const rollModes=["advantage","normal","disadvantage"];
+const outcomes=["miss","hit","critical"];
+const targetKinds=["other","fiend","undead"];
+export function attackLedger(a){
+ const entries=turnState(a).attacks??[];
+ if(!Array.isArray(entries)||entries.length>8||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"))throw Error("Attacchi del turno non riconosciuti.");
+ return entries;
+}
+export function attackCapacity(a,context,catalog){
+ if(context?.edition!=="2014"||!classes.includes(context.id)||!catalogClass(catalog,context))return 0;
+ return ["paladin","monk"].includes(context.id)&&importedFeature(catalog,context,"Attacco Extra")?2:1;
+}
+export function attackRemaining(a,context,catalog){
+ const turn=turnState(a),entries=attackLedger(a);
+ if(turn.action&&!turn.attackAction)return 0;
+ return Math.max(0,attackCapacity(a,context,catalog)-entries.length);
+}
+export function recordClassAttack(a,context,catalog,input){
+ if(String(a.pf_attuali)==="0"||a.effetti_attivi?.some?.(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Personaggio incapacitato o a 0 PF.");
+ if(!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
+ if(catalog?.edition!==context.edition)throw Error("Biblioteca delle armi non disponibile.");
+ const weapon=input.weaponId==="unarmed"?null:ownedWeapons(a,catalog,context).find(w=>w.id===input.weaponId);
+ if(input.weaponId!=="unarmed"&&!weapon)throw Error("Arma non presente nell’equipaggiamento e nel manuale.");
+ if(!attackKinds.includes(input.mode)||!rollModes.includes(input.roll)||!outcomes.includes(input.outcome)||!targetKinds.includes(input.target)||typeof input.nearbyEnemy!=="boolean")throw Error("Dati dell’attacco incompleti.");
+ if(input.mode==="melee"&&weapon&&!isWeaponMelee(weapon)||input.mode==="ranged"&&(!weapon||!isWeaponRanged(weapon)&&!weapon.thrown))throw Error("Modalità di attacco non prevista per questa arma.");
+ const turn=turnState(a);
+ const patch=turn.action?{turno_gioco:{...turn}}:consumeTurnAction(a,"action");
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:input.roll,outcome:input.outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,
+  finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
+ return {turno_gioco:{...patch.turno_gioco,attackAction:true,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
+}
+export function eligibleSneak(a){
+ return attackLedger(a).some(r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy));
+}
+export function eligibleSmite(a){
+ return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&r.meleeWeapon&&r.mode==="melee"&&!r.smite);
+}
+export function smitePatch(a,index){
+ const entries=attackLedger(a);
+ if(!eligibleSmite(a).some(r=>r.index===Number(index)))throw Error("Nessun colpo in mischia valido disponibile.");
+ return {turno_gioco:{...turnState(a),attacks:entries.map((r,i)=>i===Number(index)?{...r,smite:true}:r)}};
+}
+export function smiteDice(hit,slotLevel){
+ return (Math.min(5,slotLevel+1)+(["fiend","undead"].includes(hit.target)?1:0))*(hit.outcome==="critical"?2:1);
+}
+export function sneakDice(a,level){
+ const r=attackLedger(a).find(r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy));
+ return Math.ceil(level/2)*(r?.outcome==="critical"?2:1);
+}

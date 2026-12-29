@@ -18,6 +18,7 @@ from reference_library import (
 
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -289,6 +290,25 @@ async def read_only_wild_shape_options(
     }
 
 
+@router.get("/library/class-play-catalog")
+async def read_only_class_play_catalog(
+    response: Response,
+    edition: str = Query("2014", pattern="^(2014|2024)$"),
+    demo: bool = False,
+    user: User = Depends(get_current_user),
+    db: SupabaseDatabase = Depends(get_db),
+):
+    """Verified structured progressions and weapon properties, not PDF text."""
+    response.headers["Cache-Control"] = "private, no-store"
+    references = await private_reference_records(
+        user.user_id, db=db, reference_types={"class", "subclass", "weapon"} if demo else {"class", "weapon"},
+    )
+    spells = await private_reference_records(
+        user.user_id, db=db, reference_types={"spell"}, normalized_names=PLAY_SPELL_NAMES,
+    ) if demo else []
+    return class_play_catalog([*references, *spells], edition)
+
+
 @router.get("/library/{reference_id}")
 async def get_private_reference(reference_id: str, user: User = Depends(get_current_user), db: SupabaseDatabase = Depends(get_db)):
     record = await db.private_reference_records.find_one({"id": reference_id, "user_id": user.user_id})
@@ -437,5 +457,6 @@ async def review_private_reference(
     updated = await db.private_reference_records.find_one({"id": reference_id, "user_id": user.user_id})
     fallback = {**record, **update_fields}
     return {"ok": True, **await reference_review_details(updated or fallback, db=db)}
+
 
 
