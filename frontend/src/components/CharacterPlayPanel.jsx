@@ -7,6 +7,7 @@ import { gameVitals,gameNumber,gameResources,changeVitals,changeResource,addGame
 import { toast } from "sonner";
 import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
 import {isWildShapeResource} from "@/lib/wildShapeResource";
+import TurnActionsPanel from "@/components/TurnActionsPanel";
 import LivingCardsPanel from "@/components/LivingCardsPanel";
 import StarryFormPanel from "@/components/StarryFormPanel";
 import EquipmentPlayPanel from "@/components/EquipmentPlayPanel";
@@ -65,8 +66,9 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="text-xs text-muted-foreground">I PF temporanei vengono sostituiti, non sommati.</p>
   </div>
+  <TurnActionsPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
-  <LivingCardsPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange}/>
+  <LivingCardsPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   <details className="border-t border-border pt-4">
    <summary className="cursor-pointer font-heading text-gold">Risorse manuali{resources.length?" ("+resources.length+")":""}</summary>

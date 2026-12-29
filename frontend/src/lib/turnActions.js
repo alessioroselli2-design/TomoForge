@@ -1,0 +1,54 @@
+// One personal turn ledger shared by spells, manual actions and class powers.
+// Legacy character cards without this field start with all three actions free.
+const kinds=["action","bonus","reaction"];
+export const ACTION_LABELS={action:"Azione",bonus:"Azione bonus",reaction:"Reazione"};
+const empty=round=>({version:1,round,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false});
+export function turnState(attrs={}){
+ const row=attrs.turno_gioco;
+ if(row==null)return empty(1);
+ if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
+ return row;
+}
+export function gameRuleset(attrs={},sourceRefs=[]){
+ const explicit=String(attrs.regolamento||attrs.ruleset||"");
+ if(explicit.includes("2024"))return "2024";
+ if(explicit.includes("2014"))return "2014";
+ const years=new Set((Array.isArray(sourceRefs)?sourceRefs:[]).map(r=>String(r?.ruleset||"")).filter(y=>y==="2014"||y==="2024"));
+ return years.size===1&&years.has("2024")?"2024":"2014";
+}
+// A reaction outside the character's own turn uses the same reaction budget,
+// but does not participate in restrictions specific to the character's turn.
+export function actionBlock(attrs,kind,{spell=false,cantrip=false,spendsSlot=false,reactionOutside=false,ruleset="2014"}={}){
+ if(!kinds.includes(kind))return "Tempo di lancio non riconosciuto.";
+ const turn=turnState(attrs);
+ if(turn[kind])return ACTION_LABELS[kind]+" già utilizzata in questo turno.";
+ if(!spell||(kind==="reaction"&&reactionOutside))return "";
+ if(ruleset==="2024"){
+  if(spendsSlot&&turn.slotSpell)return "Hai già consumato uno slot per un incantesimo in questo turno (regole 2024).";
+ }else{
+  if(kind==="bonus"&&turn.otherSpell)return "Hai già lanciato un incantesimo incompatibile con un lancio come azione bonus (regole 2014).";
+  if(kind!=="bonus"&&turn.bonusSpell&&!(kind==="action"&&cantrip))return "Dopo un incantesimo come azione bonus puoi lanciare nel tuo turno solo un trucchetto con tempo di lancio di un’azione.";
+ }
+ return "";
+}
+export function consumeTurnAction(attrs,kind,options={}){
+ const block=actionBlock(attrs,kind,options);
+ if(block)throw Error(block);
+ const current=turnState(attrs);
+ const row={...current,[kind]:true};
+ if(options.spell&&!(kind==="reaction"&&options.reactionOutside)){
+  if(kind==="bonus")row.bonusSpell=true;
+  else if(!(kind==="action"&&options.cantrip))row.otherSpell=true;
+  if(options.spendsSlot)row.slotSpell=true;
+ }
+ return {turno_gioco:row};
+}
+export function advanceTurn(attrs){
+ const current=turnState(attrs);
+ if(current.round>=999999)throw Error("Limite dei turni raggiunto.");
+ return {turno_gioco:empty(current.round+1)};
+}
+export function resetTurnAfterRest(attrs){
+ // A rest begins a new period of play; do not overwrite malformed legacy data.
+ return attrs.turno_gioco==null?{}:{turno_gioco:empty(turnState(attrs).round)};
+}

@@ -1,5 +1,5 @@
-import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, activeEffects, spellDefaults, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
-const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,durata:"1 minuto",concentrazione:"Sì",...attributes}});
+import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, activeEffects, spellDefaults, spellCastingTime, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
+const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",...attributes}});
 const attrs={punti_ferita:20,pf_attuali:18,incantesimi:["Benedizione","Luce","Scudo"],slot_incantesimi:[{livello:1,totale:2,usati:1,recupero:"lungo",extra:true},{livello:2,totale:1,usati:0,recupero:"breve"},{livello:3,totale:1,usati:1},{totale:3},{livello:4,totale:3,usati:"?"}]};
 const options={id:"one",slot:"0",concentration:true,mode:"rounds",rounds:"3",note:"alleati"};
 test("recognizes explicit levels and only eligible slots",()=>{
@@ -17,14 +17,14 @@ test("cast consumes exactly one slot and creates active effect in the same patch
  expect(patch.effetti_attivi[0]).toMatchObject({name:"Benedizione",concentration:true,remaining_rounds:10,source_card_id:"card-Benedizione",note:"alleati"});
  expect(attrs.slot_incantesimi[0].usati).toBe(1);
  expect(patch.pf_attuali).toBeUndefined();
- expect(()=>activateSpell({...attrs,...patch},spell(),options)).toThrow(/slot/);
+ expect(()=>activateSpell({...attrs,...patch},spell(),options)).toThrow(/Concentrazione/);
 });
 test("higher-level slot is accepted, lower-level slot is rejected",()=>{
  expect(activateSpell(attrs,spell(),{...options,slot:"1"}).slot_incantesimi[1].usati).toBe(1);
  expect(()=>activateSpell(attrs,spell("Scudo","2"),options)).toThrow(/slot/);
 });
 test("instantaneous spells and cantrips respect card rules even with conflicting options",()=>{
- expect(activateSpell(attrs,spell("Luce","Trucchetto",{durata:"Istantanea",concentrazione:"No"}),options)).toEqual({});
+ expect(activateSpell(attrs,spell("Luce","Trucchetto",{durata:"Istantanea",concentrazione:"No"}),options)).toMatchObject({turno_gioco:{action:true}});
  expect(activateSpell(attrs,spell("Scudo","1",{durata:"Istantanea",concentrazione:"No"}),options)).not.toHaveProperty("effetti_attivi");
  expect(spellDefaults(spell("Luce","0",{durata:"Istantanea",concentrazione:"No"})).mode).toBe("instant");
  expect(activateSpell(attrs,spell(),{...options,mode:"instant",concentration:false}).effetti_attivi[0]).toMatchObject({concentration:true,remaining_rounds:10});
@@ -38,12 +38,18 @@ test("unlisted spells must be added once; exceptional casts remain separate",()=
  expect(knownSpell({incantesimi:[{reference_id:"ref"}]},{name:"Altro",reference_ids:["ref"]})).toBe(true);
  expect(knownSpell({incantesimi:[{nome:"Nuovo",preparato:false}]},spell("Nuovo"))).toBe(false);
 });
-test("concentration replacement is automatic and other effects survive",()=>{
+test("concentration blocks another concentration even after advancing; an explicit end is required",()=>{
  const first=activateSpell(attrs,spell(),options);
  const condition=addCondition({...attrs,...first},{id:"condition",name:"Prono",mode:"manual",note:""});
- const current={...attrs,...first,...condition};
- const next=activateSpell(current,spell("Scudo","1"),{...options,id:"two",slot:"1"});
+ let current={...attrs,...first,...condition};
+ current={...current,...nextRound(current)};
+ expect(()=>activateSpell(current,spell("Scudo","1"),{...options,id:"two",slot:"1"})).toThrow(/Concentrazione già occupata/);
+ const ended={...current,...endEffect(current,"one")};
+ const next=activateSpell(ended,spell("Scudo","1"),{...options,id:"two",slot:"1"});
  expect(next.effetti_attivi.map(e=>e.id)).toEqual(["condition","two"]);
+ const ordinary=activateSpell(current,spell("Scudo","1",{durata:"Istantanea",concentrazione:"No"}),{...options,id:"ordinary",slot:"1"});
+ expect(ordinary).not.toHaveProperty("effetti_attivi");
+ expect(current.effetti_attivi.find(r=>r.id==="one").concentration).toBe(true);
 });
 test("automatically parses localized durations and selects the lowest slot; incomplete fields do not spend a slot",()=>{
  expect(spellDefaults(spell("Benedizione","1",{durata:"Concentrazione, fino a 10 minuti",concentrazione:""}))).toMatchObject({concentration:true,mode:"rounds",rounds:100});
@@ -75,4 +81,40 @@ test("a character at zero HP or incapacitated cannot spend a slot",()=>{
  expect(()=>activateSpell({...attrs,pf_attuali:0},spell(),options)).toThrow(/0 PF/);
  const condition=addCondition(attrs,{id:"incap",name:"Incapacitato",mode:"manual",note:""});
  expect(()=>activateSpell({...attrs,...condition},spell(),options)).toThrow(/incapacitato/);
+});
+
+const quick=(name,level,time)=>spell(name,level,{tempo_lancio:time,durata:"Istantanea",concentrazione:"No"});
+test("the 2014 turn blocks two actions and a bonus spell alongside a leveled action spell in both orders",()=>{
+ const action=quick("Scudo",1,"1 azione"),bonus=quick("Benedizione",1,"1 azione bonus"),cantrip=quick("Luce",0,"1 azione");
+ let current={...attrs,...activateSpell(attrs,action,{id:"a"})};
+ expect(()=>activateSpell(current,cantrip,{id:"b"})).toThrow(/Azione già utilizzata/);
+ expect(()=>activateSpell(current,bonus,{id:"b"})).toThrow(/incompatibile/);
+ current={...attrs,...activateSpell(attrs,bonus,{id:"a"})};
+ expect(()=>activateSpell(current,action,{id:"b"})).toThrow(/solo un trucchetto/);
+ expect(activateSpell(current,cantrip,{id:"b"}).turno_gioco).toMatchObject({action:true,bonus:true});
+ expect(()=>activateSpell(current,bonus,{id:"b"})).toThrow(/Azione bonus già utilizzata/);
+ current={...attrs,...activateSpell(attrs,cantrip,{id:"a"})};
+ expect(activateSpell(current,bonus,{id:"b"}).turno_gioco).toMatchObject({action:true,bonus:true});
+});
+test("reaction on the character turn respects bonus spells; off-turn reaction remains possible and only once",()=>{
+ const bonus=quick("Benedizione",1,"1 azione bonus"),reaction=quick("Scudo",1,"1 reazione, quando vieni colpito");
+ const state={...attrs,...activateSpell(attrs,bonus,{id:"bonus"})};
+ expect(()=>activateSpell(state,reaction,{id:"r",reactionOutside:false})).toThrow(/solo un trucchetto/);
+ const used={...state,...activateSpell(state,reaction,{id:"r",reactionOutside:true})};
+ expect(used.turno_gioco.reaction).toBe(true);
+ expect(()=>activateSpell(used,reaction,{id:"r2",reactionOutside:true})).toThrow(/Reazione già utilizzata/);
+ expect(nextRound(used).turno_gioco).toMatchObject({round:2,action:false,bonus:false,reaction:false,bonusSpell:false});
+});
+test("2024 uses one slot per turn, but allows a free bonus spell after a slotted action",()=>{
+ const state={...attrs,regolamento:"2024"},action=quick("Scudo",1,"1 action"),bonus=quick("Benedizione",1,"1 bonus action");
+ const used={...state,...activateSpell(state,action,{id:"a"})};
+ expect(()=>activateSpell(used,bonus,{id:"b"})).toThrow(/già consumato uno slot/);
+ expect(activateSpell(used,bonus,{id:"b",slot:"free",specialCast:true}).turno_gioco.bonus).toBe(true);
+});
+test("casting times are derived from card fields, including translated data; invalid and long times do not spend a slot",()=>{
+ expect(spellCastingTime(quick("Scudo",1,"1 acción adicional")).kind).toBe("bonus");
+ expect(spellCastingTime({attributes:{casting_time:"1 reaction, when hit"}}).kind).toBe("reaction");
+ expect(spellCastingTime({attributes:{azione:"Azione aggiuntiva"}}).kind).toBe("bonus");
+ expect(()=>activateSpell(attrs,quick("Scudo",1,"10 minuti"),{id:"a"})).toThrow(/Lancio prolungato/);
+ expect(()=>activateSpell(attrs,quick("Scudo",1,""),{id:"a"})).toThrow(/Tempo di lancio/);
 });

@@ -1,3 +1,4 @@
+import {resetTurnAfterRest} from "./turnActions";
 import {validTransformation} from "./transformationState";
 // Gameplay changes are explicit and use the existing character attributes.
 export function gameNumber(value,max=9999){
@@ -17,7 +18,13 @@ export function changeVitals(attrs,kind,amount){
  if(n===null)throw Error("Inserisci un numero intero valido");
  if(kind==="temporary")return {pf_temporanei:String(n)};
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
- const withVitals=patch=>validTransformation(attrs.trasformazione_attiva)&&(patch.pf_attuali==="0"||hp.current===0)?{...patch,trasformazione_attiva:null}:patch;
+ const withVitals=patch=>{
+  if(patch.pf_attuali!=="0"&&hp.current!==0)return patch;
+  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
+  const rows=attrs.effetti_attivi;
+  if(Array.isArray(rows)&&rows.every(r=>r&&typeof r.concentration==="boolean"&&typeof r.id==="string")&&rows.some(r=>r.concentration))patch.effetti_attivi=rows.filter(r=>!r.concentration);
+  return patch;
+ };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
   return withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)});
@@ -59,7 +66,7 @@ export function removeGameResource(attrs,index){
 export function restGame(attrs,rest){
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
- const patch={};
+ const patch=resetTurnAfterRest(attrs);
  const hp=gameVitals(attrs);
  if(rest==="lungo"){
   if(hp.max!==null&&hp.max>0)patch.pf_attuali=String(hp.max);
@@ -74,4 +81,5 @@ export function restGame(attrs,rest){
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
  return patch;
 }
+
 

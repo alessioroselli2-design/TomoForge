@@ -4,14 +4,15 @@ import { Button } from "@/components/ui/button";
 import { CardFront } from "@/components/TradingCard";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { sessionEffects, cardSpellLevel, availableSpellSlots, knownSpell, prepareSpell, spellDefaults, spellCastBlock, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import { sessionEffects, cardSpellLevel, availableSpellSlots, knownSpell, prepareSpell, spellDefaults, spellCastingTime, spellCastBlock, activateSpell, addCondition, endEffect, nextRound } from "@/lib/characterLivingCards";
+import {ACTION_LABELS,turnState} from "@/lib/turnActions";
 import {gameSlots,changeSlot} from "@/lib/characterPlay";
 import { STARRY_VARIANTS, isStarryEffect } from "@/lib/transformationState";
 
 const conditions=["Accecato","Affascinato","Afferrato","Assordato","Avvelenato","Incapacitato","Incosciente","Invisibile","Paralizzato","Pietrificato","Prono","Spaventato","Stordito","Trattenuto"];
 const field="w-full min-h-11 bg-input border border-border px-3 py-2 text-base";
 const newId=()=>globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2);
-const blank={mode:"manual",rounds:"1",note:"",slot:"auto"};
+const blank={mode:"manual",rounds:"1",note:"",slot:"auto",reactionOutside:true};
 const levelLabel=l=>l===0?"Trucchetto":l===null?"Livello da verificare":"Livello "+l;
 function Duration({value,set,instant=false,disabled}){
  return <div className="space-y-2">
@@ -23,7 +24,7 @@ function Duration({value,set,instant=false,disabled}){
   <label className="block text-sm text-gold">Nota (facoltativa)<input className={field} maxLength={300} disabled={disabled} value={value.note} onChange={e=>set({note:e.target.value})} placeholder="Bersaglio o promemoria"/></label>
  </div>;
 }
-export default function LivingCardsPanel({attributes,disabled,onChange}){
+export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChange}){
  const [open,setOpen]=React.useState(false),[view,setView]=React.useState("effects");
  const [status,setStatus]=React.useState("idle"),[cards,setCards]=React.useState([]),[attempt,setAttempt]=React.useState(0);
  const [search,setSearch]=React.useState(""),[onlyKnown,setOnlyKnown]=React.useState(true),[limit,setLimit]=React.useState(12);
@@ -49,7 +50,7 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
  };
  const apply=(fn,success)=>{if(disabled||error)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);if(success)toast.success(success);return true;}catch(e){toast.error(e.message);return false;}};
  const cast=(special=false)=>{
-  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
+  if(apply(a=>activateSpell(a,selected,{...form,slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato")){
    chooseView("effects");
   }
  };
@@ -58,8 +59,14 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
  const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected);
  const counters=gameSlots(attributes);
  const blocked=disabled||Boolean(error);
- let castingBlock="";
- try{castingBlock=spellCastBlock(attributes);}catch(e){castingBlock=e.message;}
+ const time=spellCastingTime(selected);
+ let castingBlock="",specialBlock="",turn=null;
+ try{
+  turn=turnState(attributes);
+  castingBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside});
+  specialBlock=spellCastBlock(attributes,selected,{sourceRefs,reactionOutside:form.reactionOutside,slot:"free",specialCast:true});
+ }catch(e){castingBlock=specialBlock=e.message;}
+
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
   <button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);chooseView("effects");}} className="w-full flex items-center gap-3 p-4 text-left">
    <Sparkles className="w-6 h-6 shrink-0 text-gold"/><div className="min-w-0 flex-1"><h3 className="font-heading text-xl text-gold">Carte viventi</h3><p className="text-sm text-muted-foreground">{effects.length?effects.length+" effetti in gioco":"Lancia le carte del tuo grimorio"}</p></div><ChevronDown className={"w-5 h-5 text-gold shrink-0 "+(open?"rotate-180":"")}/>
@@ -67,6 +74,7 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
   {open&&<div className="space-y-4 border-t border-gold-deep/30 p-3 sm:p-4">
    {error&&<p role="alert" className="text-sm text-crimson">{error}</p>}
    <div className="grid grid-cols-2 gap-2"><Button type="button" variant={view==="effects"?"default":"outline"} onClick={()=>chooseView("effects")} className="min-h-11 whitespace-normal">EFFETTI ATTIVI</Button><Button type="button" variant={view==="spells"?"default":"outline"} onClick={()=>chooseView("spells")} className="min-h-11 whitespace-normal"><BookOpen className="w-4 h-4 mr-1"/> GRIMORIO</Button></div>
+   {turn&&<p className="text-xs text-muted-foreground">Turno {turn.round} · {Object.entries(ACTION_LABELS).map(([k,label])=>label+": "+(turn[k]?"usata":"libera")).join(" · ")}</p>}
    {view==="effects"&&<>
     {concentration&&<div className="border border-gold-deep/50 p-3 text-sm text-gold"><Sparkles className="inline w-4 h-4 mr-1"/> Concentrazione: <strong>{concentration.name}</strong></div>}
     {!effects.length&&!error&&<p className="text-sm text-muted-foreground">Nessun effetto attivo.</p>}
@@ -75,7 +83,7 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
      <p className="mt-2 text-sm"><Hourglass className="inline w-4 h-4 text-gold mr-1"/>{row.mode==="rounds"?row.remaining_rounds+" round rimanenti":"Termine manuale"}</p>
      {row.duration_label&&<p className="text-xs text-muted-foreground break-words">{row.duration_label}</p>}{row.note&&<p className="mt-1 text-sm break-words">{row.note}</p>}
     </article>)}
-    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={blocked||!effects.some(r=>r.mode==="rounds")} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button><Button type="button" variant="outline" disabled={blocked} onClick={()=>chooseView("condition")}>+ CONDIZIONE</Button></div>
+    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={blocked||!turn} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button><Button type="button" variant="outline" disabled={blocked} onClick={()=>chooseView("condition")}>+ CONDIZIONE</Button></div>
    </>}
    {view==="spells"&&<div className="space-y-2 border border-gold-deep/40 p-3" data-testid="grimoire-slots">
     <h4 className="font-heading text-gold">Slot disponibili</h4>
@@ -92,21 +100,26 @@ export default function LivingCardsPanel({attributes,disabled,onChange}){
    </>}
    {view==="spells"&&selected&&<div className="space-y-3">
     <Button type="button" variant="outline" size="sm" onClick={()=>setSelected(null)}>TORNA AL GRIMORIO</Button>
-    <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
+    <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{time.label&&<p className="text-sm mt-2">Lancio: {time.label}</p>}{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
     <Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>
     {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
     {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
      {level>0&&slots.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slots[0].level}.</p>}
      {level>0&&slots.length>1&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slots.length>1&&slots.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level} · {s.total-s.used} disponibili</option>)}</select></label>}
+     {time.kind==="reaction"&&<label className="block text-sm text-gold">Momento della reazione<select aria-label="Momento della reazione" className={field} disabled={blocked} value={form.reactionOutside?"outside":"own"} onChange={e=>patchForm({reactionOutside:e.target.value==="outside"})}><option value="outside">Nel turno di un altro personaggio</option><option value="own">Nel mio turno</option></select></label>}
      {castingBlock&&<p role="alert" className="text-sm text-amber-200">{castingBlock}</p>}
+     {rules.concentration&&concentration&&<Button type="button" variant="outline" disabled={blocked} onClick={()=>apply(a=>endEffect(a,concentration.id),"Concentrazione terminata")}>TERMINA CONCENTRAZIONE</Button>}
+     {turn&&castingBlock&&!rules.concentration&&time.kind!=="reaction"&&turn[time.kind]&&<p className="text-xs text-muted-foreground">Attendi il tuo turno successivo.</p>}
+
      {level>0&&!slots.length&&<p className="text-sm text-amber-200">Nessuno slot disponibile.</p>}
      {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.</p>}
-     {rules.concentration&&concentration&&<p className="text-sm text-amber-200">Questo lancio termina la concentrazione su {concentration.name}.</p>}
+
      <details><summary className="cursor-pointer text-sm text-muted-foreground">Nota (facoltativa)</summary><input className={field} maxLength={300} disabled={blocked} value={form.note} onChange={e=>patchForm({note:e.target.value})} placeholder="Bersaglio o promemoria"/></details>
-     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>{rules.concentration&&concentration?"LANCIA E SOSTITUISCI":"LANCIA INCANTESIMO"}</Button>
-     {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (rituale, tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked||Boolean(castingBlock)} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
+     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(castingBlock)||level>0&&!slots.length} onClick={()=>cast()}>LANCIA INCANTESIMO</Button>
+     {level>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Lancio speciale (tratto o oggetto)</summary><p className="text-xs text-muted-foreground my-2">Usa solo quando una regola ti consente di lanciare senza slot; gestisci tempi e utilizzi speciali al tavolo.</p><Button type="button" variant="outline" disabled={blocked||Boolean(specialBlock)} onClick={()=>cast(true)}>LANCIA SENZA SLOT</Button></details>}
     </>}
    </div>}
+   {view==="spells"&&<Button type="button" variant="outline" className="w-full" disabled={blocked||!turn} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>}
    {view==="condition"&&<div className="space-y-3">
     <label className="block text-sm text-gold">Condizione<select aria-label="Condizione" className={field} value={condition} onChange={e=>setCondition(e.target.value)} disabled={blocked}><option value="">Scegli condizione</option>{conditions.map(name=><option key={name}>{name}</option>)}<option value="custom">Effetto personalizzato</option></select></label>
     {condition==="custom"&&<label className="block text-sm text-gold">Nome effetto<input className={field} value={custom} disabled={blocked} maxLength={160} onChange={e=>setCustom(e.target.value)}/></label>}

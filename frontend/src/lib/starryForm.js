@@ -1,5 +1,6 @@
 import {gameNumber,gameResources,gameVitals} from "./characterPlay";
 import {reconcileWildShape} from "./wildShapeResource";
+import {consumeTurnAction} from "./turnActions";
 import {activeEffects} from "./characterLivingCards";
 import {STARRY_ID,STARRY_ROUNDS,STARRY_VARIANTS,normalizeRuleName,readStarryState,isIncapacitating} from "./transformationState";
 
@@ -42,13 +43,18 @@ export function activateStarryForm(attrs,variant,sourceRefs=[]){
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name))||gameVitals(attrs).current===0)throw Error("Il personaggio è incapacitato o a 0 PF.");
  const pool=sharedWildShape(attrs);
  if(pool.available<=0)throw Error("Non hai utilizzi di Forma Selvatica disponibili.");
- const patch={trasformazione_attiva:shapeRow(variant)};
+ const patch={...consumeTurnAction(attrs,"bonus"),trasformazione_attiva:shapeRow(variant)};
  if(!pool.unlimited){
   const list=pool.list;
   patch.risorse_gioco=pool.created?[...list,{id:"tf:wild-shape",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]:list.map((r,i)=>i===pool.row.index?{...r,usati:pool.used+1}:r);
  }
  readStarryState({...attrs,...patch});
  return patch;
+}
+export function useStarryArcher(attrs,sourceRefs=[]){
+ if(!starryEligibility(attrs,sourceRefs).ok||readStarryState(attrs)?.variant!=="archer")throw Error("Forma dell’Arciere non attiva.");
+ if(gameVitals(attrs).current===0||activeEffects(attrs).some(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Il personaggio è incapacitato o a 0 PF.");
+ return consumeTurnAction(attrs,"bonus");
 }
 export function switchStarryForm(attrs,variant,sourceRefs=[]){
  if(!starryEligibility(attrs,sourceRefs).ok||starryLevel(attrs)<10)throw Error("Il cambio di costellazione è disponibile dal livello 10.");

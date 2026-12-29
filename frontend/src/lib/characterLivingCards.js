@@ -1,4 +1,5 @@
 import { gameNumber, gameVitals } from "./characterPlay.js";
+import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
 import {STARRY_ID,isIncapacitating,readStarryState} from "./transformationState";
 
@@ -107,21 +108,45 @@ export function spellDefaults(card){
  if(/^(?:permanente|permanent|fino a (?:dissoluzione|che|quando)|finche|until|hasta que|speciale|special|especial)/.test(raw.replace(prefix,"")))return {duration,concentration,mode:"manual",rounds:null};
  return failure;
 }
-export function spellCastBlock(attrs){
+// Use only the labelled casting-time field. Reaction trigger text may follow
+// its timing, but must never be treated as an alternative action.
+export function spellCastingTime(card){
+ const a=card?.attributes||{};
+ const raw=[a.tempo_lancio,a.tempo_di_lancio,a.casting_time,a.azione,splitSpellDescription(card?.description||a.effetto||"").fields["tempo di lancio"]].find(present)||"";
+ const value=cleanRule(raw);
+ const boundary="(?:$|[\\s,;:.()—–-])";
+ const matches=pattern=>new RegExp("^(?:(?:1|una?|one)\\s+)?(?:"+pattern+")"+boundary).test(value);
+ if(matches("azione bonus|azione aggiuntiva|bonus action|accion adicional|accion bonus|accion extra"))return {kind:"bonus",label:raw};
+ if(matches("reazione|reaction|reaccion"))return {kind:"reaction",label:raw};
+ if(matches("azione magica|magic action|azione|action|accion magica|accion"))return {kind:"action",label:raw};
+ if(/^(?:\d+|un[oa]?|one)\s*(?:minut[oi]s?|minutes?|or[ae]|hours?|horas?|giorn[oi]|days?|dias?)/.test(value))return {kind:"long",label:raw};
+ return {kind:null,label:raw};
+}
+export function spellCastBlock(attrs,card=null,options={}){
  const hp=gameVitals(attrs);
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0))return "Il personaggio è a 0 PF.";
- if(activeEffects(attrs).some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
- return "";
+ const rows=activeEffects(attrs);
+ if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
+ if(!card)return "";
+ const level=cardSpellLevel(card),rules=spellDefaults(card),time=spellCastingTime(card);
+ if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
+ if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
+ if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
+ const active=rows.find(r=>r.concentration);
+ if(rules.concentration&&active)return "Concentrazione già occupata da "+active.name+". Terminala prima di lanciare questo incantesimo.";
+ return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+
 }
 export function activateSpell(attrs,card,options={}){
  const level=cardSpellLevel(card),rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
  if(!knownSpell(attrs,card))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
  if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
- const blocked=spellCastBlock(attrs);
+ const blocked=spellCastBlock(attrs,card,options);
  if(blocked)throw Error(blocked);
  const rows=activeEffects(attrs);
- const patch={};
+ const time=spellCastingTime(card);
+ const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
  if(level>0){
   const slots=availableSpellSlots(attrs,level);
   // A special casting is a deliberate action in advanced controls, not an
@@ -134,7 +159,7 @@ export function activateSpell(attrs,card,options={}){
  }
  if(rules.mode!=="instant"){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:options.note,duration_label:rules.duration});
-  patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
+  patch.effetti_attivi=appendEffect(rows,row);
  }
  return patch;
 }
@@ -143,7 +168,7 @@ export function addCondition(attrs,options){
  const row=makeEffect({...options,kind:"condition",concentration:false});
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
- const patch={effetti_attivi:appendEffect(rows,row)};
+ const patch={effetti_attivi:appendEffect(isIncapacitating(row.name)?rows.filter(r=>!r.concentration):rows,row)};
  if(isIncapacitating(row.name)&&readStarryState(attrs))patch.trasformazione_attiva=null;
  return patch;
 }
@@ -152,7 +177,7 @@ export function endEffect(attrs,id){
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id)};
 }
 export function nextRound(attrs){
- const patch={effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
+ const patch={...advanceTurn(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
  const starry=readStarryState(attrs);
  if(starry)patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return patch;

@@ -8,7 +8,7 @@ jest.mock("@/components/TradingCard",()=>({CardFront:({card})=><div>{card.name} 
 jest.mock("sonner",()=>({toast:{error:jest.fn(),success:jest.fn()}}));
 test("opens collection only on demand, shows the original card and stages a cast and countdown",async()=>{
  const attrs={incantesimi:["Luce stellare"],slot_incantesimi:[{livello:1,totale:2,usati:0}],pf_attuali:"12"};
- const card={type:"spell",id:"a",name:"Luce stellare",attributes:{livello:"1",durata:"1 round",concentrazione:"Sì"}};
+ const card={type:"spell",id:"a",name:"Luce stellare",attributes:{livello:"1",tempo_lancio:"1 azione",durata:"1 round",concentrazione:"Sì"}};
  api.get.mockResolvedValue({data:[card,{type:"item",id:"x",name:"Oggetto"}]});
  const updates=jest.fn();
  function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
@@ -36,3 +36,27 @@ test("opens collection only on demand, shows the original card and stages a cast
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
+test("an active concentration disables the launch until explicitly ended without spending a slot",async()=>{
+ const existing={id:"old",kind:"spell",name:"Benedizione",duration_label:"1 minuto",concentration:true,mode:"rounds",remaining_rounds:5,note:""};
+ const attrs={incantesimi:["Luce stellare"],slot_incantesimi:[{livello:1,totale:2,usati:0}],pf_attuali:"12",effetti_attivi:[existing]};
+ const card={type:"spell",id:"a",name:"Luce stellare",attributes:{livello:"1",tempo_lancio:"1 azione",durata:"1 round",concentrazione:"Sì"}};
+ api.get.mockResolvedValue({data:[card]});
+ const updates=jest.fn();
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const click=async title=>{const btn=button(title);expect(btn).toBeTruthy();await act(async()=>btn.click());};
+ try{
+  await act(async()=>root.render(<Harness/>));
+  await click("Carte viventi");await click("GRIMORIO");await click("Luce stellare");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  expect(host.textContent).toContain("Concentrazione già occupata da Benedizione");
+  await click("LANCIA INCANTESIMO");expect(updates).not.toHaveBeenCalled();
+  await click("TERMINA CONCENTRAZIONE");
+  expect(updates.mock.calls[0][0]).toEqual({effetti_attivi:[]});
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await click("LANCIA INCANTESIMO");
+  expect(updates.mock.calls[1][0].slot_incantesimi[0].usati).toBe(1);
+  expect(updates.mock.calls[1][0].turno_gioco.action).toBe(true);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

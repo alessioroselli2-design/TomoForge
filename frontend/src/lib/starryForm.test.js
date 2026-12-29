@@ -1,4 +1,4 @@
-import {activateStarryForm,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal} from "./starryForm";
+import {activateStarryForm,useStarryArcher,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal} from "./starryForm";
 import {activeEffects,sessionEffects,nextRound,endEffect,addCondition} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {STARRY_ID,readStarryState} from "./transformationState";
@@ -21,7 +21,7 @@ test("reuses a saved resource and does not recreate, reset or refund charges",()
  const attrs={...druid,risorse_gioco:[{id:"manual",nome:"Forma selvatica",totale:"2",usati:1,recupero:"breve"},{id:"other",nome:"Altra risorsa",totale:3,usati:1,recupero:"lungo"}]};
  const used=activate(attrs,"chalice");
  expect(used.risorse_gioco).toEqual([{...attrs.risorse_gioco[0],usati:2},attrs.risorse_gioco[1]]);
- const ended={...used,...endEffect(used,STARRY_ID)};
+ const ended={...used,...endEffect(used,STARRY_ID),...nextRound({...used,...endEffect(used,STARRY_ID)})};
  expect(ended.risorse_gioco[0].usati).toBe(2);
  expect(()=>activateStarryForm(ended,"dragon")).toThrow("Non hai utilizzi");
  expect(()=>sharedWildShape({...attrs,risorse_gioco:[...attrs.risorse_gioco,{nome:"Forma Siderale",totale:2,usati:0}]})).toThrow("incompatibili");
@@ -49,7 +49,7 @@ test("incapacitating conditions end the form, ordinary conditions do not and act
  const next=activate();
  const cond={id:"cond",name:"Stordito",mode:"manual",concentration:false,note:""};
  const patch=addCondition(next,cond);
- expect(patch.trasformazione_attiva).toBeNull();expect(patch.effetti_attivi[0]).toBe(spell);
+ expect(patch.trasformazione_attiva).toBeNull();expect(patch.effetti_attivi).toHaveLength(1);expect(patch.effetti_attivi[0].name).toBe("Stordito");
  expect(()=>activateStarryForm({...next,...patch},"archer")).toThrow("incapacitato");
  expect(addCondition(next,{...cond,name:"Prono"})).not.toHaveProperty("trasformazione_attiva");
 });
@@ -88,4 +88,14 @@ test("unifies the two screenshot counters without restoring spent charges or cha
  expect(activated.risorse_gioco[0].usati).toBe(2);
  expect(activated.risorse_gioco[1]).toEqual(other);
  expect(sharedWildShape({...attrs,risorse_gioco:[{...attrs.risorse_gioco[0],usati:1},...attrs.risorse_gioco.slice(1)]}).available).toBe(0);
+});
+
+test("Starry Form and subsequent archer attacks consume the same bonus action used by the rest of play",()=>{
+ const next=activate();
+ expect(next.turno_gioco.bonus).toBe(true);
+ expect(()=>useStarryArcher(next)).toThrow(/Azione bonus già utilizzata/);
+ expect(()=>activateStarryForm({...druid,turno_gioco:next.turno_gioco},"dragon")).toThrow(/Azione bonus già utilizzata/);
+ const advanced={...next,...nextRound(next)};
+ expect(useStarryArcher(advanced).turno_gioco.bonus).toBe(true);
+ expect(useStarryArcher(advanced)).not.toHaveProperty("risorse_gioco");
 });

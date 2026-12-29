@@ -187,7 +187,7 @@ describe("CharacterSheet printable layout", () => {
 
   it("casts prepared cards from the single grimoire with their saved duration and concentration, no redundant prompts",async()=>{
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",sottoclasse:"Circolo delle Stelle",incantesimi:["Dissolvi Magie","Incantesimo di prova"],slot_incantesimi:[{livello:3,totale:3,usati:0}],risorse_gioco:[{id:"old",nome:"Forma selvatica / forma siderale",totale:2,usati:0,recupero:"breve"},{id:"new",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]}};
-    const cards=[{id:"dispel",type:"spell",name:"Dissolvi Magie",attributes:{livello:3,durata:"Istantanea"}},{id:"timed",type:"spell",name:"Incantesimo di prova",attributes:{livello:3,durata:"Concentrazione, fino a 1 minuto"}}];
+    const cards=[{id:"dispel",type:"spell",name:"Dissolvi Magie",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Istantanea"}},{id:"timed",type:"spell",name:"Incantesimo di prova",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 minuto"}}];
     await renderSheet(character,{"/cards":cards});
     const living=container.querySelector('[data-testid="living-cards"]');
     const press=async (label,scope=living)=>{
@@ -209,6 +209,11 @@ describe("CharacterSheet printable layout", () => {
     expect(living.querySelector('[data-testid="grimoire-slots"]').textContent).toContain("2/3");
     await press("Incantesimo di provaLivello 3");
     expect(living.textContent).toContain("10 round");
+    const launch=[...living.querySelectorAll("button")].find(b=>b.textContent.trim()==="LANCIA INCANTESIMO");
+    expect(launch.disabled).toBe(true);
+    expect(living.textContent).toContain("Azione già utilizzata");
+    await press("AVANZA DI UN ROUND");
+    expect(launch.disabled).toBe(false);
     await press("LANCIA INCANTESIMO");
     expect(living.textContent).toContain("10 round rimanenti");
     await press("AVANZA DI UN ROUND");
@@ -220,6 +225,7 @@ describe("CharacterSheet printable layout", () => {
     expect(saved.risorse_gioco[0].usati).toBe(1);
     expect(saved.slot_incantesimi[0].usati).toBe(2);
     expect(saved.effetti_attivi[0]).toMatchObject({remaining_rounds:9,concentration:true});
+    expect(saved.turno_gioco).toMatchObject({round:3,action:false,bonus:false,reaction:false});
   });
 
   it("takes a physical hit-die roll, updates matching slots and saves exactly once without overwriting game state",async()=>{
