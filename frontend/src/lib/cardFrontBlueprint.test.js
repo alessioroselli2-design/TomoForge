@@ -340,3 +340,8 @@ test("a class with one populated field keeps the three printed labels aligned",(
  const v=buildFrontBlueprint({type:"class",attributes:{competenze:"Armi semplici"}});
  expect(v.highlights.map(x=>[x.label,x.value])).toEqual([["Abilità primaria","—"],["Tiri salvezza","—"],["Competenze","Armi semplici"]]);
 });
+
+ test("prints a real multiclass character on the card front rather than only the starting class",()=>{
+ const front=buildFrontBlueprint({type:"character",name:"Ladro Guerriero",attributes:{classe:"Ladro",sottoclasse:"Furfante",livello:5,livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:2,sottoclasse:""}]}});
+ expect(front.subtitle).toBe("Ladro 3 • Guerriero 2");
+ });

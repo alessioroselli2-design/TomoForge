@@ -29,9 +29,10 @@ jest.mock("@/components/CardAppearanceControls", () => ({
 jest.mock("@/components/ReferenceUpdatesPanel", () => ({
   ReferenceUpdatesPanel: () => <div />,
 }));
+let mockUseRealAttributes=false;
 jest.mock("@/components/AttributeEditor", () => ({
   __esModule: true,
-  default: () => <div />,
+  default: (props) => mockUseRealAttributes?require("react").createElement(jest.requireActual("@/components/AttributeEditor").default,props):<div />,
 }));
 jest.mock("@/components/TradingCard", () => ({
   CardFront: () => <div />,
@@ -105,6 +106,7 @@ describe("CardEditor preload dashboard", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseRealAttributes=false;
     Element.prototype.scrollIntoView = jest.fn();
     api.post.mockResolvedValue({ data: {} });
   });
@@ -112,6 +114,25 @@ describe("CardEditor preload dashboard", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("forges an actual multiclass character card from Nuovo personaggio",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[]}});
+    api.post.mockResolvedValue({data:{id:"new-multi-card"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(id,value)=>{const node=byId(id);expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change("name-field","Ladro Guerriero test");
+    await act(async()=>byId("add-multiclass").click());
+    await change("multi-class-1","Guerriero");
+    await change("multi-level-0","3");await change("multi-level-1","2");
+    await change("attr-des","16");await change("attr-cos","14");await change("attr-for","14");await change("attr-punti_ferita","40");
+    await act(async()=>byId("save-btn").click());
+    const call=api.post.mock.calls.find(([path])=>path==="/cards");
+    expect(call).toBeTruthy();
+    expect(call[1]).toMatchObject({type:"character",name:"Ladro Guerriero test",attributes:{livello:5,classe:"Ladro",livelli_classi:[{classe:"Ladro",livello:3},{classe:"Guerriero",livello:2}],dadi_vita:"3d8 + 2d10"}});
   });
 
   it("shows completed manual status without redundant preload", async () => {

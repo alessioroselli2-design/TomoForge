@@ -248,6 +248,21 @@ describe("CharacterSheet printable layout", () => {
     expect(container.querySelector('[data-testid="level-up-check-privileges"]')).not.toBeNull();
   });
 
+  it("saves a real multiclass card by advancing only the selected class, exactly once",async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Ladro",sottoclasse:"Furfante",livello:5,cos:"14",des:"16",for:"16",pf_attuali:"20",dadi_vita:"3d8 + 2d10",regolamento:"2014",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:2,sottoclasse:""}]}};
+    const catalog={edition:"2014",classes:[],subclasses:[{id:"s",name:"Campione",parent:"Guerriero",source:{edition:"2014"}}]};
+    await renderSheet(character,{"/library/class-play-catalog":catalog});
+    await click("open-level-up");
+    await setField("multiclass-level-choice","Guerriero");
+    await setField("multiclass-level-subclass","Campione");
+    await click("review-multi-level");
+    expect(api.put).not.toHaveBeenCalled();
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
+    await click("confirm-multi-level");
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(api.put.mock.calls[0][1].attributes).toMatchObject({livello:6,punti_ferita:"40",pf_attuali:"28",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]});
+  });
+
   it("prevents a second advancement after a timeout; fixed HP requires a deliberate choice",async()=>{
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6"}};
     await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:{version:4,current:{},next:{},hit_die:"d6"}});
