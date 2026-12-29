@@ -1,3 +1,4 @@
+import CheckRulesPanel from "@/components/CheckRulesPanel";
 import {DamageRulesPanel} from "@/components/AdvancedClassPanel";
 import {canResolveDamage} from "@/lib/advancedClassRules";
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
@@ -84,6 +85,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <TurnActionsPanel compact showAttack={tab==="combat"} catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <div id="play-section-combat" hidden={tab!=="combat"} className="space-y-3">
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
+   {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
    <ClassFeaturesPanel compact catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   </div>

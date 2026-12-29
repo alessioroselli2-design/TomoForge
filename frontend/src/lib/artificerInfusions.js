@@ -50,7 +50,7 @@ export function infusionTargets(attrs,catalog){
  const entries=inventory.map((entry,i)=>typeof entry==="string"?{name:entry,stable:"inventory:"+i+":"+entry}:{...entry,name:entry?.nome||entry?.name,stable:entry?.card_id||"inventory:"+i+":"+(entry?.nome||entry?.name)});
  for(const row of active)if(!entries.some(x=>x.stable===row.card_id||norm(x.name)===norm(row.name)))entries.push({name:row.name,stable:row.card_id});
  return entries.flatMap(row=>{
-  if(!text(row.name)||row.magico===true||row.magical===true)return [];
+  if(!text(row.name)||row.magico===true||row.magical===true||tinkeringState(attrs).some(r=>r.target===row.stable))return [];
   const n=norm(row.name),matches=records.filter(r=>r.source?.edition==="2014"&&(r.id===row.reference_id||norm(r.name)===n||r.kind==="armor"&&norm("armatura di "+r.name)===n));
   const distinct=Array.from(new Map(matches.map(r=>[r.kind+":"+norm(r.name),r])).values());
   const record=distinct.length===1?distinct[0]:null;
@@ -155,3 +155,31 @@ export function equippedInfusion(attrs,entry,entries=[]){
  const count=equipmentInventory(attrs).filter(r=>norm(typeof r==="string"?r:r?.nome||r?.name)===norm(entry.name)).length;
  return byName.length===1&&count===1&&entries.filter(e=>norm(e.name)===norm(entry.name)).length===1?byName[0]:null;
 }
+
+const tinyObjects=new Set(["anello","gemma","moneta","pietra","bottone","ago","dado","biglia","chiave"]);
+export const tinkeringEffects=[["light","Luce (raggio 1,5 m)"],["message","Messaggio registrato (max 6 secondi)"],["sound","Suono o odore non verbale"],["image","Immagine o testo statico"]];
+export function tinkeringState(a){
+ const rows=a.magia_minore_artefice??[];
+ if(!Array.isArray(rows)||rows.some(r=>!r||!text(r.target)||!text(r.item)||!tinkeringEffects.some(([id])=>id===r.effect))||new Set(rows.map(r=>r.target)).size!==rows.length)throw Error("Magia Minore salvata non riconosciuta.");
+ return rows;
+}
+export function tinkeringTargets(a){
+ return equipmentInventory(a).flatMap((r,i)=>{
+  const name=typeof r==="string"?r:r?.nome||r?.name;
+  if(!tinyObjects.has(norm(name))||r?.magico===true||r?.magical===true)return [];
+  const target=typeof r==="object"&&r.card_id?r.card_id:"inventory:"+i+":"+name;
+  if(infusionState(a).active.some(x=>x.target===target))return [];
+  return [{target,name}];
+ });
+}
+export function tinkeringLimit(a,refs=[]){const intelligence=gameNumber(a.int,30);return artificerLevel(a,refs)>0&&intelligence?Math.max(1,Math.floor((intelligence-10)/2)):0;}
+export function applyTinkering(a,target,effect,refs=[]){
+ const limit=tinkeringLimit(a,refs),object=tinkeringTargets(a).find(r=>r.target===target);
+ if(!limit||!object||!tinkeringEffects.some(([id])=>id===effect))throw Error("Scegli un oggetto minuscolo non magico e un effetto consentito.");
+ if(classIncapacitated(a))throw Error("Personaggio incapacitato.");
+ const rows=tinkeringState(a);
+ if(rows.some(r=>r.target===target))throw Error("L’oggetto possiede già un effetto.");
+ const active=[...rows];while(active.length>=limit)active.shift();
+ return {...consumeTurnAction(a,"action"),magia_minore_artefice:[...active,{target,item:object.name,effect}]};
+}
+export function endTinkering(a,target){const rows=tinkeringState(a);if(!rows.some(r=>r.target===target))throw Error("Effetto non attivo.");return {...consumeTurnAction(a,"action"),magia_minore_artefice:rows.filter(r=>r.target!==target)};}

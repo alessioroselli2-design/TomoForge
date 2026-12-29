@@ -22,7 +22,7 @@ export default function CombatAttackPanel({attributes,sourceRefs,catalog,disable
   const attack=()=>{if(unavailable)return;try{onChange({...recordAttackAction(attributes),...(classState(attributes).active.rage?sustainRage(attributes):{})});}catch(err){toast.error(err.message);}};
   return <div data-testid="combat-attack-panel" className="space-y-1">
    <Button type="button" data-testid="play-attack" disabled={unavailable} onClick={attack} className="w-full min-h-11 bg-gold text-obsidian">ATTACCA</Button>
-   {turn?.attackAction&&<p role="status" className="text-xs text-gold">Attacco registrato</p>}{contexts.length>1&&attackCapacity(attributes,context,catalog)>1&&<p className="text-xs text-muted-foreground">{attackCapacity(attributes,context,catalog)} attacchi per azione Attacco</p>}
+   {turn?.attackAction&&<p role="status" className="text-xs text-gold">Attacco registrato</p>}{attackCapacity(attributes,context,catalog)>1&&<p className="text-xs text-muted-foreground">{attackCapacity(attributes,context,catalog)} attacchi per azione Attacco</p>}
   </div>;
  }
  let remaining=0,attacks=[],error="";

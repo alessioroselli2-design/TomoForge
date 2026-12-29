@@ -30,7 +30,7 @@ test("replication is separate per learned item and follows actual artificer leve
  expect(infusionOptions(a,catalog).map(r=>r.optionKey)).toContain("replica:borsa conservante");
  expect(infusionOptions(a,catalog).map(r=>r.optionKey)).not.toContain("replica:stivali alati");
 });
-\n
+
 test("attunement capacity follows artificer level; ring charges recover only at dawn",()=>{
  const {attunementCapacity,attuneInfusion,useInfusion,recoverAllInfusionsAtDawn}=require("./artificerInfusions");
  const a={classe:"Artefice",livello:10,punti_ferita:30,pf_attuali:20,slot_incantesimi:[{livello:1,totale:4,usati:1}],privilegi_classe_gioco:{version:1,active:{},marks:{},items:{},short:false,long:true},infusioni_artefice:{version:1,known:["anello ricarica incantesimi"],active:[{key:"anello ricarica incantesimi",target:"ring",name:"Anello Ricarica Incantesimi",item:"Anello",attune:true,charges:1}],replacedAt:0}};
@@ -40,4 +40,13 @@ test("attunement capacity follows artificer level; ring charges recover only at 
  const p=useInfusion(b,"anello ricarica incantesimi","recover-slot",{slot:0});
  expect(p.slot_incantesimi[0].usati).toBe(0);expect(p.infusioni_artefice.active[0].charges).toBe(0);
  expect(recoverAllInfusionsAtDawn({...b,...p}).infusioni_artefice.active[0].charges).toBe(1);
+});
+
+test("magical tinkering consumes an action, enforces an INT limit, and rejects magic objects",()=>{
+ const {tinkeringTargets,applyTinkering}=require("./artificerInfusions");
+ const a={classe:"Artefice",livello:1,int:10,punti_ferita:10,pf_attuali:10,equipaggiamento:["Moneta","Anello",{nome:"Gemma",magico:true}]};
+ const rows=tinkeringTargets(a);expect(rows.map(r=>r.name)).toEqual(["Moneta","Anello"]);
+ const p=applyTinkering(a,rows[0].target,"light");
+ expect(p.turno_gioco.action).toBe(true);expect(p.magia_minore_artefice[0].item).toBe("Moneta");
+ expect(()=>applyTinkering({...a,...p},rows[1].target,"message")).toThrow();
 });
