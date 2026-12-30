@@ -1,3 +1,4 @@
+import {metamagicDefinitions} from "./metamagicOptions";
 import {skillAbilities,permanentSkillKeys,knownToolKeys} from "./proficiencyRules";
 import {gameNumber} from "./characterPlay";
 import {classContext,gameClassContexts,classSpellcasting} from "./classFeatures";
@@ -13,7 +14,7 @@ export function abilityAdvanceDue(name,level,edition="2014"){
 const talentList=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/).filter(Boolean):[];
 const featKey=v=>norm(v).replace(/[’\x27]/g," ");
 const talentName=t=>featKey(typeof t==="string"?t:t?.nome||t?.name);
-const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled","sterminatore di maghi":"mage-slayer"};
+const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled","sterminatore di maghi":"mage-slayer","adepto di metamagia":"metamagic-adept"};
 const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
 export function advanceFeatWeapons(feat,catalog){
  if(supportedFeats[featKey(feat?.name)]!=="weapon-master"||catalog?.edition!=="2014")return [];
@@ -45,6 +46,7 @@ function featEligible(a,key){
  const armor=armorProficiencies(a);
  if(key==="defensive-duelist"&&!(Number(a.des)>=13))return false;
  if(key==="medium-armor"&&!armor.light||["heavy-armor","medium-armor-master"].includes(key)&&!armor.medium||key==="heavy-armor-master"&&!armor.heavy)return false;
+ if(key==="metamagic-adept"&&!classSpellcasting(a).some(c=>c.maxSpellLevel>0))return false;
  if(key==="war-caster"&&!classSpellcasting(a).length&&!a.trucchetti?.length&&!a.incantesimi?.length)return false;
  return true;
 }
@@ -68,6 +70,11 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
  if(hasAdvanceFeat(a,"tough"))addHP(2);
  if(!abilityAdvanceDue(name,level,edition))return result;
  if(!choice?.mode)throw Error("Scegli l’aumento di caratteristica o un talento verificato.");
+ if(choice.metaFrom||choice.metaTo){
+  const known=Array.isArray(a.metamagia_talento)?a.metamagia_talento:[],other=Array.isArray(a.metamagia_conosciuta)?a.metamagia_conosciuta:[];
+  if(!hasAdvanceFeat(a,"metamagic-adept")||!known.includes(choice.metaFrom)||!metamagicDefinitions.some(r=>r.id===choice.metaTo)||[...known,...other].includes(choice.metaTo))throw Error("Sostituzione di Metamagia del talento non valida.");
+  result.metamagia_talento=known.map(v=>v===choice.metaFrom?choice.metaTo:v);
+ }
  if(choice.mode==="feat"){
   const item=verifiedAdvanceFeats(a,catalog).find(f=>f.id===choice.feat);
   if(!item)throw Error("Talento non disponibile, già conosciuto o non verificato.");

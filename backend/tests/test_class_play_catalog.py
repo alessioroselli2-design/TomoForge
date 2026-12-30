@@ -222,3 +222,9 @@ def test_skilled_is_exposed_only_from_verified_2014_record():
     row = base("Abile", "feat", {})
     assert class_play_catalog([row], "2014")["feats"][0]["name"] == "Abile"
     assert class_play_catalog([row], "2024")["feats"] == []
+
+
+def test_tasha_metamagic_adept_uses_verified_original_2014_system_source():
+    row = base("Adepto di Metamagia", "feat", {}, [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_editorial_feat", "physical_page_start": 80}])
+    assert class_play_catalog([row], "2014")["feats"][0]["source"]["page"] == 80
+    assert class_play_catalog([row], "2024")["feats"] == []

@@ -266,7 +266,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:ritual||options.slot==='free'?level:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -356,7 +356,7 @@ export function activateSpell(attrs,card,options={}){
  if(blocked)throw Error(blocked);
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
  const normalTime=spellCastingTime(mechanics);
- const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:ritual||options.slot==='free'?level:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
+ const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:ritual||options.slot==='free'||options.arcanum||options.invocation?level:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
  const elapsed=ritual?.rounds??(normalTime.kind==="long"?castingTimeRounds(normalTime):null);
  const patch=elapsed?elapsedCastingPatch(attrs,elapsed):consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
  const rows=elapsed?patch.effetti_attivi:activeEffects(attrs);
@@ -365,7 +365,7 @@ export function activateSpell(attrs,card,options={}){
   const slots=availableSpellSlots(attrs,level);
   // A special casting is a deliberate action in advanced controls, not an
   // automatically inferred entitlement or a normal per-cast confirmation.
-  if(options.arcanum)Object.assign(patch,castArcanum(attrs,card,level,options.sourceRefs));
+  if(options.arcanum)Object.assign(patch,castArcanum({...attrs,...patch},card,level,options.sourceRefs));
   else if(options.invocation===true){}else if(options.slot==="free"&&options.specialCast===true){
    const grant=grantedFreeSpell(attrs,card,options);
    if(grant&&options.freeFeature===grant.feature.id)Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,1));

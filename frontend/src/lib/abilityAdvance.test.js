@@ -43,3 +43,15 @@ test("Skilled chooses three distinct new skills or tools and persists their real
  expect(()=>abilityAdvancePatch(pre,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"sk",proficiencies:["skill:arcano","skill:arcano","tool:smith"]}})).toThrow();
  expect(()=>abilityAdvancePatch(pre,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"sk",proficiencies:["skill:arcano","skill:atletica","tool:smith"]}})).toThrow();
 });
+
+test("Metamagic Adept requires Spellcasting/Pact Magic and can replace exactly one feat option on ASI",()=>{
+ const catalog={edition:"2014",feats:[{id:"ma",name:"Adepto di Metamagia",source:{edition:"2014"}}]};
+ expect(()=>abilityAdvancePatch(a,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"ma"}})).toThrow();
+ const caster={...a,classe:"Stregone",livello:7},next={...base,livello:8};
+ const granted=abilityAdvancePatch(caster,next,{name:"Stregone",level:8,catalog,choice:{mode:"feat",feat:"ma"}});
+ expect(granted.talenti[0].automazione).toBe("metamagic-adept");
+ const known={...caster,...granted,metamagia_talento:["subtle","quickened"],metamagia_conosciuta:["empowered","twinned"]};
+ const revised=abilityAdvancePatch(known,{...next,livello:12},{name:"Stregone",level:12,catalog,choice:{mode:"scores",first:"for",second:"des",metaFrom:"subtle",metaTo:"distant"}});
+ expect(revised.metamagia_talento).toEqual(["distant","quickened"]);
+ expect(()=>abilityAdvancePatch(known,{...next,livello:12},{name:"Stregone",level:12,catalog,choice:{mode:"scores",first:"for",second:"des",metaFrom:"subtle",metaTo:"empowered"}})).toThrow();
+});

@@ -8,15 +8,16 @@ import {turnState} from "@/lib/turnActions";
 import {toast} from "sonner";
 import {classFeatures,featurePool} from "@/lib/classFeatures";
 import {Button} from "@/components/ui/button";
-import {knownMetamagic,metamagicLimit,learnMetamagic,metamagicDefinitions,passiveClassRules,damageTypes,damageReactionOptions,resolveDamageEvent,damageTypeRequired} from "@/lib/advancedClassRules";
+import {knownMetamagic,metamagicLimit,metamagicChoiceState,learnMetamagic,metamagicDefinitions,passiveClassRules,damageTypes,damageReactionOptions,resolveDamageEvent,damageTypeRequired} from "@/lib/advancedClassRules";
 const field="w-full min-h-11 border border-gold-deep/40 bg-input p-2 text-base";
 export function MetamagicPanel({attrs,refs,disabled,apply}){
- const [id,setId]=React.useState("");
- let known=[],limit=metamagicLimit(attrs,refs),error="";
- try{known=knownMetamagic(attrs,refs);}catch(e){error=e.message;}
+ const [id,setId]=React.useState(""),[source,setSource]=React.useState("");
+ let known=[],limit=metamagicLimit(attrs,refs),error="",states=null,pool=null;
+ try{states=metamagicChoiceState(attrs,refs);known=states.known;const f=classFeatures(attrs,refs).find(r=>r.id==="metamagic-adept");if(f)pool=featurePool(attrs,f);}catch(e){error=e.message;}
  if(!limit)return null;
  return <section className="border border-gold-deep/40 p-2 space-y-2" data-testid="metamagic-panel"><h4 className="font-heading text-gold">Metamagia · {known.length}/{limit}</h4>{known.length>0&&<p className="text-sm">{metamagicDefinitions.filter(d=>known.includes(d.id)).map(d=>d.name).join(" · ")}</p>}
- {known.length<limit&&<><select className={field} aria-label="Opzione di Metamagia" value={id} disabled={disabled||Boolean(error)} onChange={e=>setId(e.target.value)}><option value="">Scegli una nuova Metamagia</option>{metamagicDefinitions.filter(d=>!known.includes(d.id)).map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select><Button type="button" className="w-full" disabled={disabled||!id||Boolean(error)} onClick={()=>{if(apply(a=>learnMetamagic(a,id,refs)))setId("");}}>IMPARA</Button></>}
+ {pool&&<p className="text-sm text-gold">Punti di Adepto: {pool.available}/{pool.total} · solo Metamagia</p>}
+ {known.length<limit&&<>{states&&states.classKnown.length<states.classLimit&&states.featKnown.length<states.featLimit&&<label className="block text-xs">Fonte<select className={field} value={source} onChange={e=>setSource(e.target.value)}><option value="">Stregone (predefinita)</option><option value="feat">Adepto di Metamagia</option></select></label>}<select className={field} aria-label="Opzione di Metamagia" value={id} disabled={disabled||Boolean(error)} onChange={e=>setId(e.target.value)}><option value="">Scegli una nuova Metamagia</option>{metamagicDefinitions.filter(d=>!known.includes(d.id)).map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select><Button type="button" className="w-full" disabled={disabled||!id||Boolean(error)} onClick={()=>{if(apply(a=>learnMetamagic(a,id,refs,states&&states.classKnown.length<states.classLimit&&states.featKnown.length<states.featLimit?source:""))){setId("");setSource("");}}}>IMPARA</Button></>}
  {error&&<p role="alert">{error}</p>}<p className="text-xs text-muted-foreground">Seleziona la Metamagia direttamente quando lanci l’incantesimo dal grimorio.</p></section>;
 }
 export function PassiveRulesPanel({attrs,refs}){

@@ -1,3 +1,5 @@
+import {metamagicDefinitions} from "./metamagicOptions";
+export {metamagicDefinitions} from "./metamagicOptions";
 import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleMaster";
 // Explicit 2014 rules; all level gates use the level of the relevant class.
 // A player records facts of an event, never whether a rule is applicable.
@@ -157,28 +159,25 @@ export function criticalThreshold(a,refs=[]){
  const fighter=cls(a,"fighter",refs);
  return fighter?.level>=3&&["campione","champion"].includes(fighter.sub)?fighter.level>=15?18:19:20;
 }
-export function metamagicLimit(a,refs=[]){const l=classLevel(a,"sorcerer",refs);return l>=17?4:l>=10?3:l>=3?2:0;}
-export const metamagicDefinitions=[
- {id:"quickened",name:"Incantesimo Rapido",cost:2},
- {id:"extended",name:"Incantesimo Esteso",cost:1},
- {id:"subtle",name:"Incantesimo Celato",cost:1},
- {id:"distant",name:"Incantesimo Distante",cost:1},
- {id:"careful",name:"Incantesimo Preciso",cost:1},
- {id:"heightened",name:"Incantesimo Intensificato",cost:3},
- {id:"empowered",name:"Incantesimo Potenziato",cost:1},
- {id:"twinned",name:"Incantesimo Gemellato",cost:null},
-];
-export function knownMetamagic(a,refs=[]){
- if(!metamagicLimit(a,refs))return [];
- const saved=a.metamagia_conosciuta??[];
- if(!Array.isArray(saved)||new Set(saved).size!==saved.length||saved.some(id=>!metamagicDefinitions.some(d=>d.id===id)))throw Error("Metamagia salvata non riconosciuta.");
- return saved.slice(0,metamagicLimit(a,refs));
+const classMetamagicLimit=(a,refs=[])=>{const l=classLevel(a,"sorcerer",refs);return l>=17?4:l>=10?3:l>=3?2:0;};
+const adeptMetamagicLimit=(a,refs=[])=>gameClassContexts(a,refs).some(c=>c.edition==="2014")&&hasAdvanceFeat(a,"metamagic-adept")?2:0;
+export function metamagicLimit(a,refs=[]){return classMetamagicLimit(a,refs)+adeptMetamagicLimit(a,refs);}
+
+export function metamagicChoiceState(a,refs=[]){
+ const classLimit=classMetamagicLimit(a,refs),featLimit=adeptMetamagicLimit(a,refs);
+ const verify=(value,limit)=>{if(!limit)return [];const saved=value??[];if(!Array.isArray(saved)||new Set(saved).size!==saved.length||saved.some(id=>!metamagicDefinitions.some(d=>d.id===id)))throw Error("Metamagia salvata non riconosciuta.");return saved.slice(0,limit);};
+ const classKnown=verify(a.metamagia_conosciuta,classLimit),featKnown=verify(a.metamagia_talento,featLimit);
+ if(featKnown.some(id=>classKnown.includes(id)))throw Error("Opzioni di Metamagia duplicate.");
+ return {classLimit,featLimit,classKnown,featKnown,known:[...classKnown,...featKnown]};
 }
-export function learnMetamagic(a,id,refs=[]){
- const selected=knownMetamagic(a,refs);
- if(!metamagicDefinitions.some(d=>d.id===id)||selected.includes(id))throw Error("Opzione di Metamagia non valida.");
- if(selected.length>=metamagicLimit(a,refs))throw Error("Hai già appreso tutte le opzioni disponibili.");
- return {metamagia_conosciuta:[...selected,id]};
+export function knownMetamagic(a,refs=[]){return metamagicChoiceState(a,refs).known;}
+export function learnMetamagic(a,id,refs=[],source=""){
+ const state=metamagicChoiceState(a,refs);
+ if(!metamagicDefinitions.some(d=>d.id===id)||state.known.includes(id))throw Error("Opzione di Metamagia non valida.");
+ const chosen=source||(state.classKnown.length<state.classLimit?"class":"feat");
+ if(chosen==="class"&&state.classKnown.length<state.classLimit)return {metamagia_conosciuta:[...state.classKnown,id]};
+ if(chosen==="feat"&&state.featKnown.length<state.featLimit)return {metamagia_talento:[...state.featKnown,id]};
+ throw Error("Hai già appreso tutte le opzioni disponibili per questa fonte.");
 }
 const pos=(a,keys)=>keys.map(k=>a[k]).find(x=>typeof x==="string"&&x.trim()&&!/^[-—–]+$/.test(x.trim()));
 const saveType=a=>Boolean(pos(a,["tiro_salvezza","ts","saving_throw","tiri_salvezza"])||a.richiede_tiro_salvezza===true);
@@ -186,11 +185,11 @@ const isDamage=a=>Boolean(pos(a,["danno","damage"])||a.infligge_danno===true);
 export function metamagicSpellModifier(a,card,time,rules,level,options={}){
  const chosen=options.metamagic||"",empowered=options.empowered===true,refs=options.sourceRefs||[];
  if(!chosen&&!empowered)return {time,rules,patch:{},note:""};
- if(!metamagicLimit(a,refs)||options.arcanum||options.specialCast||options.invocation)throw Error("Metamagia non disponibile per questo lancio.");
+ if(!metamagicLimit(a,refs))throw Error("Metamagia non disponibile per questo lancio.");
  const ids=[...(chosen?[chosen]:[]),...(empowered&&chosen!=="empowered"?["empowered"]:[])];
  if(ids.some(id=>!knownMetamagic(a,refs).includes(id)))throw Error("Questa Metamagia non è conosciuta.");
- const f=classFeatures(a,refs).find(r=>r.id==="sorcery");
- if(!f)throw Error("Punti stregoneria non disponibili.");
+ const features=classFeatures(a,refs),f=features.find(r=>r.id==="sorcery"),feat=features.find(r=>r.id==="metamagic-adept");
+ if(!f&&!feat)throw Error("Punti stregoneria non disponibili.");
  let total=0,note=[],nextTime=time,nextRules=rules;
  const fields=card?.attributes||{},charisma=Math.max(1,mod(a,"car")??1);
  for(const id of ids){
@@ -221,8 +220,12 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
   }
   total+=d.cost??Math.max(1,options.slotLevel??level);
  }
- if(featurePool(a,f).available<total)throw Error("Punti stregoneria insufficienti.");
- return {time:nextTime,rules:nextRules,patch:adjustClassPool(a,f,total),note:note.join(" · ")};
+ const restricted=feat?featurePool(a,feat).available:0,regular=f?featurePool(a,f).available:0;
+ if(restricted+regular<total)throw Error("Punti stregoneria insufficienti.");
+ const costFeat=Math.min(total,restricted),costNormal=total-costFeat;
+ let patch=costFeat?adjustClassPool(a,feat,costFeat):{};
+ if(costNormal)patch={...patch,...adjustClassPool({...a,...patch},f,costNormal)};
+ return {time:nextTime,rules:nextRules,patch,note:note.join(" · ")};
 }
 
 

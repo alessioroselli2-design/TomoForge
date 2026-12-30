@@ -1,4 +1,4 @@
-import {resolveDamageEvent,damageReactionOptions,learnMetamagic,knownMetamagic,metamagicLimit,passiveClassRules,criticalThreshold} from "./advancedClassRules";
+import {resolveDamageEvent,damageReactionOptions,learnMetamagic,knownMetamagic,metamagicLimit,metamagicSpellModifier,passiveClassRules,criticalThreshold} from "./advancedClassRules";
 import {classFeatures,featurePool,multiclassComposition,classSlots,applyClassFeature,CLASS_NAMES} from "./classFeatures";
 import {activateSpell,spellCastBlock} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
@@ -99,4 +99,31 @@ test("Defensive Duelist raises AC for one actual melee attack using a held profi
  expect(damageReactionOptions({...a,equipaggiamento_attivo:{}},"melee-hit",[],undefined,catalog)).toEqual([]);
  expect(damageReactionOptions({...a,des:12},"melee-hit",[],undefined,catalog)).toEqual([]);
  expect(damageReactionOptions({...a,classe:"Mago"},"melee-hit",[],undefined,catalog)).toEqual([]);
+});
+
+test("Metamagic Adept grants a separate two-point pool usable only for Metamagic by a non-sorcerer",()=>{
+ let a={...character("Mago",5),talenti:["Adepto di Metamagia"]};
+ expect(metamagicLimit(a)).toBe(2);
+ a={...a,...learnMetamagic(a,"quickened")};a={...a,...learnMetamagic(a,"subtle")};
+ expect(a.metamagia_talento).toEqual(["quickened","subtle"]);expect(a.metamagia_conosciuta).toBeUndefined();
+ expect(()=>learnMetamagic(a,"extended")).toThrow();
+ const result=metamagicSpellModifier(a,spell,{kind:"action"},{mode:"instant"},1,{metamagic:"quickened"});
+ expect(result.time.kind).toBe("bonus");
+ let spent={...a,...result.patch},feat=classFeatures(spent).find(r=>r.id==="metamagic-adept");
+ expect(featurePool(spent,feat).available).toBe(0);
+ expect(()=>metamagicSpellModifier(spent,spell,{kind:"action"},{mode:"instant"},1,{metamagic:"subtle"})).toThrow();
+ expect(classFeatures(spent).some(r=>r.id==="sorcery")).toBe(false);
+});
+test("Adept points are spent before normal sorcery points without increasing normal conversion capacity",()=>{
+ let a={...character("Stregone",5),talenti:["Adepto di Metamagia"]};
+ a={...a,...learnMetamagic(a,"heightened",[],"feat")};
+ a={...a,...learnMetamagic(a,"subtle",[],"class")};
+ expect(knownMetamagic(a)).toEqual(["subtle","heightened"]);
+ expect(()=>learnMetamagic(a,"subtle",[],"feat")).toThrow();
+ const card={...spell,attributes:{...spell.attributes,tiro_salvezza:"DES"}};
+ const result=metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{metamagic:"heightened"}),spent={...a,...result.patch};
+ const feats=classFeatures(spent);
+ expect(featurePool(spent,feats.find(r=>r.id==="metamagic-adept")).available).toBe(0);
+ expect(featurePool(spent,feats.find(r=>r.id==="sorcery")).available).toBe(4);
+ expect(feats.find(r=>r.id==="sorcery").total).toBe(5);
 });
