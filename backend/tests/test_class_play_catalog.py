@@ -269,3 +269,19 @@ def test_damage_dice_profile_is_only_projected_for_simple_verified_rolls():
         "count": 8, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0}
     assert phb_spell_mechanics("deflagrazione occulta", 0)["danno_dadi_verificati"]["per"] == "beam"
     assert "danno_dadi_verificati" not in phb_spell_mechanics("guardiani spirituali", 3)
+
+
+def test_legacy_verified_manual_pages_can_be_linked_without_reclassifying_unverified_records():
+    ref = {"logical_source_id": "vrgr_2021_it", "source_role": "original_owner_pdf_visual_check", "physical_page_start": 30}
+    good = base("Esempio", "class_feature", {"classe_genitore": "Bardo"}, [ref])
+    only_heading = base("Solo titolo", "class_feature", {}, [{**ref, "source_role": "owner_original_pdf_visual_heading_level_verified"}])
+    no_page = base("Pagina ignota", "class_feature", {}, [{**ref, "physical_page_start": None}])
+    retired = base("Fonte ritirata", "class_feature", {}, [{**ref, "source_status": "archived"}])
+    wrong_edition = base("Regolamento diverso", "class_feature", {}, [{**ref, "ruleset": "2024"}])
+    unknown_source = base("Fonte ignota", "feat", {}, [{**ref, "logical_source_id": "unknown"}])
+    pending = {**base("Da verificare", "class_feature", {}, [ref]), "review_status": "needs_review"}
+    c = class_play_catalog([good, only_heading, no_page, retired, wrong_edition, unknown_source, pending], "2014")
+    assert c["featureInventory"][0]["source"] == {"title": "Guida di Van Richten a Ravenloft", "page": 30, "edition": "2014"}
+    assert all(r["source"] is None for r in c["featureInventory"][1:])
+    assert c["featInventory"][0]["source"] is None
+    assert class_play_catalog([good], "2024")["featureInventory"][0]["source"] is None

@@ -46,6 +46,40 @@ ARTISAN_TOOL_NAMES = {
 TOOL_ALIASES = {"scorte da calzolaio": "strumenti da calzolaio"}
 
 
+# Legacy owner-import metadata predating the active ruleset marker. A verified
+# record may have a checked original page without that newer marker. Require
+# both a known 2014-system book and a full-content review role; a catalogue
+# association, heading-only check or arbitrary filename is not enough.
+_LEGACY_2014_SOURCES = {
+    "scag_2015_it": ("Guida degli Avventurieri alla Costa della Spada", {"original_2015_book_and_official_errata_comparison"}),
+    "vrgr_2021_it": ("Guida di Van Richten a Ravenloft", {"original_owner_pdf_visual_check"}),
+    "ftod_2021_it": ("Il Tesoro dei Draghi di Fizban", {"Italian_owner_original_manual_visual_check"}),
+    "dsotdq_2022_en": ("Dragonlance: Shadow of the Dragon Queen", {"owner_pdf_visual_checked", "official_original_English_prerequisite_and_mechanics_check", "original_owner_English_PDF_checked"}),
+    "ps_sigil_2023_en": ("Planescape: Adventures in the Multiverse", {"original_pdf_page_checked"}),
+    "bgg_2023_it": ("Bigby presenta: Gloria dei Giganti", {"Italian_original_owner_pdf_review"}),
+    "sacc_2021_en": ("Strixhaven: A Curriculum of Chaos", {"original_book_page_checked"}),
+    "bomt_2023_en": ("The Book of Many Things", {"original_pdf_text_verified"}),
+    "egtw_2020_en": ("Explorer’s Guide to Wildemount", {"original_English_owner_PDF_direct_review"}),
+    "tce_2020_it": ("Calderone Omnicomprensivo di Tasha", {"original_pdf_visual_verified_feat", "original_pdf_full_page_verified", "original_pdf_full_section_verified", "original_pdf_verified", "original_pdf_visual_section_verified", "original_pdf_full_rule_visual_verified", "original_pdf_verified_full_description", "owner_original_pdf_visual_full_text_verified", "original_pdf_full_section_visual_verified", "owner_original_pdf_full_page_visual_verified"}),
+}
+
+
+def _legacy_2014_source(record, ref, edition):
+    if edition != "2014" or record.get("reference_type") not in ("subclass", "class_feature", "feat"):
+        return None
+    if ref.get("source_status") not in (None, "active"):
+        return None
+    if any(str(ref.get(key)).strip().casefold() not in ("2014", "5e 2014") for key in ("ruleset", "edition") if ref.get(key)):
+        return None
+    entry = _LEGACY_2014_SOURCES.get(ref.get("logical_source_id"))
+    if not entry or ref.get("source_role") not in entry[1]:
+        return None
+    page = next((ref.get(key) for key in ("page", "physical_page_start", "page_start") if type(ref.get(key)) is int and ref[key] > 0), None)
+    if page is None:
+        return None
+    return {"title": ref.get("source_title") or entry[0], "page": page, "edition": "2014"}
+
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -103,6 +137,9 @@ def _source(record, edition):
         if direct or tool_table or weapon_table or artificer or stars or infusion or mundane or tasha or tasha_sub:
             return {"title": ref.get("source_title") or ("Calderone Omnicomprensivo di Tasha" if artificer or stars or infusion or tasha or tasha_sub else "Manuale del Giocatore"),
                     "page": ref.get("page") or ref.get("page_start") or ref.get("physical_page_start") or attrs.get("pagina_originale") or next((r.get("page") for r in record.get("source_refs") or [] if isinstance(r, dict) and isinstance(r.get("page"), int)), None), "edition": edition}
+    for ref in record.get("source_refs") or []:
+        if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
+            return legacy
     return None
 
 
