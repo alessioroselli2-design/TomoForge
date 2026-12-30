@@ -109,3 +109,13 @@ def test_subclass_spell_cards_are_private_read_only_and_check_level():
     assert subclass_spell_cards([spell, mismatch], access, "2024") == []
     conflict = {**spell, "id": "conflict", "attributes": {**spell["attributes"], "tempo_lancio": "1 reazione"}}
     assert subclass_spell_cards([spell, conflict], access, "2014") == []
+
+
+def test_star_map_and_celestial_cantrips_are_verified_grants():
+    stars = base("Circolo delle Stelle", "subclass", {"classe": "Druido"})
+    celestial = base("Trucchetti Bonus (Celestiale)", "class_feature", {"classe": "Warlock", "sottoclasse": "Il Celestiale"})
+    rows = class_play_catalog([stars, celestial], "2014")["spellAccess"]
+    assert {r["name"] for r in rows} == {"Guida", "Dardo Tracciante", "Fiamma Sacra", "Luce"}
+    bolt = next(r for r in rows if r["name"] == "Dardo Tracciante")
+    assert bolt["freeFeature"] == "star-bolt" and bolt["requires"] == "star-map"
+    assert bolt["classLevel"] == 2 and bolt["spellLevel"] == 1

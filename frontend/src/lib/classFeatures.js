@@ -107,7 +107,7 @@ export function subclassSpellAccess(a,card,level,options={}){
  if(catalog?.edition!=="2014"||!Number.isInteger(level)||!card?.name)return [];
  const casters=classSpellcasting(a,options.sourceRefs);
  return (catalog.spellAccess||[]).filter(r=>r.source?.edition==="2014"&&r.spellLevel===level&&accessNorm(r.name)===accessNorm(card.name)&&
-  (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&casters.some(c=>accessNorm(c.name)===accessNorm(r.parent)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
+  (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&(!r.requires||r.requires==="star-map"&&a.carta_celeste_smarrita!==true)&&casters.some(c=>accessNorm(c.name)===accessNorm(r.parent)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
 }
 export function spellClassCandidates(a,card,level,options={}){
  const casters=classSpellcasting(a,options.sourceRefs),access=subclassSpellAccess(a,card,level,options);
@@ -155,7 +155,7 @@ function featuresFor(a,c){
  ];break;
  case "bard":rows=[resource("inspiration","Ispirazione Bardica",1,modifier(a,"car"),l>=5?"breve":"lungo","Assegna un d"+(l>=15?12:l>=10?10:l>=5?8:6)+" a un alleato.",{action:"bonus",aliases:["ispirazione bardica","bardic inspiration"]})];break;
  case "cleric":rows=[resource("channel","Incanalare Divinità",2,old?(l>=18?3:l>=6?2:1):(l>=18?4:l>=6?3:2),old?"breve":"lungo",(old?"Scacciare Non Morti":"Scacciare Non Morti o Scintilla Divina")+"; le opzioni del dominio con tempi diversi restano gestite al tavolo.",{action:"action",partial:!old,aliases:["incanalare divinita","channel divinity"],mode:"choice",choices:old?["Scacciare Non Morti"]:["Scacciare Non Morti","Scintilla Divina"]})];break;
- case "druid":rows=[resource("wild-shape","Forma Selvatica",2,old?(l===20?Infinity:2):(l>=17?4:l>=6?3:2),old?"breve":"lungo",(old?"Condivisa con Forma Siderale. ":"")+"Durata massima "+Math.floor(l/2)+" ore; scegli una bestia consentita dal livello e dal circolo.",{action:!old||["circolo della luna","circle of the moon","circle of moon"].includes(sub)?"bonus":"action",mode:"wild",partial:!old})];break;
+ case "druid":rows=[resource("wild-shape","Forma Selvatica",2,old?(l===20?Infinity:2):(l>=17?4:l>=6?3:2),old?"breve":"lungo",(old?"Condivisa con Forma Siderale. ":"")+"Durata massima "+Math.floor(l/2)+" ore; scegli una bestia consentita dal livello e dal circolo.",{action:!old||["circolo della luna","circle of the moon","circle of moon"].includes(sub)?"bonus":"action",mode:"wild",partial:!old}),...(old&&sub==="circolo delle stelle"?[resource("star-bolt","Carta Celeste · Dardo Tracciante",2,2+Math.floor((Number(a.livello)-1)/4),"lungo","Lancia Dardo Tracciante senza slot dal grimorio quando hai la Carta Celeste.",{mode:"spell-event",aliases:["carta celeste"]})]:[])];break;
  case "fighter":rows=[
   resource("second-wind","Recuperare Energie",1,old?1:l>=10?4:l>=4?3:2,old?"breve":"lungo","Tira 1d10 e recupera il risultato più il livello da guerriero.",{action:"bonus",mode:"heal-d10",partial:!old,aliases:["second wind","recupero energie","recuperare energie"]}),
   resource("surge","Azione Impetuosa",2,l>=17?2:1,"breve","Ottieni un'azione in più nel turno, una sola attivazione per turno."+(old?"":" Non può essere un'azione Magica."),{mode:"surge",aliases:["action surge","azione impetuosa"]}),
@@ -296,6 +296,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
   if(f.mode==="check-event")return "Disponibile nel pannello Prove e tiri salvezza.";
+  if(f.mode==="spell-event")return "Disponibile nel grimorio.";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";
   if(f.mode==="oath-channel")return "Opzioni del giuramento non ancora automatizzate: usa il contatore condiviso in Correggi utilizzi."
   if(["sneak","smite"].includes(f.mode)||f.mode==="martial"&&c.edition==="2014"){

@@ -177,7 +177,19 @@ def _spell_access(row, source):
             for terrain, table in terrains.items():
                 if normalize_reference_name(terrain) in {"artico", "costa", "deserto", "foresta", "montagna", "palude", "prateria", "underdark"}:
                     add(table, "prepared", (3, 5, 7, 9), lambda n: (n + 1) // 2, terrain=terrain)
-    manual = REVIEWED_SPELL_TABLES.get(normalize_reference_name(row.get("name", "")))
+    # Verified subclass grants are distinct from the ordinary selection.
+    name_key = normalize_reference_name(row.get("name", ""))
+    def grant(name, level, class_level, **extra):
+        tiers.append({"id": row["id"], "name": name, "parent": parent,
+                      "subclass": sub, "classLevel": class_level, "spellLevel": level,
+                      "mode": "prepared", "source": source, "tableKind": "reviewedFeature", **extra})
+    if p == "druido" and s == "circolo delle stelle" and row.get("reference_type") == "subclass":
+        grant("Guida", 0, 2, requires="star-map")
+        grant("Dardo Tracciante", 1, 2, requires="star-map", freeFeature="star-bolt")
+    if p == "warlock" and s == "il celestiale" and name_key == "trucchetti bonus celestiale":
+        grant("Fiamma Sacra", 0, 1)
+        grant("Luce", 0, 1)
+    manual = REVIEWED_SPELL_TABLES.get(name_key)
     if manual and (p, s) == manual[:2]:
         if manual[2]:
             add(manual[3], "expanded", (1, 2, 3, 4, 5), lambda n: n, expanded=True, reviewed=True)

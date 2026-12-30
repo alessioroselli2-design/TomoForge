@@ -191,3 +191,23 @@ test("cleric/paladin share Channel Divinity and sorcerer/warlock keep their slot
  expect(pool(s,"sorcery").available).toBe(1);
  expect(rest(s,"lungo").slot_incantesimi).toHaveLength(baseline);
 });
+
+test("Star Map grants Guiding Bolt casts equal to total proficiency, recovered only on long rest",()=>{
+ const spellCard={...spell("Dardo Tracciante",1),attributes:{...spell("Dardo Tracciante",1).attributes,classi:"Chierico"}};
+ const source={edition:"2014"},catalog={edition:"2014",spellAccess:[{name:"Dardo Tracciante",parent:"Druido",subclass:"Circolo delle Stelle",classLevel:2,spellLevel:1,mode:"prepared",source,requires:"star-map",freeFeature:"star-bolt"}]};
+ let a=multi(["Druido",2,"Circolo delle Stelle"],["Guerriero",7]);
+ a={...a,incantesimi:[]};
+ const options={catalog,slot:"free",specialCast:true,freeFeature:"star-bolt",id:"bolt"};
+ expect(pool(a,"star-bolt").total).toBe(4);
+ expect(()=>activateSpell(a,spellCard,{...options,freeFeature:undefined})).toThrow(/privilegio verificato/);
+ for(let i=0;i<4;i++){const patch=activateSpell(a,spellCard,{...options,id:"bolt:"+i});expect(patch.slot_incantesimi).toBeUndefined();a=round(merge(a,patch));}
+ expect(pool(a,"star-bolt").available).toBe(0);
+ expect(()=>activateSpell(a,spellCard,options)).toThrow(/esauriti/);
+ expect(pool(rest(a,"breve"),"star-bolt").available).toBe(0);
+ const ordinary=activateSpell(a,spellCard,{catalog,id:"ordinary"});
+ expect(ordinary.slot_incantesimi[0].usati).toBe(1);
+ a=rest(a,"lungo");
+ expect(pool(a,"star-bolt").available).toBe(4);
+ expect(()=>activateSpell({...a,carta_celeste_smarrita:true},spellCard,options)).toThrow();
+ expect(()=>activateSpell({...a,incantesimi:["Dardo Incantato"]},spell("Dardo Incantato"),options)).toThrow(/privilegio verificato/);
+});

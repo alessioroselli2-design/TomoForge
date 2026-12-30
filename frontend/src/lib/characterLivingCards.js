@@ -1,6 +1,6 @@
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
-import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,subclassSpellAccess,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
+import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
@@ -128,6 +128,24 @@ export function spellCastingTime(card){
  if(/^(?:\d+|un[oa]?|one)\s*(?:minut[oi]s?|minutes?|or[ae]|hours?|horas?|giorn[oi]|days?|dias?)/.test(value))return {kind:"long",label:raw};
  return {kind:null,label:raw};
 }
+// A verified feature grants an actual finite no-slot cast, unlike the
+// legacy manual record action for characters without an automated ruleset.
+export function grantedFreeSpell(attrs,card,options={}){
+ const row=subclassSpellAccess(attrs,card,cardSpellLevel(card),options).find(r=>r.freeFeature==="star-bolt");
+ if(!row)return null;
+ const feature=classFeatures(attrs,options.sourceRefs).find(f=>f.id===row.freeFeature);
+ if(!feature)return null;
+ return {feature,...featurePool(attrs,feature)};
+}
+function freeCastBlock(attrs,card,options){
+ if(options.specialCast===true&&options.slot!=="free")return "Lancio speciale non valido.";
+ if(options.slot!=="free"||options.specialCast!==true)return "";
+ const contexts=gameClassContexts(attrs,options.sourceRefs);
+ if(!contexts.some(c=>c.edition==="2014"))return "";
+ const grant=grantedFreeSpell(attrs,card,options);
+ if(!grant||options.freeFeature!==grant.feature.id)return "Nessun privilegio verificato consente questo lancio senza slot.";
+ return grant.available>0?"":"Utilizzi senza slot esauriti.";
+}
 export function spellCastBlock(attrs,card=null,options={}){
  const hp=gameVitals(attrs);
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0))return "Il personaggio è a 0 PF.";
@@ -139,11 +157,12 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
  const invocation=options.invocation===true?invocationSpell(attrs,card,options.sourceRefs):null;
  if(options.invocation===true&&!invocation)return "Supplica non conosciuta o incantesimo non compatibile.";
+ const freeBlock=freeCastBlock(attrs,card,options);if(freeBlock)return freeBlock;
  const multiBlock=invocation?null:multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
  if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
  if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,card,time,rules,level,{...options,slotLevel:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,card,time,rules,level,{...options,slotLevel:options.slot==='free'?level:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  const active=rows.find(r=>r.concentration);
  if(rules.concentration&&active)return "Concentrazione già occupata da "+active.name+". Terminala prima di lanciare questo incantesimo.";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -184,7 +203,7 @@ export function activateSpell(attrs,card,options={}){
  if(blocked)throw Error(blocked);
  const rows=activeEffects(attrs);
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
- const meta=metamagicSpellModifier(attrs,card,spellCastingTime(card),rules,level,{...options,slotLevel:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
+ const meta=metamagicSpellModifier(attrs,card,spellCastingTime(card),rules,level,{...options,slotLevel:options.slot==='free'?level:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
  const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
  Object.assign(patch,meta.patch);
  if(level>0){
@@ -192,7 +211,10 @@ export function activateSpell(attrs,card,options={}){
   // A special casting is a deliberate action in advanced controls, not an
   // automatically inferred entitlement or a normal per-cast confirmation.
   if(options.arcanum)Object.assign(patch,castArcanum(attrs,card,level,options.sourceRefs));
-  else if(options.invocation===true||options.slot==="free"&&options.specialCast===true){}else{
+  else if(options.invocation===true){}else if(options.slot==="free"&&options.specialCast===true){
+   const grant=grantedFreeSpell(attrs,card,options);
+   if(grant&&options.freeFeature===grant.feature.id)Object.assign(patch,adjustClassPool({...attrs,...patch},grant.feature,1));
+  }else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
