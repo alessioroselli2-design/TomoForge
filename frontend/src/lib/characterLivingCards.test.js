@@ -118,3 +118,32 @@ test("casting times are derived from card fields, including translated data; inv
  expect(()=>activateSpell(attrs,quick("Scudo",1,"10 minuti"),{id:"a"})).toThrow(/Lancio prolungato/);
  expect(()=>activateSpell(attrs,quick("Scudo",1,""),{id:"a"})).toThrow(/Tempo di lancio/);
 });
+
+test("subclass spell access is level-specific, automatic for domain spells but not patron choices",()=>{
+ const source={edition:"2014"};
+ const access=(name,parent,subclass,classLevel,spellLevel,mode,extra={})=>({name,parent,subclass,classLevel,spellLevel,mode,source,...extra});
+ const catalog={edition:"2014",spellAccess:[
+  access("Palla di Fuoco","Chierico","Dominio della Luce",5,3,"prepared"),
+  access("Palla di Fuoco","Warlock","L'Immondo",5,3,"expanded"),
+  access("Passo Velato","Druido","Circolo della Terra",3,2,"prepared",{terrain:"Costa"})
+ ]};
+ const fire=spell("Palla di Fuoco","3",{classi:"Mago, Stregone",durata:"Istantanea",concentrazione:"No"});
+ const cleric={...attrs,classe:"Chierico",livello:5,sottoclasse:"Dominio della Luce",regolamento:"2014",incantesimi:[],slot_incantesimi:[{livello:3,totale:2,usati:0}]};
+ expect(knownSpell(cleric,fire,{catalog})).toBe(true);
+ expect(activateSpell(cleric,fire,{catalog,id:"fire"}).slot_incantesimi[0].usati).toBe(1);
+ expect(knownSpell({...cleric,livello:4},fire,{catalog})).toBe(false);
+ expect(()=>prepareSpell({...cleric,sottoclasse:"Dominio della Vita"},fire,{catalog})).toThrow(/singole classi/);
+ const warlock={...cleric,classe:"Warlock",sottoclasse:"L'Immondo"};
+ expect(knownSpell(warlock,fire,{catalog})).toBe(false);
+ expect(knownSpell({...warlock,...prepareSpell(warlock,fire,{catalog})},fire,{catalog})).toBe(true);
+ const land={...cleric,classe:"Druido",sottoclasse:"Circolo della Terra",livello:3,terreno_circolo:"Costa"};
+ const mist=spell("Passo Velato","2",{classi:"Mago, Stregone",tempo_lancio:"1 azione bonus",durata:"Istantanea",concentrazione:"No"});
+ expect(knownSpell(land,mist,{catalog})).toBe(true);
+ expect(knownSpell({...land,terreno_circolo:"Foresta"},mist,{catalog})).toBe(false);
+ expect(knownSpell(land,{...mist,attributes:{...mist.attributes,livello:3}},{catalog})).toBe(false);
+});
+test("multiclass cannot borrow unrelated subclass spell access or a cantrip from another class",()=>{
+ const a={...attrs,classe:"Chierico",sottoclasse:"Dominio della Vita",livello:7,regolamento:"2014",livelli_classi:[{classe:"Chierico",livello:5,sottoclasse:"Dominio della Vita"},{classe:"Guerriero",livello:2,sottoclasse:""}],incantesimi:[]};
+ expect(()=>prepareSpell(a,spell("Palla di Fuoco","3",{classi:"Mago, Stregone"}))).toThrow(/singole classi/);
+ expect(()=>prepareSpell(a,spell("Deflagrazione Occulta","0",{classi:"Warlock"}))).toThrow(/singole classi/);
+});

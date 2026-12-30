@@ -60,3 +60,22 @@ def test_audit_inventory_preserves_verified_unassociated_records_without_source_
     assert catalog["featInventory"][0]["name"] == "Non ancora collegato"
     assert catalog["feats"] == []
     assert all("full_text" not in row for row in catalog["featureInventory"])
+
+
+def test_subclass_spell_access_tracks_own_level_source_and_preparation_mode():
+    life = base("Dominio della Vita", "subclass",
+                {"incantesimi_dominio_per_livello": {"1": ["Benedizione", "Cura Ferite"], "3": ["Arma Spirituale", "Ristorare Inferiore"]}, "classe": "Chierico"})
+    fiend = base("L'Immondo", "subclass",
+                 {"incantesimi_ampliati_per_livello": {"3": ["Palla di Fuoco", "Nube Maleodorante"]}, "classe": "Warlock"})
+    land = base("Incantesimi del Circolo", "class_feature", {"incantesimi_circolo_per_terreno": {"Costa": {"3": ["Immagine Speculare", "Passo Velato"]}}, "classe": "Druido", "sottoclasse": "Circolo della Terra"})
+    conquest = base("Incantesimi del Giuramento di Conquista", "class_feature", {"classe": "Paladino", "sottoclasse": "Giuramento di Conquista"})
+    unverified = {**life, "id": "unverified", "review_status": "needs_review"}
+    rows = class_play_catalog([life, fiend, land, conquest, unverified], "2014")["spellAccess"]
+    assert len(rows) == 18
+    assert next(r for r in rows if r["name"] == "Arma Spirituale")["classLevel"] == 3
+    assert next(r for r in rows if r["name"] == "Palla di Fuoco")["mode"] == "expanded"
+    assert next(r for r in rows if r["name"] == "Palla di Fuoco")["classLevel"] == 5
+    assert next(r for r in rows if r["name"] == "Passo Velato")["terrain"] == "Costa"
+    assert next(r for r in rows if r["name"] == "Nube Mortale")["spellLevel"] == 5
+    assert all(r["id"] != "unverified" for r in rows)
+    assert class_play_catalog([life, fiend, land], "2024")["spellAccess"] == []

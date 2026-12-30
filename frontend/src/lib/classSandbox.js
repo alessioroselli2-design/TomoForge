@@ -1,5 +1,5 @@
 import {invocationSpell} from "./warlockInvocations";
-import {withClassSlots,CLASS_NAMES,rogueFighterComposition,multiclassComposition,classSpellcasting,classSlots,classHitDie} from "./classFeatures";
+import {withClassSlots,CLASS_NAMES,rogueFighterComposition,multiclassComposition,classSpellcasting,classSlots,classHitDie,subclassSpellAccess} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 export const DEMO_CLASSES=CLASS_NAMES;
 const weapons={
@@ -15,10 +15,10 @@ export function sandboxCharacter(name="Ladro",level=5,subclass=""){
 export function sandboxSpells(attrs,catalog){
  const multi=Array.isArray(attrs.livelli_classi);
  const casters=classSpellcasting(attrs);
- if(multi)return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
+ if(multi)return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||subclassSpellAccess(attrs,s,Number(s.attributes?.livello),{catalog}).length>0||casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
  const shortlist=new Set((spells[attrs.classe]||[]).map(norm));
  const maxSlot=Math.max(0,...(attrs.slot_incantesimi||[]).map(r=>Number(r.livello)||0));
- return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
+ return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||subclassSpellAccess(attrs,s,Number(s.attributes?.livello),{catalog}).length>0||shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
 }
 export const demoGuide={
  Ladro:"Registra uno Stocco con esito «Colpito» e vantaggio: Attacco Furtivo si abilita. Provalo una seconda volta nello stesso turno, poi prova un colpo senza vantaggio né nemici vicini.",

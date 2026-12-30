@@ -113,9 +113,72 @@ def _progression(attrs):
     return []
 
 
+# Compact factual tables checked against individual owner-verified 2014-system
+# feature records. These are access rules, not descriptions or card contents.
+REVIEWED_SPELL_TABLES = {
+    "incantesimi del fabbro da battaglia": ("artefice", "fabbro da battaglia", False, {3: ["Eroismo","Scudo"], 5: ["Punizione Marchiante","Vincolo di Interdizione"], 9: ["Aura di Vitalità","Evoca Raffica"], 13: ["Aura di Purezza","Scudo di Fuoco"], 17: ["Cura Ferite di Massa","Punizione Esiliante"]}),
+    "incantesimi del dominio della guerra": ("chierico", "dominio della guerra", False, {1: ["Favore Divino","Scudo della Fede"], 3: ["Arma Magica","Arma Spirituale"], 5: ["Guardiani Spirituali","Manto del Crociato"], 7: ["Libertà di Movimento","Pelle di Pietra"], 9: ["Blocca Mostri","Colpo Infuocato"]}),
+    "incantesimi del dominio della luce": ("chierico", "dominio della luce", False, {1: ["Luminescenza","Mani Brucianti"], 3: ["Raggio Rovente","Sfera Infuocata"], 5: ["Luce Diurna","Palla di Fuoco"], 7: ["Guardiano della Fede","Muro di Fuoco"], 9: ["Colpo Infuocato","Scrutare"]}),
+    "incantesimi del giuramento di conquista": ("paladino", "giuramento di conquista", False, {3: ["Armatura di Agathys","Comando"], 5: ["Arma Spirituale","Blocca Persone"], 9: ["Paura","Scagliare Maledizione"], 13: ["Dominare Bestie","Pelle di Pietra"], 17: ["Nube Mortale","Dominare Persone"]}),
+    "lista ampliata degli incantesimi del celestiale": ("warlock", "il celestiale", True, {1: ["Cura Ferite","Dardo Tracciante"], 2: ["Ristorare Inferiore","Sfera Infuocata"], 3: ["Luce Diurna","Rinascita"], 4: ["Guardiano della Fede","Muro di Fuoco"], 5: ["Colpo Infuocato","Ristorare Superiore"]}),
+    "lista ampliata degli incantesimi della lama del sortilegio": ("warlock", "lama del sortilegio", True, {1: ["Punizione Collerica","Scudo"], 2: ["Punizione Marchiante","Sfocatura"], 3: ["Arma Elementale","Intermittenza"], 4: ["Allucinazione Mortale","Punizione Demoralizzante"], 5: ["Cono di Freddo","Punizione Esiliante"]}),
+}
+
+
+def _spell_access(row, source):
+    if source["edition"] != "2014" or row.get("reference_type") not in ("subclass", "class_feature"):
+        return []
+    attrs = row.get("attributes") or {}
+    parent = row.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe")
+    sub = row.get("name") if row.get("reference_type") == "subclass" else row.get("parent_subclass") or attrs.get("sottoclasse_genitore") or attrs.get("sottoclasse")
+    if not isinstance(parent, str) or not isinstance(sub, str):
+        return []
+    p = normalize_reference_name(parent)
+    s = normalize_reference_name(sub)
+    tiers = []
+
+    def add(table, kind, expected_levels, spell_level, terrain=None, expanded=False):
+        if not isinstance(table, dict):
+            return
+        for key, names in table.items():
+            if not str(key).isdigit() or int(key) not in expected_levels or not isinstance(names, list) or len(names) != 2:
+                continue
+            if not all(isinstance(n, str) and 1 <= len(n.strip()) <= 100 for n in names):
+                continue
+            level = int(key)
+            for name in names:
+                tiers.append({"id": row["id"], "name": name.strip(), "parent": parent,
+                    "subclass": sub, "classLevel": 2 * level - 1 if expanded else level,
+                    "spellLevel": spell_level(level), "mode": kind, "source": source,
+                    **({"terrain": terrain} if terrain else {})})
+
+    if p == "chierico":
+        add(attrs.get("incantesimi_dominio_per_livello"), "prepared", (1, 3, 5, 7, 9), lambda n: (n + 1) // 2)
+    if p == "paladino":
+        add(attrs.get("incantesimi_giuramento_per_livello"), "prepared", (3, 5, 9, 13, 17), lambda n: (n + 3) // 4)
+    if p == "warlock":
+        add(attrs.get("incantesimi_ampliati_per_livello"), "expanded", (1, 2, 3, 4, 5), lambda n: n, expanded=True)
+    if p == "druido" and s == "circolo della terra":
+        terrains = attrs.get("incantesimi_circolo_per_terreno")
+        if isinstance(terrains, dict):
+            for terrain, table in terrains.items():
+                if normalize_reference_name(terrain) in {"artico", "costa", "deserto", "foresta", "montagna", "palude", "prateria", "underdark"}:
+                    add(table, "prepared", (3, 5, 7, 9), lambda n: (n + 1) // 2, terrain=terrain)
+    manual = REVIEWED_SPELL_TABLES.get(normalize_reference_name(row.get("name", "")))
+    if manual and (p, s) == manual[:2]:
+        if manual[2]:
+            add(manual[3], "expanded", (1, 2, 3, 4, 5), lambda n: n, expanded=True)
+        elif p == "chierico":
+            add(manual[3], "prepared", (1, 3, 5, 7, 9), lambda n: (n + 1) // 2)
+        else:
+            add(manual[3], "prepared", (3, 5, 9, 13, 17), lambda n: (n + 3) // 4)
+    return tiers
+
+
 def class_play_catalog(records, edition):
     classes, subclasses, weapons, spells, infusions, replicas, gear, feats, invocations = [], [], [], [], [], [], [], [], []
     feature_inventory, feat_inventory = [], []
+    spell_access = {}
     seen = set()
     for row in records:
         name, rid, kind = row.get("name"), row.get("id"), row.get("reference_type")
@@ -134,6 +197,9 @@ def class_play_catalog(records, edition):
             (feature_inventory if kind == "class_feature" else feat_inventory).append(item)
         if not source:
             continue
+        for access in _spell_access(row, source):
+            key = tuple(normalize_reference_name(access.get(k, "")) for k in ("parent", "subclass", "name", "terrain")) + (access["classLevel"], access["spellLevel"], access["mode"])
+            spell_access.setdefault(key, access)
         if kind in ("class", "subclass"):
             progression = _progression(attrs)
             parent = row.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe")
@@ -190,5 +256,5 @@ def class_play_catalog(records, edition):
             })
     return {"edition": edition, "classes": classes, "subclasses": subclasses, "feats": feats, "invocations": invocations,
             "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
-            "featureInventory": feature_inventory, "featInventory": feat_inventory,
+            "featureInventory": feature_inventory, "featInventory": feat_inventory, "spellAccess": list(spell_access.values()),
             "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}

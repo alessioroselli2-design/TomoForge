@@ -1,6 +1,6 @@
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
-import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
+import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,subclassSpellAccess,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
@@ -27,7 +27,8 @@ export function availableSpellSlots(attrs,level){
 }
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
-export function knownSpell(attrs,card){
+export function knownSpell(attrs,card,options={}){
+ if(subclassSpellAccess(attrs,card,cardSpellLevel(card),options).some(r=>r.mode==='prepared'))return true;
  const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
  const name=normalize(card?.name);
  const refs=[...(Array.isArray(card?.reference_ids)?card.reference_ids:[]),...(Array.isArray(card?.spell_ids)?card.spell_ids:[])];
@@ -37,10 +38,10 @@ export function knownSpell(attrs,card){
 }
 // The personal spell list represents the player's known/prepared selection,
 // not the full class spell catalogue.
-export function prepareSpell(attrs,card){
+export function prepareSpell(attrs,card,options={}){
  if(card?.type!=="spell"||!card.name||!card.id)throw Error("Carta incantesimo non valida.");
- if(knownSpell(attrs,card))return {};
- const multiBlock=multiclassSpellBlock(attrs,card,cardSpellLevel(card),{arcanum:cardSpellLevel(card)>=6});if(multiBlock&&multiclassSpellBlock(attrs,card,cardSpellLevel(card)))throw Error(multiBlock);
+ if(knownSpell(attrs,card,options))return {};
+ const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,options);if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,arcanum:true})))throw Error(block);
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
@@ -177,7 +178,7 @@ export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
 export function activateSpell(attrs,card,options={}){
  const level=cardSpellLevel(card);let rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
- if(!knownSpell(attrs,card)&&!(options.invocation===true&&invocationSpell(attrs,card,options.sourceRefs)))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
+ if(!knownSpell(attrs,card,options)&&!(options.invocation===true&&invocationSpell(attrs,card,options.sourceRefs)))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
  if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
  const blocked=spellCastBlock(attrs,card,options);
  if(blocked)throw Error(blocked);

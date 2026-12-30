@@ -99,21 +99,33 @@ export function classSpellcasting(a,refs=[]){
 }
 // Slot level is not the level of spell a class can know. A higher shared
 // slot may upcast a known lower-level spell, not unlock new class spells.
-export function multiclassSpellBlock(a,card,level,options={}){
- if(!hasMulticlass(a)||level==null||level===0||options.specialCast)return "";
+// Match only the verified access for this exact subclass and class level.
+// A patron's expanded list is a choice, not a prepared spell.
+const accessNorm=v=>norm(v).replace(/[’']/g," ").replace(/\s+/g," ").trim();
+export function subclassSpellAccess(a,card,level,options={}){
+ const catalog=options.catalog;
+ if(catalog?.edition!=="2014"||!Number.isInteger(level)||!card?.name)return [];
  const casters=classSpellcasting(a,options.sourceRefs);
- if(!casters.length)return "Nessuna classe incantatrice nella composizione.";
- const listed=card?.attributes?.classi??card?.classes??card?.attributes?.classes;
+ return (catalog.spellAccess||[]).filter(r=>r.source?.edition==="2014"&&r.spellLevel===level&&accessNorm(r.name)===accessNorm(card.name)&&
+  (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&casters.some(c=>accessNorm(c.name)===accessNorm(r.parent)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
+}
+export function spellClassCandidates(a,card,level,options={}){
+ const casters=classSpellcasting(a,options.sourceRefs),access=subclassSpellAccess(a,card,level,options);
+ const listed=card?.attributes?.classi??card?.classes??card?.attributes?.classes??card?.attributes?.classe;
  const text=Array.isArray(listed)?listed.map(v=>typeof v==="string"?v:v?.nome??v?.name??"").join(","):String(listed??"");
- const canon=norm(text),tokens=canon.split(/[^a-z]+/).filter(Boolean);
+ const tokens=norm(text).split(/[^a-z]+/).filter(Boolean);
  const listedIds=Object.entries(names).filter(([,aliases])=>aliases.some(n=>tokens.includes(norm(n)))).map(([id])=>id);
- let candidates=casters.filter(c=>!listedIds.length||listedIds.includes(c.id));
- // Domain/oath/patron and other expanded lists are not necessarily in a
- // spell card's base-class metadata. Keep a known subclass spell eligible,
- // but do not infer a higher casting level from combined slots.
- if(!candidates.length)candidates=casters.filter(c=>c.sub);
+ // Cards without class metadata predate the rules index. Retain the
+ // level guard for these; never treat unrelated subclass names as proof.
+ return casters.filter(c=>!listedIds.length||listedIds.includes(c.id)||access.some(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub)));
+}
+export function multiclassSpellBlock(a,card,level,options={}){
+ if(level==null||options.specialCast)return "";
+ const contexts=gameClassContexts(a,options.sourceRefs);
+ if(!hasMulticlass(a)&&(!contexts.length||contexts.some(c=>c.edition!=="2014")))return "";
+ const candidates=spellClassCandidates(a,card,level,options);
  if(options.arcanum)return candidates.some(c=>c.id==="warlock"&&level>=6&&c.maxKnownLevel>=level)?"":"Arcanum non disponibile per questo incantesimo.";
- return candidates.some(c=>c.maxSpellLevel>=level)?"":"Livello di incantesimo non disponibile per le singole classi; gli slot superiori servono a potenziare gli incantesimi conosciuti.";
+ return candidates.some(c=>c.maxSpellLevel>=level)?"":"Incantesimo o livello non disponibile per le singole classi; gli slot superiori servono a potenziare gli incantesimi conosciuti.";
 }
 // Regenerate only rule-derived capacity when an explicit composition is edited;
 // preserve consumption of compatible pools and temporary slots of a retained sorcerer.

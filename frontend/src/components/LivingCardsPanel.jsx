@@ -1,6 +1,6 @@
 import {invocationSpell,invocationEffect} from "@/lib/warlockInvocations";
 import {knownMetamagic,metamagicDefinitions,metamagicSpellModifier} from "@/lib/advancedClassRules";
-import {arcanumFeature} from "@/lib/classFeatures";
+import {arcanumFeature,gameClassContexts,subclassSpellAccess} from "@/lib/classFeatures";
 import React from "react";
 import { BookOpen, Sparkles, Hourglass, Shield, X, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ function Duration({value,set,instant=false,disabled}){
   <label className="block text-sm text-gold">Nota (facoltativa)<input className={field} maxLength={300} disabled={disabled} value={value.note} onChange={e=>set({note:e.target.value})} placeholder="Bersaglio o promemoria"/></label>
  </div>;
 }
-export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChange,demoCards,embedded=false,active=true}){
+export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled,onChange,demoCards,embedded=false,active=true}){
  const [open,setOpen]=React.useState(embedded),[view,setView]=React.useState(embedded?"spells":"effects");
  const [status,setStatus]=React.useState("idle"),[cards,setCards]=React.useState([]),[attempt,setAttempt]=React.useState(0);
  const [search,setSearch]=React.useState(""),[onlyKnown,setOnlyKnown]=React.useState(true),[limit,setLimit]=React.useState(12);
@@ -54,13 +54,15 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
  };
  const apply=(fn,success)=>{if(disabled||error)return;try{const patch=fn(attributes);if(Object.keys(patch).length)onChange(patch);if(success)toast.success(success);return true;}catch(e){toast.error(e.message);return false;}};
  const cast=(special=false,arcanum=false,invocation=false)=>{
-  if(apply(a=>activateSpell(a,selected,{...form,...(healPlan&&form.healTarget?{healTarget:form.healTarget,healClass:form.healClass??healPlan.casters[0]?.id}:{}),slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,arcanum,invocation,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato"+(healPreview?" · "+healPreview.amount+" PF guarigione":""))){
+  if(apply(a=>activateSpell(a,selected,{...form,...(healPlan&&form.healTarget?{healTarget:form.healTarget,healClass:form.healClass??healPlan.casters[0]?.id}:{}),slot:slots.some(s=>String(s.index)===form.slot)?form.slot:"auto",id:newId(),sourceRefs,catalog,arcanum,invocation,...(special?{slot:"free",specialCast:true}:{})}),selected.name+": incantesimo lanciato"+(healPreview?" · "+healPreview.amount+" PF guarigione":""))){
    chooseView("effects");
   }
  };
  const add=()=>{if(apply(a=>addCondition(a,{...form,id:newId(),name:condition==="custom"?custom:condition}),"Condizione aggiunta"))chooseView("effects");};
- const visible=(demoCards??cards).filter(c=>(!onlyKnown||knownSpell(attributes,c)||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
- const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected);
+ const visible=(demoCards??cards).filter(c=>(!onlyKnown||knownSpell(attributes,c,{catalog,sourceRefs})||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const land=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo della terra"&&c.level>=3);
+ const terrains=Array.from(new Set((catalog?.spellAccess||[]).filter(r=>r.terrain&&r.source?.edition==="2014").map(r=>r.terrain))).sort((a,b)=>a.localeCompare(b,"it"));
+ const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected,{catalog,sourceRefs});
  const counters=gameSlots(attributes),summary=gameSlotSummary(attributes);
  const slotChoices=Array.from(slots.reduce((map,row)=>{const key=row.level+":"+(row.pact?"pact":"ordinary");const entry=map.get(key);if(entry)entry.available+=row.total-row.used;else map.set(key,{...row,available:row.total-row.used});return map;},new Map()).values());
  const blocked=disabled||Boolean(error);
@@ -72,10 +74,10 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
  let castingBlock="",specialBlock="",arcBlock="",invBlock="",turn=null;
  try{
   turn=turnState(attributes);
-  castingBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,reactionOutside:form.reactionOutside});
-  specialBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,reactionOutside:form.reactionOutside,slot:"free",specialCast:true});
-  if(invocation)invBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,invocation:true});
-  if(arcanum)arcBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,reactionOutside:form.reactionOutside,arcanum:true});
+  castingBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,catalog,reactionOutside:form.reactionOutside});
+  specialBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,catalog,reactionOutside:form.reactionOutside,slot:"free",specialCast:true});
+  if(invocation)invBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,catalog,invocation:true});
+  if(arcanum)arcBlock=spellCastBlock(attributes,selected,{...form,sourceRefs,catalog,reactionOutside:form.reactionOutside,arcanum:true});
  }catch(e){castingBlock=specialBlock=arcBlock=e.message;}
 
  return <section className="border border-gold-deep/65 bg-obsidian/50" data-testid="living-cards">
@@ -102,6 +104,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
     {counters.length>0&&<details><summary className="cursor-pointer text-xs text-muted-foreground">Correggi slot e recupero</summary><div className="mt-2 space-y-2">{counters.map(r=><div key={r.index} className="flex flex-wrap items-center justify-between gap-2 border border-border p-2"><span className="text-sm">Liv. {r.level}{attributes.slot_incantesimi?.[r.index]?.origine==="tf:sorcery"?" · creato":attributes.slot_incantesimi?.[r.index]?.origine==="tf:pact"?" · Patto":""}</span><select aria-label={"Recupero slot livello "+r.level} className="bg-input border border-border p-2 text-sm" disabled={blocked||Boolean(attributes.slot_incantesimi?.[r.index]?.origine)||Array.isArray(attributes.livelli_classi)} value={r.recovery} onChange={e=>apply(a=>changeSlot(a,r.index,e.target.value))}><option value="lungo">Riposo lungo</option><option value="breve">Riposo breve o lungo</option><option value="manuale">Manuale</option></select><div className="flex items-center gap-2"><Button type="button" size="sm" variant="outline" aria-label={"Usa slot livello "+r.level} disabled={blocked||r.used===r.total} onClick={()=>apply(a=>changeSlot(a,r.index,1))}>−</Button><span>{r.total-r.used}/{r.total}</span><Button type="button" size="sm" variant="outline" aria-label={"Recupera slot livello "+r.level} disabled={blocked||!r.used} onClick={()=>apply(a=>changeSlot(a,r.index,-1))}>+</Button></div></div>)}</div></details>}
    </div>}
    {view==="spells"&&!selected&&<>
+    {land&&terrains.length>0&&<label className="block text-sm text-gold">Terreno del Circolo<select className={field} disabled={blocked} value={attributes.terreno_circolo??""} onChange={e=>{const value=e.target.value;if(terrains.includes(value))apply(()=>({terreno_circolo:value}));}}><option value="" disabled>Scegli il terreno</option>{terrains.map(t=><option key={t} value={t}>{t}</option>)}</select></label>}
     <label className="block text-sm text-gold">Cerca una carta<input aria-label="Cerca incantesimi" className={field} value={search} onChange={e=>{setSearch(e.target.value);setLimit(12);}} placeholder="Nome incantesimo"/></label>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyKnown} onChange={e=>{setOnlyKnown(e.target.checked);setLimit(12);}}/> Solo incantesimi nella scheda</label>
     {status==="loading"&&<p role="status" className="text-sm">Caricamento grimorio…</p>}
@@ -114,7 +117,8 @@ export default function LivingCardsPanel({attributes,sourceRefs,disabled,onChang
     <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{time.label&&<p className="text-sm mt-2">Lancio: {time.label}</p>}{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
     {demoCards===undefined&&<Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>}
     {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
-    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared&&!invocation?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
+    {subclassSpellAccess(attributes,selected,level,{catalog,sourceRefs}).some(r=>r.mode==="prepared")&&<p className="text-sm text-gold">Sempre preparato dalla sottoclasse</p>}
+    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared&&!invocation?<div className="space-y-2"><p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale. Aggiungilo se lo conosci o lo hai preparato secondo le regole del personaggio.</p><Button type="button" className="w-full" disabled={blocked} onClick={()=>apply(a=>prepareSpell(a,selected,{catalog,sourceRefs}),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
      {level>0&&slotChoices.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slotChoices[0].level}{slotChoices[0].pact?" del Patto":""}.</p>}
      {level>0&&slotChoices.length>1&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slotChoices.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level}{s.pact?" · Patto":""} · {s.available} disponibili</option>)}</select></label>}
      {time.kind==="reaction"&&<label className="block text-sm text-gold">Momento della reazione<select aria-label="Momento della reazione" className={field} disabled={blocked} value={form.reactionOutside?"outside":"own"} onChange={e=>patchForm({reactionOutside:e.target.value==="outside"})}><option value="outside">Nel turno di un altro personaggio</option><option value="own">Nel mio turno</option></select></label>}
