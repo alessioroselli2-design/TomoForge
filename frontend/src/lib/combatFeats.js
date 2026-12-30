@@ -24,14 +24,16 @@ export function weaponProficient(a,w,refs=[]){
  const tokens=list(a.competenze_armi).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name).replace(/[’']/g," "));
  if(tokens.some(t=>t===n||t==="tutte le armi"||t==="tutte"||simple&&/armi semplici/.test(t)||martial&&/\b(?:da guerra|marziali)\b/.test(t)))return true;
  const contexts=gameClassContexts(a,refs),first=contexts[0]?.id;
+ // A later class grants its multiclass proficiencies, not its starting list.
+ // PHB 2014 multiclass table and the Artificer multiclass rule in Tasha.
  if(contexts.some(c=>["barbarian","fighter","paladin","ranger"].includes(c.id)||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="cleric"&&["dominio della guerra","dominio della tempesta"].includes(c.sub)))return true;
- if(simple&&contexts.some(c=>["monk","warlock","artificer"].includes(c.id)))return true;
+ if(simple&&(contexts.some(c=>["monk","warlock"].includes(c.id))||first==="artificer"))return true;
  if(first==="cleric"&&simple)return true;
  if(["bard","rogue"].includes(first)&&(simple||["balestra a mano","spada lunga","stocco","spada corta"].includes(n)))return true;
  if(first==="monk"&&n==="spada corta")return true;
  if(contexts.some(c=>c.id==="monk")&&n==="spada corta")return true;
  if(["wizard","sorcerer"].includes(first)&&["pugnale","dardo","fionda","bastone ferrato","balestra leggera"].includes(n))return true;
- if(contexts.some(c=>c.id==="druid")&&["randello","pugnale","giavellotto","mazza","bastone ferrato","scimitarra","falcetto","fionda","lancia","dardo"].includes(n))return true;
+ if(first==="druid"&&["randello","pugnale","giavellotto","mazza","bastone ferrato","scimitarra","falcetto","fionda","lancia","dardo"].includes(n))return true;
  return false;
 }
 function heldWeapons(a,context,catalog){

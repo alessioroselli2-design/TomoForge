@@ -325,3 +325,16 @@ test("Samurai Rapid Strike trades actual advantage for one more weapon attack ag
  expect(()=>strike(c,{rapidStrike:true,rapidTarget:"Orco"})).toThrow();
  c=strike(strike(strike(c)));expect(attackRemaining(c,classContext(c),data)).toBe(0);
 });
+
+// The multiclass proficiency table is not the starting proficiency list.
+test("Entering Druid or Artificer later does not grant their starting weapon proficiencies",()=>{
+ const multi=(first,second)=>({...multiclassComposition([{classe:first,livello:1},{classe:second,livello:1}]),for:16,des:16,cos:16,int:16,sag:16,car:16});
+ const scimitar=weapon("Scimitarra","guerra_mischia",true),club=weapon("Randello","semplice_mischia",false),dagger=weapon("Pugnale","semplice_mischia",true);
+ expect(weaponProficient(multi("Mago","Druido"),scimitar)).toBe(false);
+ expect(weaponProficient(multi("Mago","Druido"),dagger)).toBe(true);
+ expect(weaponProficient(multi("Druido","Mago"),scimitar)).toBe(true);
+ expect(weaponProficient(multi("Mago","Artefice"),club)).toBe(false);
+ expect(weaponProficient(multi("Artefice","Mago"),club)).toBe(true);
+ expect(weaponProficient(multi("Druido","Guerriero"),scimitar)).toBe(true);
+ expect(weaponProficient({...multi("Mago","Druido"),competenze_armi:["Scimitarra"]},scimitar)).toBe(true);
+});
