@@ -303,7 +303,7 @@ async def read_only_class_play_catalog(
     """Verified structured progressions, weapon and infusion properties, not PDF text."""
     response.headers["Cache-Control"] = "private, no-store"
     references = await private_reference_records(
-        user.user_id, db=db, reference_types={"class", "subclass", "weapon", "armor", "shield"} if demo or artificer else {"class", "subclass", "weapon"},
+        user.user_id, db=db, reference_types={"class", "subclass", "weapon", "armor", "shield", "tool"} if edition == "2014" else {"class", "subclass", "weapon", "armor", "shield"} if demo or artificer else {"class", "subclass", "weapon"},
     )
     spells = await private_reference_records(
         user.user_id, db=db, reference_types={"spell"}, normalized_names=PLAY_SPELL_NAMES,

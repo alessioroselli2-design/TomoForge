@@ -195,3 +195,24 @@ def test_warlock_tasha_uses_exact_reviewed_table_instead_of_empty_duplicate_feat
     assert len(rows) == 2
     assert all(r["classes"] == [] and r["optionalClasses"] == ["warlock"] for r in rows)
     assert base_spell_access([spell], "2014", optional_tables=[{**table, "name": "Tabella non identificata"}]) == []
+
+
+def test_catalog_exposes_supported_feat_aliases_for_real_character_advancement():
+    names = ["Maestro in Armi Pesanti", "Tiratore di Prima", "Esperto in Balestre",
+             "Aggressore Selvaggio", "Attaccante Selvaggio", "Carica", "Maestro d'Armi"]
+    records = [base(name, "feat", {}) for name in names]
+    records += [{**base("Fortunato", "feat", {}), "review_status": "needs_review"},
+                base("Robusto", "feat", {}, [{"ruleset": "2024", "source_status": "active"}])]
+    assert [row["name"] for row in class_play_catalog(records, "2014")["feats"]] == names
+    assert class_play_catalog(records, "2024")["feats"] == []
+
+
+def test_verified_tool_table_alias_and_artisan_classification():
+    refs = [{"logical_source_id": "phb_2014_it", "source_role": "owner_original_pdf_visual_verified", "physical_page_start": 154}]
+    attrs = {"phb_2014_riga_originale_p154_verificata": True}
+    tools = [base(name, "tool", attrs, refs) for name in ("Scorte da Calzolaio", "Strumenti da Calzolaio", "Flauto", "Utensili da Cuoco")]
+    tools += [base("Non verificato", "tool", {}, refs)]
+    catalog = class_play_catalog(tools, "2014")["tools"]
+    assert {row["name"]: row["kind"] for row in catalog} == {"Strumenti da Calzolaio": "artisan", "Flauto": "other", "Utensili da Cuoco": "artisan"}
+    assert all(row["source"]["edition"] == "2014" and row["source"]["page"] == 154 for row in catalog)
+    assert class_play_catalog(tools, "2024")["tools"] == []

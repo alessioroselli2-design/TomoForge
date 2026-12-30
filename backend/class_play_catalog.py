@@ -6,7 +6,7 @@ INVOCATION_RULES = {
     "vista del diavolo": "devil", "lancia occulta": "spear", "balzo ultraterreno": "leap", "armatura delle ombre": "armor", "vigore immondo": "vigor",
     "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight", "libro degli antichi segreti": "ancient-secrets", "lama assetata": "thirsting-blade", "arma del patto migliorata": "improved-pact-weapon",
 }
-ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato", "combattente a due armi", "esperto di dungeon", "maestro delle armature pesanti", "maestro delle armature medie", "mobilita", "tenace", "incantatore da guerra", "corazze leggere", "corazze medie", "corazze pesanti", "maestro d armi possenti", "tiratore scelto", "maestro delle armi su asta", "esperto di balestre", "sentinella", "duellante difensivo", "maestro degli scudi"}
+ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato", "combattente a due armi", "esperto di dungeon", "maestro delle armature pesanti", "maestro delle armature medie", "mobilita", "tenace", "incantatore da guerra", "corazze leggere", "corazze medie", "corazze pesanti", "maestro d armi possenti", "tiratore scelto", "maestro delle armi su asta", "esperto di balestre", "sentinella", "duellante difensivo", "maestro degli scudi", "maestro in armi pesanti", "tiratore di prima", "esperto in balestre", "aggressore selvaggio", "attaccante selvaggio", "carica", "maestro d armi"}
 
 PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto", "trova famiglio"}
 
@@ -34,6 +34,15 @@ def _infusion_record(row):
 def _replica_table(row):
     return row.get("reference_type") == "other" and (row.get("attributes") or {}).get("tipo_contenuto") in ("tabella_repliche", "tabella_12") and re.match(r"oggetti replicabili", str(row.get("name", "")), re.I)
 
+
+
+ARTISAN_TOOL_NAMES = {
+    "scorte da alchimista", "scorte da calligrafo", "scorte da mescitore", "strumenti da calzolaio",
+    "strumenti da cartografo", "strumenti da conciatore", "strumenti da costruttore", "strumenti da fabbro",
+    "strumenti da falegname", "strumenti da gioielliere", "strumenti da intagliatore", "strumenti da inventore",
+    "strumenti da pittore", "strumenti da soffiatore", "strumenti da tessitore", "strumenti da vasaio", "utensili da cuoco",
+}
+TOOL_ALIASES = {"scorte da calzolaio": "strumenti da calzolaio"}
 
 
 def _source(record, edition):
@@ -83,7 +92,14 @@ def _source(record, edition):
             and isinstance(ref.get("physical_page_start"), int)
             and ref.get("source_role") in ("owner_original_scan_manual_visual_mechanics_verified", "primary_owner_original_pdf_visual_verified", "owner_library_primary_visual_source", "owner_primary_Tasha_visual_review", "private_pdf_visual_primary", "private_original_scanned_visual")
         )
-        if direct or weapon_table or artificer or stars or infusion or mundane or tasha or tasha_sub:
+        tool_table = (
+            edition == "2014" and record.get("reference_type") == "tool"
+            and ref.get("logical_source_id") == "phb_2014_it"
+            and ref.get("source_role") == "owner_original_pdf_visual_verified"
+            and ref.get("physical_page_start") == 154
+            and attrs.get("phb_2014_riga_originale_p154_verificata") is True
+        )
+        if direct or tool_table or weapon_table or artificer or stars or infusion or mundane or tasha or tasha_sub:
             return {"title": ref.get("source_title") or ("Calderone Omnicomprensivo di Tasha" if artificer or stars or infusion or tasha or tasha_sub else "Manuale del Giocatore"),
                     "page": ref.get("page") or ref.get("page_start") or ref.get("physical_page_start") or attrs.get("pagina_originale") or next((r.get("page") for r in record.get("source_refs") or [] if isinstance(r, dict) and isinstance(r.get("page"), int)), None), "edition": edition}
     return None
@@ -204,6 +220,7 @@ def _spell_access(row, source):
 def class_play_catalog(records, edition):
     classes, subclasses, weapons, spells, infusions, replicas, gear, feats, invocations = [], [], [], [], [], [], [], [], []
     feature_inventory, feat_inventory = [], []
+    tool_catalog = {}
     spell_access = {}
     seen = set()
     for row in records:
@@ -239,6 +256,11 @@ def class_play_catalog(records, edition):
             invocations.append({"id": rid, "name": name, "key": INVOCATION_RULES[normalize_reference_name(name)], "source": source})
         elif kind == "feat" and edition == "2014" and normalize_reference_name(name) in ADVANCE_FEAT_NAMES:
             feats.append({"id": rid, "name": name, "source": source})
+        elif kind == "tool" and edition == "2014":
+            key = normalize_reference_name(name)
+            canonical = TOOL_ALIASES.get(key, key)
+            if canonical not in tool_catalog or key == canonical:
+                tool_catalog[canonical] = {"id": rid, "name": name, "key": canonical, "kind": "artisan" if canonical in ARTISAN_TOOL_NAMES else "other", "source": source}
         elif kind == "spell":
             # Use only the independently indexed PHB source, not Spanish or
             # derived extraction copies of a spell. No card is created.
@@ -293,6 +315,7 @@ def class_play_catalog(records, edition):
     access_rows = [r for r in spell_access.values() if r["tableKind"] == "reviewedFeature" or tier_key(r) not in reviewed_tiers]
     return {"edition": edition, "classes": classes, "subclasses": subclasses, "feats": feats, "invocations": invocations,
             "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
+            "tools": sorted(tool_catalog.values(), key=lambda row: row["key"]),
             "featureInventory": feature_inventory, "featInventory": feat_inventory, "spellAccess": access_rows,
             "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}
 
