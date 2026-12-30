@@ -158,7 +158,7 @@ test("verified core class membership prevents learning or casting unrelated spel
  expect(spellCastBlock(cleric,magic,{catalog})).toMatch(/non disponibile/);
  expect(prepareSpell(cleric,spell("Cura Ferite",1),{catalog}).incantesimi).toContainEqual({nome:"Cura Ferite",card_id:"card-Cura Ferite",classe_incantatrice:"cleric",livello_incantesimo:1});
  expect(()=>prepareSpell(cleric,spell("Sconosciuto",1),{catalog})).toThrow(/non disponibile/);
- expect(prepareSpell({...cleric,classe:"Mago"},magic,{catalog}).incantesimi).toContainEqual({nome:"Dardo Incantato",card_id:"card-Dardo Incantato",classe_incantatrice:"wizard",livello_incantesimo:1});
+ expect(prepareSpell({...cleric,classe:"Mago"},magic,{catalog}).incantesimi).toContainEqual({nome:"Dardo Incantato",card_id:"card-Dardo Incantato",classe_incantatrice:"wizard",livello_incantesimo:1,origine_libro:"livello"});
 });
 
 

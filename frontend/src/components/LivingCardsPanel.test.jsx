@@ -36,7 +36,7 @@ test("opens collection only on demand, shows the original card and stages a cast
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
-test("an active concentration disables the launch until explicitly ended without spending a slot",async()=>{
+test("a new concentration spell replaces the old one and spends only its own slot",async()=>{
  const existing={id:"old",kind:"spell",name:"Benedizione",duration_label:"1 minuto",concentration:true,mode:"rounds",remaining_rounds:5,note:""};
  const attrs={incantesimi:["Luce stellare"],slot_incantesimi:[{livello:1,totale:2,usati:0}],pf_attuali:"12",effetti_attivi:[existing]};
  const card={type:"spell",id:"a",name:"Luce stellare",attributes:{livello:"1",tempo_lancio:"1 azione",durata:"1 round",concentrazione:"Sì"}};
@@ -49,15 +49,14 @@ test("an active concentration disables the launch until explicitly ended without
  try{
   await act(async()=>root.render(<Harness/>));
   await click("Carte viventi");await click("GRIMORIO");await click("Luce stellare");
-  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
-  expect(host.textContent).toContain("Concentrazione già occupata da Benedizione");
-  await click("LANCIA INCANTESIMO");expect(updates).not.toHaveBeenCalled();
-  await click("TERMINA CONCENTRAZIONE");
-  expect(updates.mock.calls[0][0]).toEqual({effetti_attivi:[]});
   expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  expect(host.textContent).toContain("termina automaticamente la concentrazione su Benedizione");
   await click("LANCIA INCANTESIMO");
-  expect(updates.mock.calls[1][0].slot_incantesimi[0].usati).toBe(1);
-  expect(updates.mock.calls[1][0].turno_gioco.action).toBe(true);
+  expect(updates).toHaveBeenCalledTimes(1);
+  expect(updates.mock.calls[0][0].slot_incantesimi[0].usati).toBe(1);
+  expect(updates.mock.calls[0][0].turno_gioco.action).toBe(true);
+  expect(updates.mock.calls[0][0].effetti_attivi).toHaveLength(1);
+  expect(updates.mock.calls[0][0].effetti_attivi[0].name).toBe("Luce stellare");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
@@ -81,5 +80,29 @@ test("domain spells are playable from the verified catalogue without owning or f
   await act(async()=>button("LANCIA INCANTESIMO").click());
   expect(updates.mock.calls[0][0].slot_incantesimi[0].usati).toBe(1);
   expect(updates.mock.calls[0][0].incantesimi).toBeUndefined();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+
+test("a wizard can keep a spell in the book without preparing it or creating a collection card",async()=>{
+ const card={type:"spell",id:"reference:magic",reference_ids:["magic"],referenceOnly:true,name:"Dardo Incantato",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",scuola:"Invocazione"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["wizard","sorcerer"],coreIndexed:true}]};
+ const attrs={classe:"Mago",livello:1,int:16,regolamento:"2014",pf_attuali:18,incantesimi:[],slot_incantesimi:[{livello:1,totale:2,usati:0}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));
+  const filter=host.querySelector('input[type="checkbox"]');
+  await act(async()=>filter.click());
+  await act(async()=>button("Dardo Incantato").click());
+  await act(async()=>button("AGGIUNGI SOLO AL LIBRO").click());
+  expect(updates.mock.calls[0][0].incantesimi[0]).toMatchObject({preparato:false,origine_libro:"livello",reference_id:"magic"});
+  expect(button("LANCIA INCANTESIMO")).toBeUndefined();
+  await act(async()=>button("PREPARA INCANTESIMO").click());
+  expect(button("LANCIA INCANTESIMO")).toBeTruthy();
+  await act(async()=>button("RIMUOVI DALLA PREPARAZIONE").click());
+  expect(updates.mock.calls[2][0].incantesimi[0].preparato).toBe(false);
+  expect(button("PREPARA INCANTESIMO")).toBeTruthy();
  }finally{await act(async()=>root.unmount());host.remove();}
 });

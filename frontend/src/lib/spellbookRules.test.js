@@ -1,0 +1,50 @@
+import {wizardBookPlan,wizardBookContains,addWizardBookSpell,unprepareSpell,preparationWindow} from "./spellbookRules";
+import {prepareSpell,knownSpell} from "./characterLivingCards";
+import {consumeTurnAction,advanceTurn} from "./turnActions";
+import {classRestPatch} from "./classFeatures";
+const spell=(name,level=1,school="Invocazione")=>({name,id:"ref-"+name,type:"spell",referenceOnly:true,reference_ids:[name],attributes:{livello:level,scuola:school,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:false}});
+const first=Array.from({length:7},(_,i)=>spell("Incantesimo "+i)),high=Array.from({length:3},(_,i)=>spell("Secondo "+i,2)),copied=spell("Copia",2,"Abiurazione");
+const catalog={edition:"2014",baseSpells:[...first,...high,copied],baseSpellAccess:[...first,...high,copied].map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:["wizard"],coreIndexed:true}))};
+const options={catalog};
+const wizard=(level=1)=>({classe:"Mago",livello:level,regolamento:"2014",int:16,incantesimi:[]});
+test("the wizard book is independent of preparation, including old and copied records",()=>{
+ let a=wizard();
+ a={...a,...addWizardBookSpell(a,first[0],options)};
+ expect(wizardBookContains(a,first[0],options)).toBe(true);
+ expect(knownSpell(a,first[0],options)).toBe(false);
+ a={...a,...prepareSpell(a,first[0],options)};
+ expect(knownSpell(a,first[0],options)).toBe(true);
+ a={...a,...unprepareSpell(a,first[0],"wizard",options)};
+ expect(wizardBookContains(a,first[0],options)).toBe(true);
+ expect(knownSpell(a,first[0],options)).toBe(false);
+ expect(a.incantesimi[0].origine_libro).toBe("livello");
+});
+test("the first six choices are first-level and later tier choices are capped",()=>{
+ let a=wizard(3);
+ for(const card of high.slice(0,2))a={...a,...addWizardBookSpell(a,card,options)};
+ expect(wizardBookPlan(a,high[2],options).canFree).toBe(false);
+ expect(()=>addWizardBookSpell(a,high[2],options)).toThrow(/Scelte gratuite/);
+ expect(()=>addWizardBookSpell(a,high[2],{...options,bookMode:"copiato"})).toThrow(/completato/);
+ a={...a,...addWizardBookSpell(a,high[2],{...options,bookMode:"copiato",copyCompleted:true})};
+ expect(wizardBookContains(a,high[2],options)).toBe(true);
+ expect(wizardBookPlan(a,first[0],options).freeUsed).toBe(2);
+ let low=wizard();
+ for(const card of first.slice(0,6))low={...low,...addWizardBookSpell(low,card,options)};
+ expect(()=>addWizardBookSpell(low,first[6],options)).toThrow(/Scelte gratuite/);
+});
+test("preparation changes are permitted at setup and following long rest, not mid-combat",()=>{
+ let a={...wizard(),...prepareSpell(wizard(),first[0],options)};
+ a={...a,...consumeTurnAction(a,"action")};
+ expect(preparationWindow(a)).toBe(false);
+ expect(()=>unprepareSpell(a,first[0],"wizard",options)).toThrow(/riposo lungo/);
+ a={...a,...advanceTurn(a)};
+ expect(()=>prepareSpell(a,first[1],options)).toThrow(/riposo lungo/);
+ a={...a,...classRestPatch(a,"lungo")};
+ expect(preparationWindow(a)).toBe(true);
+ expect(unprepareSpell(a,first[0],"wizard",options).incantesimi[0].preparato).toBe(false);
+});
+test("specialist copy pricing follows verified school and level",()=>{
+ const a={...wizard(3),sottoclasse:"Scuola di Abiurazione"};
+ expect(wizardBookPlan(a,copied,options)).toMatchObject({copyHours:2,copyGP:50});
+ expect(wizardBookPlan(wizard(3),copied,options)).toMatchObject({copyHours:4,copyGP:100});
+});

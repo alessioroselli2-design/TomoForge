@@ -1,0 +1,103 @@
+// The 2014 Wizard's book is independent of the prepared list. Legacy spell
+// records stay intact; new book entries use the existing spell-list storage.
+import {classSpellcasting,spellClassCandidates,classState,subclassSpellAccess} from "./classFeatures";
+import {turnState} from "./turnActions";
+import {normalizeRuleName as norm} from "./transformationState";
+
+const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
+const list=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
+const levelOf=value=>{const s=String(value??"").trim().toLowerCase();if(s==="trucchetto")return 0;const m=s.match(/^([0-9])(?:\s*°)?(?:\s*livello)?$/);return m?Number(m[1]):null;};
+const cardLevel=c=>levelOf(c?.attributes?.livello??c?.attributes?.level??c?.attributes?.livello_incantesimo??c?.spellLevel);
+const isActive=r=>typeof r!=="object"||r.preparato!==false&&r.prepared!==false;
+const preparedIds=new Set(["cleric","druid","wizard","paladin","artificer"]);
+const recordName=r=>typeof r==="string"?r:r?.nome??r?.name;
+const recordClass=r=>typeof r==="object"?r?.classe_incantatrice:null;
+function sources(options){
+ const c=options.catalog;
+ return [...(c?.baseSpells||[]),...(c?.subclassSpells||[]),...(c?.baseSpellAccess||[]),...(c?.spellAccess||[])];
+}
+function identities(a,options){
+ const pool=sources(options),result=new Map();
+ for(const r of [...list(a.incantesimi),...list(a.incantesimi_preparati)]){
+  if(!r||!recordName(r))continue;
+  const name=recordName(r),matches=pool.filter(x=>key(x.name)===key(name)),tiers=[...new Set(matches.map(cardLevel).filter(x=>x!==null))];
+  const level=levelOf(typeof r==="object"?r.livello_incantesimo:null)??(tiers.length===1?tiers[0]:null);
+  if(!level||level>9)continue;
+  const card=matches.find(x=>cardLevel(x)===level&&x.attributes)||{name,attributes:{livello:level}};
+  const explicit=recordClass(r),possible=explicit?[]:spellClassCandidates(a,card,level,{...options,learning:true}).filter(c=>c.maxKnownLevel>=level);
+  const cls=explicit|| (possible.length===1?possible[0].id:null);
+  if(!cls)continue;
+  const id=key(name)+":"+level+":"+cls,old=result.get(id);
+  const origin=typeof r==="object"&&["livello","copiato","storico"].includes(r.origine_libro)?r.origine_libro:"storico";
+  if(!old||explicit&&!old.explicit)result.set(id,{name,level,cls,explicit:Boolean(explicit),origin,active:isActive(r),card});
+  else if(old&&isActive(r))result.set(id,{...old,active:true});
+ }
+ return [...result.values()];
+}
+export function preparationWindow(a){
+ if(a.turno_gioco==null)return true;
+ try{const t=turnState(a);
+  if(t.action||t.bonus||t.reaction)return false;
+  return t.round===1||classState(a).long;
+ }catch{return false;}
+}
+export function needsDailyPreparation(c,level){return Boolean(level>0&&preparedIds.has(c?.id));}
+export function wizardBookEntries(a,options={}){
+ return identities(a,options).filter(r=>r.cls==="wizard");
+}
+export function wizardBookContains(a,card,options={}){
+ return wizardBookEntries(a,options).some(r=>key(r.name)===key(card?.name)&&r.level===cardLevel(card));
+}
+// The initial six choices cannot be reassigned to high-level spells.
+// Allocate the strictly higher-level choices first against compatible
+// historical Wizard level slots; copied spells do not spend these choices.
+function fitsFreeChoices(rows,wizardLevel,extraLevel){
+ const capacity=Array.from({length:wizardLevel},(_,i)=>({tier:Math.min(9,Math.ceil((i+1)/2)),count:i===0?6:2}));
+ const spells=[...rows.filter(r=>r.origin!=="copiato").map(r=>r.level),...(extraLevel?[extraLevel]:[])].sort((a,b)=>b-a);
+ for(const level of spells){
+  const pos=capacity.find(c=>c.count>0&&c.tier>=level);
+  if(!pos)return false;
+  pos.count--;
+ }
+ return true;
+}
+export function wizardBookPlan(a,card,options={}){
+ const level=cardLevel(card),wizard=classSpellcasting(a,options.sourceRefs).find(c=>c.id==="wizard"&&c.edition==="2014");
+ if(!wizard||!level||level>wizard.maxSpellLevel||options.catalog?.edition!=="2014"||!Array.isArray(options.catalog.baseSpellAccess))return null;
+ if(!spellClassCandidates(a,card,level,{...options,learning:true}).some(c=>c.id==="wizard"))return null;
+ const rows=wizardBookEntries(a,options),existing=rows.find(r=>key(r.name)===key(card?.name)&&r.level===level);
+ const verified=sources(options).find(r=>key(r.name)===key(card.name)&&cardLevel(r)===level&&r.attributes?.scuola);
+ const school=key(verified?.attributes?.scuola),sub=key(wizard.sub);
+ const discount=Boolean(school&&(sub==="scuola di "+school||sub==="scuola della "+school||sub==="scuola dell "+school));
+ return {wizard,level,already:Boolean(existing),origin:existing?.origin,freeTotal:6+2*(wizard.level-1),freeUsed:rows.filter(r=>r.origin!=="copiato").length,canFree:fitsFreeChoices(rows,wizard.level,level),copyHours:level*(discount?1:2),copyGP:level*(discount?25:50)};
+}
+export function addWizardBookSpell(a,card,options={}){
+ const plan=wizardBookPlan(a,card,options);
+ if(!plan)throw Error("Non è un incantesimo di livello disponibile al mago.");
+ if(plan.already)return {};
+ const mode=options.bookMode??"livello";
+ if(!["livello","copiato"].includes(mode))throw Error("Origine dell’incantesimo non riconosciuta.");
+ if(mode==="livello"&&!plan.canFree)throw Error("Scelte gratuite del libro esaurite per questo livello. Registra una copia solo dopo averla effettuata.");
+ if(mode==="copiato"&&options.copyCompleted!==true)throw Error("Registra la copia dopo aver completato tempo e costo richiesti.");
+ if(a.incantesimi!=null&&!Array.isArray(a.incantesimi)&&typeof a.incantesimi!=="string")throw Error("Grimorio salvato non riconosciuto.");
+ return {incantesimi:[...list(a.incantesimi),{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:plan.level,origine_libro:mode,preparato:false,prepared:false,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
+}
+export function unprepareChoices(a,card,options={}){
+ const level=cardLevel(card);
+ if(!level||options.catalog?.edition!=="2014"||!Array.isArray(options.catalog.baseSpellAccess))return [];
+ const rows=identities(a,options).filter(r=>r.active&&r.level===level&&key(r.name)===key(card?.name));
+ return classSpellcasting(a,options.sourceRefs).filter(c=>c.edition==="2014"&&needsDailyPreparation(c,level)&&rows.some(r=>r.cls===c.id)&&!subclassSpellAccess(a,card,level,options).some(r=>r.mode==="prepared"&&key(r.parent)===key(c.name)&&key(r.subclass)===key(c.sub)));
+}
+export function unprepareSpell(a,card,classId,options={}){
+ const level=cardLevel(card),choice=unprepareChoices(a,card,options).find(c=>c.id===classId);
+ if(!choice)throw Error("Questo incantesimo non può essere rimosso dalla lista preparata della classe.");
+ if(!preparationWindow(a))throw Error("Modifica la preparazione alla creazione o dopo un riposo lungo.");
+ const matching=r=>r&&key(recordName(r))===key(card.name)&&(!recordClass(r)||recordClass(r)===classId);
+ const metadata={classe_incantatrice:classId,livello_incantesimo:level,preparato:false,prepared:false};
+ const mark=r=>({...((typeof r==="object"&&r)||{nome:card.name}),...metadata});
+ const spells=list(a.incantesimi),prepared=list(a.incantesimi_preparati);
+ // Preserve a Wizard's book entry and the selected class, regardless of
+ // which legacy list stored the original prepared choice.
+ const next=spells.some(matching)?spells.map(r=>matching(r)?mark(r):r):[...spells,mark(prepared.find(matching)??{nome:card.name})];
+ return {incantesimi:next,...(prepared.some(matching)?{incantesimi_preparati:prepared.filter(r=>!matching(r))}:{})};
+}

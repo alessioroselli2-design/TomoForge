@@ -1,3 +1,4 @@
+import {needsDailyPreparation,preparationWindow,wizardBookPlan} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
@@ -44,11 +45,14 @@ export function prepareSpell(attrs,card,options={}){
  if(knownSpell(attrs,card,options))return {};
  const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,{...options,learning:true});if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,learning:true,arcanum:true})))throw Error(block);
  const chosen=chooseSpellLearningClass(attrs,card,level,options);
- const association=chosen?{classe_incantatrice:chosen.id,livello_incantesimo:level}:{};
+ if(chosen&&needsDailyPreparation(chosen,level)&&!preparationWindow(attrs))throw Error("Modifica la preparazione alla creazione o dopo un riposo lungo.");
+ const book=chosen?.id==="wizard"&&level>0?wizardBookPlan(attrs,card,options):null;
+ if(book&&!book.already&&!book.canFree)throw Error("Scelte gratuite del libro esaurite. Registra prima la copia dell’incantesimo.");
+ const association=chosen?{classe_incantatrice:chosen.id,livello_incantesimo:level,...(book?{origine_libro:book.already?book.origin:"livello"}:{})}:{};
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
- const match=k=>typeof k==="object"&&k&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
+ const match=k=>typeof k==="object"&&k&&(!chosen||!k.classe_incantatrice||k.classe_incantatrice===chosen.id)&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
  return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true,...association}:k):[...list,{nome:card.name,...association,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
 }
 // Existing multiclass sheets may have spell names but no class attribution.
