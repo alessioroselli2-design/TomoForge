@@ -1,0 +1,100 @@
+import {gameClassContexts,classFeatures,classIncapacitated,classState,featurePool,adjustClassPool} from "./classFeatures";
+import {attackLedger} from "./combatActions";
+import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
+import {normalizeRuleName as norm} from "./transformationState";
+import {canonicalClassName} from "./classPlayCatalog";
+export const BATTLE_MANEUVERS=[
+ {id:"disarm",name:"Attacco Disarmante",mode:"hit",save:"for"},
+ {id:"distract",name:"Attacco Distraente",mode:"hit"},
+ {id:"maneuver",name:"Attacco di Manovra",mode:"hit"},
+ {id:"menace",name:"Attacco Minaccioso",mode:"hit",save:"sag"},
+ {id:"push",name:"Attacco con Spinta",mode:"hit",save:"for",size:true},
+ {id:"trip",name:"Attacco Sbilanciante",mode:"hit",save:"for",size:true},
+ {id:"rally",name:"Radunare",mode:"rally"},
+ {id:"precision",name:"Attacco Preciso",mode:"pending"},
+ {id:"parry",name:"Parata",mode:"pending"},
+ {id:"riposte",name:"Risposta",mode:"pending"},
+ {id:"feint",name:"Finta",mode:"pending"},
+ {id:"lunging",name:"Attacco con Affondo",mode:"pending"},
+ {id:"sweep",name:"Attacco a Spazzata",mode:"pending"},
+ {id:"command",name:"Colpo del Comandante",mode:"pending"},
+ {id:"evasive",name:"Passo Elusivo",mode:"pending"},
+ {id:"goad",name:"Attacco Provocatorio",mode:"hit",save:"sag"}
+];
+const byId=id=>BATTLE_MANEUVERS.find(r=>r.id===id);
+export function battleMasterContext(a,refs=[]){return gameClassContexts(a,refs).find(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=3&&["maestro di battaglia","battle master"].includes(c.sub))??null;}
+export function battleMasterInfo(a,catalog,refs=[]){
+ const c=battleMasterContext(a,refs);
+ if(!c||catalog?.edition!=="2014")return null;
+ const verified=(catalog.subclasses||[]).find(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(c.name)&&["maestro di battaglia","battle master"].includes(norm(s.name))&&s.progression?.some(r=>r.level===3&&norm(r.label).includes("superiorit")));
+ const feature=classFeatures(a,refs).find(r=>r.id==="superiority");
+ if(!verified||!feature)return null;
+ const limit=c.level>=15?9:c.level>=10?7:c.level>=7?5:3,die=c.level>=18?12:c.level>=10?10:8;
+ const state=classState(a),known=[...new Set(state.items["battle-maneuvers"]??[])].filter(id=>byId(id)).slice(0,limit);
+ const replacementLevel=[7,10,15].includes(c.level)?String(c.level):null;
+ const mayReplace=Boolean(replacementLevel&&known.length>=limit-2&&!(state.items["battle-replacements"]??[]).includes(replacementLevel));
+ return {context:c,feature,limit,die,known,pool:featurePool(a,feature),mayReplace,replacementLevel};
+}
+export function learnBattleManeuver(a,catalog,id,replacing="",refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),s=classState(a);
+ if(!info||!byId(id)||info.known.includes(id))throw Error("Manovra non disponibile o già appresa.");
+ let known;
+ if(replacing){
+  if(!info.mayReplace||!info.known.includes(replacing))throw Error("Sostituzione di manovra non disponibile a questo livello.");
+  known=info.known.map(v=>v===replacing?id:v);
+ }else{
+  if(info.known.length>=info.limit)throw Error("Hai già imparato tutte le manovre disponibili.");
+  known=[...info.known,id];
+ }
+ return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-maneuvers":known,...(replacing?{"battle-replacements":[...(s.items["battle-replacements"]??[]),info.replacementLevel]}:{})}}};
+}
+const score=(a,key,dynamic)=>{const n=Number(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key]);return Number.isInteger(n)&&n>=1&&n<=30?Math.floor((n-10)/2):null;};
+export function battleManeuverDC(a,ability,dynamic){
+ const mod=score(a,ability,dynamic),level=Number(a.livello);
+ if(!["for","des"].includes(ability)||mod===null||!Number.isInteger(level)||level<1||level>20)throw Error("Caratteristica o livello non valido.");
+ return 10+Math.floor((level-1)/4)+mod;
+}
+const integer=(v,min,max)=>["number","string"].includes(typeof v)&&String(v).trim()!==""&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max;
+const sumDice=(values,count,die)=>{if(!Array.isArray(values)||values.length!==count||values.some(v=>!integer(v,1,die)))throw Error("Inserisci tutti i risultati dei dadi di superiorità.");return values.reduce((n,v)=>n+Number(v),0);};
+const sizes=["tiny","small","medium","large","huge","gargantuan"];
+export function battleHitOptions(a,catalog,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ if(!info||info.pool.available<1||classIncapacitated(a))return [];
+ const known=info.known.map(byId).filter(m=>m.mode==="hit");
+ if(!known.length)return [];
+ return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&!r.maneuver&&(r.meleeWeapon||r.rangedWeapon||r.weapon==="Colpo senz’armi")).map(r=>({...r,maneuvers:known}));
+}
+export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,ally,pushMeters}={},refs=[],dynamic){
+ const info=battleMasterInfo(a,catalog,refs),hit=battleHitOptions(a,catalog,refs).find(r=>r.index===Number(index)),maneuver=hit?.maneuvers.find(r=>r.id===id);
+ if(!info||!maneuver||index===""||index===null||index===undefined)throw Error("Registra prima un colpo idoneo e scegli una manovra conosciuta non ancora utilizzata per quell’attacco.");
+ const count=hit.outcome==="critical"?2:1,damage=sumDice(dice,count,info.die);
+ if(maneuver.size&&!sizes.includes(size))throw Error("Indica la taglia del bersaglio.");
+ const canAffect=!maneuver.size||sizes.indexOf(size)<=3;
+ let dc=null,failed=false,outcome="";
+ if(maneuver.save&&canAffect){
+  if(!["success","failure"].includes(save))throw Error("Registra l’esito del tiro salvezza del bersaglio.");
+  dc=battleManeuverDC(a,ability,dynamic);failed=save==="failure";
+ }
+ if(id==="disarm"){
+  const object=String(item??"").trim();if(!object||object.length>100)throw Error("Indica l’oggetto impugnato dal bersaglio.");
+  if(failed)outcome="Lascia cadere "+object;
+ }
+ if(id==="menace"&&failed)outcome="Spaventato da te fino alla fine del tuo prossimo turno";
+ if(id==="goad"&&failed)outcome="Svantaggio agli attacchi contro altri bersagli fino alla fine del tuo prossimo turno";
+ if(id==="trip"&&failed)outcome="Prono";
+ if(id==="push"&&failed){const meters=pushMeters===""||pushMeters==null?4.5:Number(pushMeters);if(!Number.isFinite(meters)||meters<0||meters>4.5)throw Error("La spinta può essere al massimo di 4,5 m.");outcome="Spinto di "+meters+" m";}
+ if(id==="distract")outcome="Il prossimo attacco di un’altra creatura contro il bersaglio ha vantaggio prima del tuo prossimo turno";
+ if(id==="maneuver"&&String(ally??"").trim()){const name=String(ally).trim();if(name.length>100)throw Error("Nome dell’alleato troppo lungo.");outcome=name+" può usare la sua reazione per muoversi fino a metà velocità senza provocare opportunità dal bersaglio";}
+ const row={id,name:maneuver.name,dice:dice.map(Number),damage,die:info.die,...(dc!==null?{dc,save,saveAbility:maneuver.save}:{}),...(outcome?{outcome}:{}),...(maneuver.size&&!canAffect?{outcome:"Taglia troppo grande per l’effetto, danni aggiuntivi applicati"}:{})};
+ return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,maneuver:row}:r)}};
+}
+export function rallyAvailable(a,catalog,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ return Boolean(info&&info.known.includes("rally")&&info.pool.available>0&&!classIncapacitated(a)&&!actionBlock(a,"bonus"));
+}
+export function battleRally(a,catalog,{die,ally}={},refs=[],dynamic){
+ const info=battleMasterInfo(a,catalog,refs),name=String(ally??"").trim(),cha=score(a,"car",dynamic);
+ if(!rallyAvailable(a,catalog,refs)||!info||!name||name.length>100||cha===null||!integer(die,1,info.die))throw Error("Radunare richiede un dado disponibile, un’azione bonus e un alleato che possa vederti o sentirti.");
+ const action=consumeTurnAction(a,"bonus");
+ return {...adjustClassPool(a,info.feature,1),turno_gioco:{...action.turno_gioco,battleRally:{ally:name,temporaryHP:Math.max(0,Number(die)+cha)}}};
+}

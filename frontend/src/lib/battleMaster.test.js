@@ -1,0 +1,62 @@
+import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC} from "./battleMaster";
+import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
+import {recordClassAttack,attackLedger} from "./combatActions";
+import {consumeTurnAction,advanceTurn} from "./turnActions";
+const source={edition:"2014",title:"Manuale del Giocatore",page:73};
+const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]}],subclasses:[{name:"Maestro di Battaglia",parent:"Guerriero",source,progression:[{level:3,label:"Superiorità in Combattimento"}]}],weapons:[{id:"stocco",name:"Stocco",source,category:"guerra_mischia",finesse:true,damageDice:"1d8",damageType:"perforante"}]};
+const a={classe:"Guerriero",sottoclasse:"Maestro di Battaglia",livello:5,regolamento:"2014",for:16,des:18,cos:14,car:14,punti_ferita:45,pf_attuali:45,equipaggiamento:["Stocco"]};
+const merge=(x,p)=>({...x,...p});
+const learn=(x,id,replacing)=>merge(x,learnBattleManeuver(x,catalog,id,replacing));
+const strike=(x,outcome="hit")=>merge(x,recordClassAttack(x,classContext(x),catalog,{weaponId:"stocco",mode:"melee",roll:"normal",outcome,target:"other",nearbyEnemy:false}));
+test("Battle Master dice and known maneuvers follow the fighter level, never total level",()=>{
+ for(const [level,total,die,limit] of [[3,4,8,3],[7,5,8,5],[10,5,10,7],[15,6,10,9],[18,6,12,9]])expect(battleMasterInfo({...a,livello:level},catalog)).toMatchObject({die,limit,pool:{total,available:total}});
+ expect(battleMasterInfo({...a,sottoclasse:"Campione"},catalog)).toBeNull();
+ expect(battleMasterInfo(a,{...catalog,subclasses:[]})).toBeNull();
+ const multi={...a,livello:12,livelli_classi:[{classe:"Guerriero",livello:5,sottoclasse:"Maestro di Battaglia"},{classe:"Ladro",livello:7,sottoclasse:"Furfante"}]};
+ expect(battleMasterInfo(multi,catalog)).toMatchObject({die:8,limit:3,pool:{total:4}});
+ expect(()=>applyClassFeature(a,"superiority",{},[])).toThrow(/manovra/);
+});
+test("Battle Master learns distinct choices and replaces at most one maneuver at a new grant",()=>{
+ let c=learn(learn(learn(a,"trip"),"disarm"),"rally");
+ expect(()=>learn(c,"menace")).toThrow();
+ expect(()=>learn(c,"trip")).toThrow();
+ expect(()=>learn(c,"menace","trip")).toThrow();
+ c={...c,livello:7};c=learn(c,"menace","trip");
+ expect(battleMasterInfo(c,catalog).known).toEqual(["menace","disarm","rally"]);
+ expect(()=>learn(c,"push","menace")).toThrow();
+ c=learn(learn(c,"push"),"goad");expect(battleMasterInfo(c,catalog).known).toHaveLength(5);
+});
+test("Hit maneuvers use actual eligible attacks, one die each, and a single maneuver per attack",()=>{
+ let c=learn(learn(a,"disarm"),"trip");
+ expect(battleHitOptions(c,catalog)).toEqual([]);
+ expect(battleHitOptions(strike(c,"miss"),catalog)).toEqual([]);
+ c=strike(c);
+ const p=applyBattleHit(c,catalog,{index:0,id:"disarm",dice:[6],ability:"des",save:"failure",item:"Spada"});
+ c=merge(c,p);
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(3);
+ expect(attackLedger(c)[0].maneuver).toMatchObject({damage:6,dc:15,outcome:"Lascia cadere Spada"});
+ expect(()=>applyBattleHit(c,catalog,{index:0,id:"trip",dice:[2],ability:"for",save:"failure",size:"medium"})).toThrow();
+ expect(battleManeuverDC(c,"for",{status:"ready",scores:{for:20}})).toBe(16);
+});
+test("Critical hit rolls two superiority damage dice; large target effects respect size and actual save",()=>{
+ const c=strike(learn(a,"push"),"critical");
+ expect(()=>applyBattleHit(c,catalog,{index:0,id:"push",dice:[4],ability:"for",save:"failure",size:"medium"})).toThrow(/dadi/);
+ const p=applyBattleHit(c,catalog,{index:0,id:"push",dice:[4,7],ability:"for",save:"failure",size:"large",pushMeters:3});
+ expect(attackLedger(merge(c,p))[0].maneuver).toMatchObject({damage:11,dc:14,outcome:"Spinto di 3 m"});
+ const huge=applyBattleHit(c,catalog,{index:0,id:"push",dice:[4,7],size:"huge"});
+ expect(attackLedger(merge(c,huge))[0].maneuver).toMatchObject({damage:11,outcome:"Taglia troppo grande per l’effetto, danni aggiuntivi applicati"});
+ expect(()=>applyBattleHit(c,catalog,{index:0,id:"push",dice:[4,9],size:"huge"})).toThrow();
+});
+test("Rally spends exactly one die and the bonus action, preserving the ally's factual temporary HP result",()=>{
+ let c=learn(a,"rally");
+ expect(rallyAvailable(c,catalog)).toBe(true);
+ expect(()=>battleRally(c,catalog,{die:9,ally:"Lia"})).toThrow();
+ c=merge(c,battleRally(c,catalog,{die:5,ally:"Lia"}));
+ expect(c.turno_gioco).toMatchObject({bonus:true,battleRally:{ally:"Lia",temporaryHP:7}});
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(3);
+ expect(rallyAvailable(c,catalog)).toBe(false);
+ expect(rallyAvailable(merge(c,advanceTurn(c)),catalog)).toBe(true);
+ const empty=merge(learn(a,"rally"),adjustClassPool(a,classFeatures(a).find(f=>f.id==="superiority"),4));
+ expect(rallyAvailable(empty,catalog)).toBe(false);
+ expect(rallyAvailable(merge(learn(a,"rally"),consumeTurnAction(a,"bonus")),catalog)).toBe(false);
+});

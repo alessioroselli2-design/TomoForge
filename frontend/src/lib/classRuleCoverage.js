@@ -22,9 +22,10 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const bardLinked=c.id==="bard"&&c.edition==="2014"&&(n==="segreti magici"&&c.level>=10||n==="segreti magici aggiuntivi"&&c.sub==="collegio della sapienza"&&c.level>=6);
    const styleLinked=c.edition==="2014"&&fightingStyleGrants(attrs,refs).some(g=>g.id.startsWith(c.id+"-"))&&["stile di combattimento","stile di combattimento aggiuntivo","stile di combattimento (collegio delle spade)"].includes(n);
    const pactPartial=c.id==="warlock"&&c.edition==="2014"&&["i doni del patto","dono del patto","patto della catena","patto della lama","patto del tomo","patto del talismano","suppliche occulte","libro degli antichi segreti","lama assetata","arma del patto migliorata"].includes(n);
-   const linked=styleLinked||bardLinked||wizardLinked||matched&&!matched.partial&&!["choice","oath-channel","items","martial","check-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
+   const linked=styleLinked||bardLinked||wizardLinked||matched&&!matched.partial&&!["choice","oath-channel","items","martial","check-event","battle-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
    const spellTable=(catalog?.spellAccess||[]).some(a=>a.id===r.id&&a.source?.edition===c.edition&&a.classLevel<=c.level);
-   const partial=pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
+   const battlePartial=c.id==="fighter"&&c.sub==="maestro di battaglia"&&n.includes("superiorit")&&n.includes("in combattimento");
+   const partial=battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
    return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};
   });

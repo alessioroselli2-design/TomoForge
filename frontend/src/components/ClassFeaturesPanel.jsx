@@ -1,3 +1,4 @@
+import BattleMasterPanel from "@/components/BattleMasterPanel";
 import {stillnessConditions} from "@/lib/classExtensions";
 import TinkeringPanel from "@/components/TinkeringPanel";
 import ClassRuleCoverage from "@/components/ClassRuleCoverage";
@@ -78,7 +79,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
   {pool&&!sharedStarry&&pool.total!==Infinity&&<details className="text-xs text-muted-foreground"><summary>Correggi utilizzi</summary><div className="mt-2 flex gap-2"><Button type="button" size="sm" variant="outline" disabled={disabled||pool.available===0} onClick={()=>apply(a=>adjustClassPool(a,f,1))}>−1</Button><Button type="button" size="sm" variant="outline" disabled={disabled||pool.used===0} onClick={()=>apply(a=>adjustClassPool(a,f,-1))}>+1</Button></div></details>}
  </div>;
 }
-export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange,catalog,compact=false}){
+export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onChange,catalog,dynamic,compact=false}){
  const contexts=gameClassContexts(attributes,sourceRefs);
  if(!contexts.length)return attributes.classe?<p className="text-xs text-muted-foreground">Composizione non ancora supportata o livelli non validi: i privilegi non vengono applicati automaticamente.</p>:null;
  let state,error="";
@@ -88,7 +89,7 @@ export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onCha
  return <section data-testid="class-features" className={compact?"space-y-2":"space-y-3 border border-gold-deep/65 bg-card/80 p-3 sm:p-4"}>
   <h3 className="flex items-center gap-2 font-heading text-lg text-gold"><Sparkles className="w-4 h-4"/> {contexts.length===1?"Privilegi di "+contexts[0].name:"Privilegi multiclasse"}</h3>
   {!compact&&contexts.length===1&&<p className="text-xs text-muted-foreground">Livello {contexts[0].level} · Regole {contexts[0].edition} · Si sbloccano con il livello.</p>}
-  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?contexts.map(context=><div key={context.id} className="space-y-2">{contexts.length>1&&<h4 className="font-heading text-gold">{context.name} · Livello {context.level}</h4>}{features.filter(f=>f.classId===context.id&&!['spell-event','omen-event'].includes(f.mode)).map(f=>f.id==="tinker"?<TinkeringPanel key="tinker" attrs={attributes} refs={sourceRefs} disabled={disabled} onChange={onChange}/>:f.id==="infuse"?<ArtificerInfusions key="infuse" attrs={attributes} catalog={catalog} refs={sourceRefs} disabled={disabled} onChange={onChange}/>:<Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog} compact={compact}/>)}</div>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
+  {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?contexts.map(context=><div key={context.id} className="space-y-2">{contexts.length>1&&<h4 className="font-heading text-gold">{context.name} · Livello {context.level}</h4>}{features.filter(f=>f.classId===context.id&&!['spell-event','omen-event'].includes(f.mode)).map(f=>f.id==="superiority"?<BattleMasterPanel key="superiority" attrs={attributes} catalog={catalog} refs={sourceRefs} dynamic={dynamic} disabled={disabled} onChange={onChange}/>:f.id==="tinker"?<TinkeringPanel key="tinker" attrs={attributes} refs={sourceRefs} disabled={disabled} onChange={onChange}/>:f.id==="infuse"?<ArtificerInfusions key="infuse" attrs={attributes} catalog={catalog} refs={sourceRefs} disabled={disabled} onChange={onChange}/>:<Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog} compact={compact}/>)}</div>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
   <DivineChannelPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} onChange={onChange}/>
   <FightingStylesPanel attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply}/>
   <MetamagicPanel attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply}/>

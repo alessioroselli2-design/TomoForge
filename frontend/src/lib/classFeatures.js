@@ -189,6 +189,7 @@ function featuresFor(a,c){
  case "fighter":rows=[
   resource("second-wind","Recuperare Energie",1,old?1:l>=10?4:l>=4?3:2,old?"breve":"lungo","Tira 1d10 e recupera il risultato più il livello da guerriero.",{action:"bonus",mode:"heal-d10",partial:!old,aliases:["second wind","recupero energie","recuperare energie"]}),
   resource("surge","Azione Impetuosa",2,l>=17?2:1,"breve","Ottieni un'azione in più nel turno, una sola attivazione per turno."+(old?"":" Non può essere un'azione Magica."),{mode:"surge",aliases:["action surge","azione impetuosa"]}),
+  ...(old&&["maestro di battaglia","battle master"].includes(sub)?[resource("superiority","Dadi di Superiorità",3,l>=15?6:l>=7?5:4,"breve","Le manovre conosciute consumano un dado di superiorità; il dado cresce con il livello da guerriero.",{mode:"battle-event",aliases:["Superiorità in Combattimento","Combat Superiority"]})]:[]),
   ...(old?[resource("indomitable","Indomito",9,l>=17?3:l>=13?2:1,"lungo","Ritira un tiro salvezza fallito; usa il nuovo risultato.",{mode:"check-event",aliases:["indomitable"]})]:[])
  ];break;
  case "monk":rows=[feature("martial","Arti Marziali",1,old?"Colpo senz’armi come azione bonus dopo un attacco idoneo.":"Colpo senz’armi come azione bonus.",{action:"bonus",mode:"martial"}),resource("ki",old?"Punti Ki":"Punti Focalizzazione",2,l,"breve",old?"Scegli una tecnica. Raffica di Colpi richiede che tu abbia effettuato l'azione Attacco.":"Tecniche a pagamento: Raffica, Disimpegno + Schivata, Disimpegno + Scatto.",{action:"bonus",mode:"choice",choices:old?["Raffica di Colpi","Difesa Paziente","Passo del Vento"]:["Raffica di Colpi","Difesa Paziente (+ Schivata)","Passo del Vento (+ Disimpegno)"],aliases:["ki","punti ki","focus points","punti focalizzazione","punti di focalizzazione"]}),...(!old?[feature("monk-free","Tecniche senza punti",2,"Disimpegno o Scatto con l’azione bonus, senza consumare focalizzazione.",{action:"bonus",mode:"choice",choices:["Disimpegno","Scatto"]})]:[])];break;
@@ -326,6 +327,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
+  if(f.mode==="battle-event")return "Scegli una manovra nel suo pannello, collegata a un evento di combattimento.";
   if(f.mode==="check-event")return "Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="spell-event")return "Disponibile nel grimorio.";
   if(f.mode==="omen-event")return "Disponibile nel pannello Presagio Cosmico.";
