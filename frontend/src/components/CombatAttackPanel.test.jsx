@@ -1,0 +1,53 @@
+import React,{act} from 'react';
+import {createRoot} from 'react-dom/client';
+import CombatAttackPanel from './CombatAttackPanel';
+import {sandboxCharacter} from '@/lib/classSandbox';
+import {toast} from 'sonner';
+
+global.IS_REACT_ACT_ENVIRONMENT=true;
+jest.mock('sonner',()=>({toast:{error:jest.fn(),success:jest.fn()}}));
+const source={edition:'2014',title:'Manuale'};
+const catalog={edition:'2014',classes:[{name:'Ladro',source,progression:[{level:1,label:'Attacco Furtivo'}]}],weapons:[{name:'Stocco',id:'stocco',source,category:'guerra_mischia',finesse:true,properties:'Accurata'}]};
+
+it('records a physical attack with the chosen Lucky d20 and one spent point',async()=>{
+ const attrs={...sandboxCharacter('Ladro',5),talenti:['Fortunato']},onChange=jest.fn();
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.startsWith(prefix))?.querySelector(tag);
+ const set=async(element,value)=>{expect(element).toBeTruthy();await act(async()=>{const proto=element.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,value);element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={catalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(byLabel('Arma','select'),'stocco');
+  await set(byLabel('Tipo di tiro','select'),'disadvantage');
+  const toggle=byLabel(' Usa 1 punto fortuna','input')??byLabel('Usa 1 punto fortuna','input');
+  await act(async()=>toggle.click());
+  await set(byLabel('Risultato naturale','input'),'2');
+  await set(byLabel('Secondo d20','input'),'20');
+  await set(byLabel('d20 aggiuntivo','input'),'9');
+  await set(byLabel('Dado da usare','select'),'second');
+  await set(byLabel('Esito del tiro','select'),'hit');
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');
+  expect(button.disabled).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+  await act(async()=>button.click());
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{naturalRoll:20,outcome:'critical',roll:'disadvantage',luckyUsed:true}]},risorse_gioco:[{nome:'Fortunato',usati:1,totale:3}]});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});
+
+
+it('registers an incoming Lucky attack without applying damage or a reaction',async()=>{
+ const attrs={...sandboxCharacter('Ladro',5),talenti:['Fortunato'],classe_armatura:'15'},onChange=jest.fn();
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const set=async(prefix,value)=>{const el=Array.from(container.querySelectorAll('label')).find(e=>e.textContent.startsWith(prefix)).querySelector('input');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={catalog} onChange={onChange}/>));
+  await set('d20 effettivo','18');await set('Il tuo d20','4');await set('Bonus al tiro','5');
+  expect(container.textContent).toContain('d20 4 · totale 9 · Mancato');
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA PUNTO FORTUNA');
+  expect(button.disabled).toBe(false);await act(async()=>button.click());
+  expect(onChange.mock.calls[0][0]).toMatchObject({risorse_gioco:[{nome:'Fortunato',usati:1,totale:3}]});
+  expect(onChange.mock.calls[0][0]).not.toHaveProperty('pf_attuali');expect(onChange.mock.calls[0][0]).not.toHaveProperty('turno_gioco');
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

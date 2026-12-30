@@ -4,7 +4,7 @@ import {learnInvocation} from "./warlockInvocations";
 import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove,mageSlayerConcentration} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,multiclassComposition,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
-import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger,rapidStrikeAvailable,rapidStrikePending} from "./combatActions";
+import {recordClassAttack,resolveIncomingLucky,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger,rapidStrikeAvailable,rapidStrikePending} from "./combatActions";
 import {powerAttackOptions,combatFeatReactionOptions,weaponProficient} from "./combatFeats";
 import {nextRound} from "./characterLivingCards";
 const source={title:"Manuale del Giocatore",edition:"2014",page:149};
@@ -337,4 +337,29 @@ test("Entering Druid or Artificer later does not grant their starting weapon pro
  expect(weaponProficient(multi("Artefice","Mago"),club)).toBe(true);
  expect(weaponProficient(multi("Druido","Guerriero"),scimitar)).toBe(true);
  expect(weaponProficient({...multi("Mago","Druido"),competenze_armi:["Scimitarra"]},scimitar)).toBe(true);
+});
+
+
+test("Fortunato on a physical weapon attack chooses any d20, keeps disadvantage and spends exactly one point",()=>{
+ const a={...sandboxCharacter("Ladro",5),talenti:["Fortunato"]};
+ const p=hit(a,"Stocco",{roll:"disadvantage",naturalRoll:2,luckySecond:20,luckyRoll:9,luckyChoice:"second",outcome:"hit",nearbyEnemy:true});
+ expect(attackLedger(p)[0]).toMatchObject({naturalRoll:20,outcome:"critical",roll:"disadvantage",luckyUsed:true});
+ expect(eligibleSneak(p)).toBe(false);
+ expect(featurePool(p,classFeatures(p).find(f=>f.id==="lucky")).available).toBe(2);
+ expect(featurePool(a,classFeatures(a).find(f=>f.id==="lucky")).available).toBe(3);
+ expect(()=>hit({...a,talenti:[]},"Stocco",{naturalRoll:2,luckyRoll:12})).toThrow(/fortuna non disponibile/);
+ expect(()=>hit(a,"Stocco",{roll:"disadvantage",naturalRoll:2,luckyRoll:12})).toThrow(/tutti i d20/);
+ const used={...a,risorse_gioco:[{id:"tf:lucky",nome:"Fortunato",totale:3,usati:3,recupero:"lungo"}]};
+ expect(()=>hit(used,"Stocco",{naturalRoll:2,luckyRoll:12})).toThrow(/fortuna non disponibile/);
+});
+
+
+test("Fortunato against an attacker records only the die and point, not damage or a reaction",()=>{
+ const a={...sandboxCharacter("Ladro",5),talenti:["Fortunato"],classe_armatura:"15"};
+ const r=resolveIncomingLucky(a,{original:18,extra:4,choice:"extra",attackBonus:5});
+ expect(r).toMatchObject({selected:4,total:9,outcome:"miss",patch:{risorse_gioco:[{nome:"Fortunato",usati:1,totale:3}]}});
+ expect(r.patch).not.toHaveProperty("pf_attuali");expect(r.patch).not.toHaveProperty("turno_gioco");
+ expect(resolveIncomingLucky(a,{original:18,extra:4,choice:"extra"}).outcome).toBeNull();
+ expect(resolveIncomingLucky(a,{original:18,opposingLuck:true}).selected).toBe(18);
+ expect(()=>resolveIncomingLucky(a,{original:18,extra:21})).toThrow(/d20/);
 });

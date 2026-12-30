@@ -224,7 +224,7 @@ function featuresFor(a,c){
 export function classFeatures(a,refs=[]){
  const contexts=gameClassContexts(a,refs),features=contexts.flatMap(c=>featuresFor(a,c));
  const talents=Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[];
- if(contexts[0]?.edition==="2014"&&talents.some(t=>["fortunato","lucky"].includes(norm(typeof t==="string"?t:t?.nome||t?.name))))features.push({...resource("lucky","Fortunato",1,3,"lungo","Spendi un punto fortuna per tirare un altro d20 e scegliere quale risultato usare."),classId:contexts[0].id});
+ if(contexts[0]?.edition==="2014"&&talents.some(t=>["fortunato","lucky"].includes(norm(typeof t==="string"?t:t?.nome||t?.name))))features.push({...resource("lucky","Fortunato",1,3,"lungo","Spendi un punto fortuna per tirare un altro d20 e scegliere quale risultato usare.",{mode:"check-event"}),classId:contexts[0].id});
  if(contexts[0]?.edition==="2014"&&talents.some(t=>norm(typeof t==="string"?t:t?.nome||t?.name)==="adepto di metamagia"))features.push({...resource("metamagic-adept","Punti di Adepto di Metamagia",1,2,"lungo","Due punti utilizzabili esclusivamente per la Metamagia, mai per creare slot.",{mode:"spell-event"}),classId:contexts[0].id});
  // 2014 divine channeling is a single shared pool. Oath-specific effects
  // remain governed by their verified subclass rules; do not invent timing.
@@ -342,7 +342,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
   if(f.mode==="battle-event")return "Scegli una manovra nel suo pannello, collegata a un evento di combattimento.";
-  if(f.mode==="check-event")return "Disponibile nel pannello Prove e tiri salvezza.";
+  if(f.mode==="check-event")return f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="spell-event")return "Disponibile nel grimorio.";
   if(f.mode==="omen-event")return "Disponibile nel pannello Presagio Cosmico.";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";

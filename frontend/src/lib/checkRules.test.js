@@ -1,5 +1,5 @@
 import {learnBattleManeuver} from "./battleMaster";
-import {resolveCheck,passiveSkillCheck,checkFeatureOptions,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
+import {resolveCheck,resolveConcentrationSave,passiveSkillCheck,checkFeatureOptions,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
 import {multiclassComposition,applyClassFeature,featurePool,classFeatures,adjustClassPool} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
@@ -168,4 +168,22 @@ test("Dungeon Delver applies advantage to secret-door checks and trap saves, not
  expect(checkRollMode(a,{kind:"save",ability:"des",trap:true,externalMode:"disadvantage"}).mode).toBe("normal");
  expect(passiveSkillCheck(a,"Percezione",{secretDoor:true}).total).toBe(21);
  expect(checkRollMode({...a,talenti:[]},{kind:"save",ability:"des",trap:true}).mode).toBe("normal");
+});
+
+
+test("Fortunato can choose either original d20 with disadvantage and does not erase the circumstance",()=>{
+ const a={...base,classe:"Guerriero",livello:5,talenti:["Fortunato"]};
+ const r=resolveCheck(a,{kind:"save",ability:"des",roll:2,second:18,externalMode:"disadvantage",luckyRoll:9,luckyChoice:"second"});
+ expect(r).toMatchObject({selected:18,die:18,rollRule:{mode:"disadvantage"},total:21});
+ expect(r.patch.risorse_gioco[0]).toMatchObject({nome:"Fortunato",usati:1,totale:3});
+ expect(()=>resolveCheck(a,{kind:"save",ability:"des",roll:2,luckyRoll:9,luckyChoice:"second"})).toThrow(/effettivamente/);
+ expect(()=>resolveCheck({...a,...r.patch,risorse_gioco:[{...r.patch.risorse_gioco[0],usati:3}]},{kind:"save",ability:"des",roll:2,luckyRoll:9})).toThrow(/non disponibile/);
+});
+
+
+test("Fortunato can save concentration and spends only one point when applied",()=>{
+ const a={...base,classe:"Mago",livello:5,talenti:["Fortunato"],effetti_attivi:[{id:"spell",concentration:true}],prove_concentrazione:[{effect:"spell",dc:15}]};
+ const r=resolveConcentrationSave(a,{roll:3,luckyRoll:17,luckyChoice:"extra"});
+ expect(r).toMatchObject({success:true,total:19,patch:{prove_concentrazione:[],risorse_gioco:[{nome:"Fortunato",usati:1,totale:3}]}});
+ expect(a.prove_concentrazione).toHaveLength(1);
 });
