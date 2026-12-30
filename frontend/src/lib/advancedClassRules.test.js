@@ -155,3 +155,18 @@ test("Seeking Spell requires a missed verified spell attack and uses the new die
  const combined=metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{...event,metamagic:"quickened",seeking:true});
  expect(combined.time.kind).toBe("bonus");expect(combined.patch.risorse_gioco[0].usati).toBe(4);
 });
+
+test("Empowered metamagic validates the actual rerolls and spends one point with the spell slot",()=>{
+ let a=character("Stregone",5);
+ a={...a,...learnMetamagic(a,"empowered"),incantesimi:["Palla di Fuoco"],slot_incantesimi:classSlots(a)};
+ const card={id:"fire",name:"Palla di Fuoco",type:"spell",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Stregone"}};
+ const reference={...card,attributes:{...card.attributes,infligge_danno:true,tipi_danno:["fuoco"],tiro_salvezza:"destrezza",danno_dadi_verificati:{count:8,sides:6,up:1,mode:"save",saveSuccess:"half",fixed:0}}};
+ const catalog={edition:"2014",baseSpells:[reference],baseSpellAccess:[{name:card.name,spellLevel:3,classes:["sorcerer"]}]};
+ const event={id:"fire-use",metamagic:"empowered",damageOutcome:"failure",damageRolls:[1,2,3,4,5,6,6,6],damageRerolls:{0:6,1:5},catalog};
+ expect(()=>activateSpell(a,card,{...event,damageRerolls:{}})).toThrow();
+ const p=activateSpell(a,card,event),done={...a,...p};
+ expect(p.turno_gioco).toMatchObject({action:true,lastSpellDamage:{name:"Palla di Fuoco",total:41,rerolled:2}});
+ expect(p.slot_incantesimi.find(r=>Number(r.livello)===3).usati).toBe(1);
+ expect(featurePool(done,classFeatures(done).find(f=>f.id==="sorcery")).available).toBe(4);
+ expect(()=>activateSpell(a,{...reference},{...event,catalog:undefined})).toThrow();
+});

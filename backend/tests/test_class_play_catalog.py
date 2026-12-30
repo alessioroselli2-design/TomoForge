@@ -250,7 +250,8 @@ def test_phb_positive_mechanical_index_enriches_only_matching_verified_original_
 
 def test_extended_reviewed_spell_facts_keep_single_creature_and_variable_damage_distinct():
     from phb_2014_spell_mechanics import phb_spell_mechanics
-    assert phb_spell_mechanics("deflagrazione occulta", 0) == {"infligge_danno": True, "tipi_danno": ["forza"], "attacco_incantesimo": "ranged"}
+    assert phb_spell_mechanics("deflagrazione occulta", 0)["attacco_incantesimo"] == "ranged"
+    assert phb_spell_mechanics("deflagrazione occulta", 0)["tipi_danno"] == ["forza"]
     assert phb_spell_mechanics("guardiani spirituali", 3)["tiro_salvezza"] == "saggezza"
     assert phb_spell_mechanics("guardiani spirituali", 3)["tipi_danno"] == ["radioso", "necrotico"]
     assert phb_spell_mechanics("globo cromatico", 1)["bersagli_massimi"] == 1
@@ -261,3 +262,10 @@ def test_extended_reviewed_spell_facts_keep_single_creature_and_variable_damage_
     assert phb_spell_mechanics("evoca raffica", 3)["infligge_danno"] is True
     assert "tipi_danno" not in phb_spell_mechanics("evoca raffica", 3)
     assert phb_spell_mechanics("guardiani spirituali", 2) == {}
+
+def test_damage_dice_profile_is_only_projected_for_simple_verified_rolls():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    assert phb_spell_mechanics("palla di fuoco", 3)["danno_dadi_verificati"] == {
+        "count": 8, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0}
+    assert phb_spell_mechanics("deflagrazione occulta", 0)["danno_dadi_verificati"]["per"] == "beam"
+    assert "danno_dadi_verificati" not in phb_spell_mechanics("guardiani spirituali", 3)

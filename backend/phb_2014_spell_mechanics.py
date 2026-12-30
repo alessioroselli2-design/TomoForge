@@ -190,6 +190,43 @@ _ROWS = {
     "tempesta di vendetta": (9, ("tuono", "acido", "fulmine", "contundente"), ("costituzione", "destrezza"), None, False, None),
 }
 
+# One actual immediate damage roll. Multi-ray spells are per ray/beam;
+# recurring or multi-component damage is intentionally not guessed.
+_DAMAGE_DICE = {
+    "beffa crudele": {"count": 1, "sides": 4, "up": 0, "mode": "save", "saveSuccess": "none", "fixed": 0},
+    "dardo di fuoco": {"count": 1, "sides": 10, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "deflagrazione occulta": {"count": 1, "sides": 10, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0, "per": "beam"},
+    "fiamma sacra": {"count": 1, "sides": 8, "up": 0, "mode": "save", "saveSuccess": "none", "fixed": 0},
+    "fiotto acido": {"count": 1, "sides": 6, "up": 0, "mode": "save", "saveSuccess": "none", "fixed": 0},
+    "frusta di spine": {"count": 1, "sides": 6, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "produrre fiamma": {"count": 1, "sides": 8, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "raggio di gelo": {"count": 1, "sides": 8, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "spruzzo velenoso": {"count": 1, "sides": 12, "up": 0, "mode": "save", "saveSuccess": "none", "fixed": 0},
+    "stretta folgorante": {"count": 1, "sides": 8, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "tocco gelido": {"count": 1, "sides": 8, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "braccia di hadar": {"count": 2, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "dardo tracciante": {"count": 4, "sides": 6, "up": 1, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "globo cromatico": {"count": 3, "sides": 8, "up": 1, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "infliggi ferite": {"count": 3, "sides": 10, "up": 1, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "intimorire infernale": {"count": 2, "sides": 10, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "mani brucianti": {"count": 3, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "onda tonante": {"count": 2, "sides": 8, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "raggio di infermita": {"count": 2, "sides": 8, "up": 1, "mode": "attack", "saveSuccess": None, "fixed": 0},
+    "sussurri dissonanti": {"count": 3, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "frantumare": {"count": 3, "sides": 8, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "raggio rovente": {"count": 2, "sides": 6, "up": 0, "mode": "attack", "saveSuccess": None, "fixed": 0, "per": "ray"},
+    "fulmine": {"count": 8, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "palla di fuoco": {"count": 8, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "cono di freddo": {"count": 8, "sides": 8, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "catena di fulmini": {"count": 10, "sides": 8, "up": 0, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "cerchio di morte": {"count": 8, "sides": 6, "up": 2, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "disintegrazione": {"count": 10, "sides": 6, "up": 3, "mode": "save", "saveSuccess": "none", "fixed": 40},
+    "sfera congelante di otiluke": {"count": 10, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "dito della morte": {"count": 7, "sides": 8, "up": 0, "mode": "save", "saveSuccess": "half", "fixed": 30},
+    "tempesta di fuoco": {"count": 7, "sides": 10, "up": 0, "mode": "save", "saveSuccess": "half", "fixed": 0},
+    "esplosione solare": {"count": 12, "sides": 6, "up": 0, "mode": "save", "saveSuccess": "half", "fixed": 0},
+}
+
 
 def phb_spell_mechanics(name_key, level):
     row = _ROWS.get(name_key)
@@ -204,6 +241,9 @@ def phb_spell_mechanics(name_key, level):
         facts["infligge_danno"] = True
     if saves:
         facts.update(richiede_tiro_salvezza=True, tiro_salvezza=", ".join(saves))
+    profile = _DAMAGE_DICE.get(name_key)
+    if profile:
+        facts["danno_dadi_verificati"] = dict(profile)
     if attack:
         facts["attacco_incantesimo"] = attack
     if single:

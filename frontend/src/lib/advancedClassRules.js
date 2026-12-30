@@ -1,3 +1,4 @@
+import {resolveSpellDamage} from "./spellDamageRules";
 import {metamagicDefinitions,transmutableDamageTypes} from "./metamagicOptions";
 export {metamagicDefinitions} from "./metamagicOptions";
 import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleMaster";
@@ -211,7 +212,8 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
    note.push(id==="careful"?"Fino a "+charisma+" creature scelte superano il TS":"Una creatura scelta ha svantaggio al primo TS");
   }else if(id==="empowered"){
    if(!isDamage(fields))throw Error("Il danno non è indicato nei dati strutturati dell’incantesimo.");
-   note.push("Ritira fino a "+charisma+" dadi di danno; usa i nuovi risultati");
+   if(fields.danno_dadi_verificati){const result=resolveSpellDamage(a,card,options.slotLevel??level,options);note.push("Potenziato: "+result.rerolled+" dadi ritirati · "+result.total+" danni");}
+   else note.push("Ritira fino a "+charisma+" dadi di danno; usa i nuovi risultati");
   }else if(id==="seeking"){
    if(!["melee","ranged"].includes(fields.attacco_incantesimo))throw Error("Incantesimo Mirato richiede un tiro per colpire con incantesimo verificato.");
    const candidates=spellClassCandidates(a,card,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
@@ -240,6 +242,7 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
   }
   total+=d.cost??Math.max(1,options.slotLevel??level);
  }
+ if(seekingAttack?.outcome&&options.damageOutcome&&seekingAttack.outcome!==options.damageOutcome)throw Error("L’esito dei danni deve corrispondere al nuovo tiro Mirato.");
  const restricted=feat?featurePool(a,feat).available:0,regular=f?featurePool(a,f).available:0;
  if(restricted+regular<total)throw Error("Punti stregoneria insufficienti.");
  const costFeat=Math.min(total,restricted),costNormal=total-costFeat;
