@@ -1,6 +1,7 @@
-import {activateStarryForm,performStarryArcherAttack,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal} from "./starryForm";
+import {activateStarryForm,performStarryArcherAttack,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenPool,rollCosmicOmen,useCosmicOmen} from "./starryForm";
 import {activeEffects,sessionEffects,nextRound,endEffect,addCondition} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
+import {resolveDamageEvent,canResolveDamage} from "./advancedClassRules";
 import {STARRY_ID,readStarryState} from "./transformationState";
 
 const spell={id:"spell-1",kind:"spell",name:"Incantesimo",concentration:true,mode:"rounds",remaining_rounds:5,note:"",duration_label:"5 round"};
@@ -55,8 +56,12 @@ test("incapacitating conditions end the form, ordinary conditions do not and act
 });
 test("higher level constellation switching preserves duration and resource; level 20 uses are unlimited",()=>{
  const next=activate({...druid,livello:"10"},"archer");
- const patch=switchStarryForm(next,"dragon");
- expect(patch).toEqual({trasformazione_attiva:{...next.trasformazione_attiva,variant:"dragon"}});
+ expect(()=>switchStarryForm(next,"dragon")).toThrow(/inizio/);
+ const round={...next,...nextRound(next)};
+ const patch=switchStarryForm(round,"dragon");
+ expect(patch.trasformazione_attiva).toEqual({...round.trasformazione_attiva,variant:"dragon"});
+ expect(()=>switchStarryForm({...round,...patch},"chalice")).toThrow(/inizio/);
+ expect(round.risorse_gioco).toEqual(next.risorse_gioco);
  expect(()=>switchStarryForm(activate(),"dragon")).toThrow("livello 10");
  const high=activate({...druid,livello:"20"});expect(sharedWildShape(high).unlimited).toBe(true);expect(high).not.toHaveProperty("risorse_gioco");
 });
@@ -98,4 +103,42 @@ test("Starry Form and subsequent archer attacks consume the same bonus action us
  const advanced={...next,...nextRound(next)};
  expect(performStarryArcherAttack(advanced).turno_gioco.bonus).toBe(true);
  expect(performStarryArcherAttack(advanced)).not.toHaveProperty("risorse_gioco");
+});
+
+
+test("Cosmic Omen derives parity, uses one reaction and total proficiency, and resets on long rest",()=>{
+ const catalog={edition:"2014",subclasses:[{name:"Circolo delle Stelle",parent:"Druido",source:{edition:"2014"}}]};
+ let a={...druid,livello:10,effetti_attivi:[]};
+ expect(cosmicOmenAvailable(a,[],catalog)).toBe(true);
+ expect(cosmicOmenAvailable({...a,livello:5},[],catalog)).toBe(false);
+ expect(cosmicOmenAvailable(a,[],null)).toBe(false);
+ expect(cosmicOmenPool(a).total).toBe(4);
+ expect(()=>useCosmicOmen(a,{roll:3,event:"check",target:"self"},[],catalog)).toThrow(/presagio/i);
+ a={...a,...rollCosmicOmen(a,5,[],catalog)};
+ expect(cosmicOmenState(a)).toEqual({roll:5,direction:-1});
+ expect(()=>rollCosmicOmen(a,2,[],catalog)).toThrow(/determinato/);
+ expect(()=>useCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:10},[],catalog)).toThrow(/9 m/);
+ const used=useCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:9},[],catalog);
+ expect(used.modifier).toBe(-4);
+ a={...a,...used.patch};
+ expect(cosmicOmenPool(a).available).toBe(3);
+ expect(()=>useCosmicOmen(a,{roll:2,event:"save",target:"self"},[],catalog)).toThrow(/Reazione/);
+ const short={...a,...restGame(a,"breve")};
+ expect(cosmicOmenState(short).direction).toBe(-1);
+ expect(cosmicOmenPool(short).available).toBe(3);
+ const long={...short,...restGame(short,"lungo")};
+ expect(cosmicOmenState(long)).toBeNull();
+ expect(cosmicOmenPool(long).available).toBe(4);
+ const favorable={...long,...rollCosmicOmen(long,2,[],catalog)};
+ expect(useCosmicOmen(favorable,{roll:6,event:"save",target:"self"},[],catalog).modifier).toBe(6);
+});
+test("Full of Stars applies physical resistance only during active form from druid level 14",()=>{
+ const base={...druid,livello:14,effetti_attivi:[]};
+ const high=activate(base,"dragon"),low=activate({...base,livello:13},"dragon");
+ expect(canResolveDamage(high)).toBe(true);
+ expect(resolveDamageEvent(high,{amount:9,type:"Contundente"}).damage).toBe(4);
+ expect(resolveDamageEvent(high,{amount:9,type:"Fuoco"}).damage).toBe(9);
+ expect(resolveDamageEvent(low,{amount:9,type:"Contundente"}).damage).toBe(9);
+ expect(resolveDamageEvent(base,{amount:9,type:"Contundente"}).damage).toBe(9);
+ expect(resolveDamageEvent({...high,resistenze:["Contundente"]},{amount:9,type:"Contundente"}).damage).toBe(4);
 });

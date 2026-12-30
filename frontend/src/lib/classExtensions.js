@@ -1,6 +1,6 @@
 // Explicit 2014 rules, checked against the imported player manuals. Class
 // level (not total level), roll values, and action/resource costs are distinct.
-import {normalizeRuleName as norm} from "./transformationState";
+import {normalizeRuleName as norm,readStarryState} from "./transformationState";
 const ability=(a,k)=>/^\d+$/.test(String(a[k]??""))&&Number(a[k])>=1&&Number(a[k])<=30?Math.floor((Number(a[k])-10)/2):null;
 const minimumMod=(a,k)=>ability(a,k)===null?null:Math.max(1,ability(a,k));
 const named=(c,...names)=>names.some(s=>norm(s)===c.sub);
@@ -69,6 +69,7 @@ const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
+ if(has("druid",14,"Circolo delle Stelle","Circle of Stars","Circle of the Stars")){try{if(readStarryState(attrs))physical.forEach(x=>resistance.add(x));}catch{/* invalid transformation is not a resistance */}}
  if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
  if(has("paladin",10)&&String(attrs.pf_attuali)!=="0"&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
  if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&String(attrs.pf_attuali)!=="0")conditions.add("affascinato");

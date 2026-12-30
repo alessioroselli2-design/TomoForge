@@ -3,10 +3,10 @@ import React from "react";
 import {Sparkles,Target,Wine,Shield,Hourglass,X} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
-import {actionBlock} from "@/lib/turnActions";
+import {actionBlock,turnState} from "@/lib/turnActions";
 import {activeEffects,endEffect,nextRound} from "@/lib/characterLivingCards";
 import {readStarryState,STARRY_VARIANTS,STARRY_ID} from "@/lib/transformationState";
-import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,performStarryArcherAttack,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal} from "@/lib/starryForm";
+import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,performStarryArcherAttack,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenPool,rollCosmicOmen,cosmicOmenBlock,useCosmicOmen} from "@/lib/starryForm";
 
 const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",Icon:Wine,summary:"Cura aggiuntiva"},{id:"dragon",Icon:Shield,summary:"Prove e concentrazione"}];
 const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
@@ -33,7 +33,31 @@ function StarryCalculator({attrs,form,dynamic,disabled}){
  </div>;
 }
 
-export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange,dynamic}){
+function CosmicOmenPanel({attrs,refs,catalog,disabled,onChange}){
+ const [roll,setRoll]=React.useState(""),[event,setEvent]=React.useState("attack"),[target,setTarget]=React.useState("self"),[distance,setDistance]=React.useState(""),[notice,setNotice]=React.useState("");
+ if(!cosmicOmenAvailable(attrs,refs,catalog))return null;
+ let omen,pool,block="";
+ try{omen=cosmicOmenState(attrs);pool=cosmicOmenPool(attrs,refs);block=cosmicOmenBlock(attrs,refs,catalog);}catch(e){block=e.message;}
+ const apply=()=>{try{
+  if(!omen){onChange(rollCosmicOmen(attrs,roll,refs,catalog));setNotice("");}
+  else{const result=useCosmicOmen(attrs,{roll,event,target,distance},refs,catalog);onChange(result.patch);setNotice("Modificatore al tiro: "+signed(result.modifier));}
+  setRoll("");
+ }catch(e){toast.error(e.message);}};
+ return <section className="space-y-2 border border-gold-deep/45 p-3" data-testid="cosmic-omen">
+  <div className="flex items-center justify-between"><h4 className="font-heading text-gold">Presagio Cosmico</h4>{pool&&<strong className="text-gold">{pool.available}/{pool.total}</strong>}</div>
+  {!omen?<p className="text-sm text-muted-foreground">Dopo il riposo lungo, registra il d6 del presagio.</p>:<>
+   <p className="text-sm text-gold">{omen.direction>0?"Favorevole · aggiungi 1d6":"Sfavorevole · sottrai 1d6"}</p>
+   <label className="block text-xs text-gold">Tiro da modificare<select className={input} value={event} onChange={e=>setEvent(e.target.value)}><option value="attack">Attacco</option><option value="check">Prova di caratteristica</option><option value="save">Tiro salvezza</option></select></label>
+   <label className="block text-xs text-gold">Bersaglio<select className={input} value={target} onChange={e=>setTarget(e.target.value)}><option value="self">Me stesso</option><option value="visible">Creatura visibile</option></select></label>
+   {target==="visible"&&<label className="block text-xs text-gold">Distanza in metri<input className={input} type="number" min="0" max="9" step="0.5" inputMode="decimal" value={distance} onChange={e=>setDistance(e.target.value)}/></label>}
+  </>}
+  <label className="block text-xs text-gold">Risultato d6<input className={input} type="number" inputMode="numeric" min="1" max="6" value={roll} onChange={e=>setRoll(e.target.value)}/></label>
+  <Button type="button" className="w-full" disabled={disabled||Boolean(omen&&block)||!/^([1-6])$/.test(roll)||Boolean(omen&&target==="visible"&&(distance===""||Number(distance)<0||Number(distance)>9))} onClick={apply}>{omen?"APPLICA PRIMA DELL’ESITO":"REGISTRA PRESAGIO"}</Button>
+  {omen&&block&&<p className="text-xs text-amber-200">{block}</p>}{notice&&<p role="status" className="text-sm text-gold">{notice}</p>}
+ </section>;
+}
+
+export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange,dynamic,catalog}){
  const [selecting,setSelecting]=React.useState(false),[selected,setSelected]=React.useState("archer");
  let row=null,error="",pool=null;
  const eligible=starryEligibility(attributes,sourceRefs);
@@ -49,6 +73,7 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
  const choose=variant=>{if(row){if(apply(a=>switchStarryForm(a,variant,sourceRefs)))setSelecting(false);}else setSelected(variant);};
  const activate=()=>{if(apply(a=>activateStarryForm(a,selected,sourceRefs)))setSelecting(false);};
  const canChoose=!row||starryLevel(attributes)>=10;
+ let switchBlocked=false;try{const t=turnState(attributes);switchBlocked=t.action||t.bonus||t.reaction||classState(attributes).marks['starry-switch']===t.round;}catch{switchBlocked=true;}
  return <section data-testid="starry-form-panel" className="overflow-hidden border border-gold-deep/65 bg-[linear-gradient(145deg,#131f35,#10101b_65%,#241910)] text-foreground">
   <div className="flex items-start gap-3 p-4">
    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gold-deep/70 bg-indigo-950/70 text-gold"><Sparkles className="h-6 w-6"/></div>
@@ -62,8 +87,8 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
     <div className="flex flex-wrap items-center justify-between gap-2 border-y border-gold-deep/35 py-3"><span className="text-sm"><Hourglass className="inline h-4 w-4 text-gold mr-1"/><strong data-testid="starry-remaining">{row.remaining_rounds}</strong> round rimanenti</span><Button type="button" size="sm" variant="outline" data-testid="starry-end" disabled={disabled} onClick={()=>{if(apply(a=>endEffect(a,STARRY_ID)))setSelecting(false);}}><X className="h-4 w-4 mr-1"/> TERMINA</Button></div>
     {eligible.ok&&<StarryCalculator key={`${row.variant}:${starryDiceCount(attributes)}`} attrs={attributes} form={row.variant} dynamic={dynamic} disabled={disabled}/>}
     {eligible.ok&&row.variant==="archer"&&<div className="space-y-1"><Button type="button" variant="outline" disabled={blocked||Boolean(bonusBlock)} onClick={()=>apply(a=>performStarryArcherAttack(a,sourceRefs))}>USA ATTACCO DELL’ARCIERE</Button>{bonusBlock&&<p className="text-xs text-muted-foreground">Azione bonus già usata. L’attacco iniziale è compreso nell’attivazione.</p>}</div>}
-    {eligible.ok&&starryLevel(attributes)>=14&&<p className="text-sm text-gold">Resistenza a danni contundenti, perforanti e taglienti. Inserisci nella scheda i danni effettivi dopo la resistenza.</p>}
-    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" data-testid="starry-next-round" disabled={disabled||Boolean(error)} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>{canChoose&&eligible.ok&&<Button type="button" variant="outline" data-testid="starry-change" disabled={blocked} onClick={()=>setSelecting(s=>!s)}>CAMBIA COSTELLAZIONE</Button>}</div>
+    {eligible.ok&&starryLevel(attributes)>=14&&<p className="text-sm text-gold">Resistenza a danni contundenti, perforanti e taglienti. Registra i danni originali: la scheda applica la resistenza.</p>}
+    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" data-testid="starry-next-round" disabled={disabled||Boolean(error)} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>{canChoose&&eligible.ok&&<Button type="button" variant="outline" data-testid="starry-change" disabled={blocked||switchBlocked} onClick={()=>setSelecting(s=>!s)}>CAMBIA COSTELLAZIONE</Button>}</div>
     <p className="text-xs text-muted-foreground">Luce intensa 3 m, altri 3 m di luce fioca. Il round avanza anche gli altri effetti a tempo. La forma non occupa la concentrazione.</p>
    </>:<>
     {eligible.ok&&!error&&<><p className="text-sm">10 minuti · azione bonus · {pool?.unlimited?"utilizzi illimitati":"1 utilizzo di Forma Selvatica"}</p>
@@ -76,10 +101,11 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
    {pool&&!pool.unlimited&&<details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Correggi utilizzi condivisi</summary><div className="mt-2 flex items-center justify-between gap-2"><Button type="button" variant="outline" disabled={blocked||pool.available===0} onClick={()=>apply(a=>adjustWildShape(a,1))}>− Utilizzo</Button><strong>{pool.available}/{pool.total}</strong><Button type="button" variant="outline" disabled={blocked||pool.used===0} onClick={()=>apply(a=>adjustWildShape(a,-1))}>+ Utilizzo</Button></div></details>}
    {selecting&&eligible.ok&&!error&&<div className="space-y-2">
     {row&&<p className="text-sm text-muted-foreground">All’inizio del tuo turno, scegli la nuova costellazione. Non consuma un utilizzo.</p>}
-    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">{forms.map(({id,Icon,summary})=><button type="button" key={id} disabled={blocked||(row&&row.variant===id)} aria-pressed={!row&&selected===id} data-testid={`starry-select-${id}`} onClick={()=>choose(id)} className={`min-w-0 min-h-24 border px-1 py-3 text-center text-gold transition-colors disabled:opacity-50 ${(!row&&selected===id)||(row&&row.variant===id)?"border-gold bg-indigo-900/65":"border-gold-deep/45 bg-obsidian/60"}`}><Icon className="mx-auto mb-2 h-6 w-6"/><span className="block font-heading text-sm">{STARRY_VARIANTS[id]}</span><span className="block text-[10px] text-muted-foreground leading-tight mt-1">{summary}</span></button>)}</div>
+    <div className="grid grid-cols-3 gap-1.5 sm:gap-3">{forms.map(({id,Icon,summary})=><button type="button" key={id} disabled={blocked||(row&&(row.variant===id||switchBlocked))} aria-pressed={!row&&selected===id} data-testid={`starry-select-${id}`} onClick={()=>choose(id)} className={`min-w-0 min-h-24 border px-1 py-3 text-center text-gold transition-colors disabled:opacity-50 ${(!row&&selected===id)||(row&&row.variant===id)?"border-gold bg-indigo-900/65":"border-gold-deep/45 bg-obsidian/60"}`}><Icon className="mx-auto mb-2 h-6 w-6"/><span className="block font-heading text-sm">{STARRY_VARIANTS[id]}</span><span className="block text-[10px] text-muted-foreground leading-tight mt-1">{summary}</span></button>)}</div>
     {!row&&<Button type="button" data-testid="starry-activate" className="w-full bg-gold text-obsidian" disabled={blocked||Boolean(bonusBlock)||!pool||pool.available<=0} onClick={activate}>ASSUMI FORMA · {STARRY_VARIANTS[selected].toUpperCase()}</Button>}
     <Button type="button" variant="outline" className="w-full" onClick={()=>setSelecting(false)}>ANNULLA</Button>
    </div>}
+   {eligible.ok&&<CosmicOmenPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} onChange={onChange}/>}
   </div>
  </section>;
 }

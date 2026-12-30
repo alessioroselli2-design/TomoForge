@@ -93,7 +93,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
    {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
    <ClassFeaturesPanel compact catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   <StarryFormPanel attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
+   <StarryFormPanel catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   </div>
   <div id="play-section-spells" hidden={tab!=="spells"} className="space-y-3">
    {casting.length>0&&<div className="space-y-1 border border-gold-deep/40 p-2 text-sm"><h4 className="font-heading text-gold">Magia per classe</h4>{casting.map(c=><p key={c.id}>{c.name} · {c.ability.toUpperCase()} · CD {c.dc??"—"} · Attacco {c.attack==null?"—":c.attack>=0?"+"+c.attack:c.attack} · Incantesimi fino al liv. {c.maxKnownLevel}</p>)}</div>}
