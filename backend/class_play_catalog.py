@@ -279,3 +279,47 @@ def class_play_catalog(records, edition):
             "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
             "featureInventory": feature_inventory, "featInventory": feat_inventory, "spellAccess": access_rows,
             "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}
+
+
+def subclass_spell_cards(records, access, edition):
+    """Read-only spell mechanics for granted subclass spells.
+
+    Never create a collection card, spend credits or copy spell prose.
+    A verified access tier alone does not establish a spell card's level.
+    """
+    if edition != "2014":
+        return []
+    allowed = {(normalize_reference_name(r["name"]), r["spellLevel"]) for r in access}
+    fields = ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza",
+              "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "classi")
+    selected = {}
+    conflicts = set()
+    for row in records:
+        source = _source(row, edition)
+        if not source or row.get("reference_type") != "spell" or not isinstance(row.get("id"), str):
+            continue
+        name = row.get("name")
+        attrs = row.get("attributes") or {}
+        level = str(attrs.get("livello", ""))
+        if not isinstance(name, str) or not level.isdigit():
+            continue
+        level = int(level)
+        key = (normalize_reference_name(name), level)
+        if key not in allowed or not all(isinstance(attrs.get(k), str) and attrs[k].strip() for k in ("durata", "tempo_lancio")):
+            continue
+        data = {k: attrs.get(k) for k in fields}
+        data["livello"] = level
+        # The canonical source outranks derived or crosscheck records.
+        primary = any(isinstance(r, dict) and r.get("logical_source_id") == "phb_2014_it" and r.get("source_status") == "active" for r in row.get("source_refs") or [])
+        card = {"id": "reference:" + row["id"], "reference_ids": [row["id"]], "name": name, "type": "spell",
+                "attributes": data, "source": source, "referenceOnly": True}
+        old = selected.get(key)
+        if old is None or primary and not old[0]:
+            selected[key] = (primary, card)
+            conflicts.discard(key)
+        elif primary == old[0]:
+            # Do not silently pick between inconsistent reviewed mechanics.
+            core = ("durata", "tempo_lancio", "concentrazione")
+            if any(normalize_reference_name(str(data.get(k) or "")) != normalize_reference_name(str(old[1]["attributes"].get(k) or "")) for k in core):
+                conflicts.add(key)
+    return [card for key, (_, card) in selected.items() if key not in conflicts]

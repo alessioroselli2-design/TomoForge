@@ -1,4 +1,4 @@
-from class_play_catalog import class_play_catalog
+from class_play_catalog import class_play_catalog, subclass_spell_cards
 
 
 def base(name, kind, attrs, refs=None):
@@ -91,3 +91,21 @@ def test_dedicated_verified_table_supersedes_conflicting_subclass_summary():
     assert len(results) == 10
     assert {r["tableKind"] for r in results} == {"reviewedFeature"}
     assert not any(r["name"] == "Resurrezione" for r in results)
+
+
+def test_subclass_spell_cards_are_private_read_only_and_check_level():
+    refs = [{"ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it"}]
+    spell = base("Palla di Fuoco", "spell", {"livello": "3", "durata": "Istantanea", "tempo_lancio": "1 azione"}, refs)
+    spell["full_text"] = "Excluded source prose"
+    access = [{"name": "Palla di Fuoco", "spellLevel": 3}, {"name": "Resurrezione", "spellLevel": 5}]
+    mismatch = base("Resurrezione", "spell", {"livello": "7", "durata": "Istantanea", "tempo_lancio": "1 ora"}, refs)
+    cards = subclass_spell_cards([spell, mismatch], access, "2014")
+    assert len(cards) == 1
+    assert cards[0]["id"].startswith("reference:")
+    assert cards[0]["referenceOnly"] is True
+    assert cards[0]["attributes"]["livello"] == 3
+    assert "full_text" not in cards[0]
+    assert "description" not in cards[0]
+    assert subclass_spell_cards([spell, mismatch], access, "2024") == []
+    conflict = {**spell, "id": "conflict", "attributes": {**spell["attributes"], "tempo_lancio": "1 reazione"}}
+    assert subclass_spell_cards([spell, conflict], access, "2014") == []

@@ -13,12 +13,13 @@ export function sandboxCharacter(name="Ladro",level=5,subclass=""){
  return withClassSlots({classe:name,livello:level,sottoclasse:subclass,regolamento:"2014",for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:max,pf_attuali:Math.max(1,max-7),classe_armatura:13,equipaggiamento:[...(weapons[name]||[])],incantesimi:[...(spells[name]||[])]});
 }
 export function sandboxSpells(attrs,catalog){
+ const pool=[...(catalog?.spells||[]),...(catalog?.subclassSpells||[]).filter(s=>!(catalog?.spells||[]).some(c=>norm(c.name)===norm(s.name)&&Number(c.attributes?.livello)===Number(s.attributes?.livello)))];
  const multi=Array.isArray(attrs.livelli_classi);
  const casters=classSpellcasting(attrs);
- if(multi)return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||subclassSpellAccess(attrs,s,Number(s.attributes?.livello),{catalog}).length>0||casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
+ if(multi)return pool.filter(s=>invocationSpell(attrs,s)||subclassSpellAccess(attrs,s,Number(s.attributes?.livello),{catalog}).length>0||casters.some(c=>(spells[c.name]||[]).map(norm).includes(norm(s.name))&&Number(s.attributes?.livello)<=c.maxKnownLevel));
  const shortlist=new Set((spells[attrs.classe]||[]).map(norm));
  const maxSlot=Math.max(0,...(attrs.slot_incantesimi||[]).map(r=>Number(r.livello)||0));
- return (catalog?.spells||[]).filter(s=>invocationSpell(attrs,s)||subclassSpellAccess(attrs,s,Number(s.attributes?.livello),{catalog}).length>0||shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
+ return pool.filter(s=>invocationSpell(attrs,s)||subclassSpellAccess(attrs,s,Number(s.attributes?.livello),{catalog}).length>0||shortlist.has(norm(s.name))&&Number(s.attributes?.livello)<=maxSlot);
 }
 export const demoGuide={
  Ladro:"Registra uno Stocco con esito «Colpito» e vantaggio: Attacco Furtivo si abilita. Provalo una seconda volta nello stesso turno, poi prova un colpo senza vantaggio né nemici vicini.",

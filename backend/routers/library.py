@@ -18,7 +18,7 @@ from reference_library import (
 
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
-from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -311,7 +311,18 @@ async def read_only_class_play_catalog(
     mechanics = await private_reference_records(
         user.user_id, db=db, reference_types={"feat", "class_feature"}, play_metadata_only=True,
     )
-    return class_play_catalog([*references, *spells, *infusion_records, *mechanics], edition)
+    catalog = class_play_catalog([*references, *spells, *infusion_records, *mechanics], edition)
+    # Fetch only the names used by verified subclass tables, in bounded
+    # batches. The projection is private and does not create any cards.
+    access_names = sorted({normalize_reference_name(row["name"]) for row in catalog["spellAccess"]})
+    spell_rows = []
+    for start in range(0, len(access_names), 60):
+        spell_rows.extend(await private_reference_records(
+            user.user_id, db=db, reference_types={"spell"},
+            normalized_names=set(access_names[start:start + 60]), play_metadata_only=True,
+        ))
+    catalog["subclassSpells"] = subclass_spell_cards(spell_rows, catalog["spellAccess"], edition)
+    return catalog
 
 
 @router.get("/library/{reference_id}")

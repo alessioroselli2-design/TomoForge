@@ -59,7 +59,11 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
   }
  };
  const add=()=>{if(apply(a=>addCondition(a,{...form,id:newId(),name:condition==="custom"?custom:condition}),"Condizione aggiunta"))chooseView("effects");};
- const visible=(demoCards??cards).filter(c=>(!onlyKnown||knownSpell(attributes,c,{catalog,sourceRefs})||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const granted=(catalog?.subclassSpells||[]).filter(c=>subclassSpellAccess(attributes,c,cardSpellLevel(c),{catalog,sourceRefs}).length>0);
+ const spellKey=c=>c.name.trim().toLocaleLowerCase("it")+":"+cardSpellLevel(c);
+ const ownedNames=new Set(cards.map(spellKey));
+ const virtualCards=granted.filter(c=>!ownedNames.has(spellKey(c)));
+ const visible=(demoCards??[...cards,...virtualCards]).filter(c=>(!onlyKnown||knownSpell(attributes,c,{catalog,sourceRefs})||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
  const land=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo della terra"&&c.level>=3);
  const terrains=Array.from(new Set((catalog?.spellAccess||[]).filter(r=>r.terrain&&r.source?.edition==="2014").map(r=>r.terrain))).sort((a,b)=>a.localeCompare(b,"it"));
  const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected,{catalog,sourceRefs});
@@ -116,8 +120,8 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
    {view==="spells"&&selected&&<div className="space-y-3">
     <Button type="button" variant="outline" size="sm" onClick={()=>setSelected(null)}>TORNA AL GRIMORIO</Button>
     <div className="border border-gold-deep/65 p-4 bg-card"><h4 className="font-heading text-xl text-gold break-words">{selected.name}</h4><p className="text-sm text-muted-foreground">{levelLabel(level)}</p>{time.label&&<p className="text-sm mt-2">Lancio: {time.label}</p>}{rules.duration&&<p className="text-sm mt-2">Durata: {rules.duration}</p>}{rules.mode&&<p className="text-sm text-gold">{rules.concentration?"Concentrazione richiesta":"Senza concentrazione"}{rules.mode==="rounds"?" · "+rules.rounds+" round":rules.mode==="manual"?" · Termine manuale":""}</p>}</div>
-    {demoCards===undefined&&<Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>}
-    {showCard&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
+    {demoCards===undefined&&!selected.referenceOnly&&<Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>}
+    {showCard&&!selected.referenceOnly&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
     {subclassSpellAccess(attributes,selected,level,{catalog,sourceRefs}).some(r=>r.mode==="prepared")&&<p className="text-sm text-gold">Sempre preparato dalla sottoclasse</p>}
     {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared&&!invocation?<div className="space-y-2">{preparationBlock?<p role="alert" className="text-sm text-amber-200">{preparationBlock}</p>:<p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale.</p>}<Button type="button" className="w-full" disabled={blocked||Boolean(preparationBlock)} onClick={()=>apply(a=>prepareSpell(a,selected,{catalog,sourceRefs}),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
      {level>0&&slotChoices.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slotChoices[0].level}{slotChoices[0].pact?" del Patto":""}.</p>}

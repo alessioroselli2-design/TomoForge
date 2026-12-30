@@ -46,7 +46,7 @@ export function prepareSpell(attrs,card,options={}){
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
  const match=k=>typeof k==="object"&&k&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
- return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true}:k):[...list,{nome:card.name,card_id:card.id}]};
+ return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true}:k):[...list,{nome:card.name,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
 }
 export const cardSpellLevel=card=>spellLevel(card?.attributes?.livello??card?.attributes?.level??card?.attributes?.livello_incantesimo);
 const MAX_SPELL_ROUNDS=5256000; // one year in six-second rounds

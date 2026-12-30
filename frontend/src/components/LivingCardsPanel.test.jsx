@@ -60,3 +60,26 @@ test("an active concentration disables the launch until explicitly ended without
   expect(updates.mock.calls[1][0].turno_gioco.action).toBe(true);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+
+test("domain spells are playable from the verified catalogue without owning or forging a card",async()=>{
+ const source={edition:"2014"};
+ const card={type:"spell",id:"reference:fire",reference_ids:["fire"],referenceOnly:true,name:"Palla di Fuoco",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No"}};
+ const catalog={edition:"2014",subclassSpells:[card],spellAccess:[{name:card.name,parent:"Chierico",subclass:"Dominio della Luce",classLevel:5,spellLevel:3,mode:"prepared",source}]};
+ const attrs={classe:"Chierico",sottoclasse:"Dominio della Luce",livello:5,regolamento:"2014",pf_attuali:18,incantesimi:[],slot_incantesimi:[{livello:3,totale:2,usati:0}]};
+ api.get.mockResolvedValue({data:[]});
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));
+  expect(button("Palla di Fuoco")).toBeTruthy();
+  await act(async()=>button("Palla di Fuoco").click());
+  expect(host.textContent).toContain("Sempre preparato");
+  expect(button("AGGIUNGI AL GRIMORIO")).toBeUndefined();
+  expect(button("MOSTRA CARTA ORIGINALE")).toBeUndefined();
+  await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0].slot_incantesimi[0].usati).toBe(1);
+  expect(updates.mock.calls[0][0].incantesimi).toBeUndefined();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
