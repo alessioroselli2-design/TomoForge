@@ -6,6 +6,7 @@ import {actionBlock,consumeTurnAction} from "./turnActions";
 import {classDefenseTraits} from "./classExtensions";
 import {resolveCheck,checkRollMode} from "./checkRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
+import {shieldMasterBonus,defensiveDuelistAC} from "./combatFeats";
 import {normalizeRuleName as norm} from "./transformationState";
 
 const cls=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.edition==="2014");
@@ -19,20 +20,20 @@ export const hasUncannyDodge=(a,refs=[])=>classLevel(a,"rogue",refs)>=5;
 export const hasDeflectMissiles=(a,refs=[])=>classLevel(a,"monk",refs)>=3;
 export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
-export function damageReactionOptions(a,kind,refs=[]){
+export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
  if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
- return [...(["visible-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[])];
+ return [...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(kind==="melee-hit"&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
 }
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
  return Boolean(traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond=""}={},refs=[],dynamic){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false}={},refs=[],dynamic,catalog){
  const raw=gameNumber(amount);
- if(raw===null||!["other","visible-hit","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ if(raw===null||!["other","visible-hit","melee-hit","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
  let damage=raw;const effects=[];let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
  // replaces the ordinary half-on-success rule, rather than halving twice.
@@ -43,10 +44,17 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  }
  let turn={};
  if(reaction){
-  const valid=damageReactionOptions(a,kind,refs).find(r=>r.key===reaction);
+  const valid=damageReactionOptions(a,kind,refs,dynamic,catalog).find(r=>r.key===reaction);
   if(!valid)throw Error("Questa reazione non è disponibile per il danno registrato.");
   turn=consumeTurnAction(a,"reaction");
   if(reaction==="dodge")damage=Math.floor(damage/2);
+  else if(reaction==="shield-master")damage=0;
+  else if(reaction==="defensive-duelist"){
+   const defense=defensiveDuelistAC(a,catalog,refs,dynamic),hit=gameNumber(attackTotal,99);
+   if(!defense||typeof critical!=="boolean"||!critical&&(hit===null||hit<defense.ac))throw Error("Indica il totale del tiro per colpire al tavolo (o un critico).");
+   if(!critical&&hit<defense.ac+defense.bonus){damage=0;effects.push("Attacco mancato · CA "+(defense.ac+defense.bonus));}
+   else effects.push("L’attacco colpisce comunque");
+  }
   else if(reaction==="slow-fall")damage=Math.max(0,damage-5*classLevel(a,"monk",refs));
   else if(reaction==="deflect"){
    const die=gameNumber(deflectRoll,10),dex=mod(a,"des"),level=classLevel(a,"monk",refs);

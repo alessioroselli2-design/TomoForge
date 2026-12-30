@@ -72,3 +72,31 @@ test("Relentless Rage uses actual Constitution save, class level, escalating DC,
  expect(resolveDamageEvent(a,{amount:110,type:"Tagliente"}).relentless).toBeNull();
  expect(()=>resolveDamageEvent(character("Barbaro",10),{amount:60,relentlessRoll:20})).toThrow();
 });
+
+test("Shield Master prevents all damage only on a successful half-damage Dexterity save with an equipped shield and available reaction",()=>{
+ const a={...character("Guerriero",5),talenti:["Maestro Degli Scudi"]};
+ const shield={status:"ready",rows:[{kind:"shield",slot:"off",shield:2,extraAc:1}]};
+ expect(damageReactionOptions(a,"dex-success",[],shield).map(r=>r.key)).toContain("shield-master");
+ const result=resolveDamageEvent(a,{amount:19,kind:"dex-success",reaction:"shield-master"},[],shield);
+ expect(result.damage).toBe(0);
+ expect(turnState({...a,...result.patch}).reaction).toBe(true);
+ expect(()=>resolveDamageEvent({...a,...result.patch},{amount:19,kind:"dex-success",reaction:"shield-master"},[],shield)).toThrow();
+ expect(()=>resolveDamageEvent(a,{amount:19,kind:"dex-failure",reaction:"shield-master"},[],shield)).toThrow();
+ expect(()=>resolveDamageEvent(a,{amount:19,kind:"dex-success",reaction:"shield-master"},[],{status:"ready",rows:[]})).toThrow();
+ expect(damageReactionOptions({...character("Ladro",7),talenti:a.talenti},"dex-success",[],shield)).toEqual([]);
+});
+test("Defensive Duelist raises AC for one actual melee attack using a held proficient finesse weapon",()=>{
+ const a={...character("Guerriero",5),classe_armatura:16,talenti:["Duellante Difensivo"],equipaggiamento:["Stocco"],equipaggiamento_attivo:{main:{card_id:"rapier",name:"Stocco",type:"weapon"}}};
+ const catalog={edition:"2014",weapons:[{id:"rapier",name:"Stocco",source:{edition:"2014"},category:"guerra_mischia",finesse:true}]};
+ const options=damageReactionOptions(a,"melee-hit",[],undefined,catalog);
+ expect(options.map(r=>r.key)).toContain("defensive-duelist");
+ const result=resolveDamageEvent(a,{amount:12,kind:"melee-hit",reaction:"defensive-duelist",attackTotal:18},[],undefined,catalog);
+ expect(result.damage).toBe(0);
+ expect(turnState({...a,...result.patch}).reaction).toBe(true);
+ expect(resolveDamageEvent(a,{amount:12,kind:"melee-hit",reaction:"defensive-duelist",attackTotal:19},[],undefined,catalog).damage).toBe(12);
+ expect(resolveDamageEvent(a,{amount:12,kind:"melee-hit",reaction:"defensive-duelist",critical:true},[],undefined,catalog).damage).toBe(12);
+ expect(()=>resolveDamageEvent(a,{amount:12,kind:"ranged-weapon-hit",reaction:"defensive-duelist",attackTotal:18},[],undefined,catalog)).toThrow();
+ expect(damageReactionOptions({...a,equipaggiamento_attivo:{}},"melee-hit",[],undefined,catalog)).toEqual([]);
+ expect(damageReactionOptions({...a,des:12},"melee-hit",[],undefined,catalog)).toEqual([]);
+ expect(damageReactionOptions({...a,classe:"Mago"},"melee-hit",[],undefined,catalog)).toEqual([]);
+});

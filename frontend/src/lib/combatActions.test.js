@@ -1,3 +1,4 @@
+import {shieldMasterShove,shieldMasterShoveAvailable} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
 import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
@@ -181,4 +182,19 @@ test("Sentinel stops movement for opportunity attacks but not the separate react
  const ally=recordFeat(a,"Stocco",{channel:"reaction",reactionOutside:true,reactionTrigger:"ally-attacked"});
  expect(attackLedger(ally)[0].targetSpeedZero).toBeUndefined();
  expect(()=>recordFeat(combatant([],"Stocco"),"Stocco",{channel:"reaction",reactionOutside:true,reactionTrigger:"ally-attacked"})).toThrow(/non disponibile/);
+});
+
+test("Shield Master shove uses one bonus action only after the actual Attack action, with an equipped shield and a valid target",()=>{
+ const a=combatant(["Maestro Degli Scudi"],"Stocco");
+ const dyn={status:"ready",rows:[{kind:"shield",slot:"off",shield:2}]};
+ const event={distance:1.5,sizeDifference:1,outcome:"prone"};
+ expect(shieldMasterShoveAvailable(a,dyn)).toBe(false);
+ const attacked=recordFeat(a,"Stocco");
+ expect(shieldMasterShoveAvailable(attacked,dyn)).toBe(true);
+ expect(()=>shieldMasterShove(attacked,dyn,{...event,distance:3})).toThrow();
+ expect(()=>shieldMasterShove(attacked,dyn,{...event,sizeDifference:2})).toThrow();
+ const done=merge(attacked,shieldMasterShove(attacked,dyn,event));
+ expect(done.turno_gioco).toMatchObject({bonus:true,shieldShove:"prone"});
+ expect(shieldMasterShoveAvailable(done,dyn)).toBe(false);
+ expect(shieldMasterShoveAvailable(attacked,{status:"ready",rows:[]})).toBe(false);
 });

@@ -6,7 +6,8 @@ import {gameClassContexts} from "./classFeatures";
 import {equipmentState} from "./characterEquipment";
 import {ownedWeapons,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
 import {normalizeRuleName as norm} from "./transformationState";
-import {gameRuleset} from "./turnActions";
+import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
+import {classIncapacitated} from "./classFeatures";
 const has=(a,id)=>gameRuleset(a)==="2014"&&hasAdvanceFeat(a,id);
 const name=w=>norm(w?.name).replace(/[’']/g," ");
 const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
@@ -101,3 +102,26 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  return facts;
 }
 export function sentinelStops(a,trigger,outcome){return has(a,"sentinel")&&trigger!=="ally-attacked"&&outcome!=="miss";}
+
+export function shieldMasterBonus(a,dynamic){
+ if(!has(a,"shield-master")||classIncapacitated(a)||dynamic?.status!=="ready")return null;
+ const shield=dynamic.rows?.find(r=>r.kind==="shield"&&["main","off"].includes(r.slot)&&Number.isInteger(r.shield)&&r.shield>0);
+ return shield?shield.shield+(Number.isInteger(shield.extraAc)?shield.extraAc:0):null;
+}
+export function shieldMasterShoveAvailable(a,dynamic){
+ return shieldMasterBonus(a,dynamic)!==null&&turnState(a).attackAction===true&&!actionBlock(a,"bonus");
+}
+export function shieldMasterShove(a,dynamic,{distance,sizeDifference,outcome}={}){
+ if(!shieldMasterShoveAvailable(a,dynamic))throw Error("La spinta richiede lo scudo impugnato, l’azione Attacco e un’azione bonus disponibile.");
+ if(distance===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5||![-4,-3,-2,-1,0,1].includes(Number(sizeDifference))||sizeDifference===undefined||sizeDifference===null||sizeDifference===""||!["push","prone","failure"].includes(outcome))throw Error("La creatura deve trovarsi entro 1,5 m e non superare di più di una taglia il personaggio.");
+ const patch=consumeTurnAction(a,"bonus");
+ return {...patch,turno_gioco:{...patch.turno_gioco,shieldShove:outcome}};
+}
+export function defensiveDuelistAC(a,catalog,refs=[],dynamic){
+ if(!has(a,"defensive-duelist")||!(Number(dynamic?.status==="ready"?dynamic.scores?.des??a.des:a.des)>=13)||classIncapacitated(a))return null;
+ const context=gameClassContexts(a,refs).find(c=>c.edition==="2014");
+ if(!context||!heldWeapons(a,context,catalog).some(({w})=>w.finesse&&weaponProficient(a,w,refs)))return null;
+ const level=Number(a.livello),ac=Number(dynamic?.enabled?dynamic.status==="ready"?dynamic.ac:null:a.classe_armatura);
+ if(!Number.isInteger(level)||level<1||level>20||!Number.isInteger(ac)||ac<1)return null;
+ return {ac,bonus:2+Math.floor((level-1)/4)};
+}

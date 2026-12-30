@@ -2,7 +2,7 @@ import HitDicePanel from "@/components/HitDicePanel";
 import {hitDiceRecoveryPlan} from "@/lib/hitDice";
 import ConcentrationCheckPanel from "@/components/ConcentrationCheckPanel";
 import CheckRulesPanel from "@/components/CheckRulesPanel";
-import {DamageRulesPanel} from "@/components/AdvancedClassPanel";
+import {DamageRulesPanel,ShieldMasterPanel} from "@/components/AdvancedClassPanel";
 import {canResolveDamage} from "@/lib/advancedClassRules";
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
 import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
@@ -75,7 +75,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <Button type="button" data-testid="play-damage" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
    <Button type="button" data-testid="play-heal" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
-  {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}
+  {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} catalog={catalog} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}
   <details className="text-xs text-muted-foreground">
    <summary className="cursor-pointer">Regola PF attuali e temporanei</summary>
    <div className="mt-2 flex flex-wrap gap-2">
@@ -90,6 +90,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <ConcentrationCheckPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <TurnActionsPanel compact showAttack={tab==="combat"} catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <div id="play-section-combat" hidden={tab!=="combat"} className="space-y-3">
+   <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
    {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
    <ClassFeaturesPanel compact catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>

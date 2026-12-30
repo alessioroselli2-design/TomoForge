@@ -4,6 +4,7 @@ import {readStarryState,normalizeRuleName as norm} from "./transformationState";
 import {classLevel} from "./advancedClassRules";
 import {hasAdvanceFeat,resilientAbility} from "./abilityAdvance";
 import {actionBlock} from "./turnActions";
+import {shieldMasterBonus} from "./combatFeats";
 // D20 is the actual result read at the table. The calculation never rolls
 // for the player, decides a hidden DC, or takes a saving throw for another PC.
 export const skillAbilities={
@@ -69,7 +70,7 @@ export function checkFeatureOptions(a,kind,refs=[]){
  if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
  return result;
 }
-export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc=""},refs=[],dynamic){
+export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc="",saveTargets=""},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
  if(!["skill","save","ability","initiative"].includes(kind))throw Error("Tipo di tiro non valido.");
@@ -96,6 +97,8 @@ export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="
   const car=gameNumber(dynamic?.status==="ready"?dynamic.scores?.car??a.car:a.car,30);
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
+ const shield=kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
+ if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=(id==="wizard"?2:3))){const value=gameNumber(a[ability],30);if(value)parts.push({label,value:mod(value)});}

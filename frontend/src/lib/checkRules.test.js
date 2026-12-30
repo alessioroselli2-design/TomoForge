@@ -57,3 +57,14 @@ test("Poison and exhaustion supply disadvantage and do not duplicate it",()=>{
  expect(checkRollMode(a,{kind:"save",ability:"des"}).mode).toBe("normal");
  expect(checkRollMode({...a,indebolimento:3},{kind:"save",ability:"des"}).mode).toBe("disadvantage");
 });
+
+test("Shield Master adds only the actual held shield bonus to a Dexterity save against an effect targeting the character alone",()=>{
+ const a={...base,classe:"Guerriero",livello:5,talenti:["Maestro Degli Scudi"]};
+ const dyn={status:"ready",rows:[{kind:"shield",slot:"off",shield:2,extraAc:1}]};
+ const event={kind:"save",ability:"des",roll:10};
+ expect(resolveCheck(a,event,[],dyn).total).toBe(13);
+ expect(resolveCheck(a,{...event,saveTargets:"self"},[],dyn).total).toBe(16);
+ expect(resolveCheck(a,{...event,ability:"cos",saveTargets:"self"},[],dyn).parts.some(r=>r.label==="Maestro degli Scudi")).toBe(false);
+ expect(resolveCheck(a,{...event,saveTargets:"self"},[],{...dyn,rows:[]}).total).toBe(13);
+ expect(resolveCheck({...a,pf_attuali:0},{...event,saveTargets:"self"},[],dyn).total).toBe(13);
+});
