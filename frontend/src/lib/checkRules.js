@@ -1,4 +1,4 @@
-import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool} from "./classFeatures";
+import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
 import {readStarryState,normalizeRuleName as norm} from "./transformationState";
 import {classLevel} from "./advancedClassRules";
@@ -38,12 +38,38 @@ export function flashAvailable(a,refs=[]){
  try{return Boolean(f&&!classIncapacitated(a)&&!actionBlock(a,"reaction")&&featurePool(a,f).available>0);}catch{return false;}
 }
 export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>r.id==="lucky");try{return Boolean(f&&!classIncapacitated(a)&&featurePool(a,f).available>0);}catch{return false;}}
+// Derive advantage sources from rules and actual table events, then select
+// the correct natural die. Opposite sources cancel; multiple sources do not stack.
+const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false}={},refs=[],dynamic){
+ const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
+ if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
+ const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
+ if(externalMode==="advantage")advantage.push("Circostanze al tavolo");
+ if(externalMode==="disadvantage")disadvantage.push("Circostanze al tavolo");
+ const heavy=dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
+ const barb=classLevel(a,"barbarian",refs),active=classState(a).active;
+ if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
+ if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
+ if(barb>=2&&kind==="save"&&key==="des"&&visibleDanger&&!classIncapacitated(a)&&!hasCondition("accecato","accecata","assordato","assordata","blinded","deafened"))advantage.push("Percezione del Pericolo");
+ if(kind==="save"&&["charm","fear"].includes(against)&&active.countercharm&&!hasCondition("assordato","assordata","deafened"))advantage.push("Controfascino");
+ if(kind==="save"&&concentration&&hasAdvanceFeat(a,"war-caster"))advantage.push("Incantatore da Guerra");
+ if(kind==="save"&&key==="des"&&hasCondition("trattenuto","trattenuta","restrained"))disadvantage.push("Trattenuto");
+ if(kind!=="save"&&hasCondition("avvelenato","avvelenata","poisoned"))disadvantage.push("Avvelenato");
+ if(kind!=="save"&&fearSourceVisible&&hasCondition("spaventato","spaventata","frightened"))disadvantage.push("Spaventato");
+ const exhaustion=gameNumber(a.indebolimento??a.livello_indebolimento??0,6);
+ if(exhaustion!==null&&(kind==="save"?exhaustion>=3:exhaustion>=1))disadvantage.push("Indebolimento");
+ return {mode:advantage.length&&disadvantage.length?"normal":advantage.length?"advantage":disadvantage.length?"disadvantage":"normal",advantage,disadvantage};
+}
 export function checkFeatureOptions(a,kind,refs=[]){
  if(classIncapacitated(a))return [];
  const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save");
- return allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:0,needsFailure:f.id!=="dark-luck"}));
+ const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:0,needsFailure:f.id!=="dark-luck"}));
+ const ki=classFeatures(a,refs).find(f=>f.id==="ki");
+ if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
+ return result;
 }
-export function resolveCheck(a,{kind,ability,skill,roll,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc=""},refs=[],dynamic){
+export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc=""},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
  if(!["skill","save","ability","initiative"].includes(kind))throw Error("Tipo di tiro non valido.");
@@ -74,16 +100,27 @@ export function resolveCheck(a,{kind,ability,skill,roll,flash=false,luckyRoll=""
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=(id==="wizard"?2:3))){const value=gameNumber(a[ability],30);if(value)parts.push({label,value:mod(value)});}
  }
+ const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration},refs,dynamic);
  let patch={},selected=d20;
- if(luckyRoll!==""){const extra=gameNumber(luckyRoll,20);if(!extra||!luckyAvailable(a,refs))throw Error("Punto fortuna o tiro aggiuntivo non disponibile.");selected=keepOriginal?d20:extra;patch=applyClassFeature(a,"lucky",{},refs);}
- const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11;let die=reliable?Math.max(10,selected):selected;
+ if(rollRule.mode!=="normal"){
+  const extra=gameNumber(second,20);if(!extra)throw Error("Inserisci entrambi i d20: "+(rollRule.mode==="advantage"?"vantaggio":"svantaggio")+".");
+  selected=rollRule.mode==="advantage"?Math.max(d20,extra):Math.min(d20,extra);
+ }
+ const original=selected;
+ if(luckyRoll!==""){const extra=gameNumber(luckyRoll,20);if(!extra||!luckyAvailable(a,refs))throw Error("Punto fortuna o tiro aggiuntivo non disponibile.");selected=keepOriginal?original:extra;patch=applyClassFeature(a,"lucky",{},refs);}
+ const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11;
+ const dragon=readStarryState(a)?.variant==="dragon"&&(kind!=="save"&&["int","sag"].includes(key)||kind==="save"&&key==="cos"&&concentration);
+ const floorDie=n=>reliable||dragon?Math.max(10,n):n;
+ const minimumTotal=kind!=="save"&&key==="for"&&classLevel(a,"barbarian",refs)>=18?s:0;
+ const totalFor=n=>Math.max(minimumTotal,n+parts.reduce((sum,r)=>sum+r.value,0));
+ let die=floorDie(selected);
  if(checkFeature){
   const working={...a,...patch},f=checkFeatureOptions(working,kind,refs).find(r=>r.id===checkFeature);
   if(!f)throw Error("Privilegio non disponibile per questo tiro.");
-  if(f.needsFailure){const target=gameNumber(dc,99);if(!target||die+parts.reduce((n,r)=>n+r.value,0)>=target)throw Error("Indica la CD della prova o del tiro fallito.");}
+  if(f.needsFailure){const target=gameNumber(dc,99);if(!target||totalFor(die)>=target)throw Error("Indica la CD della prova o del tiro fallito.");}
   if(f.id==="stroke-luck")die=20;
-  else {const added=gameNumber(featureRoll,f.die);if(!added||f.id==="favored-gods"&&added<2)throw Error("Inserisci il risultato valido del dado.");if(f.id==="indomitable")die=added;else parts.push({label:f.label,value:added});}
-  patch={...patch,...adjustClassPool(working,f,1)};
+  else {const added=gameNumber(featureRoll,f.die);if(!added||f.id==="favored-gods"&&added<2)throw Error("Inserisci il risultato valido del dado.");if(["indomitable","diamond-soul"].includes(f.id))die=floorDie(added);else parts.push({label:f.label,value:added});}
+  patch={...patch,...adjustClassPool(working,f.resourceId?classFeatures(working,refs).find(r=>r.id===f.resourceId):f,1)};
  }
  if(flash){
   if(!flashAvailable(a,refs))throw Error("Lampo di Genio non disponibile.");
@@ -91,17 +128,15 @@ export function resolveCheck(a,{kind,ability,skill,roll,flash=false,luckyRoll=""
   parts.push({label:"Lampo di Genio",value:mod(intelligence)});
   patch={...patch,...applyClassFeature({...a,...patch},"flash",{},refs)};
  }
- return {die,rolled:d20,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
+ const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
+ if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});
+ return {die,rolled:d20,selected:original,rollRule,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
 }
 
 export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll=""},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
  const first=gameNumber(roll,20);if(!first)throw Error("Indica il risultato del d20.");
- const warCaster=hasAdvanceFeat(a,"war-caster");
- let natural=first;
- if(warCaster){const extra=gameNumber(second,20);if(!extra)throw Error("Incantatore da Guerra: inserisci entrambi i d20 del vantaggio.");natural=Math.max(first,extra);}
- if(readStarryState(a)?.variant==="dragon")natural=Math.max(10,natural);
- const result=resolveCheck(a,{kind:"save",ability:"cos",roll:natural,flash,luckyRoll,keepOriginal,checkFeature,featureRoll,dc:event.dc},refs,dynamic);
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,checkFeature,featureRoll,dc:event.dc},refs,dynamic);
  const success=result.total>=event.dc;
  return {...result,dc:event.dc,success,patch:{...result.patch,prove_concentrazione:success?rows.slice(1):[],...(!success?{effetti_attivi:a.effetti_attivi.filter(r=>r.id!==event.effect)}:{})}};
 }

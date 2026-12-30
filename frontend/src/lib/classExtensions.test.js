@@ -90,3 +90,28 @@ test("Sneak Attack can be spent again on an opportunity attack in another creatu
  a=merge(a,applyClassFeature(a,"sneak",{catalog}));expect(sneakCandidates(a)).toHaveLength(0);expect(a.turno_gioco.reaction).toBe(true);
  expect(()=>attack(a,"reaction",true)).toThrow();
 });
+
+test("Countercharm gives advantage against charm or fear, expires after the next turn and consumes the action",()=>{
+ let a=sandboxCharacter("Bardo",6);
+ a=merge(a,applyClassFeature(a,"countercharm"));
+ expect(a.turno_gioco.action).toBe(true);
+ expect(classState(a).active.countercharm.rounds).toBe(2);
+ expect(resolveCheck(a,{kind:"save",ability:"sag",against:"fear",roll:4,second:15}).selected).toBe(15);
+ expect(resolveCheck(a,{kind:"save",ability:"sag",against:"",roll:4}).selected).toBe(4);
+ a=merge(a,nextRound(a));expect(classState(a).active.countercharm.rounds).toBe(1);
+ a=merge(a,nextRound(a));expect(classState(a).active.countercharm).toBeUndefined();
+ expect(()=>applyClassFeature(sandboxCharacter("Bardo",5),"countercharm")).toThrow();
+});
+test("Stillness of Mind removes exactly one eligible condition, not another effect or a Ki point",()=>{
+ let a={...sandboxCharacter("Monaco",7),effetti_attivi:[{id:"f",kind:"condition",name:"Spaventato"},{id:"c",kind:"condition",name:"Affascinato"},{id:"p",kind:"condition",name:"Avvelenato"}]};
+ expect(()=>applyClassFeature(a,"stillness-mind",{effect:"p"})).toThrow();
+ a=merge(a,applyClassFeature(a,"stillness-mind",{effect:"f"}));
+ expect(a.effetti_attivi.map(r=>r.id)).toEqual(["c","p"]);expect(a.turno_gioco.action).toBe(true);expect(pool(a,"ki").available).toBe(7);
+ expect(()=>applyClassFeature(a,"stillness-mind",{effect:"c"})).toThrow();
+});
+test("Vanish is unlocked by Ranger class level and uses the existing bonus-action budget",()=>{
+ const a=sandboxCharacter("Ranger",14),p=applyClassFeature(a,"vanish");
+ expect(p.turno_gioco.bonus).toBe(true);
+ expect(()=>applyClassFeature(merge(a,p),"vanish")).toThrow();
+ expect(()=>applyClassFeature(sandboxCharacter("Ranger",13),"vanish")).toThrow();
+});

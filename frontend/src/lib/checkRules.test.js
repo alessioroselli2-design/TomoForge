@@ -1,5 +1,5 @@
-import {resolveCheck,learnExpertise} from "./checkRules";
-import {multiclassComposition} from "./classFeatures";
+import {resolveCheck,learnExpertise,checkRollMode} from "./checkRules";
+import {multiclassComposition,applyClassFeature,featurePool,classFeatures} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
  let a={...base,...multiclassComposition([{classe:"Ladro",livello:11},{classe:"Bardo",livello:3}])};
@@ -20,4 +20,40 @@ test("Resiliente grants only the selected saving throw and Lucky consumes one pe
  expect(resolveCheck(a,{kind:"save",ability:"sag",roll:10}).total).toBe(16);
  const p=resolveCheck(a,{kind:"skill",skill:"Percezione",roll:1,luckyRoll:19});
  expect(p.total).toBe(25);expect(p.patch.risorse_gioco[0]).toMatchObject({nome:"Fortunato",usati:1,totale:3,recupero:"lungo"});
+});
+
+test("Feral Instinct and Danger Sense derive advantage, while opposed sources cancel",()=>{
+ const a={...base,classe:"Barbaro",livello:7};
+ expect(checkRollMode(a,{kind:"initiative"}).mode).toBe("advantage");
+ expect(()=>resolveCheck(a,{kind:"initiative",roll:6})).toThrow(/entrambi/);
+ expect(resolveCheck(a,{kind:"initiative",roll:6,second:16}).selected).toBe(16);
+ expect(checkRollMode(a,{kind:"save",ability:"des",visibleDanger:true}).advantage).toContain("Percezione del Pericolo");
+ expect(checkRollMode(a,{kind:"save",ability:"des",visibleDanger:false}).mode).toBe("normal");
+ expect(checkRollMode({...a,effetti_attivi:[{kind:"condition",name:"Accecato"}]},{kind:"save",ability:"des",visibleDanger:true}).mode).toBe("normal");
+ expect(resolveCheck(a,{kind:"initiative",roll:6,externalMode:"disadvantage"}).selected).toBe(6);
+});
+test("Rage grants strength advantage without heavy armor; Indomitable Might floors the final check rather than the die",()=>{
+ let a={...base,classe:"Barbaro",livello:18};
+ a={...a,...applyClassFeature(a,"rage")};
+ expect(checkRollMode(a,{kind:"ability",ability:"for"}).mode).toBe("advantage");
+ expect(checkRollMode(a,{kind:"ability",ability:"for"},[],{status:"ready",rows:[{kind:"armor",armorCategory:"heavy"}]}).mode).toBe("normal");
+ const result=resolveCheck(a,{kind:"ability",ability:"for",roll:2,second:3});
+ expect(result.die).toBe(3);expect(result.total).toBe(16);
+ expect(result.parts).toContainEqual({label:"Potenza Indomabile",value:10});
+ expect(resolveCheck(a,{kind:"save",ability:"for",roll:1,second:2}).total).toBe(11);
+});
+test("Diamond Soul spends exactly one ki after a failed saving throw and never before level fourteen",()=>{
+ const a={...base,classe:"Monaco",livello:14};
+ const f=classFeatures(a).find(r=>r.id==="ki");
+ const result=resolveCheck(a,{kind:"save",ability:"int",roll:2,dc:15,checkFeature:"diamond-soul",featureRoll:14});
+ expect(result.total).toBe(20);expect(featurePool({...a,...result.patch},f).available).toBe(13);
+ expect(()=>resolveCheck(a,{kind:"save",ability:"int",roll:20,dc:15,checkFeature:"diamond-soul",featureRoll:14})).toThrow();
+ expect(()=>resolveCheck({...a,livello:13},{kind:"save",ability:"int",roll:2,dc:15,checkFeature:"diamond-soul",featureRoll:14})).toThrow();
+});
+test("Poison and exhaustion supply disadvantage and do not duplicate it",()=>{
+ const a={...base,classe:"Guerriero",livello:5,indebolimento:1,effetti_attivi:[{kind:"condition",name:"Avvelenato"}]};
+ expect(resolveCheck(a,{kind:"skill",skill:"Percezione",roll:18,second:4}).selected).toBe(4);
+ expect(checkRollMode(a,{kind:"skill",skill:"Percezione",externalMode:"advantage"}).mode).toBe("normal");
+ expect(checkRollMode(a,{kind:"save",ability:"des"}).mode).toBe("normal");
+ expect(checkRollMode({...a,indebolimento:3},{kind:"save",ability:"des"}).mode).toBe("disadvantage");
 });

@@ -211,7 +211,7 @@ export function classState(a){
  const s=a.privilegi_classe_gioco;
  if(s==null)return emptyState();
  if(s.version!==1||!s.active||typeof s.active!=="object"||Array.isArray(s.active)||!s.marks||typeof s.marks!=="object"||!s.items||typeof s.items!=="object"||typeof s.short!=="boolean"||typeof s.long!=="boolean"||
- Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness","fighting-spirit"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100)||
+ Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness","fighting-spirit","countercharm"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100)||
  Object.values(s.marks).some(n=>!integer(n,1,999999))||Object.values(s.items).some(list=>!Array.isArray(list)||list.length>20||list.some(v=>typeof v!=="string"||v.length>100)))throw Error("Stato dei privilegi non riconosciuto: nessun dato modificato.");
  return s;
 }
@@ -230,7 +230,10 @@ export function classEndActive(a,key){
 export function classIncapacityPatch(a,condition){
  if(a.privilegi_classe_gioco==null)return {};
  const s=classState(a);const wild=activeWildForm(a);
- return statePatch({...s,active:condition&&norm(condition)!=="privo di sensi"&&norm(condition)!=="incosciente"&&norm(condition)!=="unconscious"&&wild?{wild}: {}});
+ const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));
+ // An incapacitating condition stops the performance, but rage and a
+ // beast transformation end early specifically when unconscious.
+ return statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}});
 }
 export function classDamagePatch(a,n){
  if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};
