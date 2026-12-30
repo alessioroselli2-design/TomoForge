@@ -247,3 +247,17 @@ def test_phb_positive_mechanical_index_enriches_only_matching_verified_original_
     assert subclass_spell_cards(unverified, access, "2014") == []
     other_source = [base("Palla di Fuoco", "spell", rows[0]["attributes"])]
     assert subclass_spell_cards(other_source, access, "2014")[0]["attributes"]["tipi_danno"] is None
+
+def test_extended_reviewed_spell_facts_keep_single_creature_and_variable_damage_distinct():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    assert phb_spell_mechanics("deflagrazione occulta", 0) == {"infligge_danno": True, "tipi_danno": ["forza"], "attacco_incantesimo": "ranged"}
+    assert phb_spell_mechanics("guardiani spirituali", 3)["tiro_salvezza"] == "saggezza"
+    assert phb_spell_mechanics("guardiani spirituali", 3)["tipi_danno"] == ["radioso", "necrotico"]
+    assert phb_spell_mechanics("globo cromatico", 1)["bersagli_massimi"] == 1
+    assert phb_spell_mechanics("velocita", 3)["bersagli_aumento_slot"] is False
+    assert phb_spell_mechanics("esilio", 4)["bersagli_aumento_slot"] is True
+    assert "bersagli_massimi" not in phb_spell_mechanics("fatale", 9)
+    assert "bersagli_massimi" not in phb_spell_mechanics("freccia acida di melf", 2)
+    assert phb_spell_mechanics("evoca raffica", 3)["infligge_danno"] is True
+    assert "tipi_danno" not in phb_spell_mechanics("evoca raffica", 3)
+    assert phb_spell_mechanics("guardiani spirituali", 2) == {}
