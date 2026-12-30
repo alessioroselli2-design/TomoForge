@@ -112,7 +112,7 @@ export function cosmicOmenBlock(attrs,refs=[],catalog){
  if(!cosmicOmenPool(attrs,refs)?.available)return "Utilizzi esauriti.";
  return actionBlock(attrs,"reaction");
 }
-export function useCosmicOmen(attrs,input,refs=[],catalog){
+export function applyCosmicOmen(attrs,input,refs=[],catalog){
  const block=cosmicOmenBlock(attrs,refs,catalog);if(block)throw Error(block);
  if(!["attack","check","save"].includes(input.event)||!["self","visible"].includes(input.target))throw Error("Scegli un tiro e una creatura visibile idonea.");
  if(input.target!=="self"&&(input.distance==null||String(input.distance).trim()===""||!Number.isFinite(Number(input.distance))||Number(input.distance)<0||Number(input.distance)>9))throw Error("La creatura deve trovarsi entro 9 m.");

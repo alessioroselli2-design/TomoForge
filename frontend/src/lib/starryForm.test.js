@@ -1,5 +1,5 @@
-import {activateStarryForm,performStarryArcherAttack,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenPool,rollCosmicOmen,useCosmicOmen} from "./starryForm";
-import {activeEffects,sessionEffects,nextRound,endEffect,addCondition} from "./characterLivingCards";
+import {activateStarryForm,performStarryArcherAttack,switchStarryForm,sharedWildShape,adjustWildShape,starryEligibility,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenPool,rollCosmicOmen,applyCosmicOmen} from "./starryForm";
+import {activeEffects,sessionEffects,nextRound,endEffect,addCondition,activateSpell,starryChalicePlan} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {resolveDamageEvent,canResolveDamage} from "./advancedClassRules";
 import {STARRY_ID,readStarryState} from "./transformationState";
@@ -113,16 +113,16 @@ test("Cosmic Omen derives parity, uses one reaction and total proficiency, and r
  expect(cosmicOmenAvailable({...a,livello:5},[],catalog)).toBe(false);
  expect(cosmicOmenAvailable(a,[],null)).toBe(false);
  expect(cosmicOmenPool(a).total).toBe(4);
- expect(()=>useCosmicOmen(a,{roll:3,event:"check",target:"self"},[],catalog)).toThrow(/presagio/i);
+ expect(()=>applyCosmicOmen(a,{roll:3,event:"check",target:"self"},[],catalog)).toThrow(/presagio/i);
  a={...a,...rollCosmicOmen(a,5,[],catalog)};
  expect(cosmicOmenState(a)).toEqual({roll:5,direction:-1});
  expect(()=>rollCosmicOmen(a,2,[],catalog)).toThrow(/determinato/);
- expect(()=>useCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:10},[],catalog)).toThrow(/9 m/);
- const used=useCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:9},[],catalog);
+ expect(()=>applyCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:10},[],catalog)).toThrow(/9 m/);
+ const used=applyCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:9},[],catalog);
  expect(used.modifier).toBe(-4);
  a={...a,...used.patch};
  expect(cosmicOmenPool(a).available).toBe(3);
- expect(()=>useCosmicOmen(a,{roll:2,event:"save",target:"self"},[],catalog)).toThrow(/Reazione/);
+ expect(()=>applyCosmicOmen(a,{roll:2,event:"save",target:"self"},[],catalog)).toThrow(/Reazione/);
  const short={...a,...restGame(a,"breve")};
  expect(cosmicOmenState(short).direction).toBe(-1);
  expect(cosmicOmenPool(short).available).toBe(3);
@@ -130,7 +130,7 @@ test("Cosmic Omen derives parity, uses one reaction and total proficiency, and r
  expect(cosmicOmenState(long)).toBeNull();
  expect(cosmicOmenPool(long).available).toBe(4);
  const favorable={...long,...rollCosmicOmen(long,2,[],catalog)};
- expect(useCosmicOmen(favorable,{roll:6,event:"save",target:"self"},[],catalog).modifier).toBe(6);
+ expect(applyCosmicOmen(favorable,{roll:6,event:"save",target:"self"},[],catalog).modifier).toBe(6);
 });
 test("Full of Stars applies physical resistance only during active form from druid level 14",()=>{
  const base={...druid,livello:14,effetti_attivi:[]};
@@ -141,4 +141,22 @@ test("Full of Stars applies physical resistance only during active form from dru
  expect(resolveDamageEvent(low,{amount:9,type:"Contundente"}).damage).toBe(9);
  expect(resolveDamageEvent(base,{amount:9,type:"Contundente"}).damage).toBe(9);
  expect(resolveDamageEvent({...high,resistenze:["Contundente"]},{amount:9,type:"Contundente"}).damage).toBe(4);
+});
+
+
+test("Chalice is triggered by a slot-funded healing cast and adds healing without spending another action or slot",()=>{
+ const spellCard={type:"spell",id:"cure",name:"Cura Ferite",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No"}};
+ const a=activate({...druid,livello:5,pf_attuali:10,incantesimi:["Cura Ferite"],effetti_attivi:[]},"chalice");
+ expect(starryChalicePlan(a,spellCard,1)).toEqual({dice:1,modifier:4});
+ const opts={id:"cure",healTarget:"self",healRoll:4,healClass:"druid",chaliceTarget:"self",chaliceRoll:6};
+ expect(()=>activateSpell(a,spellCard,{id:"cure"})).toThrow(/Calice/);
+ expect(()=>activateSpell(a,spellCard,{...opts,chaliceTarget:"ally",chaliceDistance:10})).toThrow(/9 m/);
+ const patch=activateSpell(a,spellCard,opts);
+ expect(patch.pf_attuali).toBe("28");
+ expect(patch.slot_incantesimi[0].usati).toBe(2);
+ expect(patch.turno_gioco.action).toBe(true);
+ expect(patch.risorse_gioco).toBeUndefined();
+ expect(starryChalicePlan(activate({...druid,livello:10},"chalice"),spellCard,1).dice).toBe(2);
+ expect(starryChalicePlan(a,spellCard,1,{slot:"free",specialCast:true})).toBeNull();
+ expect(starryChalicePlan(activate(),"chalice",1)).toBeNull();
 });

@@ -194,6 +194,28 @@ export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  const self=input.healTarget==="self"?amount:plan.selfBonus;
  return {amount,self,patch:self?changeVitals(attrs,"heal",self):{}};
 }
+// A slot-funded healing spell triggers the Starry Chalice once, without
+// a second action or slot. The player supplies only rolls and target facts.
+export function starryChalicePlan(attrs,card,slotLevel,options={}){
+ if(options.arcanum||options.invocation||options.slot==="free"||options.specialCast)return null;
+ const druid=gameClassContexts(attrs,options.sourceRefs).find(c=>c.id==="druid"&&c.edition==="2014"&&c.sub==="circolo delle stelle"&&c.level>=2);
+ if(!druid||!spellHealingPlan(attrs,card,slotLevel,options.sourceRefs))return null;
+ let shape;try{shape=readStarryState(attrs);}catch{return null;}
+ if(shape?.variant!=="chalice")return null;
+ const wisdom=gameNumber(attrs.sag,30);
+ if(!wisdom)return null;
+ return {dice:druid.level>=10?2:1,modifier:Math.floor((wisdom-10)/2)};
+}
+export function resolveStarryChalice(attrs,card,slotLevel,input){
+ const plan=starryChalicePlan(attrs,card,slotLevel,input);
+ if(!plan)throw Error("Calice non disponibile per questo lancio.");
+ if(!["self","ally"].includes(input.chaliceTarget))throw Error("Scegli il bersaglio del Calice.");
+ if(input.chaliceTarget==="ally"&&(input.chaliceDistance==null||String(input.chaliceDistance).trim()===""||!Number.isFinite(Number(input.chaliceDistance))||Number(input.chaliceDistance)<0||Number(input.chaliceDistance)>9))throw Error("Il bersaglio del Calice deve essere entro 9 m.");
+ const rolled=gameNumber(input.chaliceRoll,plan.dice*8);
+ if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d8 del Calice.");
+ const amount=Math.max(0,rolled+plan.modifier);
+ return {amount,patch:input.chaliceTarget==="self"&&amount?changeVitals(attrs,"heal",amount):{}};
+}
 export function activateSpell(attrs,card,options={}){
  const level=cardSpellLevel(card);let rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
@@ -220,7 +242,14 @@ export function activateSpell(attrs,card,options={}){
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
   }
  }
- if(options.healTarget){const result=resolveSpellHealing({...attrs,...patch},card,chosenSlot?.level??level,options,options.sourceRefs);Object.assign(patch,result.patch);}
+ const healingLevel=options.slot==="free"?level:chosenSlot?.level??level;
+ const chalice=starryChalicePlan(attrs,card,healingLevel,options);
+ if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
+ if(options.healTarget){
+  const result=resolveSpellHealing({...attrs,...patch},card,healingLevel,options,options.sourceRefs);Object.assign(patch,result.patch);
+  if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
+  else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
+ }else if(options.chaliceTarget)throw Error("Registra prima la guarigione dell’incantesimo.");
  if(rules.mode!=="instant"){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   patch.effetti_attivi=appendEffect(rows,row);

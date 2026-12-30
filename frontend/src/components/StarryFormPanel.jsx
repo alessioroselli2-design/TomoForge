@@ -6,7 +6,7 @@ import {toast} from "sonner";
 import {actionBlock,turnState} from "@/lib/turnActions";
 import {activeEffects,endEffect,nextRound} from "@/lib/characterLivingCards";
 import {readStarryState,STARRY_VARIANTS,STARRY_ID} from "@/lib/transformationState";
-import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,performStarryArcherAttack,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenPool,rollCosmicOmen,cosmicOmenBlock,useCosmicOmen} from "@/lib/starryForm";
+import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,performStarryArcherAttack,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenPool,rollCosmicOmen,cosmicOmenBlock,applyCosmicOmen} from "@/lib/starryForm";
 
 const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",Icon:Wine,summary:"Cura aggiuntiva"},{id:"dragon",Icon:Shield,summary:"Prove e concentrazione"}];
 const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
@@ -23,7 +23,7 @@ function StarryCalculator({attrs,form,dynamic,disabled}){
  const attack=String(attrs.bonus_attacco_incantesimi??"").trim();
  return <div className="space-y-3 border border-gold-deep/35 bg-obsidian/50 p-3">
   {form==="archer"&&<><p className="text-sm font-heading text-gold">Attacco a distanza · azione bonus</p><p className="text-sm">18 m · danno radiante {count}d8 {signed(mod)}{attack&&<> · attacco magico in scheda {attack}</>}</p><p className="text-xs text-muted-foreground">Puoi calcolare il danno dopo un attacco riuscito; non viene applicato automaticamente.</p></>}
-  {form==="chalice"&&<><p className="text-sm font-heading text-gold">Cura aggiuntiva · su incantesimo di cura con slot</p><p className="text-sm">{count}d8 {signed(mod)} PF · te stesso o una creatura entro 9 m.</p><p className="text-xs text-muted-foreground">Usa il risultato per il bersaglio scelto. Lo slot è gestito dal grimorio.</p></>}
+  {form==="chalice"&&<><p className="text-sm font-heading text-gold">Cura aggiuntiva · su incantesimo di cura con slot</p><p className="text-sm">{count}d8 {signed(mod)} PF · te stesso o una creatura entro 9 m.</p><p className="text-xs text-muted-foreground">Per Cura Ferite e Parola Guaritrice il grimorio gestisce anche il Calice. Per altri effetti usa il calcolatore.</p></>}
   {dragon&&<><p className="text-sm font-heading text-gold">Risultato minimo del d20: 10</p><p className="text-sm">Prove di Intelligenza, Saggezza e TS di Costituzione per la concentrazione.</p>{starryLevel(attrs)>=10&&<p className="text-sm text-gold">Volo 6 m, anche stazionario.</p>}</>}
   {!dragon&&!verified&&<p className="text-sm text-amber-200">Attendi il calcolo dell’equipaggiamento per usare il modificatore effettivo.</p>}
   <div className="flex items-end gap-2">
@@ -40,7 +40,7 @@ function CosmicOmenPanel({attrs,refs,catalog,disabled,onChange}){
  try{omen=cosmicOmenState(attrs);pool=cosmicOmenPool(attrs,refs);block=cosmicOmenBlock(attrs,refs,catalog);}catch(e){block=e.message;}
  const apply=()=>{try{
   if(!omen){onChange(rollCosmicOmen(attrs,roll,refs,catalog));setNotice("");}
-  else{const result=useCosmicOmen(attrs,{roll,event,target,distance},refs,catalog);onChange(result.patch);setNotice("Modificatore al tiro: "+signed(result.modifier));}
+  else{const result=applyCosmicOmen(attrs,{roll,event,target,distance},refs,catalog);onChange(result.patch);setNotice("Modificatore al tiro: "+signed(result.modifier));}
   setRoll("");
  }catch(e){toast.error(e.message);}};
  return <section className="space-y-2 border border-gold-deep/45 p-3" data-testid="cosmic-omen">
