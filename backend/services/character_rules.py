@@ -193,6 +193,26 @@ def validate_multiclass_card(attributes, *, previous=None):
     if previous is not None and all(previous.get(key) == attributes.get(key) for key in identity):
         return
     contexts = multiclass_manual_contexts(attributes)
+    # Continued advancement in an already acquired class does not require
+    # requalifying for multiclass entry (the frontend also permits this).
+    # Validate all structural rules above, and exempt only a genuine one-level
+    # progression with the same classes and unchanged or newly chosen subclass.
+    if previous is not None:
+        try:
+            old = multiclass_manual_contexts(previous)
+        except ValueError:
+            old = []
+        if len(old) == len(contexts):
+            gains = []
+            for before, after in zip(old, contexts):
+                gain = after["level"] - before["level"]
+                if (before["class"] != after["class"] or gain not in (0, 1)
+                        or before["subclass"] != after["subclass"]
+                        and (before["subclass"] or gain != 1)):
+                    break
+                gains.append(gain)
+            if len(gains) == len(contexts) and sum(gains) == 1:
+                return
     errors = []
     for context in contexts:
         for group in _MULTICLASS_REQUIREMENTS[context["class"]]:
