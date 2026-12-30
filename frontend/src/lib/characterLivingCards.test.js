@@ -1,4 +1,4 @@
-import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, additionalSpellClassChoices, activeEffects, spellDefaults, spellCastingTime, ritualCastPlan, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
+import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, additionalSpellClassChoices, activeEffects, spellDefaults, spellCastingTime, ritualCastPlan, spellCastBlock, spellHealingPlan, resolveSpellHealing, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
 const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",...attributes}});
 const attrs={punti_ferita:20,pf_attuali:18,incantesimi:["Benedizione","Luce","Scudo"],slot_incantesimi:[{livello:1,totale:2,usati:1,recupero:"lungo",extra:true},{livello:2,totale:1,usati:0,recupero:"breve"},{livello:3,totale:1,usati:1},{totale:3},{livello:4,totale:3,usati:"?"}]};
 const options={id:"one",slot:"0",concentration:true,mode:"rounds",rounds:"3",note:"alleati"};
@@ -266,4 +266,26 @@ test("third-caster learning cannot substitute a personal card school for the rev
  const catalog={edition:"2014",baseSpells:[spell("Sonno",1,{scuola:"Ammaliamento"}),verified],baseSpellAccess:[{name:"Sonno",spellLevel:1,classes:["wizard"],coreIndexed:true},{name:choice.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
  const a={classe:"Guerriero",sottoclasse:"Cavaliere Mistico",livello:3,regolamento:"2014",int:16,incantesimi:["Sonno"]};
  expect(()=>prepareSpell(a,choice,{catalog})).toThrow(/fuori dalle scuole/);
+});
+
+test("mass healing and prayer scale from their own spell level, including Life domain bonuses",()=>{
+ const a={classe:"Chierico",sottoclasse:"Dominio della Vita",livello:6,sag:16,regolamento:"2014",punti_ferita:50,pf_attuali:5};
+ const prayer=spell("Preghiera di Guarigione",2,{tempo_lancio:"10 minuti",durata:"Istantanea",concentrazione:"No"});
+ expect(spellHealingPlan(a,prayer,3)).toMatchObject({dice:3,sides:8,multi:true,bonus:5,selfBonus:5});
+ expect(resolveSpellHealing(a,prayer,3,{healTarget:"self",healOther:true,healRoll:12})).toMatchObject({amount:20,self:25,patch:{pf_attuali:"30"}});
+ const mass=spell("Parola Guaritrice di Massa",3,{tempo_lancio:"1 azione bonus",durata:"Istantanea",concentrazione:"No"});
+ expect(spellHealingPlan(a,mass,3)).toMatchObject({dice:1,sides:4,multi:true});
+ expect(resolveSpellHealing(a,mass,3,{healTarget:"ally",healRoll:4})).toMatchObject({amount:12,self:5});
+ expect(()=>resolveSpellHealing(a,mass,2,{healTarget:"ally",healRoll:4})).toThrow(/non è disponibile/);
+});
+test("Heal has a fixed upcast amount without a casting modifier or dice and clears blindness and deafness",()=>{
+ const card=spell("Guarigione",6,{durata:"Istantanea",concentrazione:"No"});
+ const a={classe:"Chierico",livello:13,sag:18,regolamento:"2014",punti_ferita:120,pf_attuali:10};
+ const blind=addCondition(a,{name:"Accecato",id:"blind",mode:"manual",note:""});
+ const poison=addCondition({...a,...blind},{name:"Avvelenato",id:"poison",mode:"manual",note:""});
+ expect(spellHealingPlan(a,card,7)).toMatchObject({fixed:80,dice:0});
+ const result=resolveSpellHealing({...a,...poison},card,7,{healTarget:"self"});
+ expect(result.amount).toBe(80);
+ expect(result.patch.pf_attuali).toBe("90");
+ expect(result.patch.effetti_attivi.map(r=>r.name)).toEqual(["Avvelenato"]);
 });

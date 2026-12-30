@@ -272,41 +272,63 @@ export function spellCastBlock(attrs,card=null,options={}){
 }
 // Healing dice are recorded as rolled at the table. The application adds
 // the casting modifier, upcast dice and class benefits, then updates self HP.
-const healingDiceByName={"cura ferite":8,"parola guaritrice":4};
+// Immediate hit-point restoration for verified basic-rules healing spells.
+// The reported dice and selection of affected creatures are table facts.
+const healingRules={
+ "cura ferite":{tier:1,dice:1,sides:8,classes:["artificer","bard","cleric","druid","paladin","ranger","sorcerer","warlock"]},
+ "parola guaritrice":{tier:1,dice:1,sides:4,classes:["bard","cleric","druid","artificer","sorcerer"]},
+ "preghiera di guarigione":{tier:2,dice:2,sides:8,classes:["cleric","sorcerer"],multi:true},
+ "parola guaritrice di massa":{tier:3,dice:1,sides:4,classes:["cleric","sorcerer"],multi:true},
+ "cura ferite di massa":{tier:5,dice:3,sides:8,classes:["bard","cleric","druid","sorcerer"],multi:true},
+ "guarigione":{tier:6,fixed:70,up:10,classes:["cleric","druid","sorcerer"],clears:["accecato","assordato"]}
+};
 export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[],catalog){
- const name=cleanRule(card?.name),sides=healingDiceByName[name],level=Number(slotLevel);
- if(!sides||!Number.isInteger(level)||level<1||level>9||gameRuleset(attrs,sourceRefs)!=="2014")return null;
+ const name=cleanRule(card?.name),spec=healingRules[name],level=Number(slotLevel);
+ if(!spec||cardSpellLevel(card)!==spec.tier||!Number.isInteger(level)||level<spec.tier||level>9||gameRuleset(attrs,sourceRefs)!=="2014")return null;
  const contexts=gameClassContexts(attrs,sourceRefs),life=contexts.find(c=>c.id==="cleric"&&c.sub==="dominio della vita");
- const selectedClasses=Array.isArray(attrs.incantesimi)?attrs.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&cleanRule(k.nome??k.name)===name&&Number(k.livello_incantesimo)===1&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
- const granted=subclassSpellAccess(attrs,card,1,{catalog,sourceRefs}).filter(r=>r.mode==="prepared");
+ const selectedClasses=Array.isArray(attrs.incantesimi)?attrs.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&cleanRule(k.nome??k.name)===name&&Number(k.livello_incantesimo)===spec.tier&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
+ const granted=subclassSpellAccess(attrs,card,spec.tier,{catalog,sourceRefs}).filter(r=>r.mode==="prepared");
+ const verified=Array.isArray(catalog?.baseSpellAccess)&&catalog.baseSpellAccess.some(r=>cleanRule(r.name)===name&&r.spellLevel===spec.tier);
+ const verifiedCasters=verified?spellClassCandidates(attrs,card,spec.tier,{catalog,sourceRefs}):[];
  const casters=classSpellcasting(attrs,sourceRefs).filter(c=>{
-  if(selectedClasses.length&&!selectedClasses.includes(c.id)&&!granted.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub)))return false;
-  const name=cleanRule(card?.name),allowed=name==="cura ferite"?["artificer","bard","cleric","druid","paladin","ranger","sorcerer","warlock"]:["bard","cleric","druid","artificer","sorcerer","warlock"];
-  return allowed.includes(c.id)&&c.maxSpellLevel>=1&&(!(c.id==="sorcerer")||c.sub==="anima divina")&&(!(c.id==="warlock")||c.sub==="il celestiale"&&name==="cura ferite")&&(!(c.id==="artificer")||name==="cura ferite"||c.sub==="alchimista");
+  const grant=granted.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub));
+  if(selectedClasses.length&&!selectedClasses.includes(c.id)&&!grant)return false;
+  if(c.maxSpellLevel<spec.tier)return false;
+  if(grant||verifiedCasters.some(v=>v.id===c.id))return true;
+  return spec.classes.includes(c.id)&&(!(c.id==="sorcerer")||c.sub==="anima divina")&&(!(c.id==="warlock")||c.sub==="il celestiale"&&name==="cura ferite")&&(!(c.id==="artificer")||name==="cura ferite"||c.sub==="alchimista");
  });
  if(!casters.length)return null;
- return {dice:level,sides,level,casters,bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17};
+ return {dice:spec.fixed?0:spec.dice+level-spec.tier,sides:spec.sides??0,fixed:spec.fixed?spec.fixed+(level-spec.tier)*spec.up:null,level,casters,multi:Boolean(spec.multi),clears:spec.clears||[],bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17};
 }
 export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs,input.catalog);
  if(!plan)throw Error("Non è disponibile una regola di guarigione per questo lancio.");
  const caster=plan.casters.find(c=>c.id===input.healClass)??(plan.casters.length===1?plan.casters[0]:null);
  if(!caster||!["self","ally"].includes(input.healTarget))throw Error("Scegli classe incantatrice e bersaglio.");
- const score=gameNumber(attrs[caster.ability],30);if(!score)throw Error("Caratteristica da incantatore non valida.");
- const rolled=plan.maximized?plan.dice*plan.sides:gameNumber(input.healRoll,plan.dice*plan.sides);
- if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d"+plan.sides+".");
- const amount=Math.max(0,rolled+Math.floor((score-10)/2)+plan.bonus);
- const self=input.healTarget==="self"?amount:plan.selfBonus;
- return {amount,self,patch:self?changeVitals(attrs,"heal",self):{}};
+ if(input.healOther===true&&(!plan.multi||input.healTarget!=="self"))throw Error("Scelta dei bersagli non valida.");
+ let amount=plan.fixed;
+ if(amount===null){
+  const score=gameNumber(attrs[caster.ability],30);if(!score)throw Error("Caratteristica da incantatore non valida.");
+  const rolled=plan.maximized?plan.dice*plan.sides:gameNumber(input.healRoll,plan.dice*plan.sides);
+  if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d"+plan.sides+".");
+  amount=rolled+Math.floor((score-10)/2);
+ }
+ amount=Math.max(0,amount+plan.bonus);
+ const self=(input.healTarget==="self"?amount:0)+(input.healTarget==="ally"||input.healOther===true?plan.selfBonus:0);
+ const patch=self?changeVitals(attrs,"heal",self):{};
+ if(input.healTarget==="self"&&plan.clears.length)patch.effetti_attivi=activeEffects(attrs).filter(r=>r.kind!=="condition"||!plan.clears.includes(cleanRule(r.name)));
+ return {amount,self,patch};
 }
 // A slot-funded healing spell triggers the Starry Chalice once, without
 // a second action or slot. The player supplies only rolls and target facts.
 export function starryChalicePlan(attrs,card,slotLevel,options={}){
  if(options.ritual||options.arcanum||options.invocation||options.slot==="free"||options.specialCast)return null;
  const druid=gameClassContexts(attrs,options.sourceRefs).find(c=>c.id==="druid"&&c.edition==="2014"&&c.sub==="circolo delle stelle"&&c.level>=2);
- if(!druid||!spellHealingPlan(attrs,card,slotLevel,options.sourceRefs))return null;
+ if(!druid||!spellHealingPlan(attrs,card,slotLevel,options.sourceRefs,options.catalog))return null;
  let shape;try{shape=readStarryState(attrs);}catch{return null;}
  if(shape?.variant!=="chalice")return null;
+ const time=spellCastingTime(verifiedSpellMechanics(card,options.catalog));
+ if(time.kind==="long"&&shape.remaining_rounds<=(castingTimeRounds(time)??Infinity))return null;
  const wisdom=gameNumber(attrs.sag,30);
  if(!wisdom)return null;
  return {dice:druid.level>=10?2:1,modifier:Math.floor((wisdom-10)/2)};
