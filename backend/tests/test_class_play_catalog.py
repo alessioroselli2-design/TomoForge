@@ -79,3 +79,15 @@ def test_subclass_spell_access_tracks_own_level_source_and_preparation_mode():
     assert next(r for r in rows if r["name"] == "Nube Mortale")["spellLevel"] == 5
     assert all(r["id"] != "unverified" for r in rows)
     assert class_play_catalog([life, fiend, land], "2024")["spellAccess"] == []
+
+
+def test_dedicated_verified_table_supersedes_conflicting_subclass_summary():
+    summary = base("Dominio della Vita", "subclass", {"classe": "Chierico",
+                   "incantesimi_dominio_per_livello": {"9": ["Cura Ferite di Massa", "Resurrezione"]}})
+    table = base("Incantesimi del Dominio della Vita", "class_feature",
+                 {"classe": "Chierico", "sottoclasse": "Dominio della Vita"})
+    results = class_play_catalog([summary, table], "2014")["spellAccess"]
+    assert {r["name"] for r in results if r["classLevel"] == 9} == {"Cura Ferite di Massa", "Rianimare Morti"}
+    assert len(results) == 10
+    assert {r["tableKind"] for r in results} == {"reviewedFeature"}
+    assert not any(r["name"] == "Resurrezione" for r in results)

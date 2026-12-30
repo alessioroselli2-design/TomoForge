@@ -116,6 +116,19 @@ def _progression(attrs):
 # Compact factual tables checked against individual owner-verified 2014-system
 # feature records. These are access rules, not descriptions or card contents.
 REVIEWED_SPELL_TABLES = {
+    "incantesimi del dominio dell inganno": ("chierico", "dominio dell inganno", False, {1: ["Camuffare Se Stesso","Charme su Persone"], 3: ["Immagine Speculare","Passare Senza Tracce"], 5: ["Dissolvi Magie","Intermittenza"], 7: ["Metamorfosi","Porta Dimensionale"], 9: ["Dominare Persone","Modificare Memoria"]}),
+    "incantesimi del dominio della forgia": ("chierico", "dominio della forgia", False, {1: ["Identificare","Punizione Incandescente"], 3: ["Arma Magica","Riscaldare il Metallo"], 5: ["Arma Elementale","Protezione dall'Energia"], 7: ["Fabbricare","Muro di Fuoco"], 9: ["Animare Oggetti","Creazione"]}),
+    "incantesimi del dominio della morte": ("chierico", "dominio della morte", False, {1: ["Raggio di Infermità","Vita Falsata"], 3: ["Cecità/Sordità","Raggio di Affaticamento"], 5: ["Animare Morti","Tocco del Vampiro"], 7: ["Inaridire","Interdizione alla Morte"], 9: ["Guscio Anti-Vita","Nube Mortale"]}),
+    "incantesimi del dominio della natura": ("chierico", "dominio della natura", False, {1: ["Amicizia con gli Animali","Parlare con gli Animali"], 3: ["Crescita di Spine","Pelle Coriacea"], 5: ["Crescita Vegetale","Muro di Vento"], 7: ["Dominare Bestie","Rampicante Afferrante"], 9: ["Piaga degli Insetti","Traslazione Arborea"]}),
+    "incantesimi del dominio della tomba": ("chierico", "dominio della tomba", False, {1: ["Anatema","Vita Falsata"], 3: ["Raggio di Affaticamento","Riposo Inviolato"], 5: ["Rinascita","Tocco del Vampiro"], 7: ["Inaridire","Interdizione alla Morte"], 9: ["Guscio Anti-Vita","Rianimare Morti"]}),
+    "incantesimi del dominio della vita": ("chierico", "dominio della vita", False, {1: ["Benedizione","Cura Ferite"], 3: ["Arma Spirituale","Ristorare Inferiore"], 5: ["Faro di Speranza","Rinascita"], 7: ["Guardiano della Fede","Interdizione alla Morte"], 9: ["Cura Ferite di Massa","Rianimare Morti"]}),
+    "incantesimi del giuramento degli antichi": ("paladino", "giuramento degli antichi", False, {3: ["Colpo Intrappolante","Parlare con gli Animali"], 5: ["Bagliore Lunare","Passo Velato"], 9: ["Crescita Vegetale","Protezione dall'Energia"], 13: ["Pelle di Pietra","Tempesta di Ghiaccio"], 17: ["Comunione con la Natura","Traslazione Arborea"]}),
+    "incantesimi del giuramento di dedizione": ("paladino", "giuramento di dedizione", False, {3: ["Protezione dal Bene e dal Male","Santuario"], 5: ["Ristorare Inferiore","Zona di Verità"], 9: ["Dissolvi Magie","Faro di Speranza"], 13: ["Guardiano della Fede","Libertà di Movimento"], 17: ["Colpo Infuocato","Comunione"]}),
+    "incantesimi del giuramento di redenzione": ("paladino", "giuramento di redenzione", False, {3: ["Santuario","Sonno"], 5: ["Blocca Persone","Calmare Emozioni"], 9: ["Controincantesimo","Trama Ipnotica"], 13: ["Sfera Elastica di Otiluke","Pelle di Pietra"], 17: ["Blocca Mostri","Muro di Forza"]}),
+    "incantesimi del giuramento di vendetta": ("paladino", "giuramento di vendetta", False, {3: ["Anatema","Marchio del Cacciatore"], 5: ["Blocca Persone","Passo Velato"], 9: ["Protezione dall'Energia","Velocità"], 13: ["Esilio","Porta Dimensionale"], 17: ["Blocca Mostri","Scrutare"]}),
+    "incantesimi dell alchimista": ("artefice", "alchimista", False, {3: ["Parola Guaritrice","Raggio di Infermità"], 5: ["Freccia Acida di Melf","Sfera Infuocata"], 9: ["Forma Gassosa","Parola Guaritrice di Massa"], 13: ["Inaridire","Interdizione alla Morte"], 17: ["Nube Mortale","Rianimare Morti"]}),
+    "incantesimi dell artigliere": ("artefice", "artigliere", False, {3: ["Onda Tonante","Scudo"], 5: ["Frantumare","Raggio Rovente"], 9: ["Muro di Vento","Palla di Fuoco"], 13: ["Muro di Fuoco","Tempesta di Ghiaccio"], 17: ["Cono di Freddo","Muro di Forza"]}),
+    "lista ampliata degli incantesimi dell immondo": ("warlock", "l immondo", True, {1: ["Comando","Mani Brucianti"], 2: ["Cecità/Sordità","Raggio Rovente"], 3: ["Nube Maleodorante","Palla di Fuoco"], 4: ["Muro di Fuoco","Scudo di Fuoco"], 5: ["Colpo Infuocato","Santificare"]}),
     "incantesimi del fabbro da battaglia": ("artefice", "fabbro da battaglia", False, {3: ["Eroismo","Scudo"], 5: ["Punizione Marchiante","Vincolo di Interdizione"], 9: ["Aura di Vitalità","Evoca Raffica"], 13: ["Aura di Purezza","Scudo di Fuoco"], 17: ["Cura Ferite di Massa","Punizione Esiliante"]}),
     "incantesimi del dominio della guerra": ("chierico", "dominio della guerra", False, {1: ["Favore Divino","Scudo della Fede"], 3: ["Arma Magica","Arma Spirituale"], 5: ["Guardiani Spirituali","Manto del Crociato"], 7: ["Libertà di Movimento","Pelle di Pietra"], 9: ["Blocca Mostri","Colpo Infuocato"]}),
     "incantesimi del dominio della luce": ("chierico", "dominio della luce", False, {1: ["Luminescenza","Mani Brucianti"], 3: ["Raggio Rovente","Sfera Infuocata"], 5: ["Luce Diurna","Palla di Fuoco"], 7: ["Guardiano della Fede","Muro di Fuoco"], 9: ["Colpo Infuocato","Scrutare"]}),
@@ -137,7 +150,7 @@ def _spell_access(row, source):
     s = normalize_reference_name(sub)
     tiers = []
 
-    def add(table, kind, expected_levels, spell_level, terrain=None, expanded=False):
+    def add(table, kind, expected_levels, spell_level, terrain=None, expanded=False, reviewed=False):
         if not isinstance(table, dict):
             return
         for key, names in table.items():
@@ -149,7 +162,7 @@ def _spell_access(row, source):
             for name in names:
                 tiers.append({"id": row["id"], "name": name.strip(), "parent": parent,
                     "subclass": sub, "classLevel": 2 * level - 1 if expanded else level,
-                    "spellLevel": spell_level(level), "mode": kind, "source": source,
+                    "spellLevel": spell_level(level), "mode": kind, "source": source, "tableKind": "reviewedFeature" if reviewed else "structured",
                     **({"terrain": terrain} if terrain else {})})
 
     if p == "chierico":
@@ -167,11 +180,11 @@ def _spell_access(row, source):
     manual = REVIEWED_SPELL_TABLES.get(normalize_reference_name(row.get("name", "")))
     if manual and (p, s) == manual[:2]:
         if manual[2]:
-            add(manual[3], "expanded", (1, 2, 3, 4, 5), lambda n: n, expanded=True)
+            add(manual[3], "expanded", (1, 2, 3, 4, 5), lambda n: n, expanded=True, reviewed=True)
         elif p == "chierico":
-            add(manual[3], "prepared", (1, 3, 5, 7, 9), lambda n: (n + 1) // 2)
+            add(manual[3], "prepared", (1, 3, 5, 7, 9), lambda n: (n + 1) // 2, reviewed=True)
         else:
-            add(manual[3], "prepared", (3, 5, 9, 13, 17), lambda n: (n + 3) // 4)
+            add(manual[3], "prepared", (3, 5, 9, 13, 17), lambda n: (n + 3) // 4, reviewed=True)
     return tiers
 
 
@@ -199,7 +212,8 @@ def class_play_catalog(records, edition):
             continue
         for access in _spell_access(row, source):
             key = tuple(normalize_reference_name(access.get(k, "")) for k in ("parent", "subclass", "name", "terrain")) + (access["classLevel"], access["spellLevel"], access["mode"])
-            spell_access.setdefault(key, access)
+            if key not in spell_access or access['tableKind'] == 'reviewedFeature':
+                spell_access[key] = access
         if kind in ("class", "subclass"):
             progression = _progression(attrs)
             parent = row.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe")
@@ -254,7 +268,14 @@ def class_play_catalog(records, edition):
                 "light": "leggera" in words or "leggero" in words, "heavy": "pesante" in words, "twoHanded": "due mani" in norm, "ammunition": "munizioni" in words,
                 "properties": props,
             })
+    # Prefer the dedicated, reviewed feature table for a tier over older
+    # subclass summaries (which can contain OCR aliases or wrong spell names).
+    def tier_key(r):
+        return tuple(normalize_reference_name(r.get(k, "")) for k in ("parent", "subclass", "terrain")) + (r["classLevel"], r["mode"])
+
+    reviewed_tiers = {tier_key(r) for r in spell_access.values() if r["tableKind"] == "reviewedFeature"}
+    access_rows = [r for r in spell_access.values() if r["tableKind"] == "reviewedFeature" or tier_key(r) not in reviewed_tiers]
     return {"edition": edition, "classes": classes, "subclasses": subclasses, "feats": feats, "invocations": invocations,
             "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
-            "featureInventory": feature_inventory, "featInventory": feat_inventory, "spellAccess": list(spell_access.values()),
+            "featureInventory": feature_inventory, "featInventory": feat_inventory, "spellAccess": access_rows,
             "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}
