@@ -6,7 +6,7 @@ INVOCATION_RULES = {
     "vista del diavolo": "devil", "lancia occulta": "spear", "balzo ultraterreno": "leap", "armatura delle ombre": "armor", "vigore immondo": "vigor",
     "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight",
 }
-ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato", "combattente a due armi", "esperto di dungeon", "maestro delle armature pesanti", "maestro delle armature medie", "mobilita", "tenace", "incantatore da guerra", "corazze leggere", "corazze medie", "corazze pesanti"}
+ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato", "combattente a due armi", "esperto di dungeon", "maestro delle armature pesanti", "maestro delle armature medie", "mobilita", "tenace", "incantatore da guerra", "corazze leggere", "corazze medie", "corazze pesanti", "maestro d armi possenti", "tiratore scelto", "maestro delle armi su asta", "esperto di balestre", "sentinella"}
 
 PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto"}
 

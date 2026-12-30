@@ -1,6 +1,7 @@
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
 import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
+import {powerAttackOptions,combatFeatReactionOptions,weaponProficient} from "./combatFeats";
 import {nextRound} from "./characterLivingCards";
 const source={title:"Manuale del Giocatore",edition:"2014",page:149};
 const weapon=(name,category,finesse,thrown=false,twoHanded=false)=>({id:name,name,source,category,finesse,thrown,twoHanded,heavy:name==="Ascia Bipenne",properties:"Test"});
@@ -117,4 +118,67 @@ test("starting a flurry from the privilege reserves both strikes without chargin
  a=hit(a,"unarmed",{channel:"bonus",bonusFeature:"flurry"});
  expect(featurePool(a,classFeatures(a).find(f=>f.id==="ki")).available).toBe(4);
  expect(a.turno_gioco.bonusAttack).toBeUndefined();
+});
+
+const featCatalog={...catalog,classes:[...catalog.classes,{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]}],
+ weapons:[...catalog.weapons,{...weapon("Alabarda","guerra_mischia",false,false,true),heavy:true},{...weapon("Lancia","semplice_mischia",false,true),properties:"Lancio, Versatile"},{...weapon("Balestra a Mano","guerra_distanza",false),properties:"Leggera, Ricarica, Munizioni"}]};
+const combatant=(talents,main="Ascia Bipenne",off=null,level=5)=>({...sandboxCharacter("Guerriero",level),talenti:talents,equipaggiamento:["Ascia Bipenne","Stocco","Alabarda","Lancia","Balestra a Mano","Arco Corto"],equipaggiamento_attivo:{main:{card_id:"main",name:main,type:"weapon"},...(off?{off:{card_id:"off",name:off,type:"weapon"}}:{})}});
+const recordFeat=(a,id,fields={})=>merge(a,recordClassAttack(a,classContext(a),featCatalog,{weaponId:id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,...fields}));
+test("Great Weapon Master uses a proficient heavy melee weapon and grants only one bonus attack after an actual qualifying hit",()=>{
+ let a=combatant(["Maestro D’Armi Possenti"]);
+ const axe=featCatalog.weapons.find(w=>w.name==="Ascia Bipenne"),rapier=featCatalog.weapons.find(w=>w.name==="Stocco");
+ expect(weaponProficient(a,axe)).toBe(true);
+ expect(powerAttackOptions(a,axe,"melee")).toEqual(["great-weapon-master"]);
+ expect(powerAttackOptions(a,rapier,"melee")).toEqual([]);
+ expect(()=>recordFeat(a,"Stocco",{powerAttack:"great-weapon-master"})).toThrow(/non consentito/);
+ a=recordFeat(a,"Ascia Bipenne",{powerAttack:"great-weapon-master",outcome:"critical"});
+ expect(attackLedger(a)[0]).toMatchObject({attackModifier:-5,damageBonus:10,outcome:"critical"});
+ expect(bonusAttackOptions(a,classContext(a),featCatalog).some(f=>f.key==="great-weapon-master")).toBe(true);
+ a=recordFeat(a,"Ascia Bipenne",{channel:"bonus",bonusFeature:"great-weapon-master"});
+ expect(a.turno_gioco.bonus).toBe(true);
+ expect(bonusAttackOptions(a,classContext(a),featCatalog)).toEqual([]);
+ const miss=recordFeat(combatant(["Maestro D’Armi Possenti"]),"Ascia Bipenne",{powerAttack:"great-weapon-master",outcome:"miss"});
+ expect(attackLedger(miss)[0].damageBonus).toBe(0);
+ expect(bonusAttackOptions(miss,classContext(miss),featCatalog)).toEqual([]);
+ expect(()=>recordFeat(combatant(["Maestro D’Armi Possenti"]),"Ascia Bipenne",{targetDropped:true,outcome:"miss"})).toThrow(/mancato/);
+});
+test("Sharpshooter only removes long-range and cover penalties and still validates proficiency and result",()=>{
+ let a=combatant(["Tiratore Scelto"],"Arco Corto");
+ a=recordFeat(a,"Arco Corto",{mode:"ranged",rangeBand:"long",cover:"three-quarters",powerAttack:"sharpshooter",adjacentThreat:true});
+ expect(attackLedger(a)[0]).toMatchObject({roll:"disadvantage",attackModifier:-5,damageBonus:10});
+ expect(attackLedger(a)[0].coverBonus).toBeUndefined();
+ expect(()=>recordFeat(combatant(["Tiratore Scelto"],"Arco Corto"),"Arco Corto",{mode:"ranged",cover:"full"})).toThrow(/totale/);
+ const plain=recordFeat(combatant([],"Arco Corto"),"Arco Corto",{mode:"ranged",rangeBand:"long",cover:"half",roll:"advantage"});
+ expect(attackLedger(plain)[0]).toMatchObject({roll:"normal",coverBonus:2});
+});
+test("Polearm Master checks the held polearm and locks remaining strikes in the qualifying action",()=>{
+ let a=combatant(["Maestro delle Armi su Asta"],"Alabarda");
+ expect(combatFeatReactionOptions(a,classContext(a),featCatalog).find(o=>o.key==="enter").weaponIds).toEqual(["Alabarda"]);
+ a=recordFeat(a,"Alabarda");
+ expect(bonusAttackOptions(a,classContext(a),featCatalog).find(o=>o.key==="polearm-master").weaponIds).toEqual(["Alabarda"]);
+ a=recordFeat(a,"Alabarda",{channel:"bonus",bonusFeature:"polearm-master",outcome:"critical"});
+ expect(attackLedger(a)[1]).toMatchObject({damageDice:"2d4",damageType:"contundente"});
+ expect(()=>recordFeat(a,"Stocco")).toThrow(/soltanto/);
+ expect(()=>recordFeat(a,"Alabarda")).not.toThrow();
+ const mixed=recordFeat(recordFeat(combatant(["Maestro delle Armi su Asta"],"Alabarda"),"Alabarda"),"Stocco");
+ expect(bonusAttackOptions(mixed,classContext(mixed),featCatalog).some(r=>r.key==="polearm-master")).toBe(false);
+});
+test("Crossbow Expert uses a one-handed attack, the held hand crossbow and a free hand",()=>{
+ let a=combatant(["Esperto di Balestre"],"Balestra a Mano");
+ a=recordFeat(a,"Balestra a Mano",{mode:"ranged",adjacentThreat:true});
+ expect(attackLedger(a)[0].oneHanded).toBe(true);
+ expect(attackLedger(a)[0].roll).toBe("normal");
+ expect(bonusAttackOptions(a,classContext(a),featCatalog).find(r=>r.key==="crossbow-expert").weaponIds).toEqual(["Balestra a Mano"]);
+ expect(recordFeat(a,"Balestra a Mano",{mode:"ranged",channel:"bonus",bonusFeature:"crossbow-expert"}).turno_gioco.bonus).toBe(true);
+ const blocked=recordFeat(combatant(["Esperto di Balestre"],"Balestra a Mano","Stocco"),"Stocco");
+ expect(bonusAttackOptions(blocked,classContext(blocked),featCatalog).some(r=>r.key==="crossbow-expert")).toBe(false);
+});
+test("Sentinel stops movement for opportunity attacks but not the separate reaction to an ally being attacked",()=>{
+ const a=combatant(["Sentinella"],"Stocco");
+ const stopped=recordFeat(a,"Stocco",{channel:"reaction",reactionOutside:true,reactionTrigger:"disengage"});
+ expect(attackLedger(stopped)[0].targetSpeedZero).toBe(true);
+ expect(()=>recordFeat(stopped,"Stocco",{channel:"reaction",reactionOutside:true})).toThrow(/Reazione/);
+ const ally=recordFeat(a,"Stocco",{channel:"reaction",reactionOutside:true,reactionTrigger:"ally-attacked"});
+ expect(attackLedger(ally)[0].targetSpeedZero).toBeUndefined();
+ expect(()=>recordFeat(combatant([],"Stocco"),"Stocco",{channel:"reaction",reactionOutside:true,reactionTrigger:"ally-attacked"})).toThrow(/non disponibile/);
 });

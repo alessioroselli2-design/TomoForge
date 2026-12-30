@@ -1,3 +1,4 @@
+import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops} from "./combatFeats";
 import {equipmentState} from "./characterEquipment";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {criticalThreshold} from "./advancedClassRules";
@@ -15,7 +16,7 @@ const outcomes=["miss","hit","critical"];
 const targetKinds=["other","fiend","undead"];
 export function attackLedger(a){
  const entries=turnState(a).attacks??[];
- if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"))throw Error("Attacchi del turno non riconosciuti.");
+ if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
  return entries;
 }
 export function attackCapacity(a,context,catalog){
@@ -53,8 +54,8 @@ export function pairedWeapons(a,context,catalog){
 export function bonusAttackOptions(a,context,catalog){
  const turn=turnState(a),all=gameClassContexts(a),entries=attackLedger(a).filter(r=>!r.channel||r.channel==="action");
  if(turn.bonusAttack&&all.some(c=>c.id==="monk"&&c.edition==="2014"))return [{key:turn.bonusAttack.key,label:turn.bonusAttack.key==="flurry"?"Raffica di Colpi":"Arti Marziali",weaponIds:["unarmed"],remaining:turn.bonusAttack.remaining}];
- if(!turn.attackAction||turn.bonus||!entries.length)return [];
- const opts=[];
+ const opts=combatFeatBonusOptions(a,context,catalog,attackLedger(a),turn);
+ if(!turn.attackAction||turn.bonus||!entries.length)return opts;
  const war=classFeatures(a).find(f=>f.id==="war-priest");
  if(war&&featurePool(a,war).available>0)opts.push({key:"war-priest",label:"Sacerdote di Guerra"});
  if(all.some(c=>c.id==="monk"&&c.edition==="2014")&&entries.some(r=>r.monkWeapon)&&canUseMartialArts(a,null,"melee",catalog))opts.push({key:"martial-arts",label:"Arti Marziali",weaponIds:["unarmed"]});
@@ -73,11 +74,16 @@ export function recordClassAttack(a,context,catalog,input){
  if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
  if(channel==="action"&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
  const bonusOption=channel==="bonus"?bonusAttackOptions(a,context,catalog).find(r=>r.key===bonus):null;
- if(channel==="bonus"&&(!bonusOption||bonusOption.weaponIds&&!bonusOption.weaponIds.includes(input.weaponId)))throw Error("Attacco bonus o arma non disponibile.");
+ if(channel==="bonus"&&(!bonusOption||bonusOption.weaponIds&&!bonusOption.weaponIds.includes(input.weaponId)||bonusOption.mode&&bonusOption.mode!==input.mode))throw Error("Attacco bonus o arma non disponibile.");
  if(channel==="reaction"&&(typeof input.reactionOutside!=="boolean"||input.mode!=="melee"))throw Error("Un attacco di opportunità richiede un colpo in mischia e il turno in cui avviene.");
  if(catalog?.edition!==context.edition)throw Error("Biblioteca delle armi non disponibile.");
  const weapon=input.weaponId==="unarmed"?null:ownedWeapons(a,catalog,context).find(w=>w.id===input.weaponId);
  if(input.weaponId!=="unarmed"&&!weapon)throw Error("Arma non presente nell’equipaggiamento e nel manuale.");
+ const reactionTrigger=input.reactionTrigger??"leave";
+ if(channel==="reaction"){
+  const option=combatFeatReactionOptions(a,context,catalog).find(r=>r.key===reactionTrigger);
+  if(!option||option.weaponRequired&&!weapon||option.weaponIds&&!option.weaponIds.includes(input.weaponId))throw Error("Reazione o arma non disponibile per questo evento.");
+ }
  if(!attackKinds.includes(input.mode)||!rollModes.includes(input.roll)||!outcomes.includes(input.outcome)||!targetKinds.includes(input.target)||typeof input.nearbyEnemy!=="boolean")throw Error("Dati dell’attacco incompleti.");
  if(input.mode==="melee"&&weapon&&!isWeaponMelee(weapon)||input.mode==="ranged"&&(!weapon||!isWeaponRanged(weapon)&&!weapon.thrown))throw Error("Modalità di attacco non prevista per questa arma.");
  const natural=input.naturalRoll===undefined||input.naturalRoll===""?null:Number(input.naturalRoll);
@@ -89,6 +95,10 @@ export function recordClassAttack(a,context,catalog,input){
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
  const continuing=channel==="action"&&attackLedger(a).filter(r=>!r.channel||r.channel==="action").length<taken*attackCapacity(a,context,catalog);
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
+ const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,Boolean(classState(a).active["fighting-spirit"]&&weapon));
+ // If the player used the polearm bonus before finishing that Attack action,
+ // the remaining strikes in it must still use that polearm.
+ if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
  const patch=continuing||reserved?{turno_gioco:{...turn}}:consumeTurnAction(a,channel);
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
@@ -99,7 +109,8 @@ export function recordClassAttack(a,context,catalog,input){
   patch.turno_gioco.bonusAttack={key:"flurry",remaining:1};
  }
  const attackActions=channel!=="action"||continuing?taken:taken+1;
- const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:classState(a).active["fighting-spirit"]&&weapon?(input.roll==="disadvantage"?"normal":"advantage"):input.roll,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="bonus"?{bonusFeature:bonus}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside}:{}),
+ const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="war-priest"),1));
  return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:channel==="action"||Boolean(turn.attackAction),...(attackActions?{attackActions}:{}),unarmedAttack:Boolean(turn.unarmedAttack)||channel==="action"&&!weapon,attacks:[...attackLedger(a),row]}};
