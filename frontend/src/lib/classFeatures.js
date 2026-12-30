@@ -288,7 +288,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
    if(f.mode==="sneak"&&!eligibleSneak(a))return "Nessun colpo idoneo registrato: registra l’attacco nel turno.";
    if(f.mode==="sneak"&&!sneakCandidates(a).length)return "Già utilizzato in questo turno.";
    if(f.mode==="smite"&&!eligibleSmite(a).length)return "Nessun colpo con arma in mischia disponibile.";
-   if(f.mode==="martial"&&(!canUseMartialArts(a,null,"melee",catalog)||!attackLedger(a).some(r=>r.monkWeapon)))return "Serve un attacco senz’armi o con arma da monaco; senza armatura e scudo.";
+   if(f.mode==="martial"&&(!canUseMartialArts(a,null,"melee",catalog)||!attackLedger(a).some(r=>r.monkWeapon&&(!r.channel||r.channel==="action"))))return "Serve un attacco senz’armi o con arma da monaco; senza armatura e scudo.";
   }
   if(f.mode==="hunter-mark"&&Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.concentration))return "Termina prima la concentrazione attiva.";
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
@@ -321,9 +321,13 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(input.target!=="ally")Object.assign(patch,heal(a,cost));
  }else if(mode==="choice"){
   if(!f.choices.includes(input.choice))throw Error("Scegli un'opzione.");
-  if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"&&!t.attackAction)throw Error("Prima registra l’azione Attacco nel turno.");
+  if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"){
+   if(!t.attackAction)throw Error("Prima registra l’azione Attacco nel turno.");
+   patch.turno_gioco={...patch.turno_gioco,bonusAttack:{key:"flurry",remaining:2}};
+  }
  }else if(mode==="martial"){
-  if(c.edition==="2014"&&!attackLedger(a).some(r=>r.monkWeapon))throw Error("Registra prima un attacco con arma da monaco o senz’armi.");
+  if(c.edition==="2014"&&!attackLedger(a).some(r=>r.monkWeapon&&(!r.channel||r.channel==="action")))throw Error("Registra prima un attacco con arma da monaco o senz’armi.");
+  if(c.edition==="2014")patch.turno_gioco={...patch.turno_gioco,bonusAttack:{key:"martial-arts",remaining:1}};
  }else if(mode==="hunter-mark"){
   const rows=a.effetti_attivi??[];
   if(!Array.isArray(rows)||rows.length>=50||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean"||r.concentration))throw Error("Effetti o concentrazione non disponibili.");

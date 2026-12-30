@@ -185,7 +185,7 @@ def class_play_catalog(records, edition):
             weapons.append({
                 "id": rid, "name": name, "source": source, "category": category,
                 "finesse": "accurata" in words, "thrown": "lancio" in words,
-                "heavy": "pesante" in words, "twoHanded": "due mani" in norm, "ammunition": "munizioni" in words,
+                "light": "leggera" in words or "leggero" in words, "heavy": "pesante" in words, "twoHanded": "due mani" in norm, "ammunition": "munizioni" in words,
                 "properties": props,
             })
     return {"edition": edition, "classes": classes, "subclasses": subclasses, "feats": feats, "invocations": invocations,

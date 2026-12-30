@@ -1,6 +1,6 @@
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
-import {classContext,gameClassContexts,classFeatures,featureBlock,applyClassFeature} from "./classFeatures";
-import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice} from "./combatActions";
+import {classContext,gameClassContexts,classFeatures,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
+import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
 import {nextRound} from "./characterLivingCards";
 const source={title:"Manuale del Giocatore",edition:"2014",page:149};
 const weapon=(name,category,finesse,thrown=false,twoHanded=false)=>({id:name,name,source,category,finesse,thrown,twoHanded,heavy:name==="Ascia Bipenne",properties:"Test"});
@@ -72,4 +72,49 @@ test("rogue/fighter Extra Attack does not increase Sneak Attack, Action Surge ad
  expect(attackRemaining(a,context(),multiCatalog)).toBe(0);
  expect(()=>attack()).toThrow();
  expect(()=>applyClassFeature(a,"sneak",{catalog:multiCatalog})).toThrow(/Già utilizzato/);
+});
+
+test("two held light melee weapons enable exactly one different held weapon bonus attack",()=>{
+ const c={...catalog,weapons:catalog.weapons.map(w=>w.name==="Pugnale"?{...w,light:true}:w).concat({...weapon("Spada Corta","guerra_mischia",true),light:true})};
+ const pair={main:{card_id:"p",name:"Pugnale",type:"weapon"},off:{card_id:"s",name:"Spada Corta",type:"weapon"}};
+ let a={...sandboxCharacter("Ladro",5),equipaggiamento_attivo:pair};
+ const record=(id,fields={})=>merge(a,recordClassAttack(a,classContext(a),c,{weaponId:id,mode:"melee",roll:"advantage",outcome:"hit",target:"other",nearbyEnemy:false,...fields}));
+ expect(bonusAttackOptions(a,classContext(a),c)).toEqual([]);
+ expect(pairedWeapons(a,classContext(a),c).map(w=>w.name)).toEqual(["Pugnale","Spada Corta"]);
+ a=record("Pugnale",{outcome:"miss"});
+ expect(bonusAttackOptions(a,classContext(a),c).find(r=>r.key==="two-weapon").weaponIds).toEqual(["Spada Corta"]);
+ expect(()=>record("Pugnale",{channel:"bonus",bonusFeature:"two-weapon"})).toThrow(/arma/);
+ a=record("Spada Corta",{channel:"bonus",bonusFeature:"two-weapon"});
+ expect(a.turno_gioco.bonus).toBe(true);
+ expect(eligibleSneak(a)).toBe(true);
+ expect(bonusAttackOptions(a,classContext(a),c)).toEqual([]);
+ expect(()=>record("Spada Corta",{channel:"bonus",bonusFeature:"two-weapon"})).toThrow();
+});
+test("Dual Wielder removes light property requirement, not the held melee weapon requirement",()=>{
+ let a={...sandboxCharacter("Ladro",5),equipaggiamento_attivo:{main:{card_id:"1",name:"Stocco",type:"weapon"},off:{card_id:"2",name:"Spada Lunga",type:"weapon"}}};
+ expect(pairedWeapons(a,classContext(a),catalog)).toHaveLength(0);
+ a={...a,talenti:["Combattente a Due Armi"]};
+ expect(pairedWeapons(a,classContext(a),catalog)).toHaveLength(2);
+ a={...a,equipaggiamento_attivo:{...a.equipaggiamento_attivo,off:{card_id:"3",name:"Arco Corto",type:"weapon"}}};
+ expect(pairedWeapons(a,classContext(a),catalog)).toHaveLength(0);
+});
+test("Flurry of Blows consumes one ki and one bonus action for exactly two recorded unarmed attacks",()=>{
+ let a=hit(sandboxCharacter("Monaco",5),"Bastone Ferrato");
+ const pool=()=>featurePool(a,classFeatures(a).find(f=>f.id==="ki")).available;
+ const flurry=()=>hit(a,"unarmed",{channel:"bonus",bonusFeature:"flurry"});
+ expect(pool()).toBe(5);
+ a=flurry();expect(pool()).toBe(4);expect(a.turno_gioco.bonusAttack.remaining).toBe(1);
+ a=flurry();expect(pool()).toBe(4);expect(a.turno_gioco.bonusAttack).toBeUndefined();
+ expect(attackLedger(a).filter(r=>r.bonusFeature==="flurry")).toHaveLength(2);
+ expect(()=>flurry()).toThrow();
+ a=merge(a,nextRound(a));expect(bonusAttackOptions(a,classContext(a),catalog)).toEqual([]);
+});
+test("starting a flurry from the privilege reserves both strikes without charging a second ki",()=>{
+ let a=hit(sandboxCharacter("Monaco",5),"Bastone Ferrato");
+ a=use(a,"ki",{choice:"Raffica di Colpi"});
+ expect(a.turno_gioco.bonusAttack.remaining).toBe(2);
+ a=hit(a,"unarmed",{channel:"bonus",bonusFeature:"flurry"});
+ a=hit(a,"unarmed",{channel:"bonus",bonusFeature:"flurry"});
+ expect(featurePool(a,classFeatures(a).find(f=>f.id==="ki")).available).toBe(4);
+ expect(a.turno_gioco.bonusAttack).toBeUndefined();
 });

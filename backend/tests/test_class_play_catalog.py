@@ -15,7 +15,7 @@ def test_verified_progression_and_legacy_reviewed_weapon_table():
     catalog = class_play_catalog([rogue, weapon, bad], "2014")
     assert catalog["classes"][0]["progression"][0]["label"] == "Attacco Furtivo"
     assert len(catalog["weapons"]) == 1
-    assert catalog["weapons"][0]["finesse"] and catalog["weapons"][0]["thrown"]
+    assert catalog["weapons"][0]["finesse"] and catalog["weapons"][0]["thrown"] and catalog["weapons"][0]["light"]
     assert class_play_catalog([rogue, weapon], "2024")["weapons"] == []
 
 

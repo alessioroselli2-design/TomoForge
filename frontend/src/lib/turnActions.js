@@ -6,7 +6,7 @@ const empty=round=>({version:1,round,action:false,bonus:false,reaction:false,bon
 export function turnState(attrs={}){
  const row=attrs.turno_gioco;
  if(row==null)return empty(1);
- if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus)||["extraAction","surgeUsed","extraActionNoMagic","attackAction","unarmedAttack"].some(k=>row[k]!==undefined&&typeof row[k]!=="boolean")||(row.extraAction&&!row.surgeUsed)||(row.attackActions!==undefined&&(!Number.isInteger(row.attackActions)||row.attackActions<1||row.attackActions>2||!row.attackAction)))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
+ if(row.version!==1||!Number.isSafeInteger(row.round)||row.round<1||row.round>999999||[...kinds,"bonusSpell","otherSpell","slotSpell"].some(k=>typeof row[k]!=="boolean")||(row.bonusSpell&&!row.bonus)||["extraAction","surgeUsed","extraActionNoMagic","attackAction","unarmedAttack"].some(k=>row[k]!==undefined&&typeof row[k]!=="boolean")||(row.bonusAttack!==undefined&&(!row.bonus||!["martial-arts","flurry"].includes(row.bonusAttack?.key)||!Number.isInteger(row.bonusAttack?.remaining)||row.bonusAttack.remaining<1||row.bonusAttack.remaining>(row.bonusAttack.key==="flurry"?2:1)))||(row.extraAction&&!row.surgeUsed)||(row.attackActions!==undefined&&(!Number.isInteger(row.attackActions)||row.attackActions<1||row.attackActions>2||!row.attackAction)))throw Error("Stato del turno non riconosciuto: non sarà sovrascritto.");
  return row;
 }
 export function gameRuleset(attrs={},sourceRefs=[]){

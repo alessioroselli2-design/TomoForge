@@ -1,3 +1,5 @@
+import {equipmentState} from "./characterEquipment";
+import {hasAdvanceFeat} from "./abilityAdvance";
 import {criticalThreshold} from "./advancedClassRules";
 // The imported 2014 class progressions establish unlock levels. Weapon facts
 // come from the user's verified equipment table; physical roll/target facts
@@ -36,13 +38,33 @@ export function attackRemaining(a,context,catalog){
  if(left)return left;
  return !turn.action||turn.extraAction?capacity:0;
 }
+// Both weapons must be actually held. The imported property is used; a
+// player cannot check a box to manufacture light-weapon eligibility.
+export function pairedWeapons(a,context,catalog){
+ if(context?.edition!=="2014")return [];
+ const held=equipmentState(a);
+ if(held.main?.type!=="weapon"||held.off?.type!=="weapon")return [];
+ const weapons=ownedWeapons(a,catalog,context);
+ const pair=[held.main,held.off].map(x=>weapons.find(w=>norm(w.name)===norm(x.name)));
+ if(pair.some(w=>!isWeaponMelee(w)||w.twoHanded||w.heavy))return [];
+ const light=w=>w.light===true||norm(w.properties).split(/\W+/).some(p=>["leggera","leggero"].includes(p));
+ return pair.every(light)||hasAdvanceFeat(a,"dual-wielder")?pair:[];
+}
 export function bonusAttackOptions(a,context,catalog){
  const turn=turnState(a),all=gameClassContexts(a),entries=attackLedger(a).filter(r=>!r.channel||r.channel==="action");
+ if(turn.bonusAttack&&all.some(c=>c.id==="monk"&&c.edition==="2014"))return [{key:turn.bonusAttack.key,label:turn.bonusAttack.key==="flurry"?"Raffica di Colpi":"Arti Marziali",weaponIds:["unarmed"],remaining:turn.bonusAttack.remaining}];
  if(!turn.attackAction||turn.bonus||!entries.length)return [];
  const opts=[];
  const war=classFeatures(a).find(f=>f.id==="war-priest");
  if(war&&featurePool(a,war).available>0)opts.push({key:"war-priest",label:"Sacerdote di Guerra"});
- if(all.some(c=>c.id==="monk"&&c.edition==="2014")&&entries.some(r=>r.monkWeapon)&&canUseMartialArts(a,null,"melee",catalog))opts.push({key:"martial-arts",label:"Arti Marziali"});
+ if(all.some(c=>c.id==="monk"&&c.edition==="2014")&&entries.some(r=>r.monkWeapon)&&canUseMartialArts(a,null,"melee",catalog))opts.push({key:"martial-arts",label:"Arti Marziali",weaponIds:["unarmed"]});
+ const ki=classFeatures(a).find(f=>f.id==="ki");
+ if(ki&&all.some(c=>c.id==="monk"&&c.edition==="2014")&&featurePool(a,ki).available>0)opts.push({key:"flurry",label:"Raffica di Colpi · 1 Ki",weaponIds:["unarmed"],remaining:2});
+ const pair=pairedWeapons(a,context,catalog);
+ if(pair.length){
+  const valid=pair.flatMap((w,i)=>entries.some(r=>norm(r.weapon)===norm(w.name)&&(r.mode==="melee"||w.thrown))?[pair[1-i].id]:[]);
+  if(valid.length)opts.push({key:"two-weapon",label:"Seconda arma",weaponIds:[...new Set(valid)]});
+ }
  return opts;
 }
 export function recordClassAttack(a,context,catalog,input){
@@ -50,7 +72,8 @@ export function recordClassAttack(a,context,catalog,input){
  const channel=input.channel??"action",bonus=input.bonusFeature??"";
  if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
  if(channel==="action"&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
- if(channel==="bonus"&&!bonusAttackOptions(a,context,catalog).some(r=>r.key===bonus))throw Error("Attacco bonus non disponibile.");
+ const bonusOption=channel==="bonus"?bonusAttackOptions(a,context,catalog).find(r=>r.key===bonus):null;
+ if(channel==="bonus"&&(!bonusOption||bonusOption.weaponIds&&!bonusOption.weaponIds.includes(input.weaponId)))throw Error("Attacco bonus o arma non disponibile.");
  if(channel==="reaction"&&(typeof input.reactionOutside!=="boolean"||input.mode!=="melee"))throw Error("Un attacco di opportunità richiede un colpo in mischia e il turno in cui avviene.");
  if(catalog?.edition!==context.edition)throw Error("Biblioteca delle armi non disponibile.");
  const weapon=input.weaponId==="unarmed"?null:ownedWeapons(a,catalog,context).find(w=>w.id===input.weaponId);
@@ -65,9 +88,18 @@ export function recordClassAttack(a,context,catalog,input){
  if(channel==="bonus"&&bonus==="war-priest"&&!weapon)throw Error("Sacerdote di Guerra richiede un’arma.");
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
  const continuing=channel==="action"&&attackLedger(a).filter(r=>!r.channel||r.channel==="action").length<taken*attackCapacity(a,context,catalog);
- const patch=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,channel);
+ const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
+ const patch=continuing||reserved?{turno_gioco:{...turn}}:consumeTurnAction(a,channel);
+ if(reserved){
+  const remaining=turn.bonusAttack.remaining-1;
+  if(remaining)patch.turno_gioco.bonusAttack={key:bonus,remaining};
+  else delete patch.turno_gioco.bonusAttack;
+ }else if(channel==="bonus"&&bonus==="flurry"){
+  Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="ki"),1));
+  patch.turno_gioco.bonusAttack={key:"flurry",remaining:1};
+ }
  const attackActions=channel!=="action"||continuing?taken:taken+1;
- const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:classState(a).active["fighting-spirit"]&&weapon?(input.roll==="disadvantage"?"normal":"advantage"):input.roll,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="reaction"?{reactionOutside:input.reactionOutside}:{}),
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:classState(a).active["fighting-spirit"]&&weapon?(input.roll==="disadvantage"?"normal":"advantage"):input.roll,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="bonus"?{bonusFeature:bonus}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="war-priest"),1));
  return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:channel==="action"||Boolean(turn.attackAction),...(attackActions?{attackActions}:{}),unarmedAttack:Boolean(turn.unarmedAttack)||channel==="action"&&!weapon,attacks:[...attackLedger(a),row]}};
