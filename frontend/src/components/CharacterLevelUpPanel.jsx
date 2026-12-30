@@ -6,24 +6,25 @@ import { useEffect, useState } from "react";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { buildLevelUpPatch, hitPointSuggestion, levelUpHitPointGain, manualSlotRows, nextCharacterLevel, standardProficiency, suggestedSlots } from "@/lib/characterLevelUp";
+import { buildLevelUpPatch, hitPointSuggestion, levelUpHitPointGain, manualSlotRows, nextCharacterLevel, standardProficiency, suggestedSlots, singleClassNeedsSubclass, verifiedLevelSubclasses } from "@/lib/characterLevelUp";
 
 const label="block font-body text-sm text-foreground";
 const field="mt-1 w-full min-h-11 rounded-none border border-gold-deep/50 bg-obsidian px-3 py-2 text-base text-foreground";
 const btn="rounded-none border-gold-deep/60 font-label text-xs tracking-wide";
 const display=value=>value===undefined||value===null||value===""?"—":String(value);
-const names={livello:"Livello",punti_ferita:"PF massimi",pf_attuali:"PF attuali",bonus_competenza:"Bonus competenza",cd_incantesimi:"CD incantesimi",bonus_attacco_incantesimi:"Attacco incantesimi",dadi_vita:"Dadi vita"};
+const names={livello:"Livello",sottoclasse:"Sottoclasse",caratteristica_incantatore:"Caratteristica da incantatore",modificatore_incantatore:"Modificatore da incantatore",punti_ferita:"PF massimi",pf_attuali:"PF attuali",bonus_competenza:"Bonus competenza",cd_incantesimi:"CD incantesimi",bonus_attacco_incantesimi:"Attacco incantesimi",dadi_vita:"Dadi vita"};
 
 export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
  const attrs=card.attributes||{};
  const next=nextCharacterLevel(attrs),ctx=classContext(attrs,card.source_refs),asiDue=abilityAdvanceDue(ctx?.name,next,ctx?.edition);
- const advancementCatalog=useClassPlayCatalog("2014",asiDue);
+ const standard=ctx?.edition==="2014",needsSubclass=singleClassNeedsSubclass(attrs,card.source_refs);
+ const advancementCatalog=useClassPlayCatalog("2014",asiDue||needsSubclass),subclasses=verifiedLevelSubclasses(advancementCatalog.data,ctx?.name);
  const [rules,setRules]=useState(null);
  const [loading,setLoading]=useState(true);
  const [notice,setNotice]=useState("");
  const [stale,setStale]=useState(false);
  const [choices,setChoices]=useState(()=>({
-  hpMode:hitPointSuggestion(attrs)?"roll":"manual",hpChosen:false,roll:"",gain:"",
+  hpMode:hitPointSuggestion(attrs,null,card.source_refs)?"roll":"manual",hpChosen:false,roll:"",gain:"",
   increaseCurrent:true,
   applyProficiency:!String(attrs.bonus_competenza??"").trim()||Number(attrs.bonus_competenza)===standardProficiency(next-1),
   slotMode:"keep",slotsChosen:false,slotTotals:{},newSlotLevel:"",newSlotTotal:"",newSlotRecovery:"lungo",
@@ -39,21 +40,21 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
     setStale(true);setNotice("La scheda è stata modificata altrove: annulla e ricarica la pagina.");return;
    }
    setRules(data);
-   const suggestion=hitPointSuggestion(card.attributes||{},data);
+   const suggestion=hitPointSuggestion(card.attributes||{},data,card.source_refs);
    const slots=suggestedSlots(card.attributes||{},data);
    setChoices(old=>({...old,hpMode:!old.hpChosen&&suggestion?"roll":old.hpMode,slotMode:!old.slotsChosen&&slots?"suggested":old.slotMode}));
-  }).catch(()=>{if(active)setNotice("Progressione dai manuali non disponibile. Puoi inserire i valori manualmente.")})
+  }).catch(()=>{if(active)setNotice(standard?"Anteprima remota non disponibile; verrà usata la progressione 2014 verificata nell’app.":"Progressione dai manuali non disponibile. Puoi inserire i valori manualmente.")})
    .finally(()=>{if(active)setLoading(false)});
   return()=>{active=false;controller.abort()};
- },[card.id,card.version,card.attributes]);
- const suggestion=hitPointSuggestion(attrs,rules);
+ },[card.id,card.version,card.attributes,card.source_refs,standard]);
+ const suggestion=hitPointSuggestion(attrs,rules,card.source_refs);
  const automaticSlots=suggestedSlots(attrs,rules);
  const rows=manualSlotRows(attrs);
  let patch=null,error="";
- try{patch=buildLevelUpPatch(attrs,{...choices,catalog:advancementCatalog.data},rules||{})}catch(e){error=e.message}
+ try{patch=buildLevelUpPatch(attrs,{...choices,catalog:advancementCatalog.data,sourceRefs:card.source_refs},rules||{})}catch(e){error=e.message}
  const blocked=busy||stale||loading;
  let gain=null;
- try{gain=levelUpHitPointGain(attrs,choices,rules||{})}catch{}
+ try{gain=levelUpHitPointGain(attrs,{...choices,sourceRefs:card.source_refs},rules||{})}catch{}
  const conMod=suggestion?Math.floor((Number(attrs.cos)-10)/2):null;
  const signedMod=conMod!==null?(conMod>=0?"+":"−")+Math.abs(conMod):"";
  return <section data-testid="character-level-up" className="no-print mt-5 border border-gold-deep/75 bg-card p-4 sm:p-6 space-y-4">
@@ -64,6 +65,7 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
   {loading&&<p role="status" className="text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin"/>Verifica della progressione nei manuali…</p>}
   {notice&&<p role="status" className="text-sm text-amber-200">{notice}</p>}
   {!review?<>
+   {needsSubclass&&<div className="border border-border p-3 space-y-2"><label className={label}>Sottoclasse<select className={field} data-testid="level-up-subclass" value={choices.subclass??""} disabled={blocked} onChange={e=>set("subclass",e.target.value)}><option value="">Scegli la sottoclasse</option>{subclasses.map(s=><option key={s.id??s.name} value={s.name}>{s.name}</option>)}</select></label></div>}
    <div className="border border-border p-3 space-y-3">
     <h3 className="font-heading text-lg text-gold">Punti ferita</h3>
     <p className="text-sm text-muted-foreground">PF massimi attuali: {display(attrs.punti_ferita)}</p>
@@ -85,10 +87,10 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
    </div>
    <div className="border border-border p-3 space-y-2">
     <h3 className="font-heading text-lg text-gold">Competenza</h3>
-    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={choices.applyProficiency} disabled={blocked} onChange={e=>set("applyProficiency",e.target.checked)} className="mt-1"/> Applica il bonus standard +{standardProficiency(next)}. Se CD e attacco magico corrispondono alla formula precedente, si aggiornano insieme.</label>
-    {attrs.bonus_competenza && Number(attrs.bonus_competenza)!==standardProficiency(next-1)&&<p className="text-sm text-amber-200">Bonus personalizzato rilevato: viene conservato salvo tua scelta.</p>}
+    {standard?<p className="text-sm">Bonus competenza: <strong className="text-gold">+{standardProficiency(next)}</strong> · aggiornato automaticamente</p>:<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={choices.applyProficiency} disabled={blocked} onChange={e=>set("applyProficiency",e.target.checked)} className="mt-1"/> Applica il bonus standard +{standardProficiency(next)}. Se CD e attacco magico corrispondono alla formula precedente, si aggiornano insieme.</label>
+    {attrs.bonus_competenza && Number(attrs.bonus_competenza)!==standardProficiency(next-1)&&<p className="text-sm text-amber-200">Bonus personalizzato rilevato: viene conservato salvo tua scelta.</p>}</>}
    </div>
-   <details className="border border-border p-3 space-y-3">
+   {standard?<details className="border border-border p-3 space-y-2"><summary className="font-heading text-lg text-gold cursor-pointer">Slot incantesimi · automatici</summary>{patch?.slot_incantesimi?.length?<ul className="text-sm space-y-1">{patch.slot_incantesimi.map((r,i)=><li key={i}>Liv. {r.livello}: {r.totale} slot · {r.usati??0} usati{r.origine==="tf:sorcery"?" · temporanei":r.recupero==="breve"?" · Patto":""}</li>)}</ul>:<p className="text-sm text-muted-foreground">{patch?"Nessuno slot previsto dalla classe.":"La progressione sarà calcolata automaticamente."}</p>}</details>:<details className="border border-border p-3 space-y-3">
     <summary className="font-heading text-lg text-gold cursor-pointer">Slot incantesimi {choices.slotMode==="suggested"?"· aggiornamento automatico":"· opzioni"}</summary>
     <label className={label}>Gestione slot
      <select className={field} data-testid="level-up-slot-mode" value={choices.slotMode} disabled={blocked} onChange={e=>setChoices(c=>({...c,slotMode:e.target.value,slotsChosen:true}))}>
@@ -110,7 +112,7 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
       <label className={label}>Recupero<select className={field} value={choices.newSlotRecovery} disabled={blocked} onChange={e=>set("newSlotRecovery",e.target.value)}><option value="lungo">Riposo lungo</option><option value="breve">Riposo breve</option><option value="manuale">Manuale</option></select></label>
      </div>
     </>}
-   </details>
+   </details>}
    {asiDue&&<AbilityAdvancePicker attrs={attrs} catalog={advancementCatalog.data} choice={choices.asi} onChange={v=>set("asi",v)} disabled={blocked}/>}
    <p className="border-l-2 border-gold-deep pl-3 text-sm text-muted-foreground">Gli incantesimi scelti e i PF temporanei restano invariati; i benefici del livello vengono aggiornati quando sono verificati. Dopo il salvataggio potrai verificare i nuovi privilegi dai manuali.</p>
    {error&&!loading&&<p role="status" className="text-sm text-amber-200">{error}</p>}

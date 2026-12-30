@@ -60,3 +60,30 @@ describe("guided character level up",()=>{
   expect(()=>buildLevelUpPatch(character,{...manual,slotTotals:{0:"1"}})).toThrow();
  });
 });
+
+describe("automatic 2014 single-class advancement",()=>{
+ const source={edition:"2014"};
+ const sorcerer={...character,classe:"Stregone",sottoclasse:"Magia Selvaggia",regolamento:"2014",car:"18",dadi_vita:"5d6",slot_incantesimi:[...character.slot_incantesimi,{livello:1,totale:1,usati:0,recupero:"lungo",origine:"tf:sorcery"}]};
+ it("advances ordinary slots and proficiency automatically without consuming or removing created slots",()=>{
+  const patch=buildLevelUpPatch(sorcerer,{hpMode:"fixed",increaseCurrent:true,applyProficiency:false,slotMode:"keep"});
+  expect(patch.bonus_competenza).toBe("+3");
+  expect(patch.dadi_vita).toBe("6d6");
+  expect(patch.slot_incantesimi.map(r=>[r.livello,r.totale,r.usati,r.origine])).toEqual([[1,4,2,undefined],[2,3,1,undefined],[3,3,2,undefined],[1,1,0,"tf:sorcery"]]);
+  expect(patch.cd_incantesimi).toBe("15");expect(patch.bonus_attacco_incantesimi).toBe("+7");
+  expect(suggestedSlots(sorcerer,rules).at(-1)).toEqual(sorcerer.slot_incantesimi.at(-1));
+ });
+ it("requires a verified subclass choice at its own unlock level and adds the new casting slots",()=>{
+  const fighter={...character,classe:"Guerriero",livello:"2",dadi_vita:"2d10",int:"16",for:"16",des:"14",slot_incantesimi:[],bonus_competenza:"+2"};
+  const catalog={edition:"2014",subclasses:[{name:"Cavaliere Mistico",parent:"Guerriero",source},{name:"Campione",parent:"Guerriero",source}]};
+  const choice={hpMode:"fixed",increaseCurrent:true,catalog};
+  expect(()=>buildLevelUpPatch(fighter,choice)).toThrow(/sottoclasse/);
+  expect(()=>buildLevelUpPatch(fighter,{...choice,subclass:"Inventata"})).toThrow(/sottoclasse/);
+  const patch=buildLevelUpPatch(fighter,{...choice,subclass:"Cavaliere Mistico"});
+  expect(patch).toMatchObject({sottoclasse:"Cavaliere Mistico",bonus_competenza:"+2",cd_incantesimi:"13",bonus_attacco_incantesimi:"+5",caratteristica_incantatore:"Intelligenza"});
+  expect(patch.slot_incantesimi).toEqual([{livello:1,totale:2,usati:0,recupero:"lungo"}]);
+  expect(buildLevelUpPatch(fighter,{...choice,subclass:"Campione"}).slot_incantesimi).toEqual([]);
+ });
+ it("blocks a mismatching standard slot pool instead of requiring a rule checkbox",()=>{
+  expect(()=>buildLevelUpPatch({...sorcerer,slot_incantesimi:sorcerer.slot_incantesimi.map((r,i)=>i===0?{...r,totale:5}:r)},{hpMode:"fixed",increaseCurrent:true})).toThrow(/Slot personalizzati/);
+ });
+});
