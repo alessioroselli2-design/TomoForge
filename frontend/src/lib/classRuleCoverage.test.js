@@ -1,0 +1,10 @@
+import {auditRuleCoverage2014} from "./classRuleCoverage";
+const source={edition:"2014",title:"Manuale"};
+test("coverage is conservative, includes all variants and does not treat an enabled feat or empty catalog as complete",()=>{
+ const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[{level:1,label:"Recuperare Energie; Regola non implementata",source}]}],subclasses:[{name:"Campione",parent:"Guerriero",source,progression:[{level:3,label:"Critico Migliorato",source}]}],featInventory:[{id:"sentinel",name:"Sentinella",source},{id:"unknown",name:"Talento da esaminare",source}]};
+ const result=auditRuleCoverage2014(catalog);
+ expect(result.complete).toBe(false);expect(result.subjects).toBe(2);
+ expect(result.profiles[0].issues.some(i=>i.name==="Regola non implementata"&&i.status==="pending")).toBe(true);
+ expect(result.feats.map(f=>f.status)).toEqual(["partial","pending"]);
+ expect(auditRuleCoverage2014({edition:"2014",classes:[]}).complete).toBe(false);
+});

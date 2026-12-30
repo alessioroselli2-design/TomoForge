@@ -1,3 +1,5 @@
+import {fightingStyleGrants} from "./fightingStyles";
+import {advanceFeatKey} from "./abilityAdvance";
 import {gameClassContexts,classFeatures} from "./classFeatures";
 import {passiveClassRules} from "./advancedClassRules";
 import {channelOptions} from "./domainChannelRules";
@@ -18,12 +20,46 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const matched=features.find(f=>f.classId===c.id&&[f.label,...(f.aliases||[])].some(a=>clean(a)===n));
    const wizardLinked=c.id==="wizard"&&c.edition==="2014"&&((c.level>=18&&["maestria negli incantesimi","spell mastery"].includes(n))||(c.level===20&&["incantesimi distintivi","signature spells"].includes(n)));
    const bardLinked=c.id==="bard"&&c.edition==="2014"&&(n==="segreti magici"&&c.level>=10||n==="segreti magici aggiuntivi"&&c.sub==="collegio della sapienza"&&c.level>=6);
-   const linked=bardLinked||wizardLinked||matched&&!matched.partial&&!["choice","oath-channel","items","martial","check-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
+   const styleLinked=c.edition==="2014"&&fightingStyleGrants(attrs,refs).some(g=>g.id.startsWith(c.id+"-"))&&["stile di combattimento","stile di combattimento aggiuntivo","stile di combattimento (collegio delle spade)"].includes(n);
+   const pactPartial=c.id==="warlock"&&c.edition==="2014"&&["i doni del patto","dono del patto","patto della catena","patto della lama","patto del tomo","patto del talismano","suppliche occulte","libro degli antichi segreti","lama assetata","arma del patto migliorata"].includes(n);
+   const linked=styleLinked||bardLinked||wizardLinked||matched&&!matched.partial&&!["choice","oath-channel","items","martial","check-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
    const spellTable=(catalog?.spellAccess||[]).some(a=>a.id===r.id&&a.source?.edition===c.edition&&a.classLevel<=c.level);
-   const partial=spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
+   const partial=pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
    return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};
   });
   return {...c,available:Boolean(main),subAvailable:Boolean(!c.sub||sub),entries};
  });
+}
+
+/**
+ * Developer-facing inventory. A test/build passing is not equivalent to
+ * a complete rule corpus. Enumerate every imported class and subclass at
+ * the maximum class level and preserve every non-linked source row.
+ * This intentionally treats feats exposed in the chooser as partial
+ * until each effect has an independently reviewed coverage declaration.
+ */
+// Add reviewed feat statuses only with rule-by-rule evidence and tests.
+const reviewedFeatAutomation=Object.freeze({});
+export function auditRuleCoverage2014(catalog){
+ if(catalog?.edition!=="2014")throw Error("Catalogo 2014 non disponibile.");
+ const subjects=[],uncatalogued=[],identity=new Set();
+ const classes=(catalog.classes||[]).filter(r=>r.source?.edition==="2014");
+ for(const c of classes){
+  const variants=[null,...(catalog.subclasses||[]).filter(r=>r.source?.edition==="2014"&&canonicalClassName(r.parent)===canonicalClassName(c.name))];
+  for(const sub of variants){
+   const attrs={classe:c.name,livello:20,sottoclasse:sub?.name??"",regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16,punti_ferita:100,pf_attuali:100};
+   const row=classRuleCoverage(attrs,catalog)[0];
+   if(!row||!row.available||!row.subAvailable){uncatalogued.push({class:c.name,subclass:sub?.name??""});continue;}
+   const issues=row.entries.filter(r=>r.status!=="linked").map(r=>({name:r.label,level:r.level??null,origin:r.origin,status:r.status,id:r.id??null}));
+   for(const issue of issues)identity.add(clean(issue.origin)+":"+clean(issue.name)+":"+(issue.level??""));
+   subjects.push({class:c.name,subclass:sub?.name??"",entries:row.entries.length,issues});
+  }
+ }
+ const feats=(catalog.featInventory||[]).filter(r=>r.source?.edition==="2014").map(r=>({name:r.name,id:r.id,status:reviewedFeatAutomation[advanceFeatKey(r.name)]??(advanceFeatKey(r.name)?"partial":"pending")}));
+ const unmatched=(catalog.featureInventory||[]).filter(r=>r.source?.edition==="2014"&&(!classes.some(c=>canonicalClassName(c.name)===canonicalClassName(r.parent))||r.subclass&&!(catalog.subclasses||[]).some(s=>canonicalClassName(s.parent)===canonicalClassName(r.parent)&&clean(s.name)===clean(r.subclass)))).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass}));
+ const sourceUnresolved=[...(catalog.featureInventory||[]),...(catalog.featInventory||[])].filter(r=>!r.source).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass}));
+ const missing=subjects.filter(s=>s.entries===0).map(s=>({class:s.class,subclass:s.subclass}));
+ const complete=classes.length===13&&subjects.length>=13&&uncatalogued.length===0&&missing.length===0&&identity.size===0&&unmatched.length===0&&feats.length>0&&feats.every(f=>f.status==="linked");
+ return {complete,classes:classes.length,subjects:subjects.length,distinctUnresolvedClassRules:identity.size,uncatalogued,missing,unmatched,sourceUnresolved,profiles:subjects,feats};
 }

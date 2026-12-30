@@ -16,6 +16,7 @@ const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert
 const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"]};
 export const advanceFeatAbilities=feat=>featStats[supportedFeats[featKey(feat?.name)]]||[];
 export function resilientAbility(a){const t=talentList(a).find(row=>supportedFeats[talentName(row)]==="resilient"&&validAbilities.includes(row?.caratteristica));return t?.caratteristica??null;}
+export const advanceFeatKey=name=>supportedFeats[featKey(name)]??null;
 export function hasAdvanceFeat(a,key){return talentList(a).some(t=>supportedFeats[talentName(t)]===key);}
 export function armorProficiencies(a){
  const list=Array.isArray(a.competenze_armature)?a.competenze_armature:typeof a.competenze_armature==="string"?a.competenze_armature.split(/[,;\n]/):[];
