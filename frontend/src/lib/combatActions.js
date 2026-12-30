@@ -1,4 +1,4 @@
-import {battleAttackEffect,pendingBattleFeint,battleFeintMatches} from "./battleMaster";
+import {battleAttackEffect,pendingBattleFeint,battleFeintMatches,battleManeuverAvailable,battleCommanderEffect} from "./battleMaster";
 import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice,resolveSavageWeaponDice} from "./weaponAttackRules";
 import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip} from "./warlockPacts";
 import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops,savageAttackerAvailable,chargerDamage} from "./combatFeats";
@@ -8,7 +8,7 @@ import {criticalThreshold} from "./advancedClassRules";
 // The imported 2014 class progressions establish unlock levels. Weapon facts
 // come from the user's verified equipment table; physical roll/target facts
 // are recorded once, not as player attestations of rule eligibility.
-import {turnState,consumeTurnAction} from "./turnActions";
+import {turnState,consumeTurnAction,actionBlock} from "./turnActions";
 import {isIncapacitating,normalizeRuleName as norm} from "./transformationState";
 import {gameClassContexts,classState,sustainRage,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {ownedWeapons,importedFeature,catalogClass,canonicalClassName,canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
@@ -38,7 +38,7 @@ function ordinaryAttackCapacity(a,context,catalog){
 export function attackCapacity(a,context,catalog){const base=ordinaryAttackCapacity(a,context,catalog);return base&&hasThirstingBlade(a,catalog)?Math.max(base,2):base;}
 function currentAttackGroup(a,context,catalog){
  const turn=turnState(a),taken=turn.attackActions??(turn.attackAction?1:0),entries=attackLedger(a).filter(r=>(!r.channel||r.channel==="action")&&(r.attackActionIndex??1)===taken),base=ordinaryAttackCapacity(a,context,catalog);
- const restricted=base===1&&hasThirstingBlade(a,catalog),capacity=restricted&&(!entries.length||entries[0].pactWeapon===true)?2:base;
+ const restricted=base===1&&hasThirstingBlade(a,catalog),capacity=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base;
  return {taken,entries,base,restricted,capacity,left:taken?Math.max(0,capacity-entries.length):0};
 }
 export function attackRemaining(a,context,catalog){
@@ -101,7 +101,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
  const group=currentAttackGroup(a,context,catalog);
  const continuing=channel==="action"&&group.left>0;
- if(continuing&&group.restricted&&group.entries[0]?.pactWeapon&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
+ if(continuing&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone)&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
  const feintPending=pendingBattleFeint(a,{channel,reactionOutside:input.reactionOutside});
@@ -136,7 +136,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const calculated=rerollRequested?resolveSavageWeaponDice(profile,input.damageRolls,input.damageRerolls,input.savageRolls,input.savageRerolls,input.savageChoice):profile&&input.damageRolls!==undefined&&outcome!=="miss"?resolveWeaponDice(profile,input.damageRolls,input.damageRerolls):null;
  const profileFacts=profile?{attackAbility:profile.ability,attackProficiency:profile.proficiency,attackTotalModifier:profile.attackModifier,...(outcome!=="miss"?{damageTotalModifier:profile.damageModifier,damageFormula:profile.damageFormula}:{}),...(profile.rageBonus?{rageBonus:profile.rageBonus}:{}),...(calculated?{resolvedWeaponDamage:calculated.total,...(calculated.savageAttacker?{savageAttacker:calculated.savageAttacker}:{})}:{}),...(profile.styleNotes.length?{styleNotes:profile.styleNotes}:{})}:{};
  if(battle?.row.id==="precision"&&!profile)throw Error("Completa le caratteristiche per calcolare il tiro per colpire.");
- const row={...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const row={...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool({...a,...patch},classFeatures(a).find(f=>f.id==="war-priest"),1));
  return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:channel==="action"||Boolean(turn.attackAction),...(attackActions?{attackActions}:{}),unarmedAttack:Boolean(turn.unarmedAttack)||channel==="action"&&!weapon,attacks:[...attackLedger(a),row]}};
@@ -175,4 +175,16 @@ export function smiteDice(hit,slotLevel){
 export function sneakDice(a,level,index){
  const r=index===undefined?attackLedger(a).find(sneakEligible):attackLedger(a)[Number(index)];
  return Math.ceil(level/2)*(r?.outcome==="critical"?2:1);
+}
+
+export function battleCommandAvailable(a,context,catalog,refs=[]){
+ return battleManeuverAvailable(a,catalog,"command",refs)&&!actionBlock(a,"bonus")&&attackRemaining(a,context,catalog)>0;
+}
+export function recordBattleCommand(a,context,catalog,input,refs=[]){
+ if(!battleCommandAvailable(a,context,catalog,refs))throw Error("Serve almeno un attacco da cedere e un’azione bonus disponibile.");
+ const effect=battleCommanderEffect(a,catalog,input,refs),turn=turnState(a),group=currentAttackGroup(a,context,catalog),continuing=group.left>0;
+ const action=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,"action");
+ const bonus=consumeTurnAction({...a,...action},"bonus"),attackActions=continuing?group.taken:group.taken+1;
+ const row={weapon:"Attacco ceduto",mode:"melee",roll:"normal",outcome:"miss",target:"other",nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,channel:"action",attackActionIndex:attackActions,foregone:true,maneuver:effect.row};
+ return {...adjustClassPool({...a,...bonus},effect.feature,1),turno_gioco:{...bonus.turno_gioco,attackAction:true,attackActions,attacks:[...attackLedger(a),row]}};
 }

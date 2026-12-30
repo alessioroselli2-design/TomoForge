@@ -16,8 +16,8 @@ export const BATTLE_MANEUVERS=[
  {id:"riposte",name:"Risposta",mode:"attack"},
  {id:"feint",name:"Finta",mode:"attack"},
  {id:"lunging",name:"Attacco con Affondo",mode:"attack"},
- {id:"sweep",name:"Attacco a Spazzata",mode:"pending"},
- {id:"command",name:"Colpo del Comandante",mode:"pending"},
+ {id:"sweep",name:"Attacco a Spazzata",mode:"hit"},
+ {id:"command",name:"Colpo del Comandante",mode:"command"},
  {id:"evasive",name:"Passo Elusivo",mode:"pending"},
  {id:"goad",name:"Attacco Provocatorio",mode:"hit",save:"sag"}
 ];
@@ -62,12 +62,12 @@ export function battleHitOptions(a,catalog,refs=[]){
  if(!info||info.pool.available<1||classIncapacitated(a))return [];
  const known=info.known.map(byId).filter(m=>m.mode==="hit");
  if(!known.length)return [];
- return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&!r.maneuver&&(r.meleeWeapon||r.rangedWeapon||r.weapon==="Colpo senz’armi")).map(r=>({...r,maneuvers:known}));
+ return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&!r.maneuver&&(r.meleeWeapon||r.rangedWeapon||r.weapon==="Colpo senz’armi")).map(r=>({...r,maneuvers:known.filter(m=>m.id!=="sweep"||r.mode==="melee")})).filter(r=>r.maneuvers.length);
 }
-export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,ally,pushMeters}={},refs=[],dynamic){
+export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,ally,pushMeters,secondTarget,secondDistance,secondFromFirst,secondOutcome,secondAC,originalTotal}={},refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),hit=battleHitOptions(a,catalog,refs).find(r=>r.index===Number(index)),maneuver=hit?.maneuvers.find(r=>r.id===id);
  if(!info||!maneuver||index===""||index===null||index===undefined)throw Error("Registra prima un colpo idoneo e scegli una manovra conosciuta non ancora utilizzata per quell’attacco.");
- const count=hit.outcome==="critical"?2:1,damage=sumDice(dice,count,info.die);
+ const count=id==="sweep"?1:hit.outcome==="critical"?2:1,rolledDamage=sumDice(dice,count,info.die),damage=id==="sweep"?0:rolledDamage;
  if(maneuver.size&&!sizes.includes(size))throw Error("Indica la taglia del bersaglio.");
  const canAffect=!maneuver.size||sizes.indexOf(size)<=3;
  let dc=null,failed=false,outcome="";
@@ -85,7 +85,22 @@ export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,a
  if(id==="push"&&failed){const meters=pushMeters===""||pushMeters==null?4.5:Number(pushMeters);if(!Number.isFinite(meters)||meters<0||meters>4.5)throw Error("La spinta può essere al massimo di 4,5 m.");outcome="Spinto di "+meters+" m";}
  if(id==="distract")outcome="Il prossimo attacco di un’altra creatura contro il bersaglio ha vantaggio prima del tuo prossimo turno";
  if(id==="maneuver"&&String(ally??"").trim()){const name=String(ally).trim();if(name.length>100)throw Error("Nome dell’alleato troppo lungo.");outcome=name+" può usare la sua reazione per muoversi fino a metà velocità senza provocare opportunità dal bersaglio";}
- const row={id,name:maneuver.name,dice:dice.map(Number),damage,die:info.die,...(dc!==null?{dc,save,saveAbility:maneuver.save}:{}),...(outcome?{outcome}:{}),...(maneuver.size&&!canAffect?{outcome:"Taglia troppo grande per l’effetto, danni aggiuntivi applicati"}:{})};
+ let swept=null;
+ if(id==="sweep"){
+  const name=String(secondTarget??"").trim(),distanceOk=(v,max)=>v!==undefined&&v!==null&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=max;
+  if(!name||name.length>100||!distanceOk(secondDistance,hit.weaponReach??1.5)||!distanceOk(secondFromFirst,1.5))throw Error("Il secondo bersaglio deve essere entro la portata dell’attacco e 1,5 m dal bersaglio originale.");
+  let strikes;
+  if(secondAC!==undefined&&secondAC!==null&&String(secondAC).trim()!==""){
+   const attackTotal=originalTotal!==undefined&&String(originalTotal).trim()!==""?Number(originalTotal):hit.attackTotal;
+   if(!integer(secondAC,1,99)||!integer(attackTotal,-20,99))throw Error("Indica la CA e il totale dello stesso tiro per colpire.");
+   strikes=hit.naturalRoll===20||attackTotal>=Number(secondAC);
+  }else{
+   if(!["hit","miss"].includes(secondOutcome))throw Error("Registra l’esito dello stesso tiro sul secondo bersaglio comunicato dal Master.");
+   strikes=secondOutcome==="hit";
+  }
+  swept={target:name,damage:strikes?rolledDamage:0,hit:strikes,type:hit.weaponDamageType??""};
+ }
+ const row={id,name:maneuver.name,dice:dice.map(Number),damage,die:info.die,...(swept?{secondary:swept,outcome:swept.target+": "+(swept.hit?swept.damage+" danni "+swept.type:"non colpito")}:{}),...(dc!==null?{dc,save,saveAbility:maneuver.save}:{}),...(outcome?{outcome}:{}),...(maneuver.size&&!canAffect?{outcome:"Taglia troppo grande per l’effetto, danni aggiuntivi applicati"}:{})};
  return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,maneuver:row}:r)}};
 }
 export function rallyAvailable(a,catalog,refs=[]){
@@ -134,4 +149,11 @@ export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,re
  const die=chosen==="feint"?pendingBattleFeint(a,{channel,reactionOutside}).die:info.die;
  const count=chosen==="precision"?1:outcome==="miss"?0:outcome==="critical"?2:1,amount=sumDice(dice??[],count,die);
  return {row:{id:chosen,name:byId(chosen).name,die,dice:(dice??[]).map(Number),damage:chosen==="precision"?0:amount,attackBonus:chosen==="precision"?amount:0,...(chosen==="lunging"?{reachBonus:1.5}:{})},feature:chosen==="feint"?null:info.feature};
+}
+
+export function battleCommanderEffect(a,catalog,{ally,outcome,dice}={},refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),name=String(ally??"").trim();
+ if(!info||!battleManeuverAvailable(a,catalog,"command",refs)||actionBlock(a,"bonus")||!name||name.length>100||!["miss","hit","critical","declined"].includes(outcome))throw Error("Colpo del Comandante richiede una manovra conosciuta, un’azione bonus, un dado e un alleato che possa vederti o sentirti.");
+ const count=outcome==="critical"?2:outcome==="hit"?1:0,damage=sumDice(dice??[],count,info.die);
+ return {feature:info.feature,row:{id:"command",name:byId("command").name,die:info.die,dice:(dice??[]).map(Number),damage:0,ally:name,allyOutcome:outcome,allyDamage:damage,outcome:name+": "+(outcome==="declined"?"non usa la reazione":outcome==="miss"?"attacco mancato":damage+" danni aggiuntivi")}};
 }

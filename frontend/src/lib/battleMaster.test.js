@@ -2,7 +2,7 @@ import {resolveDamageEvent,damageReactionOptions,canResolveDamage} from "./advan
 import {combatFeatReactionOptions} from "./combatFeats";
 import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint} from "./battleMaster";
 import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
-import {recordClassAttack,attackLedger} from "./combatActions";
+import {recordClassAttack,attackLedger,recordBattleCommand,battleCommandAvailable,attackRemaining} from "./combatActions";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
 const source={edition:"2014",title:"Manuale del Giocatore",page:73};
 const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]}],subclasses:[{name:"Maestro di Battaglia",parent:"Guerriero",source,progression:[{level:3,label:"Superiorità in Combattimento"}]}],weapons:[{id:"stocco",name:"Stocco",source,category:"guerra_mischia",finesse:true,damageDice:"1d8",damageType:"perforante"}]};
@@ -123,4 +123,31 @@ test("Lunging Attack adds melee reach during the actor's turn and costs one die 
  expect(attackLedger(miss)[0].maneuver.damage).toBe(0);
  expect(battleMasterInfo(miss,catalog).pool.available).toBe(3);
  expect(()=>recordClassAttack(c,classContext(c),catalog,{...input,channel:"reaction",reactionOutside:true})).toThrow(/tuo turno/);
+});
+
+test("Sweeping Attack damages only a second creature in reach and within 1.5 m of the first, using the same attack roll",()=>{
+ const c=strike(learn(a,"sweep"),"critical");
+ const event={index:0,id:"sweep",dice:[6],secondTarget:"Goblin B",secondDistance:1.5,secondFromFirst:1.5,secondAC:13,originalTotal:17};
+ const p=applyBattleHit(c,catalog,event);
+ expect(attackLedger(merge(c,p))[0].maneuver).toMatchObject({damage:0,secondary:{target:"Goblin B",damage:6,hit:true,type:"perforante"}});
+ expect(attackLedger(merge(c,applyBattleHit(c,catalog,{...event,secondAC:20})))[0].maneuver.secondary.damage).toBe(0);
+ expect(()=>applyBattleHit(c,catalog,{...event,secondDistance:3})).toThrow(/portata/);
+ expect(()=>applyBattleHit(c,catalog,{...event,secondFromFirst:3})).toThrow(/portata/);
+ expect(()=>applyBattleHit(c,catalog,{...event,dice:[6,5]})).toThrow(/dadi/);
+});
+test("Commander's Strike trades exactly one attack and the bonus action for an ally's reaction and superiority damage",()=>{
+ let c=learn(a,"command");
+ expect(battleCommandAvailable(c,classContext(c),catalog)).toBe(true);
+ expect(()=>recordBattleCommand(c,classContext(c),catalog,{ally:"Lia",outcome:"hit",dice:[9]})).toThrow();
+ c=merge(c,recordBattleCommand(c,classContext(c),catalog,{ally:"Lia",outcome:"critical",dice:[3,7]}));
+ expect(c.turno_gioco).toMatchObject({action:true,bonus:true,attackAction:true,attackActions:1});
+ expect(attackRemaining(c,classContext(c),catalog)).toBe(1);
+ expect(attackLedger(c)[0]).toMatchObject({foregone:true,maneuver:{id:"command",ally:"Lia",allyDamage:10,damage:0}});
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(3);
+ expect(battleCommandAvailable(c,classContext(c),catalog)).toBe(false);
+ c=strike(c);
+ expect(attackRemaining(c,classContext(c),catalog)).toBe(0);
+ const first=strike(learn(a,"command")),after=merge(first,recordBattleCommand(first,classContext(first),catalog,{ally:"Lia",outcome:"declined",dice:[]}));
+ expect(attackRemaining(after,classContext(after),catalog)).toBe(0);
+ expect(after.turno_gioco.attacks[1].foregone).toBe(true);
 });
