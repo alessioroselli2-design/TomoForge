@@ -24,7 +24,13 @@ test("local sandbox uses real session, switches profiles, resets and never write
   expect(select.options.length).toBe(13);
   const oldHP=node.querySelector('[data-testid="play-hp"]').textContent;
   await click('[data-testid="play-damage"]');
+  // The damage dialog must not bypass the class rules; only the resolved
+  // event changes hit points.
+  expect(node.querySelector('[data-testid="play-hp"]').textContent).toBe(oldHP);
+  expect(node.querySelector('[data-testid="damage-rules-panel"]')).toBeTruthy();
+  await click('[data-testid="apply-resolved-damage"]');
   expect(node.querySelector('[data-testid="play-hp"]').textContent).not.toBe(oldHP);
+  expect(node.querySelector('[data-testid="damage-rules-panel"]')).toBeNull();
   await act(async()=>[...node.querySelectorAll("button")].find(b=>b.textContent.includes("RIPRISTINA LA PROVA")).click());
   expect(node.querySelector('[data-testid="play-hp"]').textContent).toBe(oldHP);
   await act(async()=>{select.value="Paladino";select.dispatchEvent(new Event("change",{bubbles:true}));});
