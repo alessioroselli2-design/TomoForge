@@ -1,3 +1,4 @@
+import {rangerTerrains,rangerAwarenessRange} from "@/lib/rangerExploration";
 import BattleMasterPanel from "@/components/BattleMasterPanel";
 import {stillnessConditions} from "@/lib/classExtensions";
 import TinkeringPanel from "@/components/TinkeringPanel";
@@ -68,6 +69,8 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
     {f.mode==="hunter-mark"&&<label className="block text-sm text-gold">Bersaglio<input className={field} maxLength={100} value={form.name??""} onChange={e=>set("name",e.target.value)}/></label>}
     {f.mode==="smite"&&smites.length>1&&<label className="block text-sm text-gold">Colpo<select className={field} value={form.attack??smiteDefault()} onChange={e=>set("attack",e.target.value)}>{smites.map(r=><option key={r.index} value={r.index}>{r.weapon} · {r.outcome==="critical"?"Critico":"Colpito"}</option>)}</select></label>}
     {["smite","awareness"].includes(f.mode)&&selector}
+    {f.mode==="awareness"&&<><label className="block text-sm text-gold">Terreno attuale<select className={field} value={form.terrain??""} onChange={e=>set("terrain",e.target.value)}><option value="">Altro / non noto</option>{rangerTerrains.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><p className="text-xs text-gold">Portata: {rangerAwarenessRange(attrs,form.terrain,refs)===1?"1 miglio":"6 miglia"}. Il Master comunica la presenza delle creature, non numero o posizione.</p></>}
+
     {attackNeeded&&<p className="text-xs text-amber-200">Registra prima l’azione Attacco nel turno.</p>}
     {f.mode==="sorcery"&&<><select aria-label="Conversione" className={field} value={form.direction??"slot"} onChange={e=>set("direction",e.target.value)}><option value="slot">Punti → slot</option><option value="points">Slot → punti</option></select>{(form.direction??"slot")==="points"?selector:<select aria-label="Livello dello slot da creare" className={field} value={form.level??"1"} onChange={e=>set("level",e.target.value)}>{[2,3,5,6,7].map((n,i)=><option key={i} value={i+1}>Livello {i+1} · {n} punti</option>)}</select>}</>}
     {f.mode==="eldritch-master"&&<label className="block text-sm text-gold">Secondi effettivi di supplica<input type="number" inputMode="numeric" min="60" max="86400" className={field} value={form.seconds??""} onChange={e=>set("seconds",e.target.value)}/></label>}

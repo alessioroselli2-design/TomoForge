@@ -358,6 +358,13 @@ describe("card export renderers", () => {
     expect(written(pages[0])).not.toContain(" 99 ");
   });
 
+  it("prints Ranger choices on a multiclass character sheet",async()=>{
+    const card={type:"character",name:"Esploratore",attributes:{classe:"Ladro",livello:5,regolamento:"2014",livelli_classi:[{classe:"Ladro",livello:2},{classe:"Ranger",livello:3}], ranger_esplorazione_gioco:{enemies:[{type:"undead",races:[],language:""}],terrains:["forest"]}}};
+    const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card);
+    expect(written(pages[0])).toContain("Nemico prescelto: Non morti");
+    expect(written(pages[0])).toContain("Esploratore nato: Foresta");
+  });
+
   it("keeps all thirteen class levels on the character sheet and its overflow pages", async () => {
     const names = ["Ladro", "Guerriero", "Barbaro", "Bardo", "Chierico", "Druido", "Monaco", "Paladino", "Ranger", "Stregone", "Warlock", "Mago", "Artefice"];
     const rows = names.map(classe => ({classe, livello: 1}));

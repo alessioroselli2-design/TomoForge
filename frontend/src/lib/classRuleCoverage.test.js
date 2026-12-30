@@ -17,3 +17,10 @@ test("Robusto has verified total-level HP progression, while partial feats remai
  expect(r.feats.map(v=>v.status)).toEqual(["linked","partial","partial","partial"]);
  expect(r.complete).toBe(false);
 });
+
+
+test("ranger exploration is partial rather than missing or falsely complete",()=>{
+ const result=auditRuleCoverage2014({edition:"2014",classes:[{name:"Ranger",source,progression:[{level:1,label:"Nemico Prescelto; Esploratore Nato",source}]}]});
+ expect(result.profiles[0].issues.map(r=>r.status)).toEqual(["partial","partial"]);
+ expect(result.complete).toBe(false);
+});

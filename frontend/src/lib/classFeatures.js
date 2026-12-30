@@ -1,3 +1,4 @@
+import {rangerAwarenessRange} from "./rangerExploration";
 import {isTomeCantrip,warlockPact} from "./warlockPacts";
 import {isMagicalSecret} from "./magicalSecrets";
 // Local, deterministic 5e class mechanics. No generated cards or network calls.
@@ -412,7 +413,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(!slot)throw Error("Scegli uno slot disponibile.");
   if(mode==="smite")Object.assign(patch,smitePatch(a,input.attack??eligibleSmite(a)[0]?.index));
   Object.assign(patch,alterSlot(a,slot.i,1));
-  if(mode==="awareness")next.active={...s.active,awareness:{name:f.label,rounds:slot.level*10}};
+  if(mode==="awareness"){const miles=rangerAwarenessRange(a,input.terrain,refs);next.active={...s.active,awareness:{name:f.label+" · "+miles+(miles===1?" miglio":" miglia"),rounds:slot.level*10}};}
  }else if(mode==="sorcery"){
   if(input.direction==="points"){
    const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total);

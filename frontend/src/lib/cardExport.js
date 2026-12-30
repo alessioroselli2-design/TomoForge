@@ -1,3 +1,4 @@
+import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
 import { multiclassContexts,mixedCasterValues } from "@/lib/classFeatures";
 import { buildFrontBlueprint } from "@/lib/cardFrontBlueprint";
@@ -815,7 +816,7 @@ const createCharacterSheetCanvas = async (card) => {
   const listSections = [
     {
       label: "Privilegi",
-      value: attrs.privilegi?.length ? attrs.privilegi : attrs.abilita_sottoclasse,
+      value: [...sheetListItems(attrs.privilegi?.length ? attrs.privilegi : attrs.abilita_sottoclasse), ...rangerExplorationEntries(attrs,card.source_refs)],
       x: 48,
       y: 586,
       width: 338,
