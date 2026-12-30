@@ -38,15 +38,16 @@ test("unlisted spells must be added once; exceptional casts remain separate",()=
  expect(knownSpell({incantesimi:[{reference_id:"ref"}]},{name:"Altro",reference_ids:["ref"]})).toBe(true);
  expect(knownSpell({incantesimi:[{nome:"Nuovo",preparato:false}]},spell("Nuovo"))).toBe(false);
 });
-test("concentration blocks another concentration even after advancing; an explicit end is required",()=>{
+test("a successful concentration spell replaces the previous concentration without ending unrelated effects",()=>{
  const first=activateSpell(attrs,spell(),options);
  const condition=addCondition({...attrs,...first},{id:"condition",name:"Prono",mode:"manual",note:""});
  let current={...attrs,...first,...condition};
  current={...current,...nextRound(current)};
- expect(()=>activateSpell(current,spell("Scudo","1"),{...options,id:"two",slot:"1"})).toThrow(/Concentrazione già occupata/);
- const ended={...current,...endEffect(current,"one")};
- const next=activateSpell(ended,spell("Scudo","1"),{...options,id:"two",slot:"1"});
+ const next=activateSpell(current,spell("Scudo","1"),{...options,id:"two",slot:"1"});
  expect(next.effetti_attivi.map(e=>e.id)).toEqual(["condition","two"]);
+ expect(next.effetti_attivi.filter(e=>e.concentration)).toHaveLength(1);
+ expect(()=>activateSpell(current,spell("Scudo","1"),{...options,id:"invalid",slot:"3"})).toThrow(/slot disponibile/);
+ expect(current.effetti_attivi.find(r=>r.id==="one")).toBeTruthy();
  const ordinary=activateSpell(current,spell("Scudo","1",{durata:"Istantanea",concentrazione:"No"}),{...options,id:"ordinary",slot:"1"});
  expect(ordinary).not.toHaveProperty("effetti_attivi");
  expect(current.effetti_attivi.find(r=>r.id==="one").concentration).toBe(true);

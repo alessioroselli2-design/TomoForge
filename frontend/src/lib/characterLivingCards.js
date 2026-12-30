@@ -187,8 +187,6 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
  try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,card,time,rules,level,{...options,slotLevel:options.slot==='free'?level:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
- const active=rows.find(r=>r.concentration);
- if(rules.concentration&&active)return "Concentrazione già occupata da "+active.name+". Terminala prima di lanciare questo incantesimo.";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
 
 }
@@ -279,7 +277,8 @@ export function activateSpell(attrs,card,options={}){
  }else if(options.chaliceTarget)throw Error("Registra prima la guarigione dell’incantesimo.");
  if(rules.mode!=="instant"){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
-  patch.effetti_attivi=appendEffect(rows,row);
+  // The new concentration replaces the previous one only after the cast is valid.
+  patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
  }
  return patch;
 }
