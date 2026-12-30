@@ -371,11 +371,144 @@ async def rule_sources_for_card(user_id: str, reference_ids: list[str], spell_id
     ]
 
 
+async def _multiclass_manual_completion(card, user_id, *, db=None):
+    """Use each chosen 2014 class's actual level and vetted source. Do not copy
+    every subclass heading or secondary starting proficiencies into the sheet."""
+    from services.library import private_reference_records
+    from reference_library import normalize_reference_name
+    from services.character_rules import (multiclass_manual_contexts, canonical_multiclass_name,
+        multiclass_lookup_names, integer, feature_parent, CLASS_KEYS, SUBCLASS_KEYS)
+    from class_play_catalog import _source, _progression
+
+    attributes = card.get("attributes") or {}
+    try:
+        contexts = multiclass_manual_contexts(attributes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    race_names = {normalize_reference_name(str(attributes.get(k) or "")) for k in ("razza", "sottorazza")}
+    race_names.discard("")
+    names = set(race_names)
+    for context in contexts:
+        names.update(multiclass_lookup_names(context["class"]))
+        if context["subclass"]:
+            names.add(context["subclass"])
+    available = await private_reference_records(user_id, db=db, reference_types={"class", "subclass", "race", "subrace"}, normalized_names=names)
+    verified = [r for r in available if reference_is_trusted(r)]
+    context_sources = []
+    for context in contexts:
+        classes = [r for r in verified if r.get("reference_type") == "class" and canonical_multiclass_name(r.get("name")) == context["class"] and _source(r, "2014")]
+        subs = [r for r in verified if context["subclass"] and r.get("reference_type") == "subclass" and normalize_reference_name(str(r.get("name") or "")) == context["subclass"] and canonical_multiclass_name(feature_parent(r, CLASS_KEYS)) == context["class"] and _source(r, "2014")]
+        context_sources.append((context, classes, subs))
+    completed = copy.deepcopy(attributes)
+    field_sources = {}
+    source_ids = []
+    def add_source(record):
+        if record["id"] not in source_ids:
+            source_ids.append(record["id"])
+    def fill(field, value, record):
+        if _is_empty_card_value(completed.get(field)) and not _is_empty_card_value(value):
+            completed[field] = copy.deepcopy(value)
+            if record:
+                field_sources[field] = reference_rule_source(record)
+    primary, first_classes, first_subs = context_sources[0]
+    if first_classes:
+        saves = [(r.get("attributes") or {}).get("tiri_salvezza") for r in first_classes]
+        if saves and all(v == saves[0] for v in saves):
+            fill("tiri_salvezza", saves[0], first_classes[0])
+    if all(classes for _, classes, _ in context_sources):
+        fill("dadi_vita", " + ".join(f"{ctx['level']}d{ctx['die']}" for ctx in contexts), first_classes[0])
+        fill("bonus_competenza", f"+{2 + (sum(ctx['level'] for ctx in contexts) - 1) // 4}", first_classes[0])
+    for record in verified:
+        if record.get("reference_type") in ("race", "subrace") and normalize_reference_name(str(record.get("name") or "")) in race_names:
+            add_source(record)
+            for field, value in character_default_fields(record):
+                fill(field, value, record)
+    if first_subs:
+        record = first_subs[0]
+        summary = str(record.get("description") or "").strip()
+        fill("descrizione_sottoclasse", {"nome": record["name"], "testo": summary, "source_id": record["id"]} if summary else None, record)
+    original = completed.get("abilita_sottoclasse")
+    entries = copy.deepcopy(original) if isinstance(original, list) else ([original] if original else [])
+    existing_ids = {entry.get("reference_id") for entry in entries if isinstance(entry, dict) and not entry.get("source_feature_key")}
+    existing_progression = {(entry.get("reference_id"), entry.get("source_feature_key")) for entry in entries if isinstance(entry, dict) and entry.get("source_feature_key")}
+    manual_names = {normalize_reference_name(str((entry.get("nome") or entry.get("name") or "") if isinstance(entry, dict) else entry)) for entry in entries if not isinstance(entry, dict) or not entry.get("reference_id")}
+    first_feature_source = None
+    for context, classes, subs in context_sources:
+        for record in [*classes, *subs]:
+            add_source(record)
+        candidates = {}
+        for subclass in subs:
+            for feature in await private_reference_records(user_id, db=db, reference_types={"class_feature"}, parent_subclass=subclass["name"]):
+                candidates[feature["id"]] = feature
+            for key in SUBCLASS_KEYS:
+                for feature in await private_reference_records(user_id, db=db, reference_types={"class_feature"}, attribute_equals=(key, subclass["name"])):
+                    candidates[feature["id"]] = feature
+        matching = []
+        for feature in candidates.values():
+            attrs = feature.get("attributes") or {}
+            required = integer(attrs.get("livello") or feature.get("level"))
+            if (reference_is_trusted(feature) and _source(feature, "2014") and required and required <= context["level"]
+                    and canonical_multiclass_name(feature_parent(feature, CLASS_KEYS)) == context["class"]
+                    and feature_parent(feature, SUBCLASS_KEYS) == context["subclass"]):
+                matching.append((required, feature))
+        # Avoid duplicate copies of a named feature in the same subclass, but
+        # distinguish two characters' different subclass grants with a shared name.
+        seen_names = set()
+        for required, feature in sorted(matching, key=lambda row: (row[0], row[1]["name"], row[1]["id"])):
+            name = normalize_reference_name(feature["name"])
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            add_source(feature)
+            if any((subclass["id"], f"progressione:{required}") in existing_progression for subclass in subs):
+                continue  # Keep a previously imported complete tier instead of duplicating it.
+            if feature["id"] in existing_ids or any(n == name or n.startswith(name + " ") for n in manual_names):
+                continue
+            attrs = feature.get("attributes") or {}
+            benefits = attrs.get("benefici")
+            description = "\n".join(benefits) if isinstance(benefits, list) and all(isinstance(item, str) for item in benefits) else feature.get("description") or ""
+            entries.append({"reference_id": feature["id"], "nome": feature["name"], "descrizione": description, "livello": required,
+                            "classe": context["class"], "sottoclasse": context["subclass"], "source_refs": copy.deepcopy(feature.get("source_refs") or [])})
+            existing_ids.add(feature["id"])
+            first_feature_source = first_feature_source or feature
+        # When a trusted subclass supplies a structured tier but no separately
+        # verified feature record for that tier, show its tier as a sourced
+        # reference. Do not copy future levels or invent missing mechanics.
+        linked_levels = {required for required, _ in matching}
+        tiers = {}
+        for subclass in subs:
+            for row in _progression(subclass.get("attributes") or {}):
+                level = row["level"]
+                if level <= context["level"] and level not in linked_levels:
+                    tiers.setdefault(level, []).append((subclass, row["label"]))
+        for level, values in sorted(tiers.items()):
+            record, label = values[0]
+            if any(other_label != label for _, other_label in values):
+                continue  # Conflicting reviewed tables require a source check.
+            key = f"progressione:{level}"
+            if (record["id"], key) in existing_progression:
+                continue
+            entries.append({"reference_id": record["id"], "source_feature_key": key,
+                            "nome": f"{record['name']} · livello {level}", "descrizione": label, "livello": level,
+                            "classe": context["class"], "sottoclasse": context["subclass"], "source_refs": copy.deepcopy(record.get("source_refs") or [])})
+            existing_progression.add((record["id"], key))
+            first_feature_source = first_feature_source or record
+    if entries != original and entries:
+        completed["abilita_sottoclasse"] = entries
+        if first_feature_source:
+            field_sources["abilita_sottoclasse"] = reference_rule_source(first_feature_source)
+    changes = [{"field": field, "before": copy.deepcopy(attributes.get(field)), "after": copy.deepcopy(value), "rule_source": field_sources.get(field)}
+               for field, value in completed.items() if value != attributes.get(field)]
+    return completed, changes, source_ids
+
+
 async def manual_completion_preview_for_card(card: dict, user_id: str, *, db=None) -> tuple[dict, list[dict], list[str]]:
     """Resolve exact, trusted manual records from the saved character identity."""
     from services.library import private_reference_records
     from reference_library import normalize_reference_name
     attributes = card.get("attributes") or {}
+    if any(attributes.get(key) for key in ("multiclasse", "multiclass", "classi_multiple", "livelli_classi")):
+        return await _multiclass_manual_completion(card, user_id, db=db)
     lookups = (
         (attributes.get("classe"), {"class"}),
         (attributes.get("sottoclasse"), {"subclass"}),

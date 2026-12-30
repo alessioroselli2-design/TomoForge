@@ -5054,3 +5054,73 @@ def test_pending_generic_native_fragment_requires_review_even_without_ocr_flags(
     assert reference_review_state(fragment) == "review"
     assert not reference_is_trusted(fragment)
     assert reference_is_trusted({**fragment, "review_status": "verified"})
+
+
+def test_manual_completion_uses_each_multiclass_level_not_the_total_or_only_the_first_class():
+    from services.cards import manual_completion_preview_for_card
+
+    def record(name, kind, attrs, **extra):
+        return make_reference(name, reference_type=kind, attributes=attrs, review_status="verified",
+                              source_refs=[{"ruleset": "2014", "source_status": "active", "page": 42}], **extra)
+
+    rogue = record("Ladro", "class", {"dado_vita": "d8", "tiri_salvezza": "Destrezza, Intelligenza"})
+    fighter = record("Guerriero", "class", {"dado_vita": "d10", "tiri_salvezza": "Forza, Costituzione"})
+    thief = record("Furfante", "subclass", {"classe": "Ladro", "privilegi": ["Privilegio futuro non ancora consentito"]})
+    champion = record("Campione", "subclass", {"classe": "Guerriero"})
+    fast_hands = record("Mani veloci", "class_feature", {"classe": "Ladro", "sottoclasse": "Furfante", "livello": 3})
+    future = record("Furtività suprema", "class_feature", {"classe": "Ladro", "sottoclasse": "Furfante", "livello": 9})
+    critical = record("Critico migliorato", "class_feature", {"classe": "Guerriero", "sottoclasse": "Campione", "livello": 3})
+    future_fighter = record("Atleta straordinario", "class_feature", {"classe": "Guerriero", "sottoclasse": "Campione", "livello": 7})
+    top_level = record("Solo dati superiori", "class_feature", {}, parent_class="Guerriero", parent_subclass="Campione", level="3")
+    foreign = {**record("Regola 2024", "class_feature", {"classe": "Guerriero", "sottoclasse": "Campione", "livello": 3}),
+               "source_refs": [{"ruleset": "2024", "source_status": "active", "page": 42}]}
+    references = server.MemoryCollection()
+    references.rows.extend([rogue, fighter, thief, champion, fast_hands, future, critical, future_fighter, top_level, foreign])
+    db = SimpleNamespace(private_reference_records=references)
+    attributes = {"classe": "Ladro", "sottoclasse": "Furfante", "livello": 10, "regolamento": "2014",
+                  "livelli_classi": [{"classe": "Ladro", "livello": 3, "sottoclasse": "Furfante"},
+                                      {"classe": "Guerriero", "livello": 7, "sottoclasse": "Campione"}],
+                  "pf_attuali": "11", "punti_ferita": "35", "slot_incantesimi": [{"livello": 1, "totale": 3, "usati": 2}],
+                  "abilita_sottoclasse": ["Nota personale"]}
+    completed, changes, sources = asyncio.run(manual_completion_preview_for_card({"attributes": attributes}, "owner-1", db=db))
+    assert completed["dadi_vita"] == "3d8 + 7d10"
+    assert completed["bonus_competenza"] == "+4"
+    assert completed["tiri_salvezza"] == "Destrezza, Intelligenza"
+    assert completed["pf_attuali"] == "11" and completed["punti_ferita"] == "35"
+    assert completed["slot_incantesimi"] == attributes["slot_incantesimi"]
+    assert completed["abilita_sottoclasse"][0] == "Nota personale"
+    names = {row["nome"] for row in completed["abilita_sottoclasse"][1:]}
+    assert names == {"Mani veloci", "Critico migliorato", "Atleta straordinario", "Solo dati superiori"}
+    assert future["id"] not in sources and foreign["id"] not in sources
+    assert {thief["id"], champion["id"], rogue["id"], fighter["id"]}.issubset(sources)
+    assert attributes["abilita_sottoclasse"] == ["Nota personale"]
+    again, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": completed}, "owner-1", db=db))
+    assert again == completed
+    assert any(change["field"] == "abilita_sottoclasse" for change in changes)
+    invalid = {**attributes, "livello": 11}
+    with pytest.raises(server.HTTPException) as exc:
+        asyncio.run(manual_completion_preview_for_card({"attributes": invalid}, "owner-1", db=db))
+    assert exc.value.status_code == 400
+
+
+def test_multiclass_manual_completion_can_use_a_verified_subclass_tier_when_feature_record_is_missing():
+    from services.cards import manual_completion_preview_for_card
+
+    source = [{"ruleset": "2014", "source_status": "active", "page": 72}]
+    def record(name, kind, attrs):
+        return make_reference(name, reference_type=kind, attributes=attrs, review_status="verified", source_refs=source)
+
+    references = server.MemoryCollection()
+    references.rows.extend([record("Ladro", "class", {}), record("Guerriero", "class", {}),
+        record("Campione", "subclass", {"classe_genitore": "Guerriero", "riepilogo_privilegi_per_livello": {"3": ["Critico verificato"], "7": ["Privilegio futuro"]}})])
+    attrs = {"classe": "Ladro", "livello": 6, "regolamento": "2014",
+             "livelli_classi": [{"classe": "Ladro", "livello": 3}, {"classe": "Guerriero", "livello": 3, "sottoclasse": "Campione"}]}
+    db = SimpleNamespace(private_reference_records=references)
+    completed, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": attrs}, "owner-1", db=db))
+    assert len(completed["abilita_sottoclasse"]) == 1
+    actual = completed["abilita_sottoclasse"][0]
+    assert actual["livello"] == 3 and actual["descrizione"] == "Critico verificato"
+    assert actual["source_feature_key"] == "progressione:3"
+    references.rows.append(record("Critico migliorato", "class_feature", {"classe": "Guerriero", "sottoclasse": "Campione", "livello": 3}))
+    again, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": completed}, "owner-1", db=db))
+    assert again == completed
