@@ -1,3 +1,4 @@
+import {talismanWearer} from "./warlockPacts";
 import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
 import {readStarryState,normalizeRuleName as norm} from "./transformationState";
@@ -64,8 +65,8 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
 }
 export function checkFeatureOptions(a,kind,refs=[]){
  if(classIncapacitated(a))return [];
- const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save");
- const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:0,needsFailure:f.id!=="dark-luck"}));
+ const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save"||f.id==="talisman"&&["ability","skill"].includes(kind)&&talismanWearer(a,refs)==="self");
+ const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:f.id==="talisman"?4:0,needsFailure:f.id!=="dark-luck"}));
  const ki=classFeatures(a,refs).find(f=>f.id==="ki");
  if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
  return result;

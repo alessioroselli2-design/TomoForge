@@ -1,4 +1,4 @@
-import {gameClassContexts,classState} from "./classFeatures";
+import {gameClassContexts,classState,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {knownInvocations} from "./warlockInvocations";
 const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
@@ -65,4 +65,21 @@ export function learnTomeRitual(a,card,options={}){
 export function pactRitualAvailable(a,card,options={}){
  if(!card||!ritualReference(card,options.catalog))return false;
  return warlockPact(a,options.sourceRefs)==="chain"&&key(card.name)==="trova famiglio"&&levelOf(card)===1||Boolean(tomeRitualPlan(a,card,options)?.already);
+}
+
+export function talismanWearer(a,refs=[]){
+ if(warlockPact(a,refs)!=="talisman")return null;
+ const stored=classState(a).items["warlock-talisman-wearer"]??[];
+ if(stored.length>1||stored.some(k=>!["self","other","away"].includes(k)))throw Error("Portatore del talismano non riconosciuto.");
+ return stored[0]??"self";
+}
+export function setTalismanWearer(a,wearer,refs=[]){
+ if(!talismanWearer(a,refs)||!["self","other","away"].includes(wearer))throw Error("Talismano non disponibile.");
+ const s=classState(a);return {privilegi_classe_gioco:{...s,items:{...s.items,"warlock-talisman-wearer":[wearer]}}};
+}
+export function useExternalTalisman(a,{total,dc,die}={},refs=[]){
+ const f=classFeatures(a,refs).find(r=>r.id==="talisman"),n=Number(total),target=Number(dc),d=Number(die);
+ if(talismanWearer(a,refs)!=="other"||!f||featurePool(a,f).available<1)throw Error("Talismano non disponibile per un altro portatore.");
+ if(total==null||dc==null||die==null||total===""||dc===""||die===""||!Number.isInteger(n)||!Number.isInteger(target)||target<1||target>99||n>=target||!Number.isInteger(d)||d<1||d>4)throw Error("Registra una prova fallita e il d4 reale.");
+ return {patch:adjustClassPool(a,f,1),total:n+d,success:n+d>=target};
 }

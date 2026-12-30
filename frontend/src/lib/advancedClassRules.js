@@ -22,7 +22,7 @@ export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
 export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
  if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
- return [...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(kind==="melee-hit"&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
+ return [...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
 }
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
@@ -33,7 +33,7 @@ export function canResolveDamage(a,refs=[],dynamic){
 }
 export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false}={},refs=[],dynamic,catalog){
  const raw=gameNumber(amount);
- if(raw===null||!["other","visible-hit","melee-hit","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ if(raw===null||!["other","visible-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
  let damage=raw;const effects=[];let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
  // replaces the ordinary half-on-success rule, rather than halving twice.

@@ -1,4 +1,4 @@
-import {isTomeCantrip} from "./warlockPacts";
+import {isTomeCantrip,warlockPact} from "./warlockPacts";
 import {isMagicalSecret} from "./magicalSecrets";
 // Local, deterministic 5e class mechanics. No generated cards or network calls.
 // Only features with an implemented ruleset are automated; unknown or mixed
@@ -202,7 +202,7 @@ function featuresFor(a,c){
   feature("cunning","Azione Scaltra",2,"Scatto, Disimpegno o Nascondersi come azione bonus.",{action:"bonus",mode:"choice",choices:["Scatto","Disimpegno","Nascondersi"]})
  ];break;
  case "sorcerer":rows=[resource("sorcery","Punti Stregoneria",2,l,"lungo","Converti slot in punti o punti in slot. La Metamagia dipende dalle opzioni conosciute.",{action:old?"bonus":undefined,mode:"sorcery",aliases:["sorcery points","punti stregoneria"]})];break;
- case "warlock":rows=[feature("pact","Magia del Patto",1,"Gli slot del patto si recuperano con un riposo breve o lungo.",{mode:"pact"}),...[6,7,8,9].map(n=>resource("arcanum-"+n,"Arcanum Mistico — livello "+n,2*n-1,1,"lungo","Scegli il tuo incantesimo Arcanum conosciuto nel grimorio. Il lancio usa questo privilegio invece di uno slot.",{mode:"arcanum",spellLevel:n}))];break;
+ case "warlock":rows=[feature("pact","Magia del Patto",1,"Gli slot del patto si recuperano con un riposo breve o lungo.",{mode:"pact"}),...(old&&l>=3&&warlockPact(a)==="talisman"?[resource("talisman","Patto del Talismano",3,2+Math.floor((Number(a.livello)-1)/4),"lungo","Un d4 a una prova fallita del portatore; riserva condivisa.",{mode:"check-event"})]:[]),...[6,7,8,9].map(n=>resource("arcanum-"+n,"Arcanum Mistico — livello "+n,2*n-1,1,"lungo","Scegli il tuo incantesimo Arcanum conosciuto nel grimorio. Il lancio usa questo privilegio invece di uno slot.",{mode:"arcanum",spellLevel:n}))];break;
  case "wizard":rows=[resource("arcane","Recupero Arcano",1,1,"lungo","Dopo un riposo breve, recupera slot per un totale di "+Math.ceil(l/2)+" livelli, nessuno superiore al 5°.",{mode:"arcane",aliases:["arcane recovery"]})];break;
  case "artificer":if(old)rows=[
   feature("tinker","Magia Minore",1,"Registra gli oggetti dotati di un piccolo effetto magico. Massimo "+(modifier(a,"int")??"—")+".",{action:"action",mode:"items",limit:modifier(a,"int")}),

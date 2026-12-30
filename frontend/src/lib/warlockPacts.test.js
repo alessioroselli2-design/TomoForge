@@ -1,6 +1,6 @@
-import {warlockPact,chooseWarlockPact,tomeCantrips,learnTomeCantrip,tomeRitualPlan,learnTomeRitual,pactRitualAvailable} from "./warlockPacts";
+import {warlockPact,chooseWarlockPact,tomeCantrips,learnTomeCantrip,tomeRitualPlan,learnTomeRitual,pactRitualAvailable,talismanWearer,setTalismanWearer,useExternalTalisman} from "./warlockPacts";
 import {knownInvocations,learnInvocation} from "./warlockInvocations";
-import {classSlots,spellClassCandidates,multiclassComposition} from "./classFeatures";
+import {classSlots,spellClassCandidates,multiclassComposition,classFeatures,featurePool} from "./classFeatures";
 import {knownSpell,activateSpell,ritualCastPlan} from "./characterLivingCards";
 import {spellLearningChoices} from "./spellLearningRules";
 const spell=(name,livello,rituale=false)=>({id:name,name,type:"spell",attributes:{livello,rituale,tempo_lancio:rituale?"1 azione":"1 azione",durata:"Istantanea",concentrazione:false}});
@@ -52,4 +52,30 @@ test("Ancient Secrets requires the Tome, two first-level rituals, and level-limi
  expect(knownSpell(c,r2,options)).toBe(false);
  expect(activateSpell(c,r2,{...options,id:"ritual",ritual:true,ritualClass:"warlock",completedLongCast:true})).not.toHaveProperty("slot_incantesimi");
  expect(pactRitualAvailable({...c,suppliche_conosciute:[]},r2,options)).toBe(false);
+});
+
+import {resolveCheck} from "./checkRules";
+import {restGame} from "./characterPlay";
+
+test("The talisman uses a total-level proficiency reserve shared between its wearers and only after a failed ability check",()=>{
+ const source={...catalog,featureInventory:[{name:"Patto del Talismano",source:{edition:"2014"}}]};
+ let c={...a,...multiclassComposition([{classe:"Warlock",livello:3},{classe:"Guerriero",livello:6}]),for:16,des:12};
+ c={...c,...chooseWarlockPact(c,source,"talisman")};
+ const pool=x=>featurePool(x,classFeatures(x).find(f=>f.id==="talisman")).available;
+ expect(pool(c)).toBe(4);
+ expect(talismanWearer(c)).toBe("self");
+ const event={kind:"ability",ability:"for",roll:5,dc:10,checkFeature:"talisman",featureRoll:3};
+ const check=resolveCheck(c,event);
+ expect(check.total).toBe(11);
+ c={...c,...check.patch};expect(pool(c)).toBe(3);
+ expect(()=>resolveCheck(c,{...event,roll:18})).toThrow();
+ expect(()=>resolveCheck(c,{...event,kind:"save"})).toThrow();
+ c={...c,...setTalismanWearer(c,"other")};
+ expect(()=>resolveCheck(c,event)).toThrow();
+ expect(()=>useExternalTalisman(c,{total:10,dc:10,die:2})).toThrow();
+ const result=useExternalTalisman(c,{total:8,dc:10,die:2});
+ expect(result).toMatchObject({total:10,success:true});
+ c={...c,...result.patch};expect(pool(c)).toBe(2);
+ expect(pool({...c,...restGame(c,"breve")})).toBe(2);
+ expect(pool({...c,...restGame(c,"lungo")})).toBe(4);
 });
