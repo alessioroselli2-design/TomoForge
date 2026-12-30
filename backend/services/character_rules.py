@@ -140,6 +140,14 @@ _MULTICLASS_ALIASES = {
     "warlock": ("warlock",), "mago": ("mago", "maga", "wizard"), "artefice": ("artefice", "artificer"),
 }
 _CLASS_DIE = {"barbaro": 12, "guerriero": 10, "paladino": 10, "ranger": 10, "stregone": 6, "mago": 6}
+_MULTICLASS_REQUIREMENTS = {
+    "barbaro": (("for",),), "bardo": (("car",),), "chierico": (("sag",),),
+    "druido": (("sag",),), "guerriero": (("for", "des"),),
+    "monaco": (("des",), ("sag",)), "paladino": (("for",), ("car",)),
+    "ranger": (("des",), ("sag",)), "ladro": (("des",),),
+    "stregone": (("car",),), "warlock": (("car",),), "mago": (("int",),),
+    "artefice": (("int",),),
+}
 _SUBCLASS_LEVEL = {"chierico": 1, "stregone": 1, "warlock": 1, "druido": 2, "mago": 2}
 
 
@@ -171,3 +179,24 @@ def multiclass_manual_contexts(attributes):
     if contexts[0]["class"] != canonical_multiclass_name(attributes.get("classe")) or contexts[0]["subclass"] != normalize_reference_name(str(attributes.get("sottoclasse") or "")):
         raise ValueError("La classe iniziale non corrisponde alla composizione multiclasse.")
     return contexts
+
+
+def validate_multiclass_card(attributes, *, previous=None):
+    """Validate new/changed structured 2014 compositions at the save boundary.
+
+    Do not revalidate unchanged legacy snapshots or turn-state/HP updates. A
+    later temporary ability loss does not retroactively revoke a class.
+    """
+    if "livelli_classi" not in attributes:
+        return
+    identity = ("livelli_classi", "classe", "sottoclasse", "livello", "regolamento", "ruleset")
+    if previous is not None and all(previous.get(key) == attributes.get(key) for key in identity):
+        return
+    contexts = multiclass_manual_contexts(attributes)
+    errors = []
+    for context in contexts:
+        for group in _MULTICLASS_REQUIREMENTS[context["class"]]:
+            if not any((integer(attributes.get(ability), 1, 30) or 0) >= 13 for ability in group):
+                errors.append(f"{context['class'].capitalize()}: {' o '.join(a.upper() for a in group)} almeno 13")
+    if errors:
+        raise ValueError("Requisiti multiclasse: " + "; ".join(errors))
