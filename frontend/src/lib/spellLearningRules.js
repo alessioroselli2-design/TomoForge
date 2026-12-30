@@ -1,3 +1,4 @@
+import {magicalSecretsRecords} from "./magicalSecrets";
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 // Class-specific 2014 preparation/knowledge capacity. The player chooses
 // a class only when a spell is available to more than one of their classes.
@@ -32,7 +33,7 @@ export function spellSelectionCapacity(a,c,level){
   if(!Number.isInteger(score)||score<1||score>30)return {kind:"prepared",limit:null};
   return {kind:"prepared",limit:Math.max(1,Math.floor((score-10)/2)+(["paladin","artificer"].includes(c.id)?Math.floor(c.level/2):c.level))};
  }
- return {kind:"known",limit:knownLimits[c.id]?.[c.level-1]??0};
+ return {kind:"known",limit:Math.max(0,(knownLimits[c.id]?.[c.level-1]??0)-(c.id==="bard"?2*[10,14,18].filter(l=>c.level>=l).length:0))};
 }
 const thirdCaster=c=>["fighter","rogue"].includes(c.id);
 const schools={fighter:["abiurazione","invocazione","abjuration","evocation"],rogue:["ammaliamento","illusione","enchantment","illusion"]};
@@ -69,10 +70,12 @@ export function spellLearningChoices(a,card,level,options={}){
  const rows=entries(a,options.catalog);
  return spellClassCandidates(a,card,level,{...options,learning:true}).filter(c=>c.edition==="2014"&&(c.maxSpellLevel>=level||c.id==="warlock"&&level>=6&&c.maxKnownLevel>=level)).map(c=>{
   const capacity=spellSelectionCapacity(a,c,level);
+  const secrets=c.id==="bard"?magicalSecretsRecords(a,options):[];
   let used=0,ambiguous=0,offSchool=0;
   const restricted=thirdCaster(c)&&level>0;
   for(const row of rows){
    if(row.level===null)continue;
+   if(c.id==="bard"&&row.explicit==="bard"&&secrets.some(r=>spellKey(r.nome??r.name)===spellKey(row.name)&&r.livello_incantesimo===row.level))continue;
    if(c.id==="wizard"&&c.level===20&&row.level===3&&(!row.explicit||row.explicit==="wizard")&&a.privilegi_classe_gioco?.items?.["wizard-signature"]?.includes(spellKey(row.name)))continue;
    if(subclassSpellAccess(a,row.card,row.level,options).some(r=>r.mode==="prepared"&&spellKey(r.parent)===spellKey(c.name)&&spellKey(r.subclass)===spellKey(c.sub)))continue;
    if(spellSelectionCapacity(a,c,row.level).kind!==capacity.kind)continue;

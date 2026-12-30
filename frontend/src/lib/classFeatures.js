@@ -1,3 +1,4 @@
+import {isMagicalSecret} from "./magicalSecrets";
 // Local, deterministic 5e class mechanics. No generated cards or network calls.
 // Only features with an implemented ruleset are automated; unknown or mixed
 // class levels stay editable in the existing manual controls.
@@ -133,6 +134,7 @@ export function spellClassCandidates(a,card,level,options={}){
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(!options.learning&&assigned.length&&!assigned.includes(c.id)&&!granted.some(r=>r.mode==="prepared"))return false;
   if(granted.length)return true;
+  if(c.id==="bard"&&isMagicalSecret(a,card,level,options))return true;
   if(row?.classes?.includes(listId))return true;
   if(c.id==="sorcerer"&&c.sub==="anima divina"&&row?.classes?.includes("cleric"))return true;
   if(row?.optionalClasses?.includes(listId)||c.id==="sorcerer"&&c.sub==="anima divina"&&row?.optionalClasses?.includes("cleric"))return optionalSpellListsEnabled(a);
