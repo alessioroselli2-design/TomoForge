@@ -19,7 +19,7 @@ export function verifiedSpellMechanics(card,catalog){
  // Both projections are drawn from the same reviewed source. If that
  // invariant fails, do not silently substitute conflicting mechanics.
  const reference=candidates[0];
- const fields=["tempo_lancio","durata","concentrazione","scuola","gittata","danno","tiro_salvezza","bersagli_massimi","bersagli_solo_creature","bersagli_aumento_slot"];
+ const fields=["tempo_lancio","durata","concentrazione","scuola","gittata","danno","tiro_salvezza","bersagli_massimi","bersagli_solo_creature","bersagli_aumento_slot","infligge_danno","tipi_danno","richiede_tiro_salvezza","attacco_incantesimo"];
  if(candidates.some(r=>fields.some(k=>norm(String(r.attributes[k]??""))!==norm(String(reference.attributes[k]??"")))))return {...card,attributes:{livello:level},description:undefined};
  return {...card,attributes:{...reference.attributes},description:undefined};
 }

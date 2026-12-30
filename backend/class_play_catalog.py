@@ -1,5 +1,6 @@
 """Small owner-scoped projections for class-rule play and the preview classroom."""
 import re
+from phb_2014_spell_mechanics import phb_spell_mechanics
 
 INVOCATION_RULES = {
     "deflagrazione agonizzante": "agonizing", "deflagrazione respingente": "repelling",
@@ -269,9 +270,12 @@ def class_play_catalog(records, edition):
                 for ref in row.get("source_refs") or [] if isinstance(ref, dict)
             ):
                 continue
-            fields = {k: attrs.get(k) for k in ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza", "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "rituale")}
+            fields = {k: attrs.get(k) for k in ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza", "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "rituale", "infligge_danno", "tipi_danno", "richiede_tiro_salvezza", "attacco_incantesimo")}
             if fields["livello"] is None or not fields["durata"] or not fields["tempo_lancio"]:
                 continue
+            raw_level = str(fields["livello"])
+            if edition == "2014" and raw_level.isdigit():
+                fields.update(phb_spell_mechanics(normalize_reference_name(name), int(raw_level)))
             spells.append({"id": "demo:" + rid, "type": "spell", "name": name, "attributes": fields, "source": source})
         elif _infusion_record(row):
             key = normalize_reference_name(name).replace("’", "'")
@@ -330,7 +334,8 @@ def subclass_spell_cards(records, access, edition):
         return []
     allowed = {(normalize_reference_name(r["name"]), r["spellLevel"]) for r in access}
     fields = ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza",
-              "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "classi", "rituale")
+              "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "classi", "rituale",
+              "infligge_danno", "tipi_danno", "richiede_tiro_salvezza", "attacco_incantesimo")
     selected = {}
     conflicts = set()
     ritual_conflicts = set()
@@ -353,6 +358,8 @@ def subclass_spell_cards(records, access, edition):
         data["rituale"] = True if ritual is True or isinstance(ritual, str) and normalize_reference_name(ritual) in ("si", "true", "yes") else False if ritual is False or isinstance(ritual, str) and normalize_reference_name(ritual) in ("no", "false") else None
         # The canonical source outranks derived or crosscheck records.
         primary = any(isinstance(r, dict) and r.get("logical_source_id") == "phb_2014_it" and r.get("source_status") == "active" for r in row.get("source_refs") or [])
+        if primary:
+            data.update(phb_spell_mechanics(key[0], level))
         card = {"id": "reference:" + row["id"], "reference_ids": [row["id"]], "name": name, "type": "spell",
                 "attributes": data, "source": source, "referenceOnly": True}
         old = selected.get(key)

@@ -1,9 +1,9 @@
-import {metamagicDefinitions} from "./metamagicOptions";
+import {metamagicDefinitions,transmutableDamageTypes} from "./metamagicOptions";
 export {metamagicDefinitions} from "./metamagicOptions";
 import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleMaster";
 // Explicit 2014 rules; all level gates use the level of the relevant class.
 // A player records facts of an event, never whether a rule is applicable.
-import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
+import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated,spellClassCandidates} from "./classFeatures";
 import {gameNumber,changeVitals,gameVitals} from "./characterPlay";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {classDefenseTraits} from "./classExtensions";
@@ -183,14 +183,14 @@ const pos=(a,keys)=>keys.map(k=>a[k]).find(x=>typeof x==="string"&&x.trim()&&!/^
 const saveType=a=>Boolean(pos(a,["tiro_salvezza","ts","saving_throw","tiri_salvezza"])||a.richiede_tiro_salvezza===true);
 const isDamage=a=>Boolean(pos(a,["danno","damage"])||a.infligge_danno===true);
 export function metamagicSpellModifier(a,card,time,rules,level,options={}){
- const chosen=options.metamagic||"",empowered=options.empowered===true,refs=options.sourceRefs||[];
- if(!chosen&&!empowered)return {time,rules,patch:{},note:""};
+ const chosen=options.metamagic||"",empowered=options.empowered===true,seeking=options.seeking===true,refs=options.sourceRefs||[];
+ if(!chosen&&!empowered&&!seeking)return {time,rules,patch:{},note:""};
  if(!metamagicLimit(a,refs))throw Error("Metamagia non disponibile per questo lancio.");
- const ids=[...(chosen?[chosen]:[]),...(empowered&&chosen!=="empowered"?["empowered"]:[])];
+ const ids=[...(chosen?[chosen]:[]),...(empowered&&chosen!=="empowered"?["empowered"]:[]),...(seeking&&chosen!=="seeking"?["seeking"]:[])];
  if(ids.some(id=>!knownMetamagic(a,refs).includes(id)))throw Error("Questa Metamagia non è conosciuta.");
  const features=classFeatures(a,refs),f=features.find(r=>r.id==="sorcery"),feat=features.find(r=>r.id==="metamagic-adept");
  if(!f&&!feat)throw Error("Punti stregoneria non disponibili.");
- let total=0,note=[],nextTime=time,nextRules=rules;
+ let total=0,note=[],nextTime=time,nextRules=rules,damageTypes=null,seekingAttack=null;
  const fields=card?.attributes||{},charisma=Math.max(1,mod(a,"car")??1);
  for(const id of ids){
   const d=metamagicDefinitions.find(r=>r.id===id);
@@ -212,6 +212,26 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
   }else if(id==="empowered"){
    if(!isDamage(fields))throw Error("Il danno non è indicato nei dati strutturati dell’incantesimo.");
    note.push("Ritira fino a "+charisma+" dadi di danno; usa i nuovi risultati");
+  }else if(id==="seeking"){
+   if(!["melee","ranged"].includes(fields.attacco_incantesimo))throw Error("Incantesimo Mirato richiede un tiro per colpire con incantesimo verificato.");
+   const candidates=spellClassCandidates(a,card,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
+   const caster=options.seekingClass?candidates.find(c=>c.id===options.seekingClass):candidates.length===1?candidates[0]:null;
+   if(!caster)throw Error("Scegli la classe con cui hai lanciato l’incantesimo.");
+   const roll=gameNumber(options.seekingOriginal,20),reroll=gameNumber(options.seekingReroll,20),mode=options.seekingMode??"normal",other=gameNumber(options.seekingOther,20),replace=options.seekingReplace??"first";
+   if(!roll||!reroll||!["normal","advantage","disadvantage"].includes(mode)||mode!=="normal"&&(!other||!["first","second"].includes(replace)))throw Error("Registra il tiro mancato e i risultati naturali dei d20.");
+   const choose=(x,y)=>mode==="advantage"?Math.max(x,y):mode==="disadvantage"?Math.min(x,y):x;
+   const before=choose(roll,other),after=mode==="normal"?reroll:choose(replace==="first"?reroll:roll,replace==="second"?reroll:other);
+   const rawAC=options.seekingAC,ac=String(rawAC??"").trim()===""?null:gameNumber(rawAC,99);
+   if(ac===0||String(rawAC??"").trim()!==""&&ac===null)throw Error("Classe Armatura del bersaglio non valida.");
+   const hits=(n)=>n===20||n!==1&&ac!==null&&n+caster.attack>=ac;
+   if(ac!==null?hits(before):before===20||options.seekingOriginalOutcome!=="miss"&&before!==1)throw Error("Il tiro precedente deve aver mancato il bersaglio.");
+   seekingAttack={original:before,reroll,selected:after,modifier:caster.attack,total:after+caster.attack,...(ac!==null?{outcome:hits(after)?after===20?"critical":"hit":"miss"}:{})};
+   note.push("Mirato: d20 "+after+" · totale "+seekingAttack.total+(seekingAttack.outcome?" · "+({hit:"colpito",miss:"mancato",critical:"critico"}[seekingAttack.outcome]):""));
+  }else if(id==="transmuted"){
+   const types=Array.isArray(fields.tipi_danno)?[...new Set(fields.tipi_danno.map(norm))]:[];
+   const eligible=types.filter(type=>transmutableDamageTypes.includes(type)),from=options.transmuteFrom||(eligible.length===1?eligible[0]:""),to=options.transmuteTo;
+   if(!eligible.includes(from)||!transmutableDamageTypes.includes(to)||from===to||!isDamage(fields))throw Error("Scegli un tipo di danno elementale verificato dell’incantesimo e un tipo diverso.");
+   damageTypes=types.map(type=>type===from?to:type);note.push("Danni: "+from+" → "+to);
   }else if(id==="twinned"){
    const raw=fields.bersagli_massimi??fields.max_targets,range=norm(pos(fields,["gittata","range"])||"");
    const slotLevel=options.slotLevel??level;
@@ -225,7 +245,7 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
  const costFeat=Math.min(total,restricted),costNormal=total-costFeat;
  let patch=costFeat?adjustClassPool(a,feat,costFeat):{};
  if(costNormal)patch={...patch,...adjustClassPool({...a,...patch},f,costNormal)};
- return {time:nextTime,rules:nextRules,patch,note:note.join(" · ")};
+ return {time:nextTime,rules:nextRules,patch,note:note.join(" · "),...(damageTypes?{damageTypes}:{}),...(seekingAttack?{seekingAttack}:{})};
 }
 
 

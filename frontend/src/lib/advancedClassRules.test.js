@@ -127,3 +127,31 @@ test("Adept points are spent before normal sorcery points without increasing nor
  expect(featurePool(spent,feats.find(r=>r.id==="sorcery")).available).toBe(4);
  expect(feats.find(r=>r.id==="sorcery").total).toBe(5);
 });
+
+test("Transmuted Spell changes one verified elemental damage type at a cost of one point, not non-elemental damage",()=>{
+ let a=character("Stregone",5);
+ a={...a,...learnMetamagic(a,"transmuted")};
+ const card={...spell,attributes:{...spell.attributes,infligge_danno:true,tipi_danno:["fuoco","contundente"]}};
+ const p=metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{metamagic:"transmuted",transmuteTo:"freddo"});
+ expect(p.damageTypes).toEqual(["freddo","contundente"]);
+ expect(p.patch.risorse_gioco[0].usati).toBe(1);
+ expect(()=>metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{metamagic:"transmuted",transmuteTo:"forza"})).toThrow();
+ expect(()=>metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{metamagic:"transmuted",transmuteTo:"fuoco"})).toThrow();
+ expect(()=>metamagicSpellModifier(a,{...card,attributes:{infligge_danno:true,tipi_danno:["radioso"]}},{kind:"action"},{mode:"instant"},1,{metamagic:"transmuted",transmuteTo:"fuoco"})).toThrow();
+});
+
+test("Seeking Spell requires a missed verified spell attack and uses the new die, including advantage and disadvantage",()=>{
+ let a=character("Stregone",5);
+ a={...a,...learnMetamagic(a,"seeking")};a={...a,...learnMetamagic(a,"quickened")};
+ const card={...spell,name:"Dardo di Fuoco",attributes:{...spell.attributes,attacco_incantesimo:"ranged"}};
+ const event={metamagic:"seeking",seekingOriginal:8,seekingReroll:15,seekingAC:18};
+ const result=metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,event);
+ expect(result.seekingAttack).toMatchObject({original:8,selected:15,modifier:6,total:21,outcome:"hit"});
+ expect(result.patch.risorse_gioco[0].usati).toBe(2);
+ expect(()=>metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{...event,seekingOriginal:18})).toThrow();
+ expect(()=>metamagicSpellModifier(a,spell,{kind:"action"},{mode:"instant"},1,event)).toThrow();
+ const advantage=metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{...event,seekingMode:"advantage",seekingOriginal:10,seekingOther:9,seekingReplace:"second",seekingReroll:17});
+ expect(advantage.seekingAttack).toMatchObject({original:10,selected:17,total:23});
+ const combined=metamagicSpellModifier(a,card,{kind:"action"},{mode:"instant"},1,{...event,metamagic:"quickened",seeking:true});
+ expect(combined.time.kind).toBe("bonus");expect(combined.patch.risorse_gioco[0].usati).toBe(4);
+});

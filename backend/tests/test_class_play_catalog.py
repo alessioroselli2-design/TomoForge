@@ -228,3 +228,22 @@ def test_tasha_metamagic_adept_uses_verified_original_2014_system_source():
     row = base("Adepto di Metamagia", "feat", {}, [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_editorial_feat", "physical_page_start": 80}])
     assert class_play_catalog([row], "2014")["feats"][0]["source"]["page"] == 80
     assert class_play_catalog([row], "2024")["feats"] == []
+
+
+def test_phb_positive_mechanical_index_enriches_only_matching_verified_original_spells():
+    refs = [{"ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it"}]
+    rows = [base("Palla di Fuoco", "spell", {"livello": 3, "durata": "Istantanea", "tempo_lancio": "1 azione"}, refs),
+            base("Raggio di Gelo", "spell", {"livello": 0, "durata": "Istantanea", "tempo_lancio": "1 azione"}, refs),
+            base("Cura Ferite", "spell", {"livello": 1, "durata": "Istantanea", "tempo_lancio": "1 azione"}, refs),
+            base("Invisibilità", "spell", {"livello": 2, "durata": "1 ora", "tempo_lancio": "1 azione"}, refs)]
+    access = [{"name": r["name"], "spellLevel": r["attributes"]["livello"]} for r in rows]
+    projected = {r["name"]: r["attributes"] for r in subclass_spell_cards(rows, access, "2014")}
+    assert projected["Palla di Fuoco"]["tipi_danno"] == ["fuoco"]
+    assert projected["Palla di Fuoco"]["tiro_salvezza"] == "destrezza"
+    assert projected["Raggio di Gelo"]["attacco_incantesimo"] == "ranged"
+    assert projected["Cura Ferite"]["bersagli_massimi"] == 1
+    assert projected["Invisibilità"]["bersagli_aumento_slot"] is True
+    unverified = [{**rows[0], "review_status": "needs_review"}]
+    assert subclass_spell_cards(unverified, access, "2014") == []
+    other_source = [base("Palla di Fuoco", "spell", rows[0]["attributes"])]
+    assert subclass_spell_cards(other_source, access, "2014")[0]["attributes"]["tipi_danno"] is None
