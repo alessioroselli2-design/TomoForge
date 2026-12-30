@@ -40,7 +40,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
  * until each effect has an independently reviewed coverage declaration.
  */
 // Add reviewed feat statuses only with rule-by-rule evidence and tests.
-const reviewedFeatAutomation=Object.freeze({});
+const reviewedFeatAutomation=Object.freeze({"savage-attacker":"linked"});
 export function auditRuleCoverage2014(catalog){
  if(catalog?.edition!=="2014")throw Error("Catalogo 2014 non disponibile.");
  const subjects=[],uncatalogued=[],identity=new Set();
@@ -60,6 +60,6 @@ export function auditRuleCoverage2014(catalog){
  const unmatched=(catalog.featureInventory||[]).filter(r=>r.source?.edition==="2014"&&(!classes.some(c=>canonicalClassName(c.name)===canonicalClassName(r.parent))||r.subclass&&!(catalog.subclasses||[]).some(s=>canonicalClassName(s.parent)===canonicalClassName(r.parent)&&clean(s.name)===clean(r.subclass)))).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass}));
  const sourceUnresolved=[...(catalog.featureInventory||[]),...(catalog.featInventory||[])].filter(r=>!r.source).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass}));
  const missing=subjects.filter(s=>s.entries===0).map(s=>({class:s.class,subclass:s.subclass}));
- const complete=classes.length===13&&subjects.length>=13&&uncatalogued.length===0&&missing.length===0&&identity.size===0&&unmatched.length===0&&feats.length>0&&feats.every(f=>f.status==="linked");
+ const complete=classes.length===13&&subjects.length>=13&&uncatalogued.length===0&&missing.length===0&&identity.size===0&&unmatched.length===0&&sourceUnresolved.length===0&&feats.length>0&&feats.every(f=>f.status==="linked");
  return {complete,classes:classes.length,subjects:subjects.length,distinctUnresolvedClassRules:identity.size,uncatalogued,missing,unmatched,sourceUnresolved,profiles:subjects,feats};
 }

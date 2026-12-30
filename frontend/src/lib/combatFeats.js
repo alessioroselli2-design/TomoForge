@@ -43,7 +43,7 @@ function heldWeapons(a,context,catalog){
   }),...(blade?[{slot:blade.pactSlot,w:blade}]:[])];
  }catch{return [];}
 }
-export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel"].some(k=>has(a,k));}
+export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker"].some(k=>has(a,k));}
 export function powerAttackOptions(a,w,mode){
  if(!weaponProficient(a,w))return [];
  return [...(has(a,"great-weapon-master")&&mode==="melee"&&isWeaponMelee(w)&&w.heavy?["great-weapon-master"]:[]),...(has(a,"sharpshooter")&&mode==="ranged"&&isWeaponRanged(w)?["sharpshooter"]:[])];
@@ -129,4 +129,12 @@ export function defensiveDuelistAC(a,catalog,refs=[],dynamic){
  const level=Number(a.livello),ac=Number(dynamic?.enabled?dynamic.status==="ready"?dynamic.ac:null:a.classe_armatura);
  if(!Number.isInteger(level)||level<1||level>20||!Number.isInteger(ac)||ac<1)return null;
  return {ac,bonus:2+Math.floor((level-1)/4)};
+}
+
+// The reaction pool has at most one use before the next personal turn.
+// Keep that outside-turn use distinct from use during the actor's own turn.
+export function savageAttackerAvailable(a,w,mode,outcome,channel,external,entries=[]){
+ if(!has(a,"savage-attacker")||!w||!isWeaponMelee(w)||mode!=="melee"||outcome==="miss"||classIncapacitated(a))return false;
+ const outside=channel==="reaction"&&external===true;
+ return !entries.some(r=>r.savageAttacker&&Boolean(r.channel==="reaction"&&r.reactionOutside)===outside);
 }

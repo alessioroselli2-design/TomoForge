@@ -248,3 +248,21 @@ test("An attuned Repeating Shot infusion removes the need for a free ammunition 
  const unattuned={...attacked,infusioni_artefice:{...a.infusioni_artefice,active:[{...infusion,attuned:false}]}};
  expect(bonusAttackOptions(unattuned,ctx,featCatalog).some(f=>f.key==="crossbow-expert")).toBe(false);
 });
+
+test("Savage Attacker rerolls only weapon dice, preserves the chosen total, and tracks separate turns",()=>{
+ const c={...featCatalog,weapons:featCatalog.weapons.map(w=>({...w,damageDice:w.name==="Ascia Bipenne"?"1d12":"1d8",damageType:"tagliente"}))};
+ let a=combatant(["Aggressore Selvaggio"]);
+ const strike=(x,extra={},id="Ascia Bipenne")=>merge(x,recordClassAttack(x,classContext(x),c,{weaponId:id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,...extra}));
+ const reroll={damageRolls:[3],savageRolls:[11],savageChoice:"second"};
+ a=strike(a,reroll);const row=attackLedger(a)[0];
+ expect(row.savageAttacker).toEqual({first:[3],second:[11],choice:"second"});
+ expect(row.resolvedWeaponDamage).toBe(11+row.damageTotalModifier);
+ expect(()=>strike(a,reroll)).toThrow(/Aggressore Selvaggio/);
+ const external=strike(a,{...reroll,channel:"reaction",reactionOutside:true,savageChoice:"first"});
+ expect(attackLedger(external)[1].resolvedWeaponDamage).toBe(3+row.damageTotalModifier);
+ expect(()=>strike(combatant([]),reroll)).toThrow(/Aggressore Selvaggio/);
+ expect(()=>strike(combatant(["Aggressore Selvaggio"]),{...reroll,mode:"ranged"},"Arco Corto")).toThrow(/Aggressore Selvaggio/);
+ expect(()=>strike(combatant(["Aggressore Selvaggio"]),{...reroll,outcome:"miss"})).toThrow(/Aggressore Selvaggio/);
+ expect(()=>strike(combatant(["Aggressore Selvaggio"]),{...reroll,savageRolls:[13]})).toThrow(/dadi effettivi/);
+ expect(strike(merge(external,nextRound(external)),reroll).turno_gioco.attacks[0].savageAttacker.choice).toBe("second");
+});

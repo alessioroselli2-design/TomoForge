@@ -69,3 +69,11 @@ export function resolveWeaponDice(profile,rolls,rerolls={}){
  }
  return {values,total:Math.max(0,values.reduce((sum,n)=>sum+n,0)+(profile.flat??0)+profile.damageModifier),...(profile.improvedSmite?{additional:profile.improvedSmite+" radioso"}:{})};
 }
+
+// Reroll the entire weapon-damage dice pool; the ability modifier and
+// separate damage sources (e.g. Improved Divine Smite) are not rerolled.
+export function resolveSavageWeaponDice(profile,original,originalRerolls,alternate,alternateRerolls,choice){
+ if(!["first","second"].includes(choice)||!profile?.diceCount)throw Error("Scegli quale risultato dei dadi dell’arma conservare.");
+ const first=resolveWeaponDice(profile,original,originalRerolls),second=resolveWeaponDice(profile,alternate,alternateRerolls);
+ return {...(choice==="first"?first:second),savageAttacker:{first:first.values,second:second.values,choice}};
+}

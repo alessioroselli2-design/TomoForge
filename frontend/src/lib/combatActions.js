@@ -1,6 +1,6 @@
-import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice} from "./weaponAttackRules";
+import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice,resolveSavageWeaponDice} from "./weaponAttackRules";
 import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip} from "./warlockPacts";
-import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops} from "./combatFeats";
+import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops,savageAttackerAvailable} from "./combatFeats";
 import {equipmentState} from "./characterEquipment";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {criticalThreshold} from "./advancedClassRules";
@@ -120,8 +120,10 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
  const pactFacts=weapon?.pactWeapon?{pactWeapon:true,magicalAttack:true,...(weapon.pactMagicBonus?{attackModifier:(featFacts.attackModifier||0)+weapon.pactMagicBonus,damageBonus:outcome==="miss"?0:(featFacts.damageBonus||0)+weapon.pactMagicBonus,featNotes:[...(featFacts.featNotes||[]),"Arma del Patto Migliorata: +1 al tiro e ai danni"]}:{})}:{};
  const profile=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:featFacts.attackModifier??0,damageExtra:featFacts.damageBonus??0},catalog,dynamic);
- const calculated=profile&&input.damageRolls!==undefined&&outcome!=="miss"?resolveWeaponDice(profile,input.damageRolls,input.damageRerolls):null;
- const profileFacts=profile?{attackAbility:profile.ability,attackProficiency:profile.proficiency,attackTotalModifier:profile.attackModifier,...(outcome!=="miss"?{damageTotalModifier:profile.damageModifier,damageFormula:profile.damageFormula}:{}),...(profile.rageBonus?{rageBonus:profile.rageBonus}:{}),...(calculated?{resolvedWeaponDamage:calculated.total}:{}),...(profile.styleNotes.length?{styleNotes:profile.styleNotes}:{})}:{};
+ const rerollRequested=input.savageRolls!==undefined||input.savageChoice!==undefined||input.savageRerolls!==undefined;
+ if(rerollRequested&&(!profile?.diceCount||!savageAttackerAvailable(a,weapon,input.mode,outcome,channel,input.reactionOutside,attackLedger(a))))throw Error("Aggressore Selvaggio non disponibile per questo colpo o già utilizzato in questo turno.");
+ const calculated=rerollRequested?resolveSavageWeaponDice(profile,input.damageRolls,input.damageRerolls,input.savageRolls,input.savageRerolls,input.savageChoice):profile&&input.damageRolls!==undefined&&outcome!=="miss"?resolveWeaponDice(profile,input.damageRolls,input.damageRerolls):null;
+ const profileFacts=profile?{attackAbility:profile.ability,attackProficiency:profile.proficiency,attackTotalModifier:profile.attackModifier,...(outcome!=="miss"?{damageTotalModifier:profile.damageModifier,damageFormula:profile.damageFormula}:{}),...(profile.rageBonus?{rageBonus:profile.rageBonus}:{}),...(calculated?{resolvedWeaponDamage:calculated.total,...(calculated.savageAttacker?{savageAttacker:calculated.savageAttacker}:{})}:{}),...(profile.styleNotes.length?{styleNotes:profile.styleNotes}:{})}:{};
  const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="war-priest"),1));

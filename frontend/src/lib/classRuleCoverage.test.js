@@ -8,3 +8,5 @@ test("coverage is conservative, includes all variants and does not treat an enab
  expect(result.feats.map(f=>f.status)).toEqual(["partial","pending"]);
  expect(auditRuleCoverage2014({edition:"2014",classes:[]}).complete).toBe(false);
 });
+
+test("audited Savage Attacker is linked while other selectable feats remain partial",()=>{const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"savage",name:"Aggressore Selvaggio",source},{id:"alert",name:"Allerta",source},{id:"unknown-source",name:"Da verificare"}]});expect(r.feats.map(f=>f.status)).toEqual(["linked","partial"]);expect(r.sourceUnresolved).toHaveLength(1);expect(r.complete).toBe(false);});
