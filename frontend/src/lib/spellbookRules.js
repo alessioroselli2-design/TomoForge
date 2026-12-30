@@ -86,7 +86,7 @@ export function unprepareChoices(a,card,options={}){
  const level=cardLevel(card);
  if(!level||options.catalog?.edition!=="2014"||!Array.isArray(options.catalog.baseSpellAccess))return [];
  const rows=identities(a,options).filter(r=>r.active&&r.level===level&&key(r.name)===key(card?.name));
- return classSpellcasting(a,options.sourceRefs).filter(c=>c.edition==="2014"&&needsDailyPreparation(c,level)&&rows.some(r=>r.cls===c.id)&&!subclassSpellAccess(a,card,level,options).some(r=>r.mode==="prepared"&&key(r.parent)===key(c.name)&&key(r.subclass)===key(c.sub)));
+ return classSpellcasting(a,options.sourceRefs).filter(c=>c.edition==="2014"&&needsDailyPreparation(c,level)&&!(c.id==="wizard"&&wizardSignatureSpell(a,card,options))&&rows.some(r=>r.cls===c.id)&&!subclassSpellAccess(a,card,level,options).some(r=>r.mode==="prepared"&&key(r.parent)===key(c.name)&&key(r.subclass)===key(c.sub)));
 }
 export function unprepareSpell(a,card,classId,options={}){
  const level=cardLevel(card),choice=unprepareChoices(a,card,options).find(c=>c.id===classId);
@@ -100,4 +100,56 @@ export function unprepareSpell(a,card,classId,options={}){
  // which legacy list stored the original prepared choice.
  const next=spells.some(matching)?spells.map(r=>matching(r)?mark(r):r):[...spells,mark(prepared.find(matching)??{nome:card.name})];
  return {incantesimi:next,...(prepared.some(matching)?{incantesimi_preparati:prepared.filter(r=>!matching(r))}:{})};
+}
+
+// 2014 Wizard choices are recorded against actual book entries. Signature
+// choices are permanent; mastery changes require completed study.
+const masteryKey="wizard-mastery",signatureKey="wizard-signature";
+const wizardContext=(a,options)=>classSpellcasting(a,options.sourceRefs).find(c=>c.id==="wizard"&&c.edition==="2014");
+const selectedBookSpell=(a,card,options)=>wizardBookEntries(a,options).find(r=>key(r.name)===key(card?.name)&&r.level===cardLevel(card));
+function wizardSelections(a,options={}){
+ const wizard=wizardContext(a,options);
+ if(!wizard||options.catalog?.edition!=="2014")return {wizard:null,mastery:[],signature:[]};
+ const state=classState(a);
+ return {wizard,mastery:state.items[masteryKey]||[],signature:state.items[signatureKey]||[],state};
+}
+export function wizardSignatureSpell(a,card,options={}){
+ const s=wizardSelections(a,options);
+ return Boolean(s.wizard?.level===20&&cardLevel(card)===3&&s.signature.includes(key(card?.name))&&selectedBookSpell(a,card,options));
+}
+export function wizardCapstonePlan(a,card,options={}){
+ const s=wizardSelections(a,options),entry=selectedBookSpell(a,card,options);
+ if(!s.wizard||s.wizard.level<18||!entry)return null;
+ const n=key(entry.name),level=entry.level;
+ if(level===1||level===2){
+  const current=s.mastery.find(v=>v.startsWith(level+":")),selected=current===level+":"+n;
+  return {kind:"mastery",level,selected,replace:Boolean(current&&!selected),free:selected&&entry.active,entry};
+ }
+ if(level===3&&s.wizard.level===20){
+  const index=s.signature.indexOf(n),selected=index>=0;
+  return {kind:"signature",level,selected,canChoose:!selected&&s.signature.length<2,free:selected&&!s.state.marks["wizard-signature-"+index],index,entry};
+ }
+ return null;
+}
+export function selectWizardCapstone(a,card,options={}){
+ const plan=wizardCapstonePlan(a,card,options),s=wizardSelections(a,options);
+ if(!plan)throw Error("Privilegio non disponibile per questo incantesimo del libro.");
+ if(plan.selected)return {};
+ const n=key(card.name),items={...s.state.items};
+ if(n.length>95)throw Error("Nome dell’incantesimo troppo lungo.");
+ if(plan.kind==="mastery"){
+  if(plan.replace&&options.studyCompleted!==true)throw Error("Registra prima le 8 ore di studio.");
+  items[masteryKey]=[...s.mastery.filter(v=>!v.startsWith(plan.level+":")),plan.level+":"+n];
+ }else{
+  if(!plan.canChoose)throw Error("I due incantesimi distintivi sono già stati scelti.");
+  items[signatureKey]=[...s.signature,n];
+ }
+ return {privilegi_classe_gioco:{...s.state,items}};
+}
+export function consumeWizardFreeSpell(a,card,options={}){
+ const plan=wizardCapstonePlan(a,card,options);
+ if(!plan?.free)throw Error("Lancio senza slot del mago non disponibile.");
+ if(plan.kind==="mastery")return {};
+ const state=classState(a);
+ return {privilegi_classe_gioco:{...state,marks:{...state.marks,["wizard-signature-"+plan.index]:1}}};
 }

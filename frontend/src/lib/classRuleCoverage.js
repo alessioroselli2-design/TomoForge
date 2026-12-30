@@ -16,7 +16,8 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
   const entries=[...merged.values()].sort((a,b)=>(a.level??99)-(b.level??99)||a.label.localeCompare(b.label,"it")).map(r=>{const label=r.label;
    const n=clean(label);
    const matched=features.find(f=>f.classId===c.id&&[f.label,...(f.aliases||[])].some(a=>clean(a)===n));
-   const linked=matched&&!["choice","oath-channel","items","martial","check-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
+   const wizardLinked=c.id==="wizard"&&c.edition==="2014"&&((c.level>=18&&["maestria negli incantesimi","spell mastery"].includes(n))||(c.level===20&&["incantesimi distintivi","signature spells"].includes(n)));
+   const linked=wizardLinked||matched&&!matched.partial&&!["choice","oath-channel","items","martial","check-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
    const spellTable=(catalog?.spellAccess||[]).some(a=>a.id===r.id&&a.source?.edition===c.edition&&a.classLevel<=c.level);
    const partial=spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);

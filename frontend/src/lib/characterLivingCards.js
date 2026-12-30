@@ -1,5 +1,5 @@
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
-import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains} from "./spellbookRules";
+import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains,wizardSignatureSpell,wizardCapstonePlan,consumeWizardFreeSpell} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
@@ -31,6 +31,7 @@ export function availableSpellSlots(attrs,level){
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card,options={}){
+ if(wizardSignatureSpell(attrs,card,options))return true;
  if(subclassSpellAccess(attrs,card,cardSpellLevel(card),options).some(r=>r.mode==='prepared'))return true;
  const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
  const name=normalize(card?.name);
@@ -224,6 +225,8 @@ function elapsedCastingPatch(attrs,rounds){
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
 export function grantedFreeSpell(attrs,card,options={}){
+ const wizard=wizardCapstonePlan(attrs,card,options);
+ if(wizard?.selected&&(wizard.kind==="signature"||wizard.entry.active))return {feature:{id:wizard.kind==="mastery"?"wizard-mastery":"wizard-signature-"+wizard.index},wizard:true,total:wizard.kind==="mastery"?Infinity:1,available:wizard.free?(wizard.kind==="mastery"?Infinity:1):0};
  const row=subclassSpellAccess(attrs,card,cardSpellLevel(card),options).find(r=>r.freeFeature==="star-bolt");
  if(!row)return null;
  const feature=classFeatures(attrs,options.sourceRefs).find(f=>f.id===row.freeFeature);
@@ -341,7 +344,7 @@ export function activateSpell(attrs,card,options={}){
   if(options.arcanum)Object.assign(patch,castArcanum(attrs,card,level,options.sourceRefs));
   else if(options.invocation===true){}else if(options.slot==="free"&&options.specialCast===true){
    const grant=grantedFreeSpell(attrs,card,options);
-   if(grant&&options.freeFeature===grant.feature.id)Object.assign(patch,adjustClassPool({...attrs,...patch},grant.feature,1));
+   if(grant&&options.freeFeature===grant.feature.id)Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,1));
   }else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");

@@ -73,6 +73,7 @@ export function spellLearningChoices(a,card,level,options={}){
   const restricted=thirdCaster(c)&&level>0;
   for(const row of rows){
    if(row.level===null)continue;
+   if(c.id==="wizard"&&c.level===20&&row.level===3&&(!row.explicit||row.explicit==="wizard")&&a.privilegi_classe_gioco?.items?.["wizard-signature"]?.includes(spellKey(row.name)))continue;
    if(subclassSpellAccess(a,row.card,row.level,options).some(r=>r.mode==="prepared"&&spellKey(r.parent)===spellKey(c.name)&&spellKey(r.subclass)===spellKey(c.sub)))continue;
    if(spellSelectionCapacity(a,c,row.level).kind!==capacity.kind)continue;
    const count=()=>{used++;if(restricted&&row.level>0&&spellSchool(row.card)&&!schools[c.id].some(s=>spellSchool(row.card).includes(s)))offSchool++;};

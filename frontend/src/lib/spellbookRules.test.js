@@ -1,5 +1,6 @@
-import {wizardBookPlan,wizardBookContains,addWizardBookSpell,unprepareSpell,preparationWindow} from "./spellbookRules";
-import {prepareSpell,knownSpell} from "./characterLivingCards";
+import {spellLearningChoices} from "./spellLearningRules";
+import {wizardBookPlan,wizardBookContains,addWizardBookSpell,unprepareSpell,preparationWindow,wizardCapstonePlan,selectWizardCapstone} from "./spellbookRules";
+import {prepareSpell,knownSpell,grantedFreeSpell,activateSpell,nextRound} from "./characterLivingCards";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
 import {classRestPatch} from "./classFeatures";
 const spell=(name,level=1,school="Invocazione")=>({name,id:"ref-"+name,type:"spell",referenceOnly:true,reference_ids:[name],attributes:{livello:level,scuola:school,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:false}});
@@ -47,4 +48,45 @@ test("specialist copy pricing follows verified school and level",()=>{
  const a={...wizard(3),sottoclasse:"Scuola di Abiurazione"};
  expect(wizardBookPlan(a,copied,options)).toMatchObject({copyHours:2,copyGP:50});
  expect(wizardBookPlan(wizard(3),copied,options)).toMatchObject({copyHours:4,copyGP:100});
+});
+
+test("Wizard mastery uses the class level, an actual prepared book spell and a study interval to exchange it",()=>{
+ let a=wizard(18);
+ a={...a,...addWizardBookSpell(a,first[0],options)};
+ a={...a,...addWizardBookSpell(a,first[1],options)};
+ a={...a,...selectWizardCapstone(a,first[0],options)};
+ expect(grantedFreeSpell(a,first[0],options)).toBeNull();
+ a={...a,...prepareSpell(a,first[0],options)};
+ expect(grantedFreeSpell(a,first[0],options).available).toBe(Infinity);
+ const cast={...options,id:"mastery",slot:"free",specialCast:true,freeFeature:"wizard-mastery"};
+ expect(activateSpell(a,first[0],cast).slot_incantesimi).toBeUndefined();
+ expect(()=>selectWizardCapstone(a,first[1],options)).toThrow(/8 ore/);
+ a={...a,...selectWizardCapstone(a,first[1],{...options,studyCompleted:true})};
+ expect(grantedFreeSpell(a,first[0],options)).toBeNull();
+ expect(wizardCapstonePlan({...a,livello:17},first[1],options)).toBeNull();
+});
+test("Wizard signature spells are always prepared and have independent short-rest uses",()=>{
+ const third=[spell("Terzo A",3),spell("Terzo B",3),spell("Terzo C",3)];
+ const catalog3={...catalog,baseSpells:[...catalog.baseSpells,...third],baseSpellAccess:[...catalog.baseSpellAccess,...third.map(c=>({name:c.name,spellLevel:3,classes:["wizard"],coreIndexed:true}))]};
+ const o={catalog:catalog3};
+ let a=wizard(20);
+ for(const c of third)a={...a,...addWizardBookSpell(a,c,o)};
+ a={...a,...prepareSpell(a,third[0],o)};
+ expect(spellLearningChoices(a,third[2],3,o)[0].used).toBe(1);
+ a={...a,...selectWizardCapstone(a,third[0],o)};
+ expect(spellLearningChoices(a,third[2],3,o)[0].used).toBe(0);
+ a={...a,...selectWizardCapstone(a,third[1],o)};
+ expect(()=>selectWizardCapstone(a,third[2],o)).toThrow(/già stati scelti/);
+ expect(knownSpell(a,third[0],o)).toBe(true);
+ expect(()=>unprepareSpell(a,third[0],"wizard",o)).toThrow(/non può/);
+ const cast=(c,id)=>activateSpell(a,c,{...o,id,slot:"free",specialCast:true,freeFeature:grantedFreeSpell(a,c,o).feature.id});
+ a={...a,...cast(third[0],"signature0")};a={...a,...nextRound(a)};
+ expect(grantedFreeSpell(a,third[0],o).available).toBe(0);
+ expect(()=>cast(third[0],"again")).toThrow(/esauriti/);
+ expect(grantedFreeSpell(a,third[1],o).available).toBe(1);
+ a={...a,...cast(third[1],"signature1")};a={...a,...nextRound(a)};
+ expect(grantedFreeSpell(a,third[1],o).available).toBe(0);
+ a={...a,...classRestPatch(a,"breve")};
+ expect(grantedFreeSpell(a,third[0],o).available).toBe(1);
+ expect(grantedFreeSpell(a,third[1],o).available).toBe(1);
 });
