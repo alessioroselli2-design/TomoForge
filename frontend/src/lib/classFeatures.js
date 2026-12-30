@@ -115,9 +115,21 @@ export function spellClassCandidates(a,card,level,options={}){
  const text=Array.isArray(listed)?listed.map(v=>typeof v==="string"?v:v?.nome??v?.name??"").join(","):String(listed??"");
  const tokens=norm(text).split(/[^a-z]+/).filter(Boolean);
  const listedIds=Object.entries(names).filter(([,aliases])=>aliases.some(n=>tokens.includes(norm(n)))).map(([id])=>id);
- // Cards without class metadata predate the rules index. Retain the
- // level guard for these; never treat unrelated subclass names as proof.
- return casters.filter(c=>!listedIds.length||listedIds.includes(c.id)||access.some(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub)));
+ const indexed=options.catalog?.edition==="2014"&&Array.isArray(options.catalog.baseSpellAccess);
+ const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
+ const row=indexed&&options.catalog.baseSpellAccess.find(r=>r.spellLevel===level&&key(r.name)===key(card?.name));
+ return casters.filter(c=>{
+  const listId=thirdCaster(c)?"wizard":c.id;
+  if(access.some(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub)))return true;
+  if(listedIds.includes(listId)||row?.classes?.includes(listId))return true;
+  if(c.id==="sorcerer"&&c.sub==="anima divina"&&(listedIds.includes("cleric")||row?.classes?.includes("cleric")))return true;
+  if(listedIds.length)return false;
+  // SRD covers base-list membership, not optional/reviewed feature grants.
+  if(row?.coreIndexed&&["bard","cleric","druid","wizard","paladin","ranger","sorcerer","warlock"].includes(listId))return false;
+  // Preserve legacy casting from previously selected supplemental spells;
+  // never infer eligibility for new selections from absent metadata.
+  return !indexed||!options.learning;
+ });
 }
 export function multiclassSpellBlock(a,card,level,options={}){
  if(level==null||options.specialCast)return "";

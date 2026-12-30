@@ -1,6 +1,6 @@
 import {invocationSpell,invocationEffect} from "@/lib/warlockInvocations";
 import {knownMetamagic,metamagicDefinitions,metamagicSpellModifier} from "@/lib/advancedClassRules";
-import {arcanumFeature,gameClassContexts,subclassSpellAccess} from "@/lib/classFeatures";
+import {arcanumFeature,gameClassContexts,subclassSpellAccess,spellClassCandidates} from "@/lib/classFeatures";
 import React from "react";
 import { BookOpen, Sparkles, Hourglass, Shield, X, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -60,10 +60,11 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
  };
  const add=()=>{if(apply(a=>addCondition(a,{...form,id:newId(),name:condition==="custom"?custom:condition}),"Condizione aggiunta"))chooseView("effects");};
  const granted=(catalog?.subclassSpells||[]).filter(c=>subclassSpellAccess(attributes,c,cardSpellLevel(c),{catalog,sourceRefs}).length>0);
+ const base=(catalog?.baseSpells||[]).filter(c=>spellClassCandidates(attributes,c,cardSpellLevel(c),{catalog,sourceRefs,learning:true}).some(k=>k.maxKnownLevel>=cardSpellLevel(c)));
  const spellKey=c=>c.name.trim().toLocaleLowerCase("it")+":"+cardSpellLevel(c);
- const ownedNames=new Set(cards.map(spellKey));
- const virtualCards=granted.filter(c=>!ownedNames.has(spellKey(c)));
- const visible=(demoCards??[...cards,...virtualCards]).filter(c=>(!onlyKnown||knownSpell(attributes,c,{catalog,sourceRefs})||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const all=new Map();
+ for(const c of [...(demoCards??cards),...granted,...base])if(!all.has(spellKey(c)))all.set(spellKey(c),c);
+ const visible=[...all.values()].filter(c=>(!onlyKnown||knownSpell(attributes,c,{catalog,sourceRefs})||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
  const stars=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo delle stelle"&&c.level>=2);
  const land=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo della terra"&&c.level>=3);
  const terrains=Array.from(new Set((catalog?.spellAccess||[]).filter(r=>r.terrain&&r.source?.edition==="2014").map(r=>r.terrain))).sort((a,b)=>a.localeCompare(b,"it"));
@@ -117,10 +118,11 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
     {stars&&catalog?.spellAccess?.some(r=>r.requires==="star-map")&&<details><summary className="cursor-pointer text-sm text-muted-foreground">Carta Celeste{attributes.carta_celeste_smarrita===true?" · smarrita":""}</summary><Button type="button" variant="outline" disabled={blocked} onClick={()=>apply(()=>({carta_celeste_smarrita:attributes.carta_celeste_smarrita!==true}))}>{attributes.carta_celeste_smarrita===true?"REGISTRA CARTA RICREATA (DOPO LA CERIMONIA)":"REGISTRA CARTA SMARRITA"}</Button></details>}
     {land&&terrains.length>0&&<label className="block text-sm text-gold">Terreno del Circolo<select className={field} disabled={blocked} value={attributes.terreno_circolo??""} onChange={e=>{const value=e.target.value;if(terrains.includes(value))apply(()=>({terreno_circolo:value}));}}><option value="" disabled>Scegli il terreno</option>{terrains.map(t=><option key={t} value={t}>{t}</option>)}</select></label>}
     <label className="block text-sm text-gold">Cerca una carta<input aria-label="Cerca incantesimi" className={field} value={search} onChange={e=>{setSearch(e.target.value);setLimit(12);}} placeholder="Nome incantesimo"/></label>
+    {catalog?.spellRulesSource&&<details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Fonte delle liste di classe</summary><p>{catalog.spellRulesSource.attribution}</p><a className="underline" href={catalog.spellRulesSource.url} target="_blank" rel="noreferrer">SRD 5.1 in italiano</a></details>}
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyKnown} onChange={e=>{setOnlyKnown(e.target.checked);setLimit(12);}}/> Solo incantesimi nella scheda</label>
     {status==="loading"&&<p role="status" className="text-sm">Caricamento grimorio…</p>}
     {status==="error"&&<div role="alert">Non riesco a caricare le carte. <Button type="button" variant="outline" onClick={()=>setAttempt(a=>a+1)}>RIPROVA</Button></div>}
-    {status==="ready"&&<>{!visible.length&&<p className="text-sm text-muted-foreground">{onlyKnown?"Nessuna carta corrispondente. Disattiva il filtro per vedere tutta la collezione.":"Nessuna carta incantesimo trovata nella collezione."}</p>}
+    {status==="ready"&&<>{!visible.length&&<p className="text-sm text-muted-foreground">{onlyKnown?"Nessun incantesimo corrispondente. Disattiva il filtro per vedere gli incantesimi disponibili.":"Nessun incantesimo corrispondente."}</p>}
     <div className="grid gap-2 sm:grid-cols-2">{visible.slice(0,limit).map(card=><button type="button" key={card.id} disabled={blocked} onClick={()=>chooseCard(card)} className="border border-gold-deep/40 bg-card p-3 text-left disabled:opacity-50"><span className="block font-heading text-lg text-gold break-words">{card.name}</span><span className="block text-xs text-muted-foreground">{levelLabel(cardSpellLevel(card))}{typeof card.attributes?.scuola==="string"&&card.attributes.scuola?" · "+card.attributes.scuola:""}</span></button>)}</div>{visible.length>limit&&<Button type="button" variant="outline" onClick={()=>setLimit(n=>n+12)}>MOSTRA ALTRE CARTE</Button>}</>}
    </>}
    {view==="spells"&&selected&&<div className="space-y-3">

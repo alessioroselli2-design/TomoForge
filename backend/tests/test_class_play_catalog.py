@@ -119,3 +119,28 @@ def test_star_map_and_celestial_cantrips_are_verified_grants():
     bolt = next(r for r in rows if r["name"] == "Dardo Tracciante")
     assert bolt["freeFeature"] == "star-bolt" and bolt["requires"] == "star-map"
     assert bolt["classLevel"] == 2 and bolt["spellLevel"] == 1
+
+
+def test_base_spell_membership_requires_verified_exact_spell_record():
+    from class_play_catalog import base_spell_access
+    from srd_2014_spell_classes import SRD_SPELL_CLASSES
+    assert len(SRD_SPELL_CLASSES) == 319
+    magic = base("Dardo Incantato", "spell", {"livello": 1})
+    cure = base("Cura Ferite", "spell", {"livello": 1})
+    invalid = base("Scudo", "spell", {"livello": 2})
+    unknown = base("Incantesimo sconosciuto", "spell", {"livello": 1})
+    unreviewed = {**base("Luce", "spell", {"livello": 0}), "review_status": "needs_review"}
+    rows = {r["name"]: r for r in base_spell_access([magic, cure, invalid, unknown, unreviewed], "2014")}
+    assert set(rows) == {"Dardo Incantato", "Cura Ferite"}
+    assert rows["Dardo Incantato"]["classes"] == ["sorcerer", "wizard"]
+    assert rows["Cura Ferite"]["classes"] == ["bard", "cleric", "druid", "paladin", "ranger"]
+    assert base_spell_access([magic], "2024") == []
+
+
+def test_artificer_partial_positive_list_requires_reviewed_tier():
+    from class_play_catalog import base_spell_access
+    cure = base("Cura Ferite", "spell", {"livello": 1})
+    table = base("1° Livello", "other", {"classe": "Artefice", "tipo_contenuto": "spell_list"},
+                 [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_section_verified", "physical_page_start": 13}])
+    assert "artificer" in base_spell_access([cure], "2014", [table])[0]["classes"]
+    assert "artificer" not in base_spell_access([cure], "2014", [{**table, "review_status": "needs_review"}])[0]["classes"]

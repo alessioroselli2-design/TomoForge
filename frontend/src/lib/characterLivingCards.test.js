@@ -147,3 +147,15 @@ test("multiclass cannot borrow unrelated subclass spell access or a cantrip from
  expect(()=>prepareSpell(a,spell("Palla di Fuoco","3",{classi:"Mago, Stregone"}))).toThrow(/singole classi/);
  expect(()=>prepareSpell(a,spell("Deflagrazione Occulta","0",{classi:"Warlock"}))).toThrow(/singole classi/);
 });
+
+
+test("verified core class membership prevents learning or casting unrelated spells",()=>{
+ const cleric={...attrs,classe:"Chierico",livello:5,regolamento:"2014"};
+ const catalog={edition:"2014",baseSpellAccess:[{name:"Dardo Incantato",spellLevel:1,classes:["wizard","sorcerer"],coreIndexed:true},{name:"Cura Ferite",spellLevel:1,classes:["cleric","druid"],coreIndexed:true}]};
+ const magic=spell("Dardo Incantato",1);
+ expect(()=>prepareSpell(cleric,magic,{catalog})).toThrow(/non disponibile/);
+ expect(spellCastBlock(cleric,magic,{catalog})).toMatch(/non disponibile/);
+ expect(prepareSpell(cleric,spell("Cura Ferite",1),{catalog}).incantesimi).toContainEqual({nome:"Cura Ferite",card_id:"card-Cura Ferite"});
+ expect(()=>prepareSpell(cleric,spell("Sconosciuto",1),{catalog})).toThrow(/non disponibile/);
+ expect(prepareSpell({...cleric,classe:"Mago"},magic,{catalog}).incantesimi).toContainEqual({nome:"Dardo Incantato",card_id:"card-Dardo Incantato"});
+});

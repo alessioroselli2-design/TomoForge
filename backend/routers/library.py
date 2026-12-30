@@ -18,7 +18,7 @@ from reference_library import (
 
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
-from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, SRD_ATTRIBUTION, ARTIFICER_TIER_NAMES
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -312,16 +312,18 @@ async def read_only_class_play_catalog(
         user.user_id, db=db, reference_types={"feat", "class_feature"}, play_metadata_only=True,
     )
     catalog = class_play_catalog([*references, *spells, *infusion_records, *mechanics], edition)
-    # Fetch only the names used by verified subclass tables, in bounded
-    # batches. The projection is private and does not create any cards.
-    access_names = sorted({normalize_reference_name(row["name"]) for row in catalog["spellAccess"]})
-    spell_rows = []
-    for start in range(0, len(access_names), 60):
-        spell_rows.extend(await private_reference_records(
-            user.user_id, db=db, reference_types={"spell"},
-            normalized_names=set(access_names[start:start + 60]), play_metadata_only=True,
-        ))
+    # Owner-scoped, metadata only: no spell prose, new cards or credit use.
+    spell_rows = await private_reference_records(
+        user.user_id, db=db, reference_types={"spell"}, play_metadata_only=True,
+    ) if edition == "2014" else []
+    art_tables = await private_reference_records(
+        user.user_id, db=db, reference_types={"other"}, normalized_names=set(ARTIFICER_TIER_NAMES), play_metadata_only=True,
+    ) if edition == "2014" and (demo or artificer) else []
+    catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables)
+    catalog["baseSpells"] = subclass_spell_cards(spell_rows, catalog["baseSpellAccess"], edition)
     catalog["subclassSpells"] = subclass_spell_cards(spell_rows, catalog["spellAccess"], edition)
+    if edition == "2014":
+        catalog["spellRulesSource"] = {"title": "SRD 5.1", "url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1_IT.pdf", "attribution": SRD_ATTRIBUTION}
     return catalog
 
 

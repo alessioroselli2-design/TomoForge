@@ -41,7 +41,7 @@ export function knownSpell(attrs,card,options={}){
 export function prepareSpell(attrs,card,options={}){
  if(card?.type!=="spell"||!card.name||!card.id)throw Error("Carta incantesimo non valida.");
  if(knownSpell(attrs,card,options))return {};
- const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,options);if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,arcanum:true})))throw Error(block);
+ const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,{...options,learning:true});if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,learning:true,arcanum:true})))throw Error(block);
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);

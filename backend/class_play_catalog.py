@@ -11,6 +11,7 @@ ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "oss
 PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto"}
 
 from reference_library import normalize_reference_name, reference_is_trusted
+from srd_2014_spell_classes import SRD_ATTRIBUTION, SRD_SPELL_CLASSES
 
 # Rules keyed by the owner's reviewed infusion records. The projection carries
 # only eligibility metadata; no source paragraphs or generated cards.
@@ -335,3 +336,64 @@ def subclass_spell_cards(records, access, edition):
             if any(normalize_reference_name(str(data.get(k) or "")) != normalize_reference_name(str(old[1]["attributes"].get(k) or "")) for k in core):
                 conflicts.add(key)
     return [card for key, (_, card) in selected.items() if key not in conflicts]
+
+
+# Positive membership transcribed from the owner's visually reviewed Tasha
+# page 13 sections. Do not treat their incomplete excerpts as exhaustive.
+ARTIFICER_SPELL_TIERS = {
+    0: ["creare falo","dardo di fuoco","fiotto acido","frusta di spine","guida","luce","luci danzanti","mano magica","messaggio","morsa del gelo","pietra magica","prestidigitazione","raggio di gelo","resistenza","riparare","rombo di tuono","salvare i morenti","spruzzo velenoso","stretta folgorante"],
+    1: ["allarme","assorbire elementi","caduta morbida","camuffare se stesso","catapulta","cura ferite","identificare","individuazione del magico","luminescenza","passo veloce","purificare cibo e bevande","ritirata rapida","saltare","santuario","trabocchetto","unto","vita falsata"],
+    2: ["aiuto","alterare se stesso","arma magica","bocca magica","caratteristica potenziata","fiamma perenne","ingrandire ridurre","invisibilita","levitazione","movimenti del ragno","pirotecnica","protezione dai veleni","ragnatela","riscaldare il metallo","ristorare inferiore","scritta celeste","scurovisione","serratura arcana","sfocatura","trucco della corda","vedere invisibilita"],
+    3: ["arma elementale","camminare sull acqua","creare cibo e acqua","dissolvi magie","frecce infuocate","glifo di interdizione","intermittenza","protezione dall energia"],
+    4: ["anatema elementale","fabbricare","liberta di movimento","occhio arcano","pelle di pietra","santuario privato di mordenkainen","scolpire pietra","scrigno segreto di leomund","segugio fedele di mordenkainen","sfera elastica di otiluke"],
+    5: ["abilita potenziata","animare oggetti","creazione","mano di bigby","muro di pietra","ristorare superiore","trasmutare roccia"],
+}
+ARTIFICER_TIER_NAMES = {"trucchetti livello 0": 0, **{f"{n} livello": n for n in range(1, 6)}}
+
+
+def _artificer_spell_tiers(records):
+    tiers = set()
+    for row in records:
+        attrs = row.get("attributes") or {}
+        if row.get("reference_type") != "other" or row.get("review_status") != "verified" or not reference_is_trusted(row) or attrs.get("classe") != "Artefice" or attrs.get("tipo_contenuto") != "spell_list":
+            continue
+        if not any(isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it" and ref.get("source_role") == "original_pdf_visual_section_verified" and ref.get("physical_page_start") == 13 for ref in row.get("source_refs") or []):
+            continue
+        tier = ARTIFICER_TIER_NAMES.get(normalize_reference_name(row.get("name", "")))
+        if tier is not None:
+            tiers.add(tier)
+    return tiers
+
+
+def base_spell_access(records, edition, artificer_tables=()):
+    """Match the licensed base lists to actual verified owner spell records.
+
+    SRD membership is a positive index, not proof about optional sources.
+    The supplemental Ranger audit is an independent positive signal.
+    """
+    if edition != "2014":
+        return []
+    result = {}
+    art_tiers = _artificer_spell_tiers(artificer_tables)
+    for row in records:
+        source = _source(row, edition)
+        if not source or row.get("reference_type") != "spell" or not isinstance(row.get("id"), str):
+            continue
+        name, attrs = row.get("name"), row.get("attributes") or {}
+        level = str(attrs.get("livello", ""))
+        if not isinstance(name, str) or not level.isdigit() or not 0 <= int(level) <= 9:
+            continue
+        key = (normalize_reference_name(name), int(level))
+        core = SRD_SPELL_CLASSES.get(key, ())
+        classes = set(core)
+        if key[1] in art_tiers and key[0] in ARTIFICER_SPELL_TIERS.get(key[1], ()):
+            classes.add("artificer")
+        ranger = attrs.get("ranger_class_spell_list_20261028")
+        if isinstance(ranger, dict) and ranger.get("class") == "Ranger" and str(ranger.get("class_spell_level")) == level and ranger.get("source_is_class_spell_list_not_new_spell") is True and ranger.get("original_Italian_canonical_spell_preserved") is True:
+            classes.add("ranger")
+        if not classes:
+            continue
+        if key in result:
+            classes.update(result[key]["classes"])
+        result[key] = {"name": name, "spellLevel": int(level), "classes": sorted(classes), "coreIndexed": bool(core)}
+    return [result[k] for k in sorted(result)]
