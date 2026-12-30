@@ -11,7 +11,7 @@ ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "oss
 PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto"}
 
 from reference_library import normalize_reference_name, reference_is_trusted
-from srd_2014_spell_classes import SRD_ATTRIBUTION, SRD_SPELL_CLASSES
+from srd_2014_spell_classes import SRD_SPELL_CLASSES
 
 # Rules keyed by the owner's reviewed infusion records. The projection carries
 # only eligibility metadata; no source paragraphs or generated cards.

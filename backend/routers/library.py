@@ -18,7 +18,8 @@ from reference_library import (
 
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
-from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, SRD_ATTRIBUTION, ARTIFICER_TIER_NAMES
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, ARTIFICER_TIER_NAMES
+from srd_2014_spell_classes import SRD_ATTRIBUTION
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
