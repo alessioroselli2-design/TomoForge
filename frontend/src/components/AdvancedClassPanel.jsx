@@ -1,3 +1,4 @@
+import {battleMasterInfo} from "@/lib/battleMaster";
 import {fightingStyleGrants,fightingStyleSelections,fightingStyleLabel,selectFightingStyle,protectionAvailable,recordProtection} from "@/lib/fightingStyles";
 import {pactDefinitions,pactOptions,warlockPact,tomeCantrips,chooseWarlockPact,warlockPactLevel,talismanWearer,setTalismanWearer,resolveExternalTalisman,pactBladeOptions,pactBlade,conjurePactBlade,dismissPactBlade} from "@/lib/warlockPacts";
 import {knownInvocations,invocationLimit,invocationOptions,learnInvocation,invocationLabel} from "@/lib/warlockInvocations";
@@ -25,18 +26,19 @@ export function PassiveRulesPanel({attrs,refs}){
 export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onChange,onClose}){
  const [kind,setKind]=React.useState("other"),[type,setType]=React.useState(""),[reaction,setReaction]=React.useState(""),[nonmagicalAttack,setNonmagicalAttack]=React.useState(false),[trap,setTrap]=React.useState(false);
  const [deflectRoll,setDeflectRoll]=React.useState(""),[catchable,setCatchable]=React.useState(false),[returnMissile,setReturnMissile]=React.useState(false),[returnOutcome,setReturnOutcome]=React.useState("");
- const [attackTotal,setAttackTotal]=React.useState(""),[critical,setCritical]=React.useState(false);
+ const [attackTotal,setAttackTotal]=React.useState(""),[critical,setCritical]=React.useState(false),[parryRoll,setParryRoll]=React.useState("");
  const [attempt,setAttempt]=React.useState(false),[relentlessRoll,setRelentlessRoll]=React.useState(""),[relentlessSecond,setRelentlessSecond]=React.useState("");
  let choices=[],preview=null,offer=null,error="";
  try{
   choices=damageReactionOptions(attrs,kind,refs,dynamic,catalog);
-  const event={amount,kind,type,reaction,nonmagicalAttack,trap,deflectRoll,missileCatchable:catchable,attackTotal,critical};
+  const event={amount,kind,type,reaction,nonmagicalAttack,trap,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,critical};
   offer=resolveDamageEvent(attrs,event,refs,dynamic,catalog);
   preview=resolveDamageEvent(attrs,{...event,returnMissile:returnMissile&&offer.caught,returnOutcome,relentlessRoll:attempt&&offer.relentless?relentlessRoll:"",relentlessSecond},refs,dynamic,catalog);
  }catch(e){error=e.message;}
- const resetReaction=()=>{setReaction("");setAttackTotal("");setCritical(false);setDeflectRoll("");setCatchable(false);setReturnMissile(false);setReturnOutcome("");setAttempt(false);setRelentlessRoll("");setRelentlessSecond("");};
+ const resetReaction=()=>{setReaction("");setAttackTotal("");setCritical(false);setDeflectRoll("");setParryRoll("");setCatchable(false);setReturnMissile(false);setReturnOutcome("");setAttempt(false);setRelentlessRoll("");setRelentlessSecond("");};
  const ki=classFeatures(attrs,refs).find(f=>f.id==="ki");
  let kiAvailable=0;try{if(ki)kiAvailable=featurePool(attrs,ki).available;}catch{}
+ let parryDie=8;try{parryDie=battleMasterInfo(attrs,catalog,refs)?.die??8;}catch{}
  const typeRequired=damageTypeRequired(attrs,refs,dynamic);
  return <section className="space-y-2 border border-gold-deep/35 p-2 text-sm" data-testid="damage-rules-panel"><h4 className="font-heading text-gold">Registra danni</h4>
  <p className="text-xs text-muted-foreground">Danno prima delle riduzioni: {amount}.</p>
@@ -46,6 +48,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  <label className="block"><input type="checkbox" checked={trap} onChange={e=>setTrap(e.target.checked)}/> Danno da trappola</label>
  {choices.length>0&&<label className="block">Reazione<select data-testid="damage-reaction" className={field} value={reaction} onChange={e=>{resetReaction();setReaction(e.target.value);}}><option value="">Non usare la reazione</option>{choices.map(r=><option key={r.key} value={r.key}>{r.label}</option>)}</select></label>}
  {reaction==="defensive-duelist"&&<><label className="block"><input type="checkbox" checked={critical} onChange={e=>setCritical(e.target.checked)}/> Colpo critico</label>{!critical&&<label className="block">Totale del tiro per colpire<input className={field} type="number" inputMode="numeric" min="1" max="99" value={attackTotal} onChange={e=>setAttackTotal(e.target.value)}/></label>}</>}
+ {reaction==="battle-parry"&&<label className="block">Risultato del d{parryDie}<input className={field} type="number" inputMode="numeric" min="1" max={parryDie} value={parryRoll} onChange={e=>setParryRoll(e.target.value)}/></label>}
  {reaction==="deflect"&&<><label className="block">Risultato del d10<input className={field} type="number" inputMode="numeric" min="1" max="10" value={deflectRoll} onChange={e=>setDeflectRoll(e.target.value)}/></label><label className="block"><input type="checkbox" checked={catchable} onChange={e=>{setCatchable(e.target.checked);setReturnMissile(false);}}/> Proiettile afferrabile e una mano libera</label>
  {offer?.caught&&kiAvailable>0&&<label className="block"><input type="checkbox" checked={returnMissile} onChange={e=>setReturnMissile(e.target.checked)}/> Rilancia il proiettile (1 Ki)</label>}
  {offer?.caught&&returnMissile&&<label className="block">Esito del rilancio<select className={field} value={returnOutcome} onChange={e=>setReturnOutcome(e.target.value)}><option value="">Scegli esito</option><option value="hit">Colpito</option><option value="miss">Mancato</option><option value="critical">Critico</option></select></label>}</>}

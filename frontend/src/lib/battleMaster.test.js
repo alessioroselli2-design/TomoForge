@@ -1,3 +1,5 @@
+import {resolveDamageEvent,damageReactionOptions,canResolveDamage} from "./advancedClassRules";
+import {combatFeatReactionOptions} from "./combatFeats";
 import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC} from "./battleMaster";
 import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
 import {recordClassAttack,attackLedger} from "./combatActions";
@@ -59,4 +61,40 @@ test("Rally spends exactly one die and the bonus action, preserving the ally's f
  const empty=merge(learn(a,"rally"),adjustClassPool(a,classFeatures(a).find(f=>f.id==="superiority"),4));
  expect(rallyAvailable(empty,catalog)).toBe(false);
  expect(rallyAvailable(merge(learn(a,"rally"),consumeTurnAction(a,"bonus")),catalog)).toBe(false);
+});
+
+test("Parry is offered only for incoming melee attacks and shares the reaction and superiority pool",()=>{
+ const c=learn(a,"parry");
+ expect(canResolveDamage(c)).toBe(true);
+ expect(damageReactionOptions(c,"melee-hit-unseen",[],null,catalog).map(r=>r.key)).toContain("battle-parry");
+ expect(damageReactionOptions(c,"ranged-weapon-hit",[],null,catalog).map(r=>r.key)).not.toContain("battle-parry");
+ const result=resolveDamageEvent(c,{amount:20,kind:"melee-hit",reaction:"battle-parry",parryRoll:5},[],null,catalog);
+ expect(result.damage).toBe(11);expect(result.patch.pf_attuali).toBe("34");
+ const after=merge(c,result.patch);
+ expect(after.turno_gioco.reaction).toBe(true);expect(battleMasterInfo(after,catalog).pool.available).toBe(3);
+ expect(()=>resolveDamageEvent(after,{amount:20,kind:"melee-hit",reaction:"battle-parry",parryRoll:5},[],null,catalog)).toThrow();
+ expect(()=>resolveDamageEvent(c,{amount:20,kind:"melee-hit",reaction:"battle-parry",parryRoll:9},[],null,catalog)).toThrow();
+});
+test("Precision adds the actual superiority die to the attack modifier, not damage, and blocks a second maneuver on the same attack",()=>{
+ let c=learn(learn(a,"precision"),"trip");
+ const input={weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,naturalRoll:10,battleManeuver:"precision",battleDice:[6]};
+ c=merge(c,recordClassAttack(c,classContext(c),catalog,input));
+ const row=attackLedger(c)[0];expect(row).toMatchObject({attackTotalModifier:13,attackTotal:23,damageTotalModifier:4,maneuver:{id:"precision",attackBonus:6,damage:0}});
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(3);
+ expect(battleHitOptions(c,catalog)).toHaveLength(0);
+ expect(()=>recordClassAttack(a,classContext(a),catalog,input)).toThrow(/Manovra/);
+ const plain=learn(a,"precision");expect(()=>recordClassAttack(plain,classContext(plain),catalog,{...input,naturalRoll:""})).toThrow(/d20/);
+});
+test("Riposte consumes a reaction and one superiority die even on a miss, but never stops movement through Sentinel",()=>{
+ const c=learn({...a,talenti:["Sentinella"]},"riposte");
+ expect(combatFeatReactionOptions(c,classContext(c),catalog).some(r=>r.key==="riposte")).toBe(true);
+ const input={weaponId:"stocco",mode:"melee",roll:"normal",outcome:"critical",target:"other",nearbyEnemy:false,channel:"reaction",reactionOutside:true,reactionTrigger:"riposte",battleDice:[3,7]};
+ const crit=merge(c,recordClassAttack(c,classContext(c),catalog,input));
+ expect(attackLedger(crit)[0].maneuver).toMatchObject({id:"riposte",damage:10});
+ expect(attackLedger(crit)[0].targetSpeedZero).toBeUndefined();
+ expect(crit.turno_gioco.reaction).toBe(true);expect(battleMasterInfo(crit,catalog).pool.available).toBe(3);
+ const miss=merge(c,recordClassAttack(c,classContext(c),catalog,{...input,outcome:"miss",battleDice:[]}));
+ expect(attackLedger(miss)[0].maneuver.damage).toBe(0);
+ expect(battleMasterInfo(miss,catalog).pool.available).toBe(3);
+ expect(()=>recordClassAttack(a,classContext(a),catalog,input)).toThrow(/non disponibile/);
 });

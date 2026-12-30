@@ -1,3 +1,4 @@
+import {battleManeuverAvailable} from "./battleMaster";
 import {equippedInfusion} from "./artificerInfusions";
 import {pactBlade,pactBladeIsHeld} from "./warlockPacts";
 // Factual 2014 combat-feat choices, using the reviewed weapon catalogue.
@@ -51,6 +52,7 @@ export function powerAttackOptions(a,w,mode){
 export function combatFeatReactionOptions(a,context,catalog){
  const held=heldWeapons(a,context,catalog).map(r=>r.w);
  const opts=[{key:"leave",label:"Un nemico visibile esce dalla portata"}];
+ if(battleManeuverAvailable(a,catalog,"riposte"))opts.push({key:"riposte",label:"Risposta · una creatura ti manca con un attacco in mischia"});
  if(has(a,"polearm-master")){
   const ids=held.filter(w=>polearmReach.has(name(w))).map(w=>w.id);
   if(ids.length)opts.push({key:"enter",label:"Un nemico entra nella portata dell’arma su asta",weaponIds:ids});
@@ -107,7 +109,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const facts={oneHanded,roll:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
  return facts;
 }
-export function sentinelStops(a,trigger,outcome){return has(a,"sentinel")&&trigger!=="ally-attacked"&&outcome!=="miss";}
+export function sentinelStops(a,trigger,outcome){return has(a,"sentinel")&&["leave","enter","disengage"].includes(trigger)&&outcome!=="miss";}
 
 export function shieldMasterBonus(a,dynamic){
  if(!has(a,"shield-master")||classIncapacitated(a)||dynamic?.status!=="ready")return null;

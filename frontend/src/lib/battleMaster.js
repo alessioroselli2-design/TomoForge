@@ -11,9 +11,9 @@ export const BATTLE_MANEUVERS=[
  {id:"push",name:"Attacco con Spinta",mode:"hit",save:"for",size:true},
  {id:"trip",name:"Attacco Sbilanciante",mode:"hit",save:"for",size:true},
  {id:"rally",name:"Radunare",mode:"rally"},
- {id:"precision",name:"Attacco Preciso",mode:"pending"},
- {id:"parry",name:"Parata",mode:"pending"},
- {id:"riposte",name:"Risposta",mode:"pending"},
+ {id:"precision",name:"Attacco Preciso",mode:"attack"},
+ {id:"parry",name:"Parata",mode:"reaction"},
+ {id:"riposte",name:"Risposta",mode:"attack"},
  {id:"feint",name:"Finta",mode:"pending"},
  {id:"lunging",name:"Attacco con Affondo",mode:"pending"},
  {id:"sweep",name:"Attacco a Spazzata",mode:"pending"},
@@ -97,4 +97,24 @@ export function battleRally(a,catalog,{die,ally}={},refs=[],dynamic){
  if(!rallyAvailable(a,catalog,refs)||!info||!name||name.length>100||cha===null||!integer(die,1,info.die))throw Error("Radunare richiede un dado disponibile, un’azione bonus e un alleato che possa vederti o sentirti.");
  const action=consumeTurnAction(a,"bonus");
  return {...adjustClassPool(a,info.feature,1),turno_gioco:{...action.turno_gioco,battleRally:{ally:name,temporaryHP:Math.max(0,Number(die)+cha)}}};
+}
+
+export function battleManeuverAvailable(a,catalog,id,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ return Boolean(info&&info.known.includes(id)&&info.pool.available>0&&!classIncapacitated(a));
+}
+export function battleParry(a,catalog,die,refs=[],dynamic){
+ const info=battleMasterInfo(a,catalog,refs),dex=score(a,"des",dynamic);
+ if(!battleManeuverAvailable(a,catalog,"parry",refs)||actionBlock(a,"reaction")||dex===null||!info||!integer(die,1,info.die))throw Error("Parata richiede una reazione, un dado di superiorità valido e Destrezza.");
+ return {reduction:Math.max(0,Number(die)+dex),patch:adjustClassPool(a,info.feature,1)};
+}
+export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,mode,outcome,natural}={},refs=[]){
+ const chosen=reactionTrigger==="riposte"&&channel==="reaction"?"riposte":id;
+ if(!chosen)return null;
+ if(!["precision","riposte"].includes(chosen)||id&&id!==chosen||!battleManeuverAvailable(a,catalog,chosen,refs))throw Error("Manovra non disponibile o non conosciuta.");
+ const info=battleMasterInfo(a,catalog,refs);
+ if(chosen==="riposte"&&(channel!=="reaction"||reactionTrigger!=="riposte"||mode!=="melee"))throw Error("Risposta richiede un attacco in mischia mancato contro di te e la tua reazione.");
+ if(chosen==="precision"&&!integer(natural,1,20))throw Error("Indica il risultato naturale del d20 per Attacco Preciso.");
+ const count=chosen==="precision"?1:outcome==="miss"?0:outcome==="critical"?2:1,amount=sumDice(dice??[],count,info.die);
+ return {row:{id:chosen,name:byId(chosen).name,die:info.die,dice:(dice??[]).map(Number),damage:chosen==="riposte"?amount:0,attackBonus:chosen==="precision"?amount:0},feature:info.feature};
 }
