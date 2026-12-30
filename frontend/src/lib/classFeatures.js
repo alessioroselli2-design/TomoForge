@@ -5,7 +5,7 @@ import {normalizeRuleName as norm,isIncapacitating} from "./transformationState"
 import {gameRuleset,actionBlock,consumeTurnAction,turnState,grantExtraAction} from "./turnActions";
 import {resolveWildForm,activeWildForm} from "./wildShapeRules";
 import {importedFeature,canUseMartialArts} from "./classPlayCatalog";
-import {attackLedger,eligibleSneak,eligibleSmite,smitePatch} from "./combatActions";
+import {attackLedger,eligibleSneak,sneakCandidates,eligibleSmite,smitePatch} from "./combatActions";
 import {extendedClassFeatures, extensionEffect, extensionBlock} from "./classExtensions";
 import {isWildShapeResource} from "./wildShapeResource";
 
@@ -156,7 +156,7 @@ function featuresFor(a,c){
  ];break;
  case "ranger":rows=old?[feature("awareness","Consapevolezza Primordiale",3,"Consuma uno slot per percepire creature previste dal privilegio; il Master fornisce il risultato.",{action:"action",mode:"awareness"})]:[resource("hunter-mark","Marchio del Cacciatore",1,l>=17?6:l>=13?5:l>=9?4:l>=5?3:2,"lungo","Lancio gratuito di livello 1, concentrazione fino a un’ora. +1d6 danni da forza sui colpi contro la creatura marchiata.",{action:"bonus",mode:"hunter-mark"})];break;
  case "rogue":rows=[
-  feature("sneak","Attacco Furtivo",1,Math.ceil(l/2)+"d6 aggiuntivi su un colpo idoneo. Una volta per turno; qui è registrato il tuo turno personale (reazioni al tavolo).",{mode:"sneak"}),
+  feature("sneak","Attacco Furtivo",1,Math.ceil(l/2)+"d6 aggiuntivi su un colpo idoneo. Una volta per turno, incluso un attacco di opportunità nel turno di un’altra creatura.",{mode:"sneak"}),
   feature("cunning","Azione Scaltra",2,"Scatto, Disimpegno o Nascondersi come azione bonus.",{action:"bonus",mode:"choice",choices:["Scatto","Disimpegno","Nascondersi"]})
  ];break;
  case "sorcerer":rows=[resource("sorcery","Punti Stregoneria",2,l,"lungo","Converti slot in punti o punti in slot. La Metamagia dipende dalle opzioni conosciute.",{action:old?"bonus":undefined,mode:"sorcery",aliases:["sorcery points","punti stregoneria"]})];break;
@@ -286,6 +286,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(["sneak","smite"].includes(f.mode)||f.mode==="martial"&&c.edition==="2014"){
    if(c.edition!=="2014"||!importedFeature(catalog,c,f.label))return "Automazione in attesa dei dati verificati del manuale.";
    if(f.mode==="sneak"&&!eligibleSneak(a))return "Nessun colpo idoneo registrato: registra l’attacco nel turno.";
+   if(f.mode==="sneak"&&!sneakCandidates(a).length)return "Già utilizzato in questo turno.";
    if(f.mode==="smite"&&!eligibleSmite(a).length)return "Nessun colpo con arma in mischia disponibile.";
    if(f.mode==="martial"&&(!canUseMartialArts(a,null,"melee",catalog)||!attackLedger(a).some(r=>r.monkWeapon)))return "Serve un attacco senz’armi o con arma da monaco; senza armatura e scudo.";
   }
@@ -293,7 +294,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
   if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
   if(f.mode==="rage"&&s.active.rage||f.mode==="wild"&&(s.active.wild||a.trasformazione_attiva))return "Trasformazione già attiva.";
-  if(f.mode==="surge"&&t.surgeUsed||["once","sneak"].includes(f.mode)&&s.marks[f.id]===t.round)return "Già utilizzato in questo turno.";
+  if(f.mode==="surge"&&t.surgeUsed||f.mode==="once"&&s.marks[f.id]===t.round)return "Già utilizzato in questo turno.";
   const pool=featurePool(a,f);
   if(pool&&pool.available<=0&&f.mode!=="sorcery")return "Utilizzi esauriti.";
   return f.action?actionBlock(a,f.action):"";
@@ -328,7 +329,9 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(!Array.isArray(rows)||rows.length>=50||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean"||r.concentration))throw Error("Effetti o concentrazione non disponibili.");
   const name=shortText(input.name);if(!name)throw Error("Indica il bersaglio.");
   patch.effetti_attivi=[...rows,{id:"tf:hunter-mark:"+t.round,kind:"spell",name:"Marchio del Cacciatore",concentration:true,mode:"rounds",remaining_rounds:600,note:name,duration_label:"Concentrazione, fino a 1 ora"}];
- }else if(mode==="once"||mode==="sneak"){
+ }else if(mode==="sneak"){
+  const hit=sneakCandidates(a).find(r=>r.index===Number(input.attack??sneakCandidates(a)[0]?.index));if(!hit)throw Error("Nessun colpo idoneo disponibile.");next.marks={...s.marks,[hit.key]:t.round};
+ }else if(mode==="once"){
   next.marks={...s.marks,[id]:t.round};
  }else if(mode==="smite"||mode==="awareness"){
   const slot=slotRows(a).find(r=>r.i===integer(input.slot,0,99)&&r.used<r.total&&(mode!=="awareness"||r.recovery==="lungo"||r.origin==="tf:sorcery"));

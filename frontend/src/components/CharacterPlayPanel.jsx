@@ -1,3 +1,5 @@
+import HitDicePanel from "@/components/HitDicePanel";
+import {hitDiceRecoveryPlan} from "@/lib/hitDice";
 import ConcentrationCheckPanel from "@/components/ConcentrationCheckPanel";
 import CheckRulesPanel from "@/components/CheckRulesPanel";
 import {DamageRulesPanel} from "@/components/AdvancedClassPanel";
@@ -37,7 +39,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [name,setName]=React.useState("");
  const [total,setTotal]=React.useState("1");
  const [recovery,setRecovery]=React.useState("manuale");
- const [confirmRest,setConfirmRest]=React.useState(null);
+ const [confirmRest,setConfirmRest]=React.useState(null),[recoverDice,setRecoverDice]=React.useState({});
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
  const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
@@ -49,6 +51,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const validAmount=gameNumber(amount)!==null;
  const apply=fn=>{try{onChange(fn(attributes));}catch(e){toast.error(e.message);}};
  const add=()=>{try{if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
+ let recoveryPlan={pools:[],budget:0,needsChoice:false};try{recoveryPlan=hitDiceRecoveryPlan(attributes,sourceRefs);}catch{}
  const controlsDisabled=busy||conflict;
  const armorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
@@ -120,8 +123,9 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   </details>
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Riposi</h3>
-   <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("breve")}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>setConfirmRest("lungo")}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
-   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Inserisci manualmente le cure dei dadi vita."}</p>{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{apply(a=>{const pool=managedShape?sharedWildShape(a):null;const unified=pool?.merged?adjustWildShape(a):{};return {...unified,...restGame({...a,...unified},confirmRest,sourceRefs)};});setConfirmRest(null);}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
+   <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setConfirmRest("breve");}}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setConfirmRest("lungo");}}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
+   <HitDicePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Dopo il riposo puoi spendere i Dadi Vita: TomoForge calcola la cura."}</p>{confirmRest==="lungo"&&recoveryPlan.needsChoice&&<div className="space-y-1"><p className="text-sm text-gold">Scegli {recoveryPlan.budget} Dadi Vita da recuperare</p>{recoveryPlan.pools.map(p=><label key={p.id} className="block text-sm">{p.name} d{p.die} · {p.used} spesi<input className={field} type="number" inputMode="numeric" min="0" max={p.used} value={recoverDice[p.id]??"0"} onChange={e=>setRecoverDice(old=>({...old,[p.id]:e.target.value}))}/></label>)}</div>}{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{try{const pool=managedShape?sharedWildShape(attributes):null;const unified=pool?.merged?adjustWildShape(attributes):{};const patch=restGame({...attributes,...unified},confirmRest,sourceRefs,{hitDiceRecovery:recoverDice});onChange({...unified,...patch});setConfirmRest(null);}catch(e){toast.error(e.message);}}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
    <p className="text-xs text-muted-foreground">Le risorse speciali, i dadi vita e i recuperi parziali vanno gestiti secondo le regole del personaggio. Non vengono calcolati automaticamente.</p>
   </section>
   </div>

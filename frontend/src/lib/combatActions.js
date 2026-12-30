@@ -4,7 +4,7 @@ import {criticalThreshold} from "./advancedClassRules";
 // are recorded once, not as player attestations of rule eligibility.
 import {turnState,consumeTurnAction} from "./turnActions";
 import {isIncapacitating,normalizeRuleName as norm} from "./transformationState";
-import {gameClassContexts,classState,sustainRage,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
+import {gameClassContexts,classState,sustainRage,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {ownedWeapons,importedFeature,catalogClass,canonicalClassName,canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
 const extraAttackClasses=["fighter","barbarian","paladin","ranger","monk"];
 const attackKinds=["melee","ranged"];
@@ -48,9 +48,10 @@ export function bonusAttackOptions(a,context,catalog){
 export function recordClassAttack(a,context,catalog,input){
  if(String(a.pf_attuali)==="0"||a.effetti_attivi?.some?.(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Personaggio incapacitato o a 0 PF.");
  const channel=input.channel??"action",bonus=input.bonusFeature??"";
- if(!["action","bonus"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
+ if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
  if(channel==="action"&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
  if(channel==="bonus"&&!bonusAttackOptions(a,context,catalog).some(r=>r.key===bonus))throw Error("Attacco bonus non disponibile.");
+ if(channel==="reaction"&&(typeof input.reactionOutside!=="boolean"||input.mode!=="melee"))throw Error("Un attacco di opportunità richiede un colpo in mischia e il turno in cui avviene.");
  if(catalog?.edition!==context.edition)throw Error("Biblioteca delle armi non disponibile.");
  const weapon=input.weaponId==="unarmed"?null:ownedWeapons(a,catalog,context).find(w=>w.id===input.weaponId);
  if(input.weaponId!=="unarmed"&&!weapon)throw Error("Arma non presente nell’equipaggiamento e nel manuale.");
@@ -65,14 +66,31 @@ export function recordClassAttack(a,context,catalog,input){
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
  const continuing=channel==="action"&&attackLedger(a).filter(r=>!r.channel||r.channel==="action").length<taken*attackCapacity(a,context,catalog);
  const patch=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,channel);
- const attackActions=channel==="bonus"||continuing?taken:taken+1;
- const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:classState(a).active["fighting-spirit"]&&weapon?(input.roll==="disadvantage"?"normal":"advantage"):input.roll,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,
+ const attackActions=channel!=="action"||continuing?taken:taken+1;
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,roll:classState(a).active["fighting-spirit"]&&weapon?(input.roll==="disadvantage"?"normal":"advantage"):input.roll,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="reaction"?{reactionOutside:input.reactionOutside}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="war-priest"),1));
- return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:true,attackActions,unarmedAttack:Boolean(turn.unarmedAttack)||!weapon,attacks:[...attackLedger(a),row]}};
+ return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:channel==="action"||Boolean(turn.attackAction),...(attackActions?{attackActions}:{}),unarmedAttack:Boolean(turn.unarmedAttack)||channel==="action"&&!weapon,attacks:[...attackLedger(a),row]}};
 }
-export function eligibleSneak(a){
- return attackLedger(a).some(r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy));
+export function stunningStrikeOptions(a,refs=[]){
+ const monk=gameClassContexts(a,refs).find(c=>c.id==="monk"&&c.edition==="2014"&&c.level>=5),ki=classFeatures(a,refs).find(f=>f.id==="ki");
+ if(!monk||!ki||classIncapacitated(a)||featurePool(a,ki).available<1)return [];
+ return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.mode==="melee"&&(r.meleeWeapon||r.weapon==="Colpo senz’armi")&&r.outcome!=="miss"&&!r.stunning);
+}
+export function stunningStrike(a,index,save,refs=[]){
+ if(!["success","failure"].includes(save)||!stunningStrikeOptions(a,refs).some(r=>r.index===Number(index)))throw Error("Colpo Stordente non disponibile per questo attacco.");
+ const monk=gameClassContexts(a,refs).find(c=>c.id==="monk"),ki=classFeatures(a,refs).find(f=>f.id==="ki");
+ const wis=Number(a.sag),total=Number(a.livello);
+ if(!Number.isInteger(wis)||wis<1||wis>30||!Number.isInteger(total)||total<1||total>20||monk.level<5)throw Error("CD del Ki non valida.");
+ const dc=8+2+Math.floor((total-1)/4)+Math.floor((wis-10)/2);
+ return {dc,patch:{...adjustClassPool(a,ki,1),turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===Number(index)?{...r,stunning:{save,dc}}:r)}}};
+}
+const sneakEligible=r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy);
+const sneakKey=r=>r.channel==="reaction"&&r.reactionOutside?"sneak-reaction":"sneak";
+export function eligibleSneak(a){return attackLedger(a).some(sneakEligible);}
+export function sneakCandidates(a){
+ const marks=classState(a).marks,round=turnState(a).round;
+ return attackLedger(a).map((r,index)=>({...r,index,key:sneakKey(r)})).filter(r=>sneakEligible(r)&&marks[r.key]!==round);
 }
 export function eligibleSmite(a){
  return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&r.meleeWeapon&&r.mode==="melee"&&!r.smite);
@@ -85,7 +103,7 @@ export function smitePatch(a,index){
 export function smiteDice(hit,slotLevel){
  return (Math.min(5,slotLevel+1)+(["fiend","undead"].includes(hit.target)?1:0))*(hit.outcome==="critical"?2:1);
 }
-export function sneakDice(a,level){
- const r=attackLedger(a).find(r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy));
+export function sneakDice(a,level,index){
+ const r=index===undefined?attackLedger(a).find(sneakEligible):attackLedger(a)[Number(index)];
  return Math.ceil(level/2)*(r?.outcome==="critical"?2:1);
 }

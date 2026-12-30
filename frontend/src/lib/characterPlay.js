@@ -1,3 +1,4 @@
+import {recoverHitDice} from "./hitDice";
 import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources} from "./classFeatures";
 import {resetTurnAfterRest} from "./turnActions";
 import {activeWildForm} from "./wildShapeRules";
@@ -113,7 +114,7 @@ export function changeResource(attrs,index,delta){
 export function removeGameResource(attrs,index){
  return {risorse_gioco:(Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).filter((_,i)=>i!==index)};
 }
-export function restGame(attrs,rest,sourceRefs=[]){
+export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
  const normalized=normalizeClassResources(attrs,sourceRefs);
@@ -121,6 +122,7 @@ export function restGame(attrs,rest,sourceRefs=[]){
  const patch={...normalized,...resetTurnAfterRest(attrs)};
  const hp=baseVitals(attrs);
  if(rest==="lungo"){
+  Object.assign(patch,recoverHitDice(attrs,sourceRefs,options.hitDiceRecovery));
   if(hp.max!==null&&hp.max>0)patch.pf_attuali=String(hp.max);
   patch.pf_temporanei="0";
  }
@@ -132,6 +134,7 @@ export function restGame(attrs,rest,sourceRefs=[]){
  // ended automatically: their durations and rest rules can be different.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
  Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
+ if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }
 

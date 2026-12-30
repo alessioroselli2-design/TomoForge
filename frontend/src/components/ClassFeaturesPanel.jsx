@@ -10,7 +10,7 @@ import {gameClassContexts,classFeatures,classState,featurePool,featureBlock,appl
 import ArtificerInfusions from "@/components/ArtificerInfusions";
 import WildShapePicker,{FormStats} from "@/components/WildShapePicker";
 import {activeWildForm} from "@/lib/wildShapeRules";
-import {eligibleSmite,smiteDice,sneakDice} from "@/lib/combatActions";
+import {eligibleSmite,smiteDice,sneakDice,sneakCandidates} from "@/lib/combatActions";
 import {actionBlock,turnState} from "@/lib/turnActions";
 const field="w-full border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const button="w-full bg-gold text-obsidian";
@@ -29,17 +29,17 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
  const slots=classSlotRows(attrs),available=slots.filter(r=>r.used<r.total&&(f.mode!=="awareness"||r.recovery==="lungo"||r.origin==="tf:sorcery"));
  const slotChoices=Array.from(available.reduce((m,r)=>{const key=r.level+":"+(r.recovery==="breve"?"pact":"ordinary");const old=m.get(key);if(old){old.available+=r.total-r.used;old.total+=r.total;}else m.set(key,{...r,available:r.total-r.used});return m;},new Map()).values());
  const items=state.items[f.id]||[];
- let smites=[];try{if(f.mode==="smite")smites=eligibleSmite(attrs);}catch{}
+ let smites=[],sneaks=[];try{if(f.mode==="smite")smites=eligibleSmite(attrs);if(f.mode==="sneak")sneaks=sneakCandidates(attrs);}catch{}
  const sharedStarry=f.id==="wild-shape"&&context.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(context.sub);
  const simple=f.mode==="extension"&&f.input==="none"||!f.mode||["rage","surge","once","sneak"].includes(f.mode)||f.mode==="martial";
  const label=f.mode==="surge"?"OTTIENI AZIONE AGGIUNTIVA":f.mode==="once"?"REGISTRA":f.mode==="rage"?"ENTRA IN IRA":f.mode==="pact"?"":f.mode==="sorcery"&&compact?"CONVERTI PUNTI / SLOT":"USA "+f.label.toUpperCase();
  const smiteDefault=()=>smites[0]?.index;
  const use=()=>{
-  const input={...form,catalog,attack:form.attack??smiteDefault(),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
+  const input={...form,catalog,attack:form.attack??(f.mode==="sneak"?sneaks[0]?.index:smiteDefault()),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
   if(apply(a=>applyClassFeature(a,f.id,input,refs))){
    if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));const hit=smites.find(r=>r.index===Number(input.attack));setNotice("Danni radiosi aggiuntivi: "+smiteDice(hit,slot?.level??1)+"d8.");}
    else if(f.mode==="sorcery")setNotice(input.direction==="slot"?"Slot di livello "+input.level+" creato.": "Conversione in punti stregoneria completata.");
-   else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+sneakDice(attrs,context.level)+"d6.");
+   else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+sneakDice(attrs,context.level,input.attack)+"d6.");
    else setNotice(f.label+": utilizzo registrato.");
    setOpen(false);setForm({});
   }
@@ -53,6 +53,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
   {active&&<div className="space-y-2 border-y border-gold-deep/30 py-2"><p className="text-sm text-gold">{active.name} · {active.rounds} round rimanenti</p>{activeId==="rage"&&context.level<15&&<Button type="button" variant="outline" className="w-full" disabled={disabled||active.sustained} onClick={()=>apply(sustainRage)}> {active.sustained?"IRA MANTENUTA":context.edition==="2024"?"HO ATTACCATO / PROVOCATO TS":"HO ATTACCATO UN NEMICO"} </Button>}{activeId==="rage"&&context.edition==="2024"&&context.level<15&&!active.sustained&&<Button type="button" variant="outline" disabled={disabled||Boolean(actionBlock(attrs,"bonus"))} onClick={()=>apply(a=>sustainRage(a,true))}>MANTIENI IRA (AZIONE BONUS)</Button>}{activeId==="wild"&&(activeWildForm(attrs)?<FormStats record={active.form} hp={active.hp} attrs={attrs}/>:<p className="text-xs text-muted-foreground">Forma salvata in una versione precedente, senza dati del manuale. Termina la forma per selezionarne una verificata.</p>)}<Button type="button" variant="outline" disabled={disabled||(["rage","wild"].includes(activeId)&&Boolean(actionBlock(attrs,"bonus")))} onClick={()=>apply(a=>classEndActive(a,activeId))}>TERMINA {["awareness","fighting-spirit"].includes(activeId)?"EFFETTO":"(AZIONE BONUS)"}</Button></div>}
   {f.mode==="arcanum"&&items.length>0&&<p className="text-sm text-gold">Arcanum scelto: {items[0]}</p>}{f.mode!=="arcanum"&&items.map((name,i)=><div key={i} className="flex items-center justify-between gap-2 text-sm"><span>{name}</span><button type="button" disabled={disabled} onClick={()=>apply(a=>removeClassItem(a,f.id,i))} className="underline text-xs">Rimuovi</button></div>)}
   {!["pact","arcanum","check-event","attack-event"].includes(f.mode)&&!active&&<>
+   {f.mode==="sneak"&&sneaks.length>1&&<label className="block text-sm text-gold">Colpo a cui aggiungere i danni<select className={field} value={form.attack??sneaks[0]?.index} onChange={e=>set("attack",e.target.value)}>{sneaks.map(r=><option key={r.index} value={r.index}>{r.weapon} · #{r.index+1}{r.key==="sneak-reaction"?" · altro turno":""}</option>)}</select></label>}
    {simple?<Button type="button" data-testid={"class-use-"+f.id} className={button} disabled={disabled||Boolean(block)} onClick={use}>{label}</Button>:!open?<Button type="button" data-testid={"class-open-"+f.id} className={button} disabled={disabled||Boolean(block)} onClick={()=>setOpen(true)}>{label}</Button>:<div className="space-y-3 border-t border-gold-deep/35 pt-3">
     {f.mode==="wild"?<WildShapePicker context={context} attrs={attrs} disabled={disabled||Boolean(block)} onActivate={(recordId,catalog)=>{if(apply(a=>applyClassFeature(a,f.id,{recordId,catalog},refs))){setOpen(false);setForm({});}}} onCancel={()=>setOpen(false)}/>:<>
     {f.mode==="extension"&&f.input==="healing-dice"&&<><label className="block text-sm text-gold">Quanti d6 usi?<input className={field} type="number" inputMode="numeric" min="1" max={Math.min(f.diceLimit??0,pool?.available??0)} value={form.dice??""} onChange={e=>set("dice",e.target.value)}/></label><label className="block text-sm text-gold">Somma dei d6<input className={field} type="number" inputMode="numeric" min={Number(form.dice)||1} max={6*(Number(form.dice)||1)} value={form.amount??""} onChange={e=>set("amount",e.target.value)}/></label><label className="block text-sm text-gold">Bersaglio<select className={field} value={form.target??"self"} onChange={e=>set("target",e.target.value)}><option value="self">Me stesso</option><option value="ally">Alleato</option></select></label></>}

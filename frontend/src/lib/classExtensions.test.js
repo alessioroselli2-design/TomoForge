@@ -1,7 +1,7 @@
 import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
 import {classContext,classFeatures,applyClassFeature,featurePool,classState} from "./classFeatures";
 import {catalogClass} from "./classPlayCatalog";
-import {recordClassAttack,bonusAttackOptions,attackRemaining} from "./combatActions";
+import {recordClassAttack,bonusAttackOptions,attackRemaining,stunningStrike,stunningStrikeOptions,sneakCandidates} from "./combatActions";
 import {resolveDamageEvent} from "./advancedClassRules";
 import {resolveCheck,resolveConcentrationSave} from "./checkRules";
 import {changeVitals,restGame,pendingConcentration} from "./characterPlay";
@@ -71,4 +71,22 @@ test("Coverage includes actual catalog records even if the progression table omi
  const a=sandboxCharacter("Chierico",5,"Dominio della Guerra");
  const result=classRuleCoverage(a,{...cat,featureInventory:[{id:"r",name:"Sacerdote di Guerra",parent:"Chierico",subclass:"Dominio della Guerra",level:1,source},{id:"x",name:"Non collegato",parent:"Chierico",subclass:"Dominio della Guerra",level:1,source},{id:"u",name:"Fonte sconosciuta",parent:"Chierico",level:2,source:null}]});
  expect(result[0].entries.map(r=>r.status)).toEqual(["pending","linked","source-pending"]);
+});
+
+test("Stunning Strike spends one Ki on one actual melee hit, without another action",()=>{
+ const monk=sandboxCharacter("Monaco",5),mcat={...cat,classes:[...cat.classes,{name:"Monaco",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ let a=merge(monk,recordClassAttack(monk,classContext(monk),mcat,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false}));
+ expect(stunningStrikeOptions(a)).toHaveLength(1);
+ const result=stunningStrike(a,0,"failure");expect(result.dc).toBe(14);
+ a=merge(a,result.patch);expect(pool(a,"ki").available).toBe(4);expect(a.turno_gioco.bonus).toBe(false);expect(stunningStrikeOptions(a)).toHaveLength(0);
+});
+
+test("Sneak Attack can be spent again on an opportunity attack in another creature's turn",()=>{
+ const a0=sandboxCharacter("Ladro",5),stocco={id:"Stocco",name:"Stocco",category:"guerra_mischia",source,properties:"Accurata",finesse:true};
+ const catalog={...cat,classes:[...cat.classes,{name:"Ladro",source,progression:[{level:1,label:"Attacco Furtivo"}]}],weapons:[stocco]};
+ const attack=(a,channel="action",reactionOutside=false)=>merge(a,recordClassAttack(a,classContext(a),catalog,{channel,reactionOutside,weaponId:"Stocco",mode:"melee",roll:"advantage",outcome:"hit",target:"other",nearbyEnemy:false}));
+ let a=attack(a0);a=merge(a,applyClassFeature(a,"sneak",{catalog}));expect(sneakCandidates(a)).toHaveLength(0);
+ a=attack(a,"reaction",true);expect(sneakCandidates(a).map(r=>r.key)).toEqual(["sneak-reaction"]);
+ a=merge(a,applyClassFeature(a,"sneak",{catalog}));expect(sneakCandidates(a)).toHaveLength(0);expect(a.turno_gioco.reaction).toBe(true);
+ expect(()=>attack(a,"reaction",true)).toThrow();
 });

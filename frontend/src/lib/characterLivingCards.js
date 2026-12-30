@@ -216,7 +216,7 @@ export function addCondition(attrs,options){
 }
 export function endEffect(attrs,id){
  if(id===STARRY_ID&&readStarryState(attrs))return {trasformazione_attiva:null};
- return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
+ return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
 }
 export function nextRound(attrs){
  const patch={...advanceTurn(attrs),...classRoundPatch(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
