@@ -325,6 +325,42 @@ describe("card export renderers", () => {
     expect(pdf.addImage).toHaveBeenCalledWith(expect.any(String), "PNG", 73.25, 104.05, 63.5, 88.9);
   });
 
+  it("keeps both advanced class levels in the PNG and all card PDF formats", async () => {
+    const card = { type: "character", name: "Collaudo", attributes: {...abilities, classe: "Ladro", livello: 6,
+      sottoclasse: "Furfante", regolamento: "2014", livelli_classi: [
+        {classe: "Ladro", livello: 3, sottoclasse: "Furfante"},
+        {classe: "Guerriero", livello: 3, sottoclasse: "Campione"},
+      ]}, back: {variant: "silver"} };
+    const pdf = {addImage: jest.fn(), addPage: jest.fn(), setDrawColor: jest.fn(), setLineWidth: jest.fn(), setLineDashPattern: jest.fn(), line: jest.fn()};
+    const element = makeExportElement();
+    const png = await createCardPng(element, card);
+    const single = await addSingleCardPdfPages(pdf, element, card);
+    const sheet = await addPrintSheetCard(pdf, element, card, {x: 12, y: 18, w: 63.5, h: 88.9});
+    const a4 = await addSingleCardA4PdfPages(pdf, element, card);
+    for (const front of [png, single.front, sheet, a4.front]) {
+      expect(written(front)).toContain("Ladro 3 • Guerriero 3");
+      expect(written(front)).toContain("LIV. 6");
+    }
+    const pages = await addCharacterSheetPdfPages(pdf, card);
+    expect(pages).toHaveLength(1);
+    for (const text of ["Ladro 3", "Guerriero 3", "Ladro: Furfante", "Guerriero: Campione"]) {
+      expect(written(pages[0])).toContain(text);
+    }
+  });
+
+  it("keeps all thirteen class levels on the character sheet and its overflow pages", async () => {
+    const names = ["Ladro", "Guerriero", "Barbaro", "Bardo", "Chierico", "Druido", "Monaco", "Paladino", "Ranger", "Stregone", "Warlock", "Mago", "Artefice"];
+    const rows = names.map(classe => ({classe, livello: 1}));
+    const card = { type: "character", name: "Composizione lunga", attributes: {classe: "Ladro", livello: 13,
+      regolamento: "2014", livelli_classi: rows} };
+    const pdf = {addImage: jest.fn(), addPage: jest.fn()};
+    const pages = await addCharacterSheetPdfPages(pdf, card);
+    expect(pages.length).toBeGreaterThan(1);
+    const allText = pages.map(written).join(" ");
+    names.forEach(name => expect(allText).toContain(`${name} 1`));
+    expect(pdf.addImage).toHaveBeenCalledTimes(pages.length);
+  });
+
   it("moves every long character-sheet list entry to additional A4 pages", async () => {
     const card = {
       id: "long-character-sheet",

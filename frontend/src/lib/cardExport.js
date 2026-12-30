@@ -1,4 +1,5 @@
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
+import { multiclassContexts } from "@/lib/classFeatures";
 import { buildFrontBlueprint } from "@/lib/cardFrontBlueprint";
 import { getFrontStatIcon } from "@/lib/frontStatIcons";
 import { getClassPrimaryAbilityIcons } from "@/lib/classPrimaryAbilityIcons";
@@ -753,9 +754,29 @@ const createCharacterSheetCanvas = async (card) => {
 
   sheetBox(ctx, 48, 118, 382, 58, "Nome", sheetValue(card.name));
   sheetBox(ctx, 444, 118, 302, 58, "Livello", sheetValue(attrs.livello));
-  sheetBox(ctx, 48, 188, 224, 58, "Razza", sheetValue(attrs.razza));
-  sheetBox(ctx, 284, 188, 224, 58, "Classe", sheetValue(attrs.classe));
-  sheetBox(ctx, 520, 188, 226, 58, "Sottoclasse", sheetValue(attrs.sottoclasse));
+  const composition = multiclassContexts(attrs, card.source_refs);
+  const identitySections = [];
+  if (composition.length) {
+    // Keep class levels and subclass owners on paper, even for long splits.
+    // Two rows fit above the abilities; the existing A4 overflow renderer
+    // carries every remaining row instead of clipping the composition.
+    sheetBox(ctx, 48, 188, 224, 75, "Razza", sheetValue(attrs.razza));
+    const classValues = composition.map(({name, level}) => `${name} ${level}`);
+    const subclassValues = composition.flatMap(({name, sub}, index) =>
+      sub ? [`${name}: ${attrs.livelli_classi[index].sottoclasse}`] : []);
+    for (const [label, values, x, boxWidth] of [
+      ["Classi", classValues, 284, 224], ["Sottoclassi", subclassValues, 520, 226],
+    ]) {
+      ctx.font = "600 16px 'Spectral', Georgia, serif";
+      const lines = (values.length ? values : ["—"]).flatMap(value => wrapTextLines(ctx, value, boxWidth - 20));
+      drawSheetBoxLines(ctx, x, 188, boxWidth, 75, label, lines);
+      identitySections.push({label, height: 75, lines});
+    }
+  } else {
+    sheetBox(ctx, 48, 188, 224, 58, "Razza", sheetValue(attrs.razza));
+    sheetBox(ctx, 284, 188, 224, 58, "Classe", sheetValue(attrs.classe));
+    sheetBox(ctx, 520, 188, 226, 58, "Sottoclasse", sheetValue(attrs.sottoclasse));
+  }
 
   const abilityY = 268;
   const abilityWidth = 111;
@@ -833,7 +854,7 @@ const createCharacterSheetCanvas = async (card) => {
   ctx.textAlign = "center";
   ctx.fillText("I valori inseriti o tirati dall'avventuriero non vengono sostituiti dai riferimenti.", width / 2, 1081);
   ctx.textAlign = "left";
-  return { canvas, listSections };
+  return { canvas, listSections: [...identitySections, ...listSections] };
 };
 
 const drawSheetFrame = (ctx, title, subtitle) => {

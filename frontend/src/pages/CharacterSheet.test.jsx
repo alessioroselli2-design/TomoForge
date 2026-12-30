@@ -264,6 +264,12 @@ describe("CharacterSheet printable layout", () => {
     expect(api.put.mock.calls[0][1].attributes).toMatchObject({livello:6,punti_ferita:"40",pf_attuali:"28",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]});
   });
 
+  it("shows subclass owners when an existing character uses accepted class aliases",async()=>{
+    const character={...typicalCharacter,attributes:{...typicalCharacter.attributes,classe:"Rogue",sottoclasse:"Furfante",livello:6,regolamento:"2014",livelli_classi:[{classe:"Rogue",livello:3,sottoclasse:"Furfante"},{classe:"Fighter",livello:3,sottoclasse:"Campione"}]}};
+    await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});
+    expect(container.textContent).toContain("Ladro 3 · Furfante · Guerriero 3 · Campione");
+  });
+
   it("displays calculated passive checks for a multiclass character without rolling or saving",async()=>{
     const character={...typicalCharacter,attributes:{...typicalCharacter.attributes,classe:"Ladro",sottoclasse:"Furfante",livello:5,sag:"16",int:"12",regolamento:"2014",talenti:["Osservatore"],competenze:["Percezione"],maestria_abilita:["Percezione"],livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Bardo",livello:2,sottoclasse:""}]}};
     await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});

@@ -6,7 +6,7 @@ import {nextCharacterLevel,verifiedProgressionSlots,verifiedLevelSubclasses} fro
 export function levelUpRows(attrs,refs=[]){
  const contexts=gameClassContexts(attrs,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014")||!nextCharacterLevel(attrs))return [];
- return hasMulticlass(attrs)?attrs.livelli_classi.map(r=>({...r})): [{classe:contexts[0].name,livello:contexts[0].level,sottoclasse:attrs.sottoclasse||""}];
+ return hasMulticlass(attrs)?contexts.map((c,index)=>({classe:c.name,livello:c.level,sottoclasse:attrs.livelli_classi[index].sottoclasse||""})): [{classe:contexts[0].name,livello:contexts[0].level,sottoclasse:attrs.sottoclasse||""}];
 }
 export function advancementOption(attrs,name,refs=[]){
  const rows=levelUpRows(attrs,refs);

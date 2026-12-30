@@ -31,3 +31,13 @@ test("pact upgrade preserves expended uses and ordinary pools, no free rest",()=
  expect(p.slot_incantesimi.filter(r=>r.recupero==="lungo").map(r=>r.usati)).toEqual([1,1]);
  expect(classFeatures({...a,...p}).find(r=>r.id==="sorcery").total).toBe(3);
 });
+
+
+test("accepted class aliases advance the original row rather than adding a duplicate class",()=>{
+ const a={...base,classe:"Rogue",sottoclasse:"Furfante",livello:5,livelli_classi:[
+  {classe:"Rogue",livello:3,sottoclasse:"Furfante"},{classe:"Fighter",livello:2}]};
+ expect(advancementOption(a,"Guerriero")).toMatchObject({newClass:false,level:3});
+ const p=multiclassLevelUpPatch(a,{name:"Guerriero",subclass:"Campione"},catalog);
+ expect(p.livelli_classi).toMatchObject([{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]);
+ expect(p.dadi_vita).toBe("3d8 + 3d10");
+});

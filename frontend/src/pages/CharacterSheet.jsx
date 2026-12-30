@@ -198,7 +198,7 @@ export default function CharacterSheet() {
   const proficiency = attributes.bonus_competenza || derivedProficiency(level);
   const multi=multiclassContexts(attributes,card.source_refs);
   const isMulti=hasMulticlass(attributes);
-  const identity=[attributes.razza,attributes.sottorazza,...(multi.length?multi.map(c=>c.name+" "+c.level+(c.sub?" · "+(attributes.livelli_classi.find(r=>r.classe===c.name)?.sottoclasse||""):"")):[attributes.classe,attributes.sottoclasse])].filter(Boolean).join(" · ");
+  const identity=[attributes.razza,attributes.sottorazza,...(multi.length?multi.map((c,index)=>c.name+" "+c.level+(c.sub?" · "+(attributes.livelli_classi[index]?.sottoclasse||""):"")):[attributes.classe,attributes.sottoclasse])].filter(Boolean).join(" · ");
   const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
