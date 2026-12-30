@@ -1,4 +1,4 @@
-import {battleManeuverAvailable,battleFootworkBonus} from "./battleMaster";
+import {battleManeuverAvailable,battleFootworkBonus,battleSwitchBonus} from "./battleMaster";
 import {equippedInfusion} from "./artificerInfusions";
 import {pactBlade,pactBladeIsHeld} from "./warlockPacts";
 // Factual 2014 combat-feat choices, using the reviewed weapon catalogue.
@@ -133,7 +133,7 @@ export function defensiveDuelistAC(a,catalog,refs=[],dynamic){
  if(!context||!heldWeapons(a,context,catalog).some(({w})=>w.finesse&&weaponProficient(a,w,refs)))return null;
  const level=Number(a.livello),ac=Number(dynamic?.enabled?dynamic.status==="ready"?dynamic.ac:null:a.classe_armatura);
  if(!Number.isInteger(level)||level<1||level>20||!Number.isInteger(ac)||ac<1)return null;
- return {ac:ac+battleFootworkBonus(a,refs),bonus:2+Math.floor((level-1)/4)};
+ return {ac:ac+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs),bonus:2+Math.floor((level-1)/4)};
 }
 
 // The reaction pool has at most one use before the next personal turn.

@@ -1,3 +1,5 @@
+import {resolveCheck} from "./checkRules";
+import {equipmentState} from "./characterEquipment";
 import {knownToolKeys} from "./proficiencyRules";
 import {gameClassContexts,classFeatures,classIncapacitated,classState,featurePool,adjustClassPool} from "./classFeatures";
 import {attackLedger} from "./combatActions";
@@ -25,7 +27,9 @@ export const BATTLE_MANEUVERS=[
  {id:"commanding-presence",name:"Presenza Imponente",mode:"check",supplement:true},
  {id:"tactical-assessment",name:"Valutazione Tattica",mode:"check",supplement:true},
  {id:"quick-toss",name:"Lancio Rapido",mode:"attack",supplement:true},
- {id:"brace",name:"Preparazione",mode:"attack",supplement:true}
+ {id:"brace",name:"Preparazione",mode:"attack",supplement:true},
+ {id:"switch",name:"Scambio",mode:"movement",supplement:true},
+ {id:"grapple-strike",name:"Colpo Afferrante",mode:"grapple",supplement:true}
 ];
 const byId=id=>BATTLE_MANEUVERS.find(r=>r.id===id);
 export function availableBattleManeuvers(catalog){
@@ -233,4 +237,30 @@ export function battleCheckOptions(a,kind,skill,catalog,refs=[]){
   ["tactical-assessment",kind==="skill"&&["indagare","investigazione","storia","intuizione"].includes(key)]
  ];
  return permitted.filter(([id,ok])=>ok&&info.known.includes(id)&&info.choices.some(r=>r.id===id)).map(([id])=>({id:"maneuver-"+id,label:byId(id).name,resourceId:"superiority",die:info.die,needsFailure:false}));
+}
+
+export function battleSwitchBonus(a,refs=[]){
+ if(!battleMasterContext(a,refs))return 0;
+ return Math.max(0,...(turnState(a).battleSwitch??[]).filter(r=>r.recipient==="self").map(r=>r.bonus));
+}
+export function battleSwitch(a,catalog,{ally,distance,remaining,status,recipient,die}={},refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),name=String(ally??"").trim(),meters=v=>v!==undefined&&v!==null&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0;
+ if(!info||!battleManeuverAvailable(a,catalog,"switch",refs)||!name||name.length>100||!meters(distance)||Number(distance)>1.5||!meters(remaining)||Number(remaining)<1.5||Number(remaining)>1000||status!=="willing"||!["self","ally"].includes(recipient)||!integer(die,1,info.die))throw Error("Scambio richiede una creatura consenziente, non incapacitata, entro 1,5 m, almeno 1,5 m di movimento residuo e un dado di superiorità valido.");
+ const turn=turnState(a),entry={ally:name,recipient,bonus:Number(die),die:info.die,remaining:Number(remaining)-1.5};
+ return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turn,battleSwitch:[...(turn.battleSwitch??[]),entry].slice(-30)}};
+}
+
+const sizeKey=v=>({minuscola:"tiny",piccola:"small",media:"medium",grande:"large",mastodontica:"gargantuan",enorme:"huge"})[norm(v??"")]??norm(v??"");
+export function battleGrappleOption(a,catalog,refs=[]){
+ if(!battleManeuverAvailable(a,catalog,"grapple-strike",refs)||actionBlock(a,"bonus"))return null;
+ const entries=attackLedger(a),row=entries.at(-1);
+ return row&&row.mode==="melee"&&row.outcome!=="miss"&&!row.maneuver&&!(row.channel==="reaction"&&row.reactionOutside)?{...row,index:entries.length-1}:null;
+}
+export function battleGrapple(a,catalog,{index,target,distance,ownSize,targetSize,freeHand,roll,second="",externalMode="normal",die,targetTotal}={},refs=[],dynamic){
+ const info=battleMasterInfo(a,catalog,refs),hit=battleGrappleOption(a,catalog,refs),name=String(target??"").trim(),own=sizeKey(a.taglia||ownSize),other=sizeKey(targetSize),equipment=equipmentState(a);
+ if(!info||!hit||index===undefined||index===null||String(index).trim()===""||Number(index)!==hit.index||!name||name.length>100||!sizes.includes(own)||!sizes.includes(other)||sizes.indexOf(other)>sizes.indexOf(own)+1||freeHand!==true||equipment.main&&equipment.off||distance===undefined||distance===null||String(distance).trim()===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5||!integer(die,1,info.die)||!integer(targetTotal,-20,99))throw Error("Colpo Afferrante richiede il colpo in mischia appena riuscito nel tuo turno, una mano libera, un bersaglio entro 1,5 m non oltre una taglia più grande e una prova contrapposta valida.");
+ const check=resolveCheck(a,{kind:"skill",skill:"Atletica",roll,second,externalMode},refs,dynamic,catalog),normal=check.total-(check.parts.find(r=>r.label==="Potenza Indomabile")?.value??0);
+ const total=Math.max(check.total,normal+Number(die)),success=total>Number(targetTotal);
+ const patch=consumeTurnAction(a,"bonus"),maneuver={id:"grapple-strike",name:"Colpo Afferrante",die:info.die,dice:[Number(die)],damage:0,grapple:{target:name,total,targetTotal:Number(targetTotal),success},outcome:name+": "+(success?"Afferrato":"Non afferrato")+" ("+total+" contro "+Number(targetTotal)+")"};
+ return {...adjustClassPool({...a,...patch},info.feature,1),turno_gioco:{...patch.turno_gioco,attacks:attackLedger(a).map((row,i)=>i===hit.index?{...row,maneuver}:row)}};
 }

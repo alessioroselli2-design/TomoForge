@@ -1,6 +1,6 @@
 import {resolveDamageEvent,damageReactionOptions,canResolveDamage} from "./advancedClassRules";
 import {combatFeatReactionOptions} from "./combatFeats";
-import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint,battleFootworkAvailable,battleFootworkBonus,startBattleFootwork,endBattleFootwork,learnStudentTool,studentToolOptions,beginBattleInitiative,endBattleCombat,battleCombatActive,inspectBattleEnemy} from "./battleMaster";
+import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint,battleFootworkAvailable,battleFootworkBonus,startBattleFootwork,endBattleFootwork,learnStudentTool,studentToolOptions,beginBattleInitiative,endBattleCombat,battleCombatActive,inspectBattleEnemy,battleSwitch,battleSwitchBonus,battleGrappleOption,battleGrapple} from "./battleMaster";
 import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
 import {recordClassAttack,attackLedger,recordBattleCommand,battleCommandAvailable,attackRemaining} from "./combatActions";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
@@ -236,4 +236,32 @@ test("Brace uses a wielded melee weapon and the reaction, not an opportunity att
  expect(attackLedger(result)[0].targetSpeedZero).toBeUndefined();
  expect(battleMasterInfo(result,data).pool.available).toBe(3);
  expect(()=>recordClassAttack(result,classContext(result),data,input)).toThrow();
+});
+
+test("Bait and Switch consumes movement and a die, shares the AC bonus without taking an action, and expires next turn",()=>{
+ const data={...catalog,featureInventory:[{name:"Scambio",parent:"Guerriero",subclass:"Maestro di Battaglia",source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43}}]};
+ let c=merge(a,learnBattleManeuver(a,data,"switch"));
+ const event={ally:"Thalindor",distance:1.5,remaining:4.5,status:"willing",recipient:"self",die:5};
+ expect(()=>battleSwitch(c,data,{...event,status:"unwilling"})).toThrow();
+ expect(()=>battleSwitch(c,data,{...event,remaining:1})).toThrow();
+ expect(()=>battleSwitch(c,data,{...event,distance:2})).toThrow();
+ c=merge(c,battleSwitch(c,data,event));expect(c.turno_gioco).toMatchObject({action:false,bonus:false,reaction:false,battleSwitch:[{recipient:"self",bonus:5,remaining:3}]});
+ expect(battleSwitchBonus(c)).toBe(5);expect(battleMasterInfo(c,data).pool.available).toBe(3);
+ c=merge(c,battleSwitch(c,data,{...event,remaining:3,die:3}));expect(battleSwitchBonus(c)).toBe(5);
+ c=merge(c,battleSwitch(c,data,{...event,remaining:1.5,recipient:"ally",die:8}));expect(battleSwitchBonus(c)).toBe(5);expect(battleMasterInfo(c,data).pool.available).toBe(1);
+ expect(battleSwitchBonus(merge(c,advanceTurn(c)))).toBe(0);
+});
+
+test("Grappling Strike follows the latest successful melee hit, compares Athletics and consumes bonus action with one superiority die",()=>{
+ const data={...catalog,featureInventory:[{name:"Colpo Afferrante",parent:"Guerriero",subclass:"Maestro di Battaglia",source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43}}]};
+ let c=merge({...a,taglia:"Media",competenze:["Atletica"]},learnBattleManeuver(a,data,"grapple-strike"));
+ expect(battleGrappleOption(c,data)).toBeNull();c=strike(c);
+ const input={index:0,target:"Creatura",distance:1.5,targetSize:"large",freeHand:true,roll:10,die:5,targetTotal:20};
+ expect(()=>battleGrapple(c,data,{...input,targetSize:"huge"})).toThrow();
+ expect(()=>battleGrapple(c,data,{...input,freeHand:false})).toThrow();
+ const tie=merge(c,battleGrapple(c,data,{...input,targetTotal:21}));expect(attackLedger(tie)[0].maneuver.grapple.success).toBe(false);
+ const result=merge(c,battleGrapple(c,data,input));expect(result.turno_gioco.bonus).toBe(true);
+ expect(attackLedger(result)[0].maneuver.grapple).toMatchObject({total:21,success:true});
+ expect(battleMasterInfo(result,data).pool.available).toBe(3);
+ expect(battleGrappleOption(result,data)).toBeNull();
 });
