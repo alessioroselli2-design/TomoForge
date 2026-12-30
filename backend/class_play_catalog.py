@@ -4,7 +4,7 @@ import re
 INVOCATION_RULES = {
     "deflagrazione agonizzante": "agonizing", "deflagrazione respingente": "repelling",
     "vista del diavolo": "devil", "lancia occulta": "spear", "balzo ultraterreno": "leap", "armatura delle ombre": "armor", "vigore immondo": "vigor",
-    "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight", "libro degli antichi segreti": "ancient-secrets",
+    "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight", "libro degli antichi segreti": "ancient-secrets", "lama assetata": "thirsting-blade", "arma del patto migliorata": "improved-pact-weapon",
 }
 ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato", "combattente a due armi", "esperto di dungeon", "maestro delle armature pesanti", "maestro delle armature medie", "mobilita", "tenace", "incantatore da guerra", "corazze leggere", "corazze medie", "corazze pesanti", "maestro d armi possenti", "tiratore scelto", "maestro delle armi su asta", "esperto di balestre", "sentinella", "duellante difensivo", "maestro degli scudi"}
 

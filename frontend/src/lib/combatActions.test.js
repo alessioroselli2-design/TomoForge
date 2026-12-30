@@ -1,6 +1,8 @@
+import {chooseWarlockPact,conjurePactBlade,dismissPactBlade,pactBlade} from "./warlockPacts";
+import {learnInvocation} from "./warlockInvocations";
 import {shieldMasterShove,shieldMasterShoveAvailable} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
-import {classContext,gameClassContexts,classFeatures,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
+import {classContext,gameClassContexts,classFeatures,multiclassComposition,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
 import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
 import {powerAttackOptions,combatFeatReactionOptions,weaponProficient} from "./combatFeats";
 import {nextRound} from "./characterLivingCards";
@@ -197,4 +199,51 @@ test("Shield Master shove uses one bonus action only after the actual Attack act
  expect(done.turno_gioco).toMatchObject({bonus:true,shieldShove:"prone"});
  expect(shieldMasterShoveAvailable(done,dyn)).toBe(false);
  expect(shieldMasterShoveAvailable(attacked,{status:"ready",rows:[]})).toBe(false);
+});
+
+test("Conjured pact weapon is verified, magical and proficient; creating it consumes an action and requires a free hand",()=>{
+ const a={...sandboxCharacter("Warlock",5),equipaggiamento:["Stocco"],equipaggiamento_attivo:{}};
+ const cat={...featCatalog,classes:[...featCatalog.classes,{name:"Warlock",source,progression:[{level:3,label:"I Doni del Patto"}]}],invocations:[{key:"thirsting-blade",source},{key:"improved-pact-weapon",source}]};
+ let c=merge(a,chooseWarlockPact(a,cat,"blade"));
+ expect(()=>conjurePactBlade(c,cat,"Arco Corto","main")).toThrow();
+ expect(()=>conjurePactBlade({...c,equipaggiamento_attivo:{main:{card_id:"ordinary",type:"weapon",name:"Stocco"}}},cat,"Alabarda","main")).toThrow();
+ c=merge(c,conjurePactBlade(c,cat,"Alabarda","main"));
+ expect(c.turno_gioco.action).toBe(true);
+ const w=pactBlade(c,cat);
+ expect(w).toMatchObject({pactWeapon:true,name:"Alabarda",pactSlot:"main"});
+ expect(weaponProficient(c,w)).toBe(true);
+ expect(()=>conjurePactBlade(c,cat,"Stocco","off")).toThrow();
+ c=merge(c,nextRound(c));
+ const patch=recordClassAttack(c,classContext(c),cat,{weaponId:w.id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,grip:"two"});
+ expect(attackLedger(merge(c,patch))[0]).toMatchObject({pactWeapon:true,magicalAttack:true});
+ expect(pactBlade(merge(c,dismissPactBlade(c)),cat)).toBeNull();
+});
+test("Thirsting Blade allows two strikes only with the pact weapon and Improved Pact Weapon adds one to hit and damage",()=>{
+ const a={...sandboxCharacter("Warlock",5),equipaggiamento:["Stocco"],equipaggiamento_attivo:{}};
+ const cat={...featCatalog,classes:[...featCatalog.classes,{name:"Warlock",source,progression:[{level:3,label:"I Doni del Patto"}]}],invocations:[{key:"thirsting-blade",source},{key:"improved-pact-weapon",source}]};
+ let c=merge(a,chooseWarlockPact(a,cat,"blade"));
+ c=merge(c,learnInvocation(c,cat,"thirsting-blade"));
+ c=merge(c,learnInvocation(c,cat,"improved-pact-weapon"));
+ c=merge(c,conjurePactBlade(c,cat,"Alabarda","main"));c=merge(c,nextRound(c));
+ const w=pactBlade(c,cat);
+ const strike=(x,id,extra={})=>merge(x,recordClassAttack(x,classContext(x),cat,{weaponId:id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,...extra}));
+ expect(attackRemaining(c,classContext(c),cat)).toBe(2);
+ const ordinary=strike(c,"Stocco");expect(attackRemaining(ordinary,classContext(ordinary),cat)).toBe(0);
+ c=strike(c,w.id,{grip:"two"});
+ expect(attackLedger(c)[0]).toMatchObject({attackModifier:1,damageBonus:1,magicalAttack:true});
+ expect(attackRemaining(c,classContext(c),cat)).toBe(1);
+ expect(()=>strike(c,"Stocco")).toThrow(/solo con/);
+ c=strike(c,w.id,{grip:"two",outcome:"miss"});
+ expect(attackRemaining(c,classContext(c),cat)).toBe(0);
+ expect(attackLedger(c)[1].damageBonus).toBe(0);
+});
+
+test("An attuned Repeating Shot infusion removes the need for a free ammunition hand, but an unattuned infusion does not",()=>{
+ let a={...combatant(["Esperto di Balestre"],"Balestra a Mano","Stocco"),...multiclassComposition([{classe:"Guerriero",livello:5},{classe:"Artefice",livello:2}])};
+ const infusion={key:"colpo ripetuto",name:"Colpo Ripetuto",target:"main",item:"Balestra a Mano",attune:true,attuned:true};
+ a={...a,infusioni_artefice:{version:1,known:[infusion.key],active:[infusion],replacedAt:0}};
+ const attacked=recordFeat(a,"Stocco");
+ expect(bonusAttackOptions(attacked,classContext(attacked),featCatalog).some(f=>f.key==="crossbow-expert")).toBe(true);
+ const unattuned={...attacked,infusioni_artefice:{...a.infusioni_artefice,active:[{...infusion,attuned:false}]}};
+ expect(bonusAttackOptions(unattuned,classContext(unattuned),featCatalog).some(f=>f.key==="crossbow-expert")).toBe(false);
 });

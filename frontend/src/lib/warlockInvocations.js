@@ -13,6 +13,8 @@ const defs={
  mask:{name:"Maschera dei Mille Volti",spell:"Camuffare Se Stesso"},
  visions:{name:"Visioni Velate",spell:"Immagine Silenziosa"},
  "ancient-secrets":{name:"Libro degli Antichi Segreti",pact:"tome"},
+ "thirsting-blade":{name:"Lama Assetata",pact:"blade",minimum:5},
+ "improved-pact-weapon":{name:"Arma del Patto Migliorata",pact:"blade",note:"Arma del patto: +1 al tiro per colpire e ai danni; può essere un arco o una balestra e funge da focus."},
  sight:{name:"Vista dell'Occulto",spell:"Individuazione del Magico"},
 };
 const level=(a,refs)=>gameClassContexts(a,refs).find(c=>c.id==="warlock"&&c.edition==="2014")?.level??0;

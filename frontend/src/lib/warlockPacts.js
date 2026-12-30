@@ -1,4 +1,6 @@
-import {gameClassContexts,classState,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
+import {equipmentState} from "./characterEquipment";
+import {actionBlock,consumeTurnAction} from "./turnActions";
+import {gameClassContexts,classState,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {knownInvocations} from "./warlockInvocations";
 const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
@@ -82,4 +84,40 @@ export function resolveExternalTalisman(a,{total,dc,die}={},refs=[]){
  if(talismanWearer(a,refs)!=="other"||!f||featurePool(a,f).available<1)throw Error("Talismano non disponibile per un altro portatore.");
  if(total==null||dc==null||die==null||total===""||dc===""||die===""||!Number.isInteger(n)||!Number.isInteger(target)||target<1||target>99||n>=target||!Number.isInteger(d)||d<1||d>4)throw Error("Registra una prova fallita e il d4 reale.");
  return {patch:adjustClassPool(a,f,1),total:n+d,success:n+d>=target};
+}
+
+export function pactBladeOptions(a,catalog,refs=[]){
+ if(warlockPact(a,refs)!=="blade"||catalog?.edition!=="2014")return [];
+ const improved=knownInvocations(a,refs).includes("improved-pact-weapon");
+ return (catalog.weapons||[]).filter(w=>w.source?.edition==="2014"&&(w.category?.endsWith("_mischia")||improved&&["arco corto","arco lungo","balestra leggera","balestra pesante"].includes(key(w.name))));
+}
+export function pactBlade(a,catalog,refs=[]){
+ if(warlockPact(a,refs)!=="blade")return null;
+ const stored=classState(a).items["warlock-pact-blade"]??[];
+ if(!stored.length)return null;
+ if(stored.length!==2||!["main","off"].includes(stored[1]))throw Error("Arma del patto salvata non riconosciuta.");
+ const w=pactBladeOptions(a,catalog,refs).find(w=>w.id===stored[0]);
+ if(!w||equipmentState(a)[stored[1]])return null;
+ return {...w,id:"tf:pact:"+w.id,baseId:w.id,pactWeapon:true,pactSlot:stored[1],pactMagicBonus:knownInvocations(a,refs).includes("improved-pact-weapon")?1:0};
+}
+export function conjurePactBlade(a,catalog,id,slot,refs=[]){
+ if(classIncapacitated(a)||!["main","off"].includes(slot)||equipmentState(a)[slot]||!pactBladeOptions(a,catalog,refs).some(w=>w.id===id)||actionBlock(a,"action"))throw Error("Serve un’azione libera, una mano vuota e una forma verificata dell’arma del patto.");
+ const s=classState(a);
+ return {...consumeTurnAction(a,"action"),privilegi_classe_gioco:{...s,items:{...s.items,"warlock-pact-blade":[id,slot]}}};
+}
+export function dismissPactBlade(a,refs=[]){
+ if(warlockPact(a,refs)!=="blade")throw Error("Patto della Lama non disponibile.");
+ const s=classState(a);return {privilegi_classe_gioco:{...s,items:{...s.items,"warlock-pact-blade":[]}}};
+}
+export function pactBladeIsHeld(a,w,refs=[]){
+ if(!w?.pactWeapon||warlockPact(a,refs)!=="blade")return false;
+ const saved=classState(a).items["warlock-pact-blade"]??[];
+ return saved[0]===w.baseId&&saved[1]===w.pactSlot&&!equipmentState(a)[w.pactSlot];
+}
+export function pactBladeCanUseGrip(a,w,grip){
+ if(!w?.pactWeapon)return true;
+ return !((w.twoHanded||grip==="two")&&equipmentState(a)[w.pactSlot==="main"?"off":"main"]);
+}
+export function hasThirstingBlade(a,catalog,refs=[]){
+ return Boolean(pactBlade(a,catalog,refs)&&knownInvocations(a,refs).includes("thirsting-blade"));
 }

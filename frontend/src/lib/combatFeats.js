@@ -1,3 +1,5 @@
+import {equippedInfusion} from "./artificerInfusions";
+import {pactBlade,pactBladeIsHeld} from "./warlockPacts";
 // Factual 2014 combat-feat choices, using the reviewed weapon catalogue.
 // A selection is made before rolling; outcome and target circumstances are
 // recorded afterwards. No rule eligibility is asserted by the player.
@@ -16,6 +18,7 @@ const polearmReach=new Set([...polearmBonus,"picca"]);
 const handCrossbow=w=>["balestra a mano","balestra leggera a mano","balestra da mano"].includes(name(w));
 export function weaponProficient(a,w,refs=[]){
  if(!w)return false;
+ if(w.pactWeapon)return pactBladeIsHeld(a,w,refs);
  const n=name(w),category=w.category||"",simple=category.startsWith("semplice_"),martial=category.startsWith("guerra_");
  const tokens=list(a.competenze_armi).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name).replace(/[’']/g," "));
  if(tokens.some(t=>t===n||t==="tutte le armi"||t==="tutte"||simple&&/armi semplici/.test(t)||martial&&/\b(?:da guerra|marziali)\b/.test(t)))return true;
@@ -33,10 +36,11 @@ export function weaponProficient(a,w,refs=[]){
 function heldWeapons(a,context,catalog){
  try{
   const equipped=equipmentState(a);
-  return Object.entries(equipped).filter(([slot,r])=>["main","off"].includes(slot)&&r.type==="weapon").flatMap(([slot,r])=>{
+  const blade=pactBlade(a,catalog);
+  return [...Object.entries(equipped).filter(([slot,r])=>["main","off"].includes(slot)&&r.type==="weapon").flatMap(([slot,r])=>{
    const w=ownedWeapons(a,catalog,context).find(x=>name(x)===norm(r.name).replace(/[’']/g," "));
    return w?[{slot,w}]:[];
-  });
+  }),...(blade?[{slot:blade.pactSlot,w:blade}]:[])];
  }catch{return [];}
 }
 export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel"].some(k=>has(a,k));}
@@ -73,7 +77,8 @@ export function combatFeatBonusOptions(a,context,catalog,entries,turn){
  if(has(a,"crossbow-expert")&&actionEntries.some(r=>r.oneHanded===true)){
   // Ammunition still needs a free hand; the feat removes Loading, not Ammunition.
   let hands={};try{hands=equipmentState(a);}catch{}
-  const ids=held.filter(w=>handCrossbow(w)&&(!hands.main||!hands.off)).map(w=>w.id);
+  const blade=pactBlade(a,catalog),occupied={...hands,...(blade?{[blade.pactSlot]:{name:blade.name}}:{})};
+  const ids=held.filter(w=>{if(!handCrossbow(w))return false;if(!occupied.main||!occupied.off)return true;const entry=Object.values(hands).find(r=>r.type==="weapon"&&norm(r.name)===norm(w.name));const infusion=entry?equippedInfusion(a,entry,Object.values(hands)):null;return infusion?.key==="colpo ripetuto"&&(!infusion.attune||infusion.attuned===true);}).map(w=>w.id);
   if(ids.length)opts.push({key:"crossbow-expert",label:"Esperto di Balestre",weaponIds:ids,mode:"ranged"});
  }
  return opts;

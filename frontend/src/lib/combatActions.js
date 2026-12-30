@@ -1,3 +1,4 @@
+import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip} from "./warlockPacts";
 import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops} from "./combatFeats";
 import {equipmentState} from "./characterEquipment";
 import {hasAdvanceFeat} from "./abilityAdvance";
@@ -16,10 +17,10 @@ const outcomes=["miss","hit","critical"];
 const targetKinds=["other","fiend","undead"];
 export function attackLedger(a){
  const entries=turnState(a).attacks??[];
- if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
+ if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.pactWeapon!==undefined&&typeof r.pactWeapon!=="boolean")||(r.magicalAttack!==undefined&&typeof r.magicalAttack!=="boolean")||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
  return entries;
 }
-export function attackCapacity(a,context,catalog){
+function ordinaryAttackCapacity(a,context,catalog){
  if(context?.edition!=="2014"||!catalogClass(catalog,context))return 0;
  const contexts=gameClassContexts(a),relevant=contexts.length?contexts:[context];
  let capacity=1;
@@ -32,21 +33,24 @@ export function attackCapacity(a,context,catalog){
  }
  return capacity;
 }
+export function attackCapacity(a,context,catalog){const base=ordinaryAttackCapacity(a,context,catalog);return base&&hasThirstingBlade(a,catalog)?Math.max(base,2):base;}
+function currentAttackGroup(a,context,catalog){
+ const turn=turnState(a),taken=turn.attackActions??(turn.attackAction?1:0),entries=attackLedger(a).filter(r=>(!r.channel||r.channel==="action")&&(r.attackActionIndex??1)===taken),base=ordinaryAttackCapacity(a,context,catalog);
+ const restricted=base===1&&hasThirstingBlade(a,catalog),capacity=restricted&&(!entries.length||entries[0].pactWeapon===true)?2:base;
+ return {taken,entries,base,restricted,capacity,left:taken?Math.max(0,capacity-entries.length):0};
+}
 export function attackRemaining(a,context,catalog){
- const turn=turnState(a),entries=attackLedger(a),capacity=attackCapacity(a,context,catalog);
- const taken=turn.attackActions??(turn.attackAction?1:0);
- const left=Math.max(0,taken*capacity-entries.filter(r=>!r.channel||r.channel==="action").length);
- if(left)return left;
- return !turn.action||turn.extraAction?capacity:0;
+ const turn=turnState(a),group=currentAttackGroup(a,context,catalog);
+ if(group.left)return group.left;
+ return !turn.action||turn.extraAction?attackCapacity(a,context,catalog):0;
 }
 // Both weapons must be actually held. The imported property is used; a
 // player cannot check a box to manufacture light-weapon eligibility.
 export function pairedWeapons(a,context,catalog){
  if(context?.edition!=="2014")return [];
- const held=equipmentState(a);
- if(held.main?.type!=="weapon"||held.off?.type!=="weapon")return [];
+ const held=equipmentState(a),blade=pactBlade(a,catalog);
  const weapons=ownedWeapons(a,catalog,context);
- const pair=[held.main,held.off].map(x=>weapons.find(w=>norm(w.name)===norm(x.name)));
+ const pair=["main","off"].map(slot=>blade?.pactSlot===slot?blade:held[slot]?.type==="weapon"?weapons.find(w=>!w.pactWeapon&&norm(w.name)===norm(held[slot].name)):null);
  if(pair.some(w=>!isWeaponMelee(w)||w.twoHanded||w.heavy))return [];
  const light=w=>w.light===true||norm(w.properties).split(/\W+/).some(p=>["leggera","leggero"].includes(p));
  return pair.every(light)||hasAdvanceFeat(a,"dual-wielder")?pair:[];
@@ -93,7 +97,10 @@ export function recordClassAttack(a,context,catalog,input){
  const taken=turn.attackActions??(turn.attackAction?1:0);
  if(channel==="bonus"&&bonus==="war-priest"&&!weapon)throw Error("Sacerdote di Guerra richiede un’arma.");
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
- const continuing=channel==="action"&&attackLedger(a).filter(r=>!r.channel||r.channel==="action").length<taken*attackCapacity(a,context,catalog);
+ const group=currentAttackGroup(a,context,catalog);
+ const continuing=channel==="action"&&group.left>0;
+ if(continuing&&group.restricted&&group.entries[0]?.pactWeapon&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
+ if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
  const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,Boolean(classState(a).active["fighting-spirit"]&&weapon));
  // If the player used the polearm bonus before finishing that Attack action,
@@ -110,7 +117,8 @@ export function recordClassAttack(a,context,catalog,input){
  }
  const attackActions=channel!=="action"||continuing?taken:taken+1;
  const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
- const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const pactFacts=weapon?.pactWeapon?{pactWeapon:true,magicalAttack:true,...(weapon.pactMagicBonus?{attackModifier:(featFacts.attackModifier||0)+weapon.pactMagicBonus,damageBonus:outcome==="miss"?0:(featFacts.damageBonus||0)+weapon.pactMagicBonus,featNotes:[...(featFacts.featNotes||[]),"Arma del Patto Migliorata: +1 al tiro e ai danni"]}:{})}:{};
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,...pactFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="war-priest"),1));
  return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:channel==="action"||Boolean(turn.attackAction),...(attackActions?{attackActions}:{}),unarmedAttack:Boolean(turn.unarmedAttack)||channel==="action"&&!weapon,attacks:[...attackLedger(a),row]}};

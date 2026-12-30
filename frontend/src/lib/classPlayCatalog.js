@@ -1,3 +1,4 @@
+import {pactBlade} from "./warlockPacts";
 import {normalizeRuleName as norm} from "./transformationState";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
 
@@ -16,7 +17,8 @@ export function ownedWeapons(attrs,catalog,context){
  const names=new Set(equipmentInventory(attrs).flatMap(e=>typeof e==="string"?[norm(e)]:e&&typeof e==="object"?[norm(e.nome||e.name)]:[]));
  const linked=new Set(equipmentInventory(attrs).flatMap(e=>e&&typeof e==="object"&&e.reference_id?[e.reference_id]:[]));
  try{for(const r of Object.values(equipmentState(attrs)))if(r.type==="weapon")names.add(norm(r.name));}catch{return [];}
- return (catalog.weapons||[]).filter(w=>w.source?.edition===context.edition&&(names.has(norm(w.name))||linked.has(w.id)));
+ const blade=context.edition==="2014"?pactBlade(attrs,catalog):null;
+ return [...(catalog.weapons||[]).filter(w=>w.source?.edition===context.edition&&(names.has(norm(w.name))||linked.has(w.id))),...(blade?[blade]:[])];
 }
 const monkWeapon=w=>Boolean(w&&(w.category==="semplice_mischia"&&!w.heavy&&!w.twoHanded||norm(w.name)==="spada corta"));
 export function canUseMartialArts(attrs,weapon,mode,catalog){
