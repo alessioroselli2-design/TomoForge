@@ -229,13 +229,14 @@ describe("CharacterSheet printable layout", () => {
 
   it("takes a physical hit-die roll, updates matching slots and saves exactly once without overwriting game state",async()=>{
     const slots=[{livello:1,totale:4,usati:2,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:2,usati:2,recupero:"lungo"}];
-    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",dadi_vita:"5d8",cos:"16",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:slots}};
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",sottoclasse:"Circolo delle Stelle",dadi_vita:"5d8",cos:"16",pf_attuali:"20",pf_temporanei:"3",slot_incantesimi:slots}};
     const rules={version:4,hit_die:"d8",current:{slot_incantesimi:slots.map(r=>({...r,usati:0}))},next:{slot_incantesimi:slots.map(r=>({...r,usati:0,totale:r.livello===3?3:r.totale}))}};
     await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:rules});
     await click("open-level-up");
     expect(container.querySelector('[data-testid="level-up-hp-mode"]').value).toBe("roll");
     expect(container.querySelector('[data-testid="review-level-up"]').disabled).toBe(true);
-    expect(container.querySelector('[data-testid="level-up-slot-mode"]').value).toBe("suggested");
+    expect(container.querySelector('[data-testid="level-up-slot-mode"]')).toBeNull();
+    expect(container.textContent).toContain("Slot incantesimi · automatici");
     await setField("level-up-roll","6");
     expect(container.querySelector('[data-testid="level-up-hp-total"]').textContent).toContain("32 → 41");
     await click("review-level-up");
@@ -243,7 +244,7 @@ describe("CharacterSheet printable layout", () => {
     api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));
     await click("confirm-level-up");
     expect(api.put).toHaveBeenCalledTimes(1);
-    expect(api.put).toHaveBeenCalledWith(`/cards/${character.id}`,{version:4,attributes:{...character.attributes,livello:"6",punti_ferita:"41",pf_attuali:"29",dadi_vita:"6d8",bonus_competenza:"+3",slot_incantesimi:slots.map(r=>({...r,totale:r.livello===3?3:r.totale}))}},{timeout:30000});
+    expect(api.put).toHaveBeenCalledWith(`/cards/${character.id}`,{version:4,attributes:{...character.attributes,livello:"6",punti_ferita:"41",pf_attuali:"29",dadi_vita:"6d8",bonus_competenza:"+3",caratteristica_incantatore:"Saggezza",modificatore_incantatore:"+1",cd_incantesimi:"12",bonus_attacco_incantesimi:"+4",slot_incantesimi:slots.map(r=>({...r,totale:r.livello===3?3:r.totale}))}},{timeout:30000});
     expect(container.querySelector('[data-testid="character-level-up"]')).toBeNull();
     expect(container.querySelector('[data-testid="level-up-check-privileges"]')).not.toBeNull();
   });
@@ -264,7 +265,7 @@ describe("CharacterSheet printable layout", () => {
   });
 
   it("prevents a second advancement after a timeout; fixed HP requires a deliberate choice",async()=>{
-    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6"}};
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6",sottoclasse:"Scuola di Invocazione"}};
     await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:{version:4,current:{},next:{},hit_die:"d6"}});
     await click("open-level-up");
     await setField("level-up-hp-mode","fixed");
