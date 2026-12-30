@@ -32,7 +32,7 @@ function concentrationDamagePatch(attrs,damage){
  const rows=pendingConcentration(attrs);
  return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
 }
-export function changeVitals(attrs,kind,amount,{skipConcentration=false}={}){
+export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false}={}){
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
@@ -63,7 +63,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false}={}){
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)})};
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(Math.max(preserveOne&&hp.current>0?1:0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});

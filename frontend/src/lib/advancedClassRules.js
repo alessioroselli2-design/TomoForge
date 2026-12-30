@@ -1,9 +1,10 @@
 // Explicit 2014 rules; all level gates use the level of the relevant class.
 // A player records facts of an event, never whether a rule is applicable.
 import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
-import {gameNumber,changeVitals} from "./characterPlay";
+import {gameNumber,changeVitals,gameVitals} from "./characterPlay";
 import {actionBlock,consumeTurnAction} from "./turnActions";
 import {classDefenseTraits} from "./classExtensions";
+import {resolveCheck,checkRollMode} from "./checkRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {normalizeRuleName as norm} from "./transformationState";
 
@@ -15,19 +16,24 @@ const sign=n=>n>=0?"+"+n:String(n);
 const any=(a,ids,level,refs)=>ids.some(id=>classLevel(a,id,refs)>=level);
 export const hasEvasion=(a,refs=[])=>any(a,["rogue","monk"],7,refs);
 export const hasUncannyDodge=(a,refs=[])=>classLevel(a,"rogue",refs)>=5;
+export const hasDeflectMissiles=(a,refs=[])=>classLevel(a,"monk",refs)>=3;
 export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
 export function damageReactionOptions(a,kind,refs=[]){
  if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
- return [...(kind==="visible-hit"&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[])];
+ return [...(["visible-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[])];
+}
+export function damageTypeRequired(a,refs=[],dynamic){
+ const traits=classDefenseTraits(gameClassContexts(a,refs),a);
+ return Boolean(traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||gameClassContexts(a,refs).some(c=>["cleric","sorcerer","wizard","warlock","monk"].includes(c.id)&&c.level>=6)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false}={},refs=[],dynamic){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond=""}={},refs=[],dynamic){
  const raw=gameNumber(amount);
- if(raw===null||!["other","visible-hit","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
- let damage=raw;const effects=[];
+ if(raw===null||!["other","visible-hit","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ let damage=raw;const effects=[];let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
  // replaces the ordinary half-on-success rule, rather than halving twice.
  if(kind.startsWith("dex-")){
@@ -40,7 +46,24 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   const valid=damageReactionOptions(a,kind,refs).find(r=>r.key===reaction);
   if(!valid)throw Error("Questa reazione non è disponibile per il danno registrato.");
   turn=consumeTurnAction(a,"reaction");
-  damage=reaction==="dodge"?Math.floor(damage/2):Math.max(0,damage-5*classLevel(a,"monk",refs));
+  if(reaction==="dodge")damage=Math.floor(damage/2);
+  else if(reaction==="slow-fall")damage=Math.max(0,damage-5*classLevel(a,"monk",refs));
+  else if(reaction==="deflect"){
+   const die=gameNumber(deflectRoll,10),dex=mod(a,"des"),level=classLevel(a,"monk",refs);
+   if(!die||dex===null)throw Error("Indica il d10 (1–10) e la Destrezza del personaggio.");
+   damage=Math.max(0,damage-Math.max(0,die+dex+level));
+   caught=damage===0&&missileCatchable===true;
+   if(caught)effects.push("Proiettile afferrato");
+   if(returnMissile){
+    const ki=classFeatures(a,refs).find(f=>f.id==="ki");
+    if(!caught||!ki||featurePool(a,ki).available<1||!["miss","hit","critical"].includes(returnOutcome))throw Error("Il rilancio richiede un proiettile afferrato, 1 Ki e l'esito del tiro per colpire.");
+    spent=adjustClassPool(a,ki,1);
+    // The returned missile is a monk-weapon attack made during the same
+    // reaction; it must never charge another reaction or Attack action.
+    turn.turno_gioco={...turn.turno_gioco,returnedMissile:{outcome:returnOutcome,range:6,longRange:18,proficiency:2+Math.floor((Number(a.livello)-1)/4)}};
+    effects.push("Proiettile rilanciato · "+({miss:"mancato",hit:"colpito",critical:"critico"}[returnOutcome]));
+   }
+  }
   effects.push(valid.label);
  }
  // Use only exact damage types. Multiple resistances never stack.
@@ -49,13 +72,32 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  const traits=classDefenseTraits(gameClassContexts(a,refs),a,{heavyArmor,nonmagicalAttack});
  const resistances=[...res.filter(r=>typeof r==="string"),...(dynamic?.status==="ready"?dynamic.resistances||[]:[]),...traits.resistance].map(norm);
  if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
- const rage=Boolean(classState(a).active.rage);
+ const rage=Boolean(classState(a).active.rage)&&!heavyArmor;
  if(type&&traits.immunity.includes(norm(type))){damage=0;effects.push("Immunità");}
  else if(trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
- const patch={...turn,...(damage?changeVitals({...a,...turn},"damage",damage):{})};
- return {patch,damage,effects};
+ if(returnMissile&&reaction!=="deflect")throw Error("Prima devia il proiettile.");
+ const hp=gameVitals(a),net=Math.max(0,damage-hp.temporary);
+ const activeRage=Boolean(classState(a).active.rage);
+ if(activeRage&&classLevel(a,"barbarian",refs)>=11&&!hp.form&&hp.current>0&&hp.max>0&&net>=hp.current&&net-hp.current<hp.max){
+  const count=classState(a).marks["relentless-rage-attempts"]??0;
+  relentless={dc:10+5*count,mode:checkRollMode(a,{kind:"save",ability:"cos"},refs,dynamic).mode};
+ }
+ let survives=false;
+ if(relentlessRoll!==""){
+  if(!relentless)throw Error("Ira Implacabile non utilizzabile per questi danni.");
+  const roll=resolveCheck({...a,...turn,...spent},{kind:"save",ability:"cos",roll:relentlessRoll,second:relentlessSecond},refs,dynamic);
+  survives=roll.total>=relentless.dc;
+  relentless={...relentless,total:roll.total,success:survives};
+  effects.push(survives?"Ira Implacabile: rimani a 1 PF":"Ira Implacabile: TS fallito");
+ }
+ const patch={...turn,...spent,...(damage?changeVitals({...a,...turn,...spent},"damage",damage,{preserveOne:survives}):{})};
+ if(relentlessRoll!==""){
+  const state=classState({...a,...patch});
+  patch.privilegi_classe_gioco={...state,marks:{...state.marks,"relentless-rage-attempts":(state.marks["relentless-rage-attempts"]??0)+1}};
+ }
+ return {patch,damage,effects,caught,relentless};
 }
 // Only a small set of factual, independent numeric effects is surfaced here.
 // It does not silently overwrite a hand-entered ability, AC or prepared list.

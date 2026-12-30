@@ -1,6 +1,7 @@
-import {resolveDamageEvent,learnMetamagic,knownMetamagic,metamagicLimit,passiveClassRules,criticalThreshold} from "./advancedClassRules";
+import {resolveDamageEvent,damageReactionOptions,learnMetamagic,knownMetamagic,metamagicLimit,passiveClassRules,criticalThreshold} from "./advancedClassRules";
 import {classFeatures,featurePool,multiclassComposition,classSlots,applyClassFeature,CLASS_NAMES} from "./classFeatures";
 import {activateSpell,spellCastBlock} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
 import {advanceTurn,turnState} from "./turnActions";
 const base={for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:50,pf_attuali:50,regolamento:"2014"};
 const character=(classe,livello,sottoclasse="")=>({...base,classe,livello,sottoclasse});
@@ -43,4 +44,31 @@ test("all thirteen classes have class-level-derived benefits and champion thresh
  expect(criticalThreshold(multi(["Guerriero",3,"Campione"],["Ladro",12]))).toBe(19);
  expect(criticalThreshold(multi(["Guerriero",15,"Campione"],["Ladro",3]))).toBe(18);
  expect(criticalThreshold(character("Guerriero",20,"Maestro di Battaglia"))).toBe(20);
+});
+
+test("Deflect Missiles requires a ranged weapon hit, applies d10 + Dexterity + monk level, and the same reaction can return a caught missile for 1 ki",()=>{
+ const a=character("Monaco",5);
+ expect(damageReactionOptions(a,"ranged-weapon-hit").map(r=>r.key)).toContain("deflect");
+ expect(damageReactionOptions(a,"visible-hit").map(r=>r.key)).not.toContain("deflect");
+ const p=resolveDamageEvent(a,{amount:17,kind:"ranged-weapon-hit",type:"Perforante",reaction:"deflect",deflectRoll:7});
+ expect(p.damage).toBe(2);expect(p.patch.pf_attuali).toBe("48");expect(p.patch.turno_gioco.reaction).toBe(true);
+ expect(()=>resolveDamageEvent({...a,...p.patch},{amount:5,kind:"ranged-weapon-hit",reaction:"deflect",deflectRoll:3})).toThrow();
+ expect(()=>resolveDamageEvent(a,{amount:11,kind:"ranged-weapon-hit",reaction:"deflect",deflectRoll:4,returnMissile:true,returnOutcome:"hit"})).toThrow();
+ const q=resolveDamageEvent(a,{amount:11,kind:"ranged-weapon-hit",reaction:"deflect",deflectRoll:4,missileCatchable:true,returnMissile:true,returnOutcome:"hit"});
+ expect(q.damage).toBe(0);expect(q.caught).toBe(true);
+ expect(turnState({...a,...q.patch})).toMatchObject({reaction:true,action:false,returnedMissile:{outcome:"hit",range:6,longRange:18}});
+ expect(featurePool({...a,...q.patch},classFeatures(a).find(f=>f.id==="ki")).available).toBe(4);
+ expect(()=>resolveDamageEvent(character("Monaco",2),{amount:11,kind:"ranged-weapon-hit",reaction:"deflect",deflectRoll:4})).toThrow();
+});
+test("Relentless Rage uses actual Constitution save, class level, escalating DC, and resets after either rest",()=>{
+ let a=character("Barbaro",11);a={...a,pf_attuali:5,...applyClassFeature(a,"rage")};
+ const event={amount:12,type:"Tagliente"};
+ expect(resolveDamageEvent(a,event).relentless.dc).toBe(10);
+ const p=resolveDamageEvent(a,{...event,relentlessRoll:5});expect(p.damage).toBe(6);expect(p.relentless.success).toBe(true);expect(p.patch.pf_attuali).toBe("1");
+ a={...a,...p.patch};
+ expect(resolveDamageEvent(a,event).relentless.dc).toBe(15);
+ const fail=resolveDamageEvent(a,{...event,relentlessRoll:1});expect(fail.relentless.success).toBe(false);expect(fail.patch.pf_attuali).toBe("0");
+ expect(resolveDamageEvent({...a,...restGame(a,"breve"),pf_attuali:5,...applyClassFeature({...a,...restGame(a,"breve"),pf_attuali:5},"rage")},event).relentless.dc).toBe(10);
+ expect(resolveDamageEvent(a,{amount:110,type:"Tagliente"}).relentless).toBeNull();
+ expect(()=>resolveDamageEvent(character("Barbaro",10),{amount:60,relentlessRoll:20})).toThrow();
 });

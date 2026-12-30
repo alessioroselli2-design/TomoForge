@@ -35,6 +35,7 @@ function Counter({label,used,total,onChange,disabled}){
 export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
  const navigate=useNavigate(),location=useLocation();
  const [amount,setAmount]=React.useState("1");
+ const [damageOpen,setDamageOpen]=React.useState(false);
  const [tab,setTab]=React.useState("combat");
  const [name,setName]=React.useState("");
  const [total,setTotal]=React.useState("1");
@@ -48,7 +49,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
  const resources=gameResources(attributes).filter(r=>(!managedShape||!isWildShapeResource(r.name))&&!managedClassResource(attributes,r,sourceRefs));
- const validAmount=gameNumber(amount)!==null;
+ const validAmount=gameNumber(amount)!==null,needsDamageRules=canResolveDamage(attributes,sourceRefs,dynamic);
  const apply=fn=>{try{onChange(fn(attributes));}catch(e){toast.error(e.message);}};
  const add=()=>{try{if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
  let recoveryPlan={pools:[],budget:0,needsChoice:false};try{recoveryPlan=hitDiceRecoveryPlan(attributes,sourceRefs);}catch{}
@@ -71,10 +72,10 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   {!hp.max&&<p className="text-xs text-muted-foreground">Imposta i PF massimi con Modifica dati.</p>}
   <div className="grid grid-cols-[minmax(58px,1fr)_minmax(0,2fr)_minmax(0,1.3fr)] items-stretch gap-1.5">
    <Input id="play-amount" aria-label="Quantità PF" data-testid="play-amount" type="number" inputMode="numeric" min="0" max="9999" step="1" value={amount} onChange={e=>setAmount(e.target.value)} className={field+" min-w-0 h-11 text-base text-center"}/>
-   <Button type="button" data-testid="play-damage" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"damage",amount))} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
+   <Button type="button" data-testid="play-damage" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
    <Button type="button" data-testid="play-heal" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
-  {canResolveDamage(attributes,sourceRefs,dynamic)&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} amount={amount} onChange={onChange}/>}
+  {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}
   <details className="text-xs text-muted-foreground">
    <summary className="cursor-pointer">Regola PF attuali e temporanei</summary>
    <div className="mt-2 flex flex-wrap gap-2">
@@ -126,7 +127,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setConfirmRest("breve");}}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setConfirmRest("lungo");}}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
    <HitDicePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Dopo il riposo puoi spendere i Dadi Vita: TomoForge calcola la cura."}</p>{confirmRest==="lungo"&&recoveryPlan.needsChoice&&<div className="space-y-1"><p className="text-sm text-gold">Scegli {recoveryPlan.budget} Dadi Vita da recuperare</p>{recoveryPlan.pools.map(p=><label key={p.id} className="block text-sm">{p.name} d{p.die} · {p.used} spesi<input className={field} type="number" inputMode="numeric" min="0" max={p.used} value={recoverDice[p.id]??"0"} onChange={e=>setRecoverDice(old=>({...old,[p.id]:e.target.value}))}/></label>)}</div>}{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{try{const pool=managedShape?sharedWildShape(attributes):null;const unified=pool?.merged?adjustWildShape(attributes):{};const patch=restGame({...attributes,...unified},confirmRest,sourceRefs,{hitDiceRecovery:recoverDice});onChange({...unified,...patch});setConfirmRest(null);}catch(e){toast.error(e.message);}}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
-   <p className="text-xs text-muted-foreground">Le risorse speciali, i dadi vita e i recuperi parziali vanno gestiti secondo le regole del personaggio. Non vengono calcolati automaticamente.</p>
+   <p className="text-xs text-muted-foreground">I Dadi Vita e i recuperi collegati ai privilegi vengono calcolati in base alla classe. Le eventuali risorse manuali restano separate.</p>
   </section>
   </div>
   {!demo&&<div className="border-t border-gold-deep/40 pt-3 space-y-2">
