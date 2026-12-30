@@ -377,7 +377,42 @@ def _artificer_spell_tiers(records):
     return tiers
 
 
-def base_spell_access(records, edition, artificer_tables=()):
+def optional_spell_membership(tables, edition):
+    """Positive choices only from reviewed, structured Tasha lists.
+    Missing/empty tiers are not evidence of exclusion or automatic access.
+    """
+    if edition != "2014":
+        return {}
+    class_names = {"bardo": "bard", "chierico": "cleric", "druido": "druid", "mago": "wizard",
+                   "paladino": "paladin", "ranger": "ranger", "esploratore": "ranger", "stregone": "sorcerer", "warlock": "warlock"}
+    result = {}
+    for row in tables:
+        attrs = row.get("attributes") or {}
+        if row.get("reference_type") != "class_feature" or attrs.get("tipo_contenuto") != "class_feature_spell_list" or not _source(row, edition):
+            continue
+        if not any(isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it" for ref in row.get("source_refs") or []):
+            continue
+        cls = class_names.get(normalize_reference_name(str(attrs.get("classe") or "")))
+        if not cls or attrs.get("sottoclasse"):
+            continue
+        tiers = attrs.get("spell_list")
+        if not isinstance(tiers, list):
+            continue
+        for tier in tiers:
+            if not isinstance(tier, dict):
+                continue
+            level = str(tier.get("spell_level", tier.get("level", "")))
+            names = tier.get("spells")
+            if not level.isdigit() or not 0 <= int(level) <= 9 or not isinstance(names, list):
+                continue
+            for name in names:
+                if isinstance(name, str) and normalize_reference_name(name):
+                    key = (normalize_reference_name(name), int(level))
+                    result.setdefault(key, set()).add(cls)
+    return result
+
+
+def base_spell_access(records, edition, artificer_tables=(), optional_tables=()):
     """Match the licensed base lists to actual verified owner spell records.
 
     SRD membership is a positive index, not proof about optional sources.
@@ -387,6 +422,7 @@ def base_spell_access(records, edition, artificer_tables=()):
         return []
     result = {}
     art_tiers = _artificer_spell_tiers(artificer_tables)
+    optional = optional_spell_membership(optional_tables, edition)
     for row in records:
         source = _source(row, edition)
         if not source or row.get("reference_type") != "spell" or not isinstance(row.get("id"), str):
@@ -411,9 +447,12 @@ def base_spell_access(records, edition, artificer_tables=()):
         ranger = attrs.get("ranger_class_spell_list_20261028")
         if isinstance(ranger, dict) and ranger.get("class") == "Ranger" and str(ranger.get("class_spell_level")) == level and ranger.get("source_is_class_spell_list_not_new_spell") is True and ranger.get("original_Italian_canonical_spell_preserved") is True and normalize_reference_name(ranger.get("support_spell_name", "")) == key[0]:
             classes.add("ranger")
-        if not classes:
+        extra = optional.get(key, set())
+        if not classes and not extra:
             continue
         if key in result:
             classes.update(result[key]["classes"])
         result[key] = {"name": name, "spellLevel": int(level), "classes": sorted(classes), "coreIndexed": bool(core)}
+        if extra - classes:
+            result[key]["optionalClasses"] = sorted(extra - classes)
     return [result[k] for k in sorted(result)]

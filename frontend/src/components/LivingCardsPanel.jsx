@@ -3,7 +3,7 @@ import {wizardBookEntries,wizardBookPlan,addWizardBookSpell,unprepareChoices,unp
 import {spellLearningChoices} from "@/lib/spellLearningRules";
 import {invocationSpell,invocationEffect} from "@/lib/warlockInvocations";
 import {knownMetamagic,metamagicDefinitions,metamagicSpellModifier} from "@/lib/advancedClassRules";
-import {arcanumFeature,gameClassContexts,subclassSpellAccess,spellClassCandidates} from "@/lib/classFeatures";
+import {arcanumFeature,gameClassContexts,subclassSpellAccess,spellClassCandidates,optionalSpellListsEnabled,setOptionalSpellLists} from "@/lib/classFeatures";
 import React from "react";
 import { BookOpen, Sparkles, Hourglass, Shield, X, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,8 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
  for(const c of [...(demoCards??cards),...granted,...base])if(!all.has(spellKey(c)))all.set(spellKey(c),c);
  const bookKeys=new Set(wizardBookEntries(attributes,{catalog,sourceRefs}).map(r=>r.name.trim().toLocaleLowerCase("it")+":"+r.level));
  const visible=[...all.values()].filter(c=>(!onlyKnown||knownSpell(attributes,c,{catalog,sourceRefs})||bookKeys.has(spellKey(c))||invocationSpell(attributes,c,sourceRefs))&&c.name.toLocaleLowerCase("it").includes(search.trim().toLocaleLowerCase("it")));
+ const optionalClasses=new Set((catalog?.baseSpellAccess||[]).flatMap(r=>r.optionalClasses||[]));
+ const showOptional=gameClassContexts(attributes,sourceRefs).some(c=>optionalClasses.has(c.id)||c.id==="sorcerer"&&c.sub==="anima divina"&&optionalClasses.has("cleric")||c.id==="fighter"&&c.level>=3&&["cavaliere mistico","cavaliere arcano","eldritch knight"].includes(c.sub)&&optionalClasses.has("wizard")||c.id==="rogue"&&c.level>=3&&["mistificatore arcano","arcane trickster"].includes(c.sub)&&optionalClasses.has("wizard"));
  const stars=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo delle stelle"&&c.level>=2);
  const land=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo della terra"&&c.level>=3);
  const terrains=Array.from(new Set((catalog?.spellAccess||[]).filter(r=>r.terrain&&r.source?.edition==="2014").map(r=>r.terrain))).sort((a,b)=>a.localeCompare(b,"it"));
@@ -138,6 +140,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
     {land&&terrains.length>0&&<label className="block text-sm text-gold">Terreno del Circolo<select className={field} disabled={blocked} value={attributes.terreno_circolo??""} onChange={e=>{const value=e.target.value;if(terrains.includes(value))apply(()=>({terreno_circolo:value}));}}><option value="" disabled>Scegli il terreno</option>{terrains.map(t=><option key={t} value={t}>{t}</option>)}</select></label>}
     <label className="block text-sm text-gold">Cerca una carta<input aria-label="Cerca incantesimi" className={field} value={search} onChange={e=>{setSearch(e.target.value);setLimit(12);}} placeholder="Nome incantesimo"/></label>
     {catalog?.spellRulesSource&&<details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Fonte delle liste di classe</summary><p>{catalog.spellRulesSource.attribution}</p><a className="underline" href={catalog.spellRulesSource.url} target="_blank" rel="noreferrer">SRD 5.1 in italiano</a></details>}
+    {showOptional&&<details className="space-y-2 text-xs text-muted-foreground"><summary className="cursor-pointer">Liste aggiuntive di Tasha · {optionalSpellListsEnabled(attributes)?"attive":"non attive"}</summary><p>Opzione di campagna: attivala se il Master consente queste liste. Le scelte restano nella scheda anche quando sono disattivate.</p><Button type="button" className="w-full" variant="outline" disabled={blocked} onClick={()=>apply(a=>setOptionalSpellLists(a,!optionalSpellListsEnabled(a),sourceRefs))}>{optionalSpellListsEnabled(attributes)?"DISATTIVA LISTE AGGIUNTIVE":"ATTIVA LISTE AGGIUNTIVE"}</Button></details>}
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyKnown} onChange={e=>{setOnlyKnown(e.target.checked);setLimit(12);}}/> Solo incantesimi nella scheda</label>
     {status==="loading"&&<p role="status" className="text-sm">Caricamento grimorio…</p>}
     {status==="error"&&<div role="alert">Non riesco a caricare le carte. <Button type="button" variant="outline" onClick={()=>setAttempt(a=>a+1)}>RIPROVA</Button></div>}

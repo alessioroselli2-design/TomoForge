@@ -166,3 +166,18 @@ def test_ritual_tag_is_projected_from_verified_spell_metadata():
     contradictory = {**spell, "id": "other", "attributes": {**spell["attributes"], "rituale": False}}
     rows = subclass_spell_cards([spell, contradictory], [{"name": spell["name"], "spellLevel": 1}], "2014")
     assert rows[0]["attributes"]["rituale"] is None
+
+
+def test_optional_tasha_spell_lists_do_not_replace_base_membership():
+    from class_play_catalog import base_spell_access
+    command = base("Comando", "spell", {"livello": 1})
+    source = [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_editorial_summary", "physical_page_start": 28}]
+    table = base("Incantesimi del Bardo Aggiuntivi", "class_feature", {
+        "classe": "Bardo", "tipo_contenuto": "class_feature_spell_list",
+        "spell_list": [{"spell_level": 1, "spells": ["Comando"]}, {"spell_level": 2, "spells": ["Comando"]}],
+    }, source)
+    row = base_spell_access([command], "2014", optional_tables=[table])[0]
+    assert "bard" not in row["classes"]
+    assert row["optionalClasses"] == ["bard"]
+    assert "optionalClasses" not in base_spell_access([command], "2014", optional_tables=[{**table, "review_status": "needs_review"}])[0]
+    assert base_spell_access([command], "2024", optional_tables=[table]) == []

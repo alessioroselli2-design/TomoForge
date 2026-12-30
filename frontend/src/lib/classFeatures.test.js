@@ -1,4 +1,4 @@
-import {CLASS_NAMES,classContext,gameClassContexts,rogueFighterComposition,rogueFighterPrerequisite,multiclassComposition,multiclassPrerequisiteErrors,classSpellcasting,multiclassSpellBlock,recomposeSlots,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
+import {CLASS_NAMES,classContext,gameClassContexts,rogueFighterComposition,rogueFighterPrerequisite,multiclassComposition,multiclassPrerequisiteErrors,classSpellcasting,multiclassSpellBlock,setOptionalSpellLists,optionalSpellListsEnabled,recomposeSlots,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
 import {changeVitals,restGame} from "./characterPlay";
 import {catalog} from "./wildShapeFixtures";
 import {consumeTurnAction,actionBlock,turnState,recordAttackAction} from "./turnActions";
@@ -234,4 +234,16 @@ test("every two-class level distribution through character level 20 preserves cl
   }
  }
  expect(count).toBe(29640);
+});
+
+test("optional Tasha membership only applies after setting the campaign choice",()=>{
+ const a={classe:"Bardo",livello:3,car:16,regolamento:"2014",incantesimi:["Comando"]};
+ const card={name:"Comando",attributes:{livello:1}};
+ const catalog={edition:"2014",baseSpellAccess:[{name:"Comando",spellLevel:1,classes:["cleric","paladin"],optionalClasses:["bard"],coreIndexed:true}]};
+ expect(multiclassSpellBlock(a,card,1,{catalog,learning:true})).toMatch(/non disponibile/);
+ const enabled={...a,...setOptionalSpellLists(a,true)};
+ expect(optionalSpellListsEnabled(enabled)).toBe(true);
+ expect(multiclassSpellBlock(enabled,card,1,{catalog,learning:true})).toBe("");
+ expect(multiclassSpellBlock({...enabled,...setOptionalSpellLists(enabled,false)},card,1,{catalog})).toMatch(/non disponibile/);
+ expect(enabled.incantesimi).toEqual(["Comando"]);
 });

@@ -109,6 +109,15 @@ export function subclassSpellAccess(a,card,level,options={}){
  return (catalog.spellAccess||[]).filter(r=>r.source?.edition==="2014"&&r.spellLevel===level&&accessNorm(r.name)===accessNorm(card.name)&&
   (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&(!r.requires||r.requires==="star-map"&&a.carta_celeste_smarrita!==true)&&casters.some(c=>accessNorm(c.name)===accessNorm(r.parent)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
 }
+// The optional expansion is a campaign choice, not a per-cast rule check.
+export function optionalSpellListsEnabled(a){
+ return Array.isArray(a?.privilegi_classe_gioco?.items?.["optional-spell-lists"])&&a.privilegi_classe_gioco.items["optional-spell-lists"].includes("tasha");
+}
+export function setOptionalSpellLists(a,enabled,refs=[]){
+ if(typeof enabled!=="boolean"||!gameClassContexts(a,refs).some(c=>c.edition==="2014"))throw Error("Opzione di campagna non disponibile.");
+ const s=classState(a);
+ return {privilegi_classe_gioco:{...s,items:{...s.items,"optional-spell-lists":enabled?["tasha"]:[]}}};
+}
 export function spellClassCandidates(a,card,level,options={}){
  const casters=classSpellcasting(a,options.sourceRefs),access=subclassSpellAccess(a,card,level,options);
  const listed=card?.attributes?.classi??card?.classes??card?.attributes?.classes??card?.attributes?.classe;
@@ -126,6 +135,7 @@ export function spellClassCandidates(a,card,level,options={}){
   if(granted.length)return true;
   if(row?.classes?.includes(listId))return true;
   if(c.id==="sorcerer"&&c.sub==="anima divina"&&row?.classes?.includes("cleric"))return true;
+  if(row?.optionalClasses?.includes(listId)||c.id==="sorcerer"&&c.sub==="anima divina"&&row?.optionalClasses?.includes("cleric"))return optionalSpellListsEnabled(a);
   // An editable card label cannot override the verified mapping.
   if(indexed&&(options.learning||row?.coreIndexed&&["bard","cleric","druid","wizard","paladin","ranger","sorcerer","warlock"].includes(listId)))return false;
   if(listedIds.includes(listId)||c.id==="sorcerer"&&c.sub==="anima divina"&&listedIds.includes("cleric"))return true;
