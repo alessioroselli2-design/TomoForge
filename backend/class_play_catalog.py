@@ -4,11 +4,11 @@ import re
 INVOCATION_RULES = {
     "deflagrazione agonizzante": "agonizing", "deflagrazione respingente": "repelling",
     "vista del diavolo": "devil", "lancia occulta": "spear", "balzo ultraterreno": "leap", "armatura delle ombre": "armor", "vigore immondo": "vigor",
-    "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight",
+    "maschera dei mille volti": "mask", "visioni velate": "visions", "vista dell occulto": "sight", "libro degli antichi segreti": "ancient-secrets",
 }
 ADVANCE_FEAT_NAMES = {"robusto", "allerta", "tough", "alert", "resiliente", "osservatore", "atleta", "mente acuta", "attore", "fortunato", "combattente a due armi", "esperto di dungeon", "maestro delle armature pesanti", "maestro delle armature medie", "mobilita", "tenace", "incantatore da guerra", "corazze leggere", "corazze medie", "corazze pesanti", "maestro d armi possenti", "tiratore scelto", "maestro delle armi su asta", "esperto di balestre", "sentinella", "duellante difensivo", "maestro degli scudi"}
 
-PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto"}
+PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio del cacciatore", "deflagrazione occulta", "sortilegio", "parola guaritrice", "guida", "dissolvi magie", "palla di fuoco", "scudo", "armatura magica", "vita falsata", "camuffare se stesso", "immagine silenziosa", "individuazione del magico", "salto", "trova famiglio"}
 
 from reference_library import normalize_reference_name, reference_is_trusted
 from srd_2014_spell_classes import SRD_SPELL_CLASSES

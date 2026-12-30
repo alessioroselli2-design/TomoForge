@@ -1,3 +1,4 @@
+import {isTomeCantrip} from "./warlockPacts";
 import {isMagicalSecret} from "./magicalSecrets";
 // Local, deterministic 5e class mechanics. No generated cards or network calls.
 // Only features with an implemented ruleset are automated; unknown or mixed
@@ -132,6 +133,7 @@ export function spellClassCandidates(a,card,level,options={}){
  return casters.filter(c=>{
   const listId=thirdCaster(c)?"wizard":c.id;
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
+  if(c.id==="warlock"&&isTomeCantrip(a,card,options))return true;
   if(!options.learning&&assigned.length&&!assigned.includes(c.id)&&!granted.some(r=>r.mode==="prepared"))return false;
   if(granted.length)return true;
   if(c.id==="bard"&&isMagicalSecret(a,card,level,options))return true;

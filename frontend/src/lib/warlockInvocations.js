@@ -1,3 +1,4 @@
+import {warlockPact,tomeCantrips} from "./warlockPacts";
 import {gameClassContexts} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameNumber} from "./characterPlay";
@@ -11,21 +12,22 @@ const defs={
  vigor:{name:"Vigore Immondo",spell:"Vita Falsata"},
  mask:{name:"Maschera dei Mille Volti",spell:"Camuffare Se Stesso"},
  visions:{name:"Visioni Velate",spell:"Immagine Silenziosa"},
+ "ancient-secrets":{name:"Libro degli Antichi Segreti",pact:"tome"},
  sight:{name:"Vista dell'Occulto",spell:"Individuazione del Magico"},
 };
 const level=(a,refs)=>gameClassContexts(a,refs).find(c=>c.id==="warlock"&&c.edition==="2014")?.level??0;
 const learnedSpells=a=>Array.isArray(a.incantesimi)?a.incantesimi:typeof a.incantesimi==="string"?a.incantesimi.split(/[,;\n]/):[];
-const names=a=>learnedSpells(a).map(s=>norm(typeof s==="string"?s:s?.nome||s?.name));
+const names=(a,refs)=>[...learnedSpells(a),...(Array.isArray(a.trucchetti)?a.trucchetti:typeof a.trucchetti==="string"?a.trucchetti.split(/[,;\n]/):[]),...tomeCantrips(a,refs)].map(s=>norm(typeof s==="string"?s:s?.nome||s?.name));
 export function invocationLimit(a,refs=[]){const l=level(a,refs);return l>=18?8:l>=15?7:l>=12?6:l>=9?5:l>=7?4:l>=5?3:l>=2?2:0;}
 export function knownInvocations(a,refs=[]){
  if(!invocationLimit(a,refs))return [];
  const rows=a.suppliche_conosciute??[];
  if(!Array.isArray(rows)||new Set(rows).size!==rows.length||rows.some(k=>!Object.hasOwn(defs,k)))throw Error("Suppliche salvate non riconosciute.");
- return rows.slice(0,invocationLimit(a,refs)).filter(k=>level(a,refs)>=(defs[k].minimum??2)&&(!defs[k].cantrip||names(a).includes(norm(defs[k].cantrip))));
+ return rows.slice(0,invocationLimit(a,refs)).filter(k=>level(a,refs)>=(defs[k].minimum??2)&&(!defs[k].pact||warlockPact(a,refs)===defs[k].pact)&&(!defs[k].cantrip||names(a,refs).includes(norm(defs[k].cantrip))));
 }
 export function invocationOptions(a,catalog,refs=[]){
  if(catalog?.edition!=="2014")return [];
- return (catalog.invocations||[]).filter(r=>r.source?.edition==="2014"&&Object.hasOwn(defs,r.key)&&level(a,refs)>=(defs[r.key].minimum??2)&&(!defs[r.key].cantrip||names(a).includes(norm(defs[r.key].cantrip)))).map(r=>({...r,...defs[r.key]}));
+ return (catalog.invocations||[]).filter(r=>r.source?.edition==="2014"&&Object.hasOwn(defs,r.key)&&level(a,refs)>=(defs[r.key].minimum??2)&&(!defs[r.key].pact||warlockPact(a,refs)===defs[r.key].pact)&&(!defs[r.key].cantrip||names(a,refs).includes(norm(defs[r.key].cantrip)))).map(r=>({...r,...defs[r.key]}));
 }
 export function learnInvocation(a,catalog,key,refs=[]){
  const known=knownInvocations(a,refs);

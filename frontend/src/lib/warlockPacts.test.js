@@ -1,0 +1,55 @@
+import {warlockPact,chooseWarlockPact,tomeCantrips,learnTomeCantrip,tomeRitualPlan,learnTomeRitual,pactRitualAvailable} from "./warlockPacts";
+import {knownInvocations,learnInvocation} from "./warlockInvocations";
+import {classSlots,spellClassCandidates,multiclassComposition} from "./classFeatures";
+import {knownSpell,activateSpell,ritualCastPlan} from "./characterLivingCards";
+import {spellLearningChoices} from "./spellLearningRules";
+const spell=(name,livello,rituale=false)=>({id:name,name,type:"spell",attributes:{livello,rituale,tempo_lancio:rituale?"1 azione":"1 azione",durata:"Istantanea",concentrazione:false}});
+const a={classe:"Warlock",livello:3,car:16,punti_ferita:20,pf_attuali:20,regolamento:"2014"};
+const eldritch=spell("Deflagrazione Occulta",0),cantrip=spell("Guida",0),c2=spell("Luce",0),c3=spell("Dardo di Fuoco",0),familiar={...spell("Trova Famiglio",1,true),attributes:{...spell("Trova Famiglio",1,true).attributes,tempo_lancio:"1 ora"}},r1=spell("Individuazione del Magico",1,true),r2=spell("Rituale Due",2,true),r3=spell("Rituale Tre",3,true);
+const catalog={edition:"2014",baseSpells:[eldritch,cantrip,c2,c3,familiar,r1,r2,r3],baseSpellAccess:[eldritch,cantrip,c2,c3,familiar,r1,r2,r3].map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:[s===eldritch?"warlock":"wizard"],coreIndexed:true})),invocations:[{key:"ancient-secrets",name:"Libro degli Antichi Segreti",source:{edition:"2014"}},{key:"agonizing",name:"Deflagrazione Agonizzante",source:{edition:"2014"}}]};
+const options={catalog};
+const choose=id=>({...a,...chooseWarlockPact(a,catalog,id)});
+test("The pact unlocks at Warlock class level three and is an exclusive choice",()=>{
+ expect(()=>chooseWarlockPact({...a,livello:2},catalog,"tome")).toThrow();
+ const multi={...a,...multiclassComposition([{classe:"Warlock",livello:2},{classe:"Mago",livello:10}])};
+ expect(()=>chooseWarlockPact(multi,catalog,"tome")).toThrow();
+ const c=choose("chain");
+ expect(warlockPact(c)).toBe("chain");
+ expect(()=>chooseWarlockPact(c,catalog,"tome")).toThrow();
+ expect(()=>learnInvocation(c,catalog,"ancient-secrets")).toThrow();
+});
+test("Tome cantrips are verified, count separately, and cast as Warlock cantrips",()=>{
+ let c=choose("tome");
+ for(const spell of [cantrip,c2,c3])c={...c,...learnTomeCantrip(c,spell,options)};
+ expect(tomeCantrips(c)).toHaveLength(3);
+ expect(()=>learnTomeCantrip(c,eldritch,options)).toThrow();
+ expect(knownSpell(c,cantrip,options)).toBe(true);
+ expect(spellClassCandidates(c,cantrip,0,options).map(r=>r.id)).toEqual(["warlock"]);
+ expect(spellLearningChoices(c,eldritch,0,options)[0]).toMatchObject({used:0,limit:2});
+ expect(activateSpell(c,cantrip,{...options,id:"tome"}).turno_gioco.action).toBe(true);
+ let e=choose("tome");e={...e,...learnTomeCantrip(e,eldritch,options)};
+ expect(knownInvocations({...e,...learnInvocation(e,catalog,"agonizing")})).toEqual(["agonizing"]);
+});
+test("Chain grants the Find Familiar ritual without a slot, but no normal spell entitlement",()=>{
+ const c={...choose("chain"),slot_incantesimi:classSlots(a)};
+ expect(pactRitualAvailable(c,familiar,options)).toBe(true);
+ expect(knownSpell(c,familiar,options)).toBe(false);
+ expect(ritualCastPlan(c,familiar,options)).toMatchObject({rounds:700,casters:[{id:"warlock"}]});
+ const result=activateSpell(c,familiar,{...options,id:"chain",ritual:true,ritualClass:"warlock",completedLongCast:true});
+ expect(result).not.toHaveProperty("slot_incantesimi");
+ expect(()=>activateSpell(c,familiar,{...options,id:"normal",completedLongCast:true})).toThrow();
+});
+test("Ancient Secrets requires the Tome, two first-level rituals, and level-limited completed copying",()=>{
+ let c=choose("tome");c={...c,...learnInvocation(c,catalog,"ancient-secrets")};
+ expect(tomeRitualPlan(c,r3,options)).toBeNull();
+ c={...c,...learnTomeRitual(c,r1,options)};
+ c={...c,...learnTomeRitual(c,familiar,options)};
+ expect(tomeRitualPlan(c,r2,options)).toMatchObject({canFree:false,freeUsed:2,hours:4,gp:100});
+ expect(()=>learnTomeRitual(c,r2,options)).toThrow();
+ expect(()=>learnTomeRitual(c,r2,{...options,ritualOrigin:"ritual-copy"})).toThrow();
+ c={...c,...learnTomeRitual(c,r2,{...options,ritualOrigin:"ritual-copy",copyCompleted:true})};
+ expect(pactRitualAvailable(c,r2,options)).toBe(true);
+ expect(knownSpell(c,r2,options)).toBe(false);
+ expect(activateSpell(c,r2,{...options,id:"ritual",ritual:true,ritualClass:"warlock",completedLongCast:true})).not.toHaveProperty("slot_incantesimi");
+ expect(pactRitualAvailable({...c,suppliche_conosciute:[]},r2,options)).toBe(false);
+});
