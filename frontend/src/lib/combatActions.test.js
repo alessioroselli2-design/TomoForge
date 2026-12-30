@@ -1,6 +1,7 @@
+import {recordDashAction,consumeTurnAction} from "./turnActions";
 import {chooseWarlockPact,conjurePactBlade,dismissPactBlade,pactBlade} from "./warlockPacts";
 import {learnInvocation} from "./warlockInvocations";
-import {shieldMasterShove,shieldMasterShoveAvailable} from "./combatFeats";
+import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,multiclassComposition,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
 import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
@@ -265,4 +266,26 @@ test("Savage Attacker rerolls only weapon dice, preserves the chosen total, and 
  expect(()=>strike(combatant(["Aggressore Selvaggio"]),{...reroll,outcome:"miss"})).toThrow(/Aggressore Selvaggio/);
  expect(()=>strike(combatant(["Aggressore Selvaggio"]),{...reroll,savageRolls:[13]})).toThrow(/dadi effettivi/);
  expect(strike(merge(external,nextRound(external)),reroll).turno_gioco.attacks[0].savageAttacker.choice).toBe("second");
+});
+
+test("Charger requires an action Dash, consumes the bonus action, and only adds damage after enough straight movement",()=>{
+ const a=combatant(["Carica"]),strike=(x,distance,outcome="hit")=>recordFeat(x,"Stocco",{channel:"bonus",bonusFeature:"charger",chargerDistance:distance,outcome});
+ expect(chargerAvailable(a)).toBe(false);expect(()=>strike(a,3)).toThrow();
+ expect(chargerAvailable(merge(a,consumeTurnAction(a,"bonus")))).toBe(false);
+ const dashed=merge(a,recordDashAction(a));
+ expect(chargerAvailable(dashed)).toBe(true);
+ expect(()=>strike(dashed,"")).toThrow(/metri/);
+ expect(attackLedger(strike(dashed,3))[0].damageBonus).toBe(5);
+ expect(attackLedger(strike(dashed,2.5))[0].damageBonus).toBe(0);
+ expect(attackLedger(strike(dashed,3,"miss"))[0].damageBonus).toBe(0);
+ expect(chargerAvailable(strike(dashed,3))).toBe(false);
+ expect(chargerAvailable(merge(dashed,nextRound(dashed)))).toBe(false);
+ const event={straightDistance:3,distance:1.5,sizeDifference:1,outcome:"push"};
+ const shoved=merge(dashed,chargerShove(dashed,event));
+ expect(shoved.turno_gioco.chargerShove.pushed).toBe(3);
+ expect(chargerAvailable(shoved)).toBe(false);
+ expect(chargerShove(dashed,{...event,straightDistance:2}).turno_gioco.chargerShove.pushed).toBe(1.5);
+ expect(()=>chargerShove(dashed,{...event,sizeDifference:2})).toThrow();
+ expect(()=>chargerShove(dashed,{...event,pushMeters:4})).toThrow();
+ expect(()=>chargerShove(dashed,{...event,distance:3})).toThrow();
 });

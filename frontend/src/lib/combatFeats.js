@@ -43,7 +43,7 @@ function heldWeapons(a,context,catalog){
   }),...(blade?[{slot:blade.pactSlot,w:blade}]:[])];
  }catch{return [];}
 }
-export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker"].some(k=>has(a,k));}
+export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker","charger"].some(k=>has(a,k));}
 export function powerAttackOptions(a,w,mode){
  if(!weaponProficient(a,w))return [];
  return [...(has(a,"great-weapon-master")&&mode==="melee"&&isWeaponMelee(w)&&w.heavy?["great-weapon-master"]:[]),...(has(a,"sharpshooter")&&mode==="ranged"&&isWeaponRanged(w)?["sharpshooter"]:[])];
@@ -65,6 +65,7 @@ export function combatFeatBonusOptions(a,context,catalog,entries,turn){
   const ids=weapons.filter(isWeaponMelee).map(w=>w.id);
   if(ids.length)opts.push({key:"great-weapon-master",label:"Maestro d’Armi Possenti",weaponIds:ids,mode:"melee"});
  }
+ if(chargerAvailable(a))opts.push({key:"charger",label:"Carica",mode:"melee"});
  const actionEntries=entries.filter(r=>!r.channel||r.channel==="action");
  if(!turn.attackAction||!actionEntries.length)return opts;
  if(has(a,"polearm-master")){
@@ -137,4 +138,20 @@ export function savageAttackerAvailable(a,w,mode,outcome,channel,external,entrie
  if(!has(a,"savage-attacker")||!w||!isWeaponMelee(w)||mode!=="melee"||outcome==="miss"||classIncapacitated(a))return false;
  const outside=channel==="reaction"&&external===true;
  return !entries.some(r=>r.savageAttacker&&Boolean(r.channel==="reaction"&&r.reactionOutside)===outside);
+}
+
+export function chargerAvailable(a){return has(a,"charger")&&!classIncapacitated(a)&&turnState(a).dashAction===true&&!actionBlock(a,"bonus");}
+export function chargerDistance(value){
+ if(value===undefined||value===null||String(value).trim()===""||!Number.isFinite(Number(value))||Number(value)<0||Number(value)>1000)throw Error("Indica i metri percorsi in linea retta immediatamente prima dell’azione bonus.");
+ return Number(value);
+}
+export function chargerDamage(value,outcome){return chargerDistance(value)>=3&&outcome!=="miss"?5:0;}
+export function chargerShove(a,{straightDistance,distance,sizeDifference,outcome,pushMeters}={}){
+ if(!chargerAvailable(a))throw Error("Carica richiede l’azione Scatto e un’azione bonus disponibile.");
+ const straight=chargerDistance(straightDistance),maxPush=straight>=3?3:1.5;
+ if(distance==null||String(distance).trim()===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5||sizeDifference==null||String(sizeDifference).trim()===""||![-4,-3,-2,-1,0,1].includes(Number(sizeDifference))||!["push","prone","failure"].includes(outcome))throw Error("Bersaglio della spinta non valido.");
+ const pushed=outcome==="push"?(pushMeters==null||pushMeters===""?maxPush:Number(pushMeters)):0;
+ if(!Number.isFinite(pushed)||pushed<0||pushed>maxPush||outcome==="push"&&straight<3&&pushed!==1.5)throw Error("Distanza della spinta non consentita.");
+ const patch=consumeTurnAction(a,"bonus");
+ return {turno_gioco:{...patch.turno_gioco,chargerShove:{outcome,pushed,straightDistance:straight}}};
 }

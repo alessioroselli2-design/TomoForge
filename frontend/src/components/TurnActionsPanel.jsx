@@ -3,7 +3,7 @@ import {Button} from "@/components/ui/button";
 import {Swords,Shield} from "lucide-react";
 import {toast} from "sonner";
 import CombatAttackPanel from "@/components/CombatAttackPanel";
-import {actionBlock,turnState,consumeTurnAction,gameRuleset} from "@/lib/turnActions";
+import {actionBlock,turnState,consumeTurnAction,gameRuleset,recordDashAction} from "@/lib/turnActions";
 import {classIncapacitated} from "@/lib/classFeatures";
 import {nextRound,spellCastBlock,activeEffects} from "@/lib/characterLivingCards";
 
@@ -25,7 +25,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
     <details className="border border-gold-deep/30 p-2">
      <summary className="cursor-pointer text-sm text-gold">Altre azioni</summary>
      <div className="mt-2 grid grid-cols-2 gap-1.5">
-      {commonActions.map(label=><Button type="button" key={label} variant="outline" className="min-h-11 whitespace-normal px-1.5 text-xs" disabled={actionUnavailable} onClick={()=>apply(a=>consumeTurnAction(a,"action"),label+" registrato")}>{label}</Button>)}
+      {commonActions.map(label=><Button type="button" key={label} variant="outline" className="min-h-11 whitespace-normal px-1.5 text-xs" disabled={actionUnavailable} onClick={()=>apply(a=>label==="Scatto"?recordDashAction(a):consumeTurnAction(a,"action"),label+" registrato")}>{label}</Button>)}
      </div>
     </details>
    </div>

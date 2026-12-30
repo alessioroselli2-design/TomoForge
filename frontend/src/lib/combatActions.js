@@ -1,6 +1,6 @@
 import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice,resolveSavageWeaponDice} from "./weaponAttackRules";
 import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip} from "./warlockPacts";
-import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops,savageAttackerAvailable} from "./combatFeats";
+import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops,savageAttackerAvailable,chargerDamage} from "./combatFeats";
 import {equipmentState} from "./characterEquipment";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {criticalThreshold} from "./advancedClassRules";
@@ -104,6 +104,11 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
  const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,Boolean(classState(a).active["fighting-spirit"]&&weapon)||recklessAdvantage(a,weapon,input,catalog,dynamic));
+ if(channel==="bonus"&&bonus==="charger"){
+  const extra=chargerDamage(input.chargerDistance,outcome);
+  featFacts.damageBonus=(featFacts.damageBonus??0)+extra;
+  if(extra)featFacts.featNotes=[...(featFacts.featNotes||[]),"Carica: +5 danni"];
+ }
  // If the player used the polearm bonus before finishing that Attack action,
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
