@@ -17,7 +17,7 @@ test("cast consumes exactly one slot and creates active effect in the same patch
  expect(patch.effetti_attivi[0]).toMatchObject({name:"Benedizione",concentration:true,remaining_rounds:10,source_card_id:"card-Benedizione",note:"alleati"});
  expect(attrs.slot_incantesimi[0].usati).toBe(1);
  expect(patch.pf_attuali).toBeUndefined();
- expect(()=>activateSpell({...attrs,...patch},spell(),options)).toThrow(/Concentrazione/);
+ expect(()=>activateSpell({...attrs,...patch},spell(),options)).toThrow(/Azione già utilizzata/);
 });
 test("higher-level slot is accepted, lower-level slot is rejected",()=>{
  expect(activateSpell(attrs,spell(),{...options,slot:"1"}).slot_incantesimi[1].usati).toBe(1);
