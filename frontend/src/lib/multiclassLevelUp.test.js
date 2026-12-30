@@ -1,3 +1,6 @@
+import {resolveCheck} from "./checkRules";
+import {spendHitDie} from "./hitDice";
+import {restGame} from "./characterPlay";
 import {multiclassLevelUpPatch,advancementOptions,advancementOption} from "./multiclassLevelUp";
 import {multiclassComposition,classSlots,classFeatures} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:40,pf_attuali:30,regolamento:"2014"};
@@ -57,4 +60,33 @@ test("ability score advancement updates resource maxima after the choice and kee
  expect(patch.car).toBe("16");
  expect(patch.risorse_gioco).toContainEqual({id:"tf:inspiration",nome:"Ispirazione Bardica",totale:3,usati:1,recupero:"lungo"});
  expect(patch.cd_incantesimi).toBe("14");
+});
+
+
+test("verified Robusto uses total character levels and continues increasing HP whichever class advances",()=>{
+ const a=multi(["Ladro",3,"Furfante"],["Guerriero",2]);
+ const feats={...catalog,feats:[{id:"tough",name:"Robusto",source:src}]};
+ const patch=multiclassLevelUpPatch(a,{name:"Ladro",asi:{mode:"feat",feat:"tough"}},feats);
+ expect(patch.punti_ferita).toBe("59");expect(patch.pf_attuali).toBe("49");
+ const next=multiclassLevelUpPatch({...a,...patch},{name:"Guerriero",subclass:"Campione"},feats);
+ expect(next.punti_ferita).toBe("69");expect(next.pf_attuali).toBe("59");
+});
+
+test("Tenace raises Constitution and retroactive HP, then uses the real minimum on either class hit die",()=>{
+ const a={...multi(["Ladro",3,"Furfante"],["Guerriero",2]),cos:15};
+ const feats={...catalog,feats:[{id:"durable",name:"Tenace",source:src}]};
+ const p=multiclassLevelUpPatch(a,{name:"Ladro",asi:{mode:"feat",feat:"durable"}},feats);
+ expect(p).toMatchObject({cos:"16",punti_ferita:"53",pf_attuali:"43"});
+ let current={...a,...p,pf_attuali:1};current={...current,...restGame(current,"breve")};
+ const healed=spendHitDie(current,{classId:"fighter",roll:1});expect(healed.healing).toBe(6);expect(healed.patch.dadi_vita_spesi.fighter).toBe(1);
+});
+
+test("Resiliente grants only the selected saving throw and the score increase after a multiclass ASI",()=>{
+ const a={...multi(["Ladro",3,"Furfante"],["Guerriero",2]),sag:15};
+ const feats={...catalog,feats:[{id:"resilient",name:"Resiliente",source:src}]};
+ const p=multiclassLevelUpPatch(a,{name:"Ladro",asi:{mode:"feat",feat:"resilient",ability:"sag"}},feats);
+ expect(p.sag).toBe("16");const current={...a,...p};
+ const wisdom=resolveCheck(current,{kind:"save",ability:"sag",roll:10}),constitution=resolveCheck(current,{kind:"save",ability:"cos",roll:10});
+ expect(wisdom.total).toBe(16);expect(constitution.total).toBe(12);
+ expect(wisdom.parts.filter(r=>r.label==="Competenza")).toHaveLength(1);
 });

@@ -141,3 +141,25 @@ test("multiclass duplicate spell preparation is a separate choice and retains th
   expect(button("PREPARA · DRUIDO")).toBeUndefined();
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Fortunato on a reviewed spell attack records the selected d20 and slot together",async()=>{
+ const card={type:"spell",id:"reference:ray",reference_ids:["ray"],referenceOnly:true,name:"Raggio di Infermità",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",attacco_incantesimo:"ranged"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ const attrs={classe:"Mago",livello:5,int:18,regolamento:"2014",pf_attuali:18,incantesimi:[card.name],talenti:["Fortunato"],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const label=prefix=>Array.from(host.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix));
+ const set=async(prefix,value)=>{const el=label(prefix).querySelector('input');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});};
+ const button=title=>[...host.querySelectorAll('button')].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(card.name).click());
+  await act(async()=>label('Usa 1 punto fortuna').querySelector('input').click());
+  expect(button('LANCIA INCANTESIMO').disabled).toBe(true);
+  await set('Primo d20','4');await set('d20 aggiuntivo','18');await set('CA bersaglio','17');
+  expect(host.textContent).toContain('d20 18 · totale 25 · colpito');
+  expect(button('LANCIA INCANTESIMO').disabled).toBe(false);
+  await act(async()=>button('LANCIA INCANTESIMO').click());
+  expect(updates).toHaveBeenCalledTimes(1);
+  expect(updates.mock.calls[0][0]).toMatchObject({slot_incantesimi:[{usati:1}],risorse_gioco:[{nome:'Fortunato',usati:1,totale:3}],turno_gioco:{lastLuckySpellAttack:{natural:18,total:25,outcome:'hit'}}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

@@ -10,3 +10,10 @@ test("coverage is conservative, includes all variants and does not treat an enab
 });
 
 test("audited Savage Attacker is linked while other selectable feats remain partial",()=>{const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"savage",name:"Aggressore Selvaggio",source},{id:"alert",name:"Allerta",source},{id:"unknown-source",name:"Da verificare"}]});expect(r.feats.map(f=>f.status)).toEqual(["linked","partial"]);expect(r.sourceUnresolved).toHaveLength(1);expect(r.complete).toBe(false);});
+
+
+test("Robusto has verified total-level HP progression, while partial feats remain explicitly partial",()=>{
+ const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"t",name:"Robusto",source},{id:"d",name:"Tenace",source},{id:"r",name:"Resiliente",source},{id:"l",name:"Fortunato",source}]});
+ expect(r.feats.map(v=>v.status)).toEqual(["linked","partial","partial","partial"]);
+ expect(r.complete).toBe(false);
+});

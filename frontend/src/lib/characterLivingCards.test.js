@@ -301,3 +301,17 @@ test("Champion Survivor heals at start of personal turn only, at half HP or less
  expect(championTurnStart({...a,livello:17})).toEqual({});
  expect(championTurnStart({...a,sottoclasse:"Samurai"})).toEqual({});
 });
+
+test("Fortunato on verified spell attack spends one separate point and one spell slot, selects actual caster die",()=>{
+ const card=spell("Raggio di Infermità",1,{durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged"});
+ const a={...attrs,classe:"Mago",livello:5,regolamento:"2014",int:18,talenti:["Fortunato"],incantesimi:[card.name],slot_incantesimi:[{livello:1,totale:4,usati:1,recupero:"lungo"}]};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const event={id:"lucky-spell",slot:"0",catalog,luckySpell:true,luckyOriginal:2,luckyOther:19,luckyExtra:9,luckyMode:"disadvantage",luckyChoice:"second",luckyAC:17};
+ const p=activateSpell(a,card,event);
+ expect(p).toMatchObject({slot_incantesimi:[{livello:1,totale:4,usati:2}],risorse_gioco:[{nome:"Fortunato",totale:3,usati:1}],turno_gioco:{action:true,lastLuckySpellAttack:{name:card.name,caster:"Mago",natural:19,total:26,outcome:"hit"}}});
+ expect(nextRound({...a,...p}).turno_gioco.lastLuckySpellAttack).toBeUndefined();
+ expect(a.slot_incantesimi[0].usati).toBe(1);expect(a.risorse_gioco).toBeUndefined();
+ expect(()=>activateSpell(a,card,{...event,catalog:{edition:"2014",baseSpells:[]}})).toThrow(/verificato/);
+ expect(()=>activateSpell({...a,talenti:[]},card,event)).toThrow(/fortuna non disponibile/);
+ expect(()=>activateSpell(a,card,{...event,luckyOther:""})).toThrow(/tutti i d20/);
+});
