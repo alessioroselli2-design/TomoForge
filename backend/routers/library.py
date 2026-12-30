@@ -320,7 +320,10 @@ async def read_only_class_play_catalog(
     art_tables = await private_reference_records(
         user.user_id, db=db, reference_types={"other"}, normalized_names=set(ARTIFICER_TIER_NAMES), play_metadata_only=True,
     ) if edition == "2014" and (demo or artificer) else []
-    catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables, mechanics)
+    optional_tables = await private_reference_records(
+        user.user_id, db=db, reference_types={"other"}, normalized_names={"lista incantesimi aggiuntivi del warlock"}, play_metadata_only=True,
+    ) if edition == "2014" else []
+    catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables, [*mechanics, *optional_tables])
     catalog["baseSpells"] = subclass_spell_cards(spell_rows, catalog["baseSpellAccess"], edition)
     catalog["subclassSpells"] = subclass_spell_cards(spell_rows, catalog["spellAccess"], edition)
     if edition == "2014":

@@ -388,21 +388,30 @@ def optional_spell_membership(tables, edition):
     result = {}
     for row in tables:
         attrs = row.get("attributes") or {}
-        if row.get("reference_type") != "class_feature" or attrs.get("tipo_contenuto") != "class_feature_spell_list" or not _source(row, edition):
+        standard = row.get("reference_type") == "class_feature" and attrs.get("tipo_contenuto") == "class_feature_spell_list" and _source(row, edition)
+        # Warlock's reviewed list is a separate table, not the empty
+        # duplicated feature record. Gate the precise original source.
+        warlock_table = row.get("reference_type") == "other" and normalize_reference_name(str(row.get("name") or "")) == "lista incantesimi aggiuntivi del warlock" and attrs.get("tipo_contenuto") == "tabella_incantesimi" and row.get("review_status") == "verified" and reference_is_trusted(row) and any(
+            isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it" and ref.get("source_role") == "original_pdf_full_page_visual_verified" and ref.get("physical_page_start") == 75
+            for ref in row.get("source_refs") or []
+        )
+        if not standard and not warlock_table:
             continue
         if not any(isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it" for ref in row.get("source_refs") or []):
             continue
         cls = class_names.get(normalize_reference_name(str(attrs.get("classe") or "")))
         if not cls or attrs.get("sottoclasse"):
             continue
-        tiers = attrs.get("spell_list")
+        tiers = attrs.get("livelli_lista_incantesimi") if warlock_table else attrs.get("spell_list")
         if not isinstance(tiers, list):
             continue
         for tier in tiers:
             if not isinstance(tier, dict):
                 continue
-            level = str(tier.get("spell_level", tier.get("level", "")))
-            names = tier.get("spells")
+            level = str(tier.get("livello", "")) if warlock_table else str(tier.get("spell_level", tier.get("level", "")))
+            if warlock_table and normalize_reference_name(level) == "trucchetti":
+                level = "0"
+            names = tier.get("incantesimi") if warlock_table else tier.get("spells")
             if not level.isdigit() or not 0 <= int(level) <= 9 or not isinstance(names, list):
                 continue
             for name in names:

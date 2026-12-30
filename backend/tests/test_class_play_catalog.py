@@ -181,3 +181,17 @@ def test_optional_tasha_spell_lists_do_not_replace_base_membership():
     assert row["optionalClasses"] == ["bard"]
     assert "optionalClasses" not in base_spell_access([command], "2014", optional_tables=[{**table, "review_status": "needs_review"}])[0]
     assert base_spell_access([command], "2024", optional_tables=[table]) == []
+
+
+def test_warlock_tasha_uses_exact_reviewed_table_instead_of_empty_duplicate_feature():
+    from class_play_catalog import base_spell_access
+    spell = base("Esempio", "spell", {"livello": 3})
+    cantrip = base("Trucchetto Esempio", "spell", {"livello": 0})
+    table = base("Lista Incantesimi Aggiuntivi del Warlock", "other", {
+        "classe": "Warlock", "tipo_contenuto": "tabella_incantesimi",
+        "livelli_lista_incantesimi": [{"livello": "Trucchetti", "incantesimi": [cantrip["name"]]}, {"livello": 3, "incantesimi": [spell["name"]]}],
+    }, [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_full_page_visual_verified", "physical_page_start": 75}])
+    rows = base_spell_access([spell, cantrip], "2014", optional_tables=[table])
+    assert len(rows) == 2
+    assert all(r["classes"] == [] and r["optionalClasses"] == ["warlock"] for r in rows)
+    assert base_spell_access([spell], "2014", optional_tables=[{**table, "name": "Tabella non identificata"}]) == []
