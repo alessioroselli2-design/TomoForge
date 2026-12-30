@@ -1,7 +1,7 @@
 import {recordDashAction,consumeTurnAction} from "./turnActions";
 import {chooseWarlockPact,conjurePactBlade,dismissPactBlade,pactBlade} from "./warlockPacts";
 import {learnInvocation} from "./warlockInvocations";
-import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove} from "./combatFeats";
+import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove,mageSlayerConcentration} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,multiclassComposition,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
 import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
@@ -288,4 +288,20 @@ test("Charger requires an action Dash, consumes the bonus action, and only adds 
  expect(()=>chargerShove(dashed,{...event,sizeDifference:2})).toThrow();
  expect(()=>chargerShove(dashed,{...event,pushMeters:4})).toThrow();
  expect(()=>chargerShove(dashed,{...event,distance:3})).toThrow();
+});
+
+test("Mage Slayer reaction uses the actual nearby spellcasting event and never counts as opportunity attack",()=>{
+ const a=combatant(["Sterminatore di Maghi","Sentinella"],"Stocco");
+ const event={channel:"reaction",reactionOutside:true,reactionTrigger:"mage-slayer",reactionDistance:1.5};
+ expect(combatFeatReactionOptions(a,classContext(a),featCatalog).some(r=>r.key==="mage-slayer")).toBe(true);
+ expect(()=>recordFeat(a,"Stocco",{...event,reactionDistance:2})).toThrow();
+ expect(()=>recordFeat(a,"Stocco",{...event,reactionDistance:""})).toThrow();
+ const c=recordFeat(a,"Stocco",{...event,targetConcentrating:true,targetDamage:25});
+ expect(c.turno_gioco.reaction).toBe(true);expect(attackLedger(c)[0].targetSpeedZero).toBeUndefined();
+ expect(attackLedger(c)[0].mageSlayerConcentration).toEqual({dc:12,mode:"disadvantage"});
+ expect(()=>recordFeat(c,"Stocco",event)).toThrow();
+ expect(mageSlayerConcentration(a,1)).toEqual({dc:10,mode:"disadvantage"});
+ expect(mageSlayerConcentration(a,0)).toBeNull();
+ expect(mageSlayerConcentration({...a,talenti:[]},25)).toBeNull();
+ expect(()=>recordFeat({...a,talenti:[]},"Stocco",event)).toThrow();
 });

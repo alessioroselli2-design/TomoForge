@@ -101,3 +101,11 @@ test("Rogue expertise can apply to thieves tools, including automatic multiclass
  expect(()=>learnExpertise(accustomed,"Arnesi da Scasso")).toThrow();
  expect(()=>learnExpertise({...base,classe:"Bardo",livello:3,strumenti:"Arnesi da Scasso"},"Arnesi da Scasso")).toThrow();
 });
+
+test("Mage Slayer adds save advantage only for spells cast from within 1.5 m and cancels disadvantage",()=>{
+ const a={...base,classe:"Guerriero",livello:5,talenti:["Sterminatore di Maghi"]};
+ expect(checkRollMode(a,{kind:"save",ability:"des",spellCasterDistance:1.5}).mode).toBe("advantage");
+ expect(checkRollMode(a,{kind:"save",ability:"des",spellCasterDistance:2}).mode).toBe("normal");
+ expect(checkRollMode(a,{kind:"skill",skill:"Furtività",spellCasterDistance:1}).mode).toBe("normal");
+ expect(checkRollMode(a,{kind:"save",ability:"des",spellCasterDistance:1,externalMode:"disadvantage"}).mode).toBe("normal");
+});

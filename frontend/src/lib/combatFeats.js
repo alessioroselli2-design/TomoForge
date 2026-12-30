@@ -44,7 +44,7 @@ function heldWeapons(a,context,catalog){
   }),...(blade?[{slot:blade.pactSlot,w:blade}]:[])];
  }catch{return [];}
 }
-export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker","charger"].some(k=>has(a,k));}
+export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker","charger","mage-slayer"].some(k=>has(a,k));}
 export function powerAttackOptions(a,w,mode){
  if(!weaponProficient(a,w))return [];
  return [...(has(a,"great-weapon-master")&&mode==="melee"&&isWeaponMelee(w)&&w.heavy?["great-weapon-master"]:[]),...(has(a,"sharpshooter")&&mode==="ranged"&&isWeaponRanged(w)?["sharpshooter"]:[])];
@@ -57,6 +57,7 @@ export function combatFeatReactionOptions(a,context,catalog){
   const ids=held.filter(w=>polearmReach.has(name(w))).map(w=>w.id);
   if(ids.length)opts.push({key:"enter",label:"Un nemico entra nella portata dell’arma su asta",weaponIds:ids});
  }
+ if(has(a,"mage-slayer"))opts.push({key:"mage-slayer",label:"Sterminatore di Maghi · creatura entro 1,5 m lancia un incantesimo"});
  if(has(a,"sentinel"))opts.push({key:"disengage",label:"Un nemico visibile esce dalla portata dopo Disimpegno"},{key:"ally-attacked",label:"Creatura entro 1,5 m attacca un altro bersaglio senza Sentinella",weaponRequired:true});
  return opts;
 }
@@ -156,4 +157,18 @@ export function chargerShove(a,{straightDistance,distance,sizeDifference,outcome
  if(!Number.isFinite(pushed)||pushed<0||pushed>maxPush||outcome==="push"&&straight<3&&pushed!==1.5)throw Error("Distanza della spinta non consentita.");
  const patch=consumeTurnAction(a,"bonus");
  return {turno_gioco:{...patch.turno_gioco,chargerShove:{outcome,pushed,straightDistance:straight}}};
+}
+
+
+export function mageSlayerWithin(a,distance){
+ if(!has(a,"mage-slayer")||distance===null||distance===undefined||String(distance).trim()==="")return false;
+ const n=Number(distance);return Number.isFinite(n)&&n>=0&&n<=1.5;
+}
+// The DM's target and final damage are facts; the app derives the target's
+// concentration check DC and disadvantage without rolling it for the target.
+export function mageSlayerConcentration(a,damage){
+ if(!has(a,"mage-slayer"))return null;
+ const n=Number(damage);
+ if(damage===null||damage===undefined||String(damage).trim()===""||!Number.isInteger(n)||n<1||n>9999)return null;
+ return {dc:Math.max(10,Math.floor(n/2)),mode:"disadvantage"};
 }
