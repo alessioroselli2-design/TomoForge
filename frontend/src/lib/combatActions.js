@@ -1,4 +1,4 @@
-import {battleAttackEffect} from "./battleMaster";
+import {battleAttackEffect,pendingBattleFeint,battleFeintMatches} from "./battleMaster";
 import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice,resolveSavageWeaponDice} from "./weaponAttackRules";
 import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip} from "./warlockPacts";
 import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops,savageAttackerAvailable,chargerDamage} from "./combatFeats";
@@ -104,7 +104,10 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(continuing&&group.restricted&&group.entries[0]?.pactWeapon&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
- const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,Boolean(classState(a).active["fighting-spirit"]&&weapon)||recklessAdvantage(a,weapon,input,catalog,dynamic));
+ const feintPending=pendingBattleFeint(a,{channel,reactionOutside:input.reactionOutside});
+ if(feintPending&&(!input.battleTarget||input.battleTarget!=="__other"&&!battleFeintMatches(a,{...input,channel})))throw Error("Indica il bersaglio effettivo dopo la Finta.");
+ const feintHit=battleFeintMatches(a,{...input,channel});
+ const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,feintHit||Boolean(classState(a).active["fighting-spirit"]&&weapon)||recklessAdvantage(a,weapon,input,catalog,dynamic));
  if(channel==="bonus"&&bonus==="charger"){
   const extra=chargerDamage(input.chargerDistance,outcome);
   featFacts.damageBonus=(featFacts.damageBonus??0)+extra;
@@ -122,8 +125,8 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="ki"),1));
   patch.turno_gioco.bonusAttack={key:"flurry",remaining:1};
  }
- const battle=battleAttackEffect({...a,...patch},catalog,{id:input.battleManeuver,dice:input.battleDice,channel,reactionTrigger,mode:input.mode,outcome,natural});
- if(battle){Object.assign(patch,adjustClassPool({...a,...patch},battle.feature,1));if(battle.row.attackBonus)featFacts.attackModifier=(featFacts.attackModifier??0)+battle.row.attackBonus;}
+ const battle=battleAttackEffect({...a,...patch},catalog,{id:input.battleManeuver,dice:input.battleDice,channel,reactionTrigger,reactionOutside:input.reactionOutside,mode:input.mode,outcome,natural,battleTarget:input.battleTarget});
+ if(battle){if(battle.feature)Object.assign(patch,adjustClassPool({...a,...patch},battle.feature,1));else if(battle.row.id==="feint")patch.turno_gioco={...patch.turno_gioco,battleFeint:{...patch.turno_gioco.battleFeint,used:true}};if(battle.row.attackBonus)featFacts.attackModifier=(featFacts.attackModifier??0)+battle.row.attackBonus;}
  const attackActions=channel!=="action"||continuing?taken:taken+1;
  const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
  const pactFacts=weapon?.pactWeapon?{pactWeapon:true,magicalAttack:true,...(weapon.pactMagicBonus?{attackModifier:(featFacts.attackModifier||0)+weapon.pactMagicBonus,damageBonus:outcome==="miss"?0:(featFacts.damageBonus||0)+weapon.pactMagicBonus,featNotes:[...(featFacts.featNotes||[]),"Arma del Patto Migliorata: +1 al tiro e ai danni"]}:{})}:{};

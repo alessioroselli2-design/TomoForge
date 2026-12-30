@@ -1,6 +1,6 @@
 import {resolveDamageEvent,damageReactionOptions,canResolveDamage} from "./advancedClassRules";
 import {combatFeatReactionOptions} from "./combatFeats";
-import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC} from "./battleMaster";
+import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint} from "./battleMaster";
 import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
 import {recordClassAttack,attackLedger} from "./combatActions";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
@@ -97,4 +97,30 @@ test("Riposte consumes a reaction and one superiority die even on a miss, but ne
  expect(attackLedger(miss)[0].maneuver.damage).toBe(0);
  expect(battleMasterInfo(miss,catalog).pool.available).toBe(3);
  expect(()=>recordClassAttack(a,classContext(a),catalog,input)).toThrow(/non disponibile/);
+});
+
+test("Feint spends the bonus action and a die once, targets the next attack against the chosen creature, and cancels disadvantage",()=>{
+ let c=learn(a,"feint");c=merge(c,adjustClassPool(c,classFeatures(c).find(f=>f.id==="superiority"),3));
+ expect(()=>battleFeint(c,catalog,{target:"Goblin A",distance:3})).toThrow();
+ c=merge(c,battleFeint(c,catalog,{target:"Goblin A",distance:1.5}));
+ expect(c.turno_gioco.bonus).toBe(true);
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(0);
+ const input={weaponId:"stocco",mode:"melee",roll:"disadvantage",outcome:"hit",target:"other",nearbyEnemy:false};
+ expect(()=>recordClassAttack(c,classContext(c),catalog,input)).toThrow(/bersaglio/);
+ c=merge(c,recordClassAttack(c,classContext(c),catalog,{...input,battleTarget:"__other"}));
+ expect(c.turno_gioco.battleFeint.used).toBe(false);
+ c=merge(c,recordClassAttack(c,classContext(c),catalog,{...input,battleTarget:"Goblin A",battleDice:[6]}));
+ expect(attackLedger(c)[1]).toMatchObject({roll:"normal",maneuver:{id:"feint",damage:6}});
+ expect(c.turno_gioco.battleFeint.used).toBe(true);
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(0);
+ expect(merge(c,advanceTurn(c)).turno_gioco.battleFeint).toBeUndefined();
+});
+test("Lunging Attack adds melee reach during the actor's turn and costs one die on either hit or miss",()=>{
+ const c=learn(a,"lunging"),input={weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,battleManeuver:"lunging",battleDice:[5]};
+ const hit=merge(c,recordClassAttack(c,classContext(c),catalog,input));
+ expect(attackLedger(hit)[0].maneuver).toMatchObject({id:"lunging",damage:5,reachBonus:1.5});
+ const miss=merge(c,recordClassAttack(c,classContext(c),catalog,{...input,outcome:"miss",battleDice:[]}));
+ expect(attackLedger(miss)[0].maneuver.damage).toBe(0);
+ expect(battleMasterInfo(miss,catalog).pool.available).toBe(3);
+ expect(()=>recordClassAttack(c,classContext(c),catalog,{...input,channel:"reaction",reactionOutside:true})).toThrow(/tuo turno/);
 });

@@ -1,12 +1,12 @@
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
-import {BATTLE_MANEUVERS,battleMasterInfo,learnBattleManeuver,battleHitOptions,applyBattleHit,battleManeuverDC,rallyAvailable,battleRally} from "@/lib/battleMaster";
+import {BATTLE_MANEUVERS,battleMasterInfo,learnBattleManeuver,battleHitOptions,applyBattleHit,battleManeuverDC,rallyAvailable,battleRally,battleFeint,battleFeintAvailable} from "@/lib/battleMaster";
 import {turnState} from "@/lib/turnActions";
 const field="w-full min-h-11 border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const sizeRows=[["tiny","Minuscola"],["small","Piccola"],["medium","Media"],["large","Grande"],["huge","Enorme"],["gargantuan","Mastodontica"]];
 export default function BattleMasterPanel({attrs,catalog,refs,dynamic,disabled,onChange}){
- const [learn,setLearn]=React.useState(""),[replace,setReplace]=React.useState(""),[choice,setChoice]=React.useState({}),[rally,setRally]=React.useState({});
+ const [learn,setLearn]=React.useState(""),[replace,setReplace]=React.useState(""),[choice,setChoice]=React.useState({}),[rally,setRally]=React.useState({}),[feint,setFeint]=React.useState({});
  let info=null,hits=[],error="";try{info=battleMasterInfo(attrs,catalog,refs);hits=battleHitOptions(attrs,catalog,refs);}catch(e){error=e.message;}
  if(!info||error)return <section className="border border-gold-deep/40 p-3"><h4 className="text-gold font-heading">Maestro di Battaglia</h4><p className="text-sm">{error||"Manovre in attesa della progressione verificata."}</p></section>;
  const change=(key,value)=>setChoice(old=>({...old,[key]:value}));
@@ -26,6 +26,8 @@ export default function BattleMasterPanel({attrs,catalog,refs,dynamic,disabled,o
    {maneuver.id==="maneuver"&&<label className="block text-xs">Alleato che può vederti o sentirti (facoltativo)<input className={field} value={choice.ally??""} onChange={e=>change("ally",e.target.value)} maxLength={100}/></label>}
    {maneuver.id==="push"&&canAffect&&choice.save==="failure"&&<label className="block text-xs">Metri di spinta (massimo 4,5)<input type="number" min="0" max="4.5" step="0.5" className={field} value={choice.pushMeters??""} placeholder="4.5" onChange={e=>change("pushMeters",e.target.value)}/></label>}
    <Button className="w-full bg-gold text-obsidian" disabled={disabled} onClick={()=>{if(commit(()=>applyBattleHit(attrs,catalog,{...choice,index:hit.index,id:maneuver.id,ability,dice:Array.from({length:count},(_,i)=>choice.dice?.[i]??"")},refs,dynamic)))setChoice({});}}>APPLICA MANOVRA</Button></div>}
+  {battleFeintAvailable(attrs,catalog,refs)&&<details className="space-y-2"><summary className="cursor-pointer text-sm text-gold">Finta · azione bonus</summary><label className="block text-xs">Bersaglio<input className={field} maxLength={100} value={feint.target??""} onChange={e=>setFeint(r=>({...r,target:e.target.value}))}/></label><label className="block text-xs">Distanza in metri<input type="number" min="0" max="1.5" step="0.5" className={field} value={feint.distance??""} onChange={e=>setFeint(r=>({...r,distance:e.target.value}))}/></label><Button className="w-full" disabled={disabled||!feint.target||feint.distance==null||feint.distance===""} onClick={()=>{if(commit(()=>battleFeint(attrs,catalog,feint,refs)))setFeint({});}}>ESEGUI FINTA</Button></details>}
+  {turnState(attrs).battleFeint&&!turnState(attrs).battleFeint.used&&<p className="text-sm text-gold">Finta pronta contro {turnState(attrs).battleFeint.target}.</p>}
   {rallyAvailable(attrs,catalog,refs)&&<details className="space-y-2"><summary className="cursor-pointer text-sm text-gold">Radunare · azione bonus</summary><label className="block text-xs">Alleato che può vederti o sentirti<input className={field} maxLength={100} value={rally.ally??""} onChange={e=>setRally(r=>({...r,ally:e.target.value}))}/></label><label className="block text-xs">Risultato del d{info.die}<input type="number" min="1" max={info.die} className={field} value={rally.die??""} onChange={e=>setRally(r=>({...r,die:e.target.value}))}/></label><Button className="w-full" disabled={disabled||!rally.ally||!rally.die} onClick={()=>{if(commit(()=>battleRally(attrs,catalog,rally,refs,dynamic)))setRally({});}}>RADUNA ALLEATO</Button></details>}
   {turnState(attrs).battleRally&&<p className="text-sm text-gold">{turnState(attrs).battleRally.ally}: {turnState(attrs).battleRally.temporaryHP} PF temporanei</p>}
   {info.known.some(id=>BATTLE_MANEUVERS.find(m=>m.id===id)?.mode==="pending")&&<p className="text-xs text-muted-foreground">Le manovre senza evento collegato restano in attesa di automazione.</p>}

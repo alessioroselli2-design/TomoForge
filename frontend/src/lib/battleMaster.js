@@ -14,8 +14,8 @@ export const BATTLE_MANEUVERS=[
  {id:"precision",name:"Attacco Preciso",mode:"attack"},
  {id:"parry",name:"Parata",mode:"reaction"},
  {id:"riposte",name:"Risposta",mode:"attack"},
- {id:"feint",name:"Finta",mode:"pending"},
- {id:"lunging",name:"Attacco con Affondo",mode:"pending"},
+ {id:"feint",name:"Finta",mode:"attack"},
+ {id:"lunging",name:"Attacco con Affondo",mode:"attack"},
  {id:"sweep",name:"Attacco a Spazzata",mode:"pending"},
  {id:"command",name:"Colpo del Comandante",mode:"pending"},
  {id:"evasive",name:"Passo Elusivo",mode:"pending"},
@@ -108,13 +108,30 @@ export function battleParry(a,catalog,die,refs=[],dynamic){
  if(!battleManeuverAvailable(a,catalog,"parry",refs)||actionBlock(a,"reaction")||dex===null||!info||!integer(die,1,info.die))throw Error("Parata richiede una reazione, un dado di superiorità valido e Destrezza.");
  return {reduction:Math.max(0,Number(die)+dex),patch:adjustClassPool(a,info.feature,1)};
 }
-export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,mode,outcome,natural}={},refs=[]){
- const chosen=reactionTrigger==="riposte"&&channel==="reaction"?"riposte":id;
+export function battleFeintAvailable(a,catalog,refs=[]){return battleManeuverAvailable(a,catalog,"feint",refs)&&!actionBlock(a,"bonus");}
+export function battleFeint(a,catalog,{target,distance}={},refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),name=String(target??"").trim();
+ if(!info||!battleFeintAvailable(a,catalog,refs)||!name||name.length>100||name==="__other"||distance===null||distance===undefined||String(distance).trim()===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5)throw Error("Finta richiede un dado, un’azione bonus e una creatura entro 1,5 m.");
+ const action=consumeTurnAction(a,"bonus");
+ return {...adjustClassPool(a,info.feature,1),turno_gioco:{...action.turno_gioco,battleFeint:{target:name,die:info.die,used:false}}};
+}
+export function pendingBattleFeint(a,{channel,reactionOutside}={}){
+ const row=turnState(a).battleFeint;
+ return row&&!row.used&&(channel!=="reaction"||reactionOutside===false)?row:null;
+}
+export function battleFeintMatches(a,input){const pending=pendingBattleFeint(a,input);return Boolean(pending&&input.battleTarget&&input.battleTarget!=="__other"&&norm(input.battleTarget)===norm(pending.target));}
+export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,reactionOutside,mode,outcome,natural,battleTarget}={},refs=[]){
+ const feint=battleFeintMatches(a,{channel,reactionOutside,battleTarget});
+ if(feint&&(id&&id!=="feint"||channel==="reaction"&&reactionTrigger==="riposte"))throw Error("La Finta è già la manovra di questo attacco.");
+ const chosen=feint?"feint":reactionTrigger==="riposte"&&channel==="reaction"?"riposte":id;
  if(!chosen)return null;
- if(!["precision","riposte"].includes(chosen)||id&&id!==chosen||!battleManeuverAvailable(a,catalog,chosen,refs))throw Error("Manovra non disponibile o non conosciuta.");
+ if(!["precision","riposte","lunging","feint"].includes(chosen)||id&&id!==chosen||chosen==="feint"&&!feint||chosen!=="feint"&&!battleManeuverAvailable(a,catalog,chosen,refs))throw Error("Manovra non disponibile o non conosciuta.");
  const info=battleMasterInfo(a,catalog,refs);
+ if(!info||!info.known.includes(chosen))throw Error("Manovra non verificata.");
+ if(chosen==="lunging"&&(mode!=="melee"||channel==="reaction"&&reactionOutside!==false))throw Error("Affondo è utilizzabile solo per un attacco in mischia durante il tuo turno.");
  if(chosen==="riposte"&&(channel!=="reaction"||reactionTrigger!=="riposte"||mode!=="melee"))throw Error("Risposta richiede un attacco in mischia mancato contro di te e la tua reazione.");
  if(chosen==="precision"&&!integer(natural,1,20))throw Error("Indica il risultato naturale del d20 per Attacco Preciso.");
- const count=chosen==="precision"?1:outcome==="miss"?0:outcome==="critical"?2:1,amount=sumDice(dice??[],count,info.die);
- return {row:{id:chosen,name:byId(chosen).name,die:info.die,dice:(dice??[]).map(Number),damage:chosen==="riposte"?amount:0,attackBonus:chosen==="precision"?amount:0},feature:info.feature};
+ const die=chosen==="feint"?pendingBattleFeint(a,{channel,reactionOutside}).die:info.die;
+ const count=chosen==="precision"?1:outcome==="miss"?0:outcome==="critical"?2:1,amount=sumDice(dice??[],count,die);
+ return {row:{id:chosen,name:byId(chosen).name,die,dice:(dice??[]).map(Number),damage:chosen==="precision"?0:amount,attackBonus:chosen==="precision"?amount:0,...(chosen==="lunging"?{reachBonus:1.5}:{})},feature:chosen==="feint"?null:info.feature};
 }
