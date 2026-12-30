@@ -266,7 +266,8 @@ def class_play_catalog(records, edition):
             if level and isinstance(count, int) and len(entries) == count:
                 replicas.extend({"id": rid + ":" + str(i), "name": item.strip(), "level": int(level[1]), "attune": attune.casefold() != "no", "source": source} for i, (item, attune) in enumerate(entries))
         elif kind in ("armor", "shield"):
-            gear.append({"id": rid, "name": name, "kind": kind, "source": source})
+            category = normalize_reference_name(str(attrs.get("categoria_armatura") or attrs.get("categoria") or ""))
+            gear.append({"id": rid, "name": name, "kind": kind, "source": source, "armorCategory": "heavy" if "pesant" in category else "medium" if "medi" in category else "light" if "legger" in category else None})
         elif kind == "weapon":
             category = attrs.get("categoria_arma")
             props = attrs.get("proprieta")
@@ -280,6 +281,8 @@ def class_play_catalog(records, edition):
                 "finesse": "accurata" in words, "thrown": "lancio" in words,
                 "light": "leggera" in words or "leggero" in words, "heavy": "pesante" in words, "twoHanded": "due mani" in norm, "ammunition": "munizioni" in words,
                 "properties": props,
+                "damageDice": attrs.get("danno") if isinstance(attrs.get("danno"), str) and re.fullmatch(r"(?:[1-9][0-9]?d[1-9][0-9]?|[0-9])", attrs["danno"]) else None,
+                "damageType": attrs.get("tipo_danno") if isinstance(attrs.get("tipo_danno"), str) else None,
             })
     # Prefer the dedicated, reviewed feature table for a tier over older
     # subclass summaries (which can contain OCR aliases or wrong spell names).

@@ -1,0 +1,71 @@
+import {gameClassContexts,classState} from "./classFeatures";
+import {turnState} from "./turnActions";
+import {canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
+import {weaponProficient} from "./combatFeats";
+import {fightingStyleAttack} from "./fightingStyles";
+import {equipmentState} from "./characterEquipment";
+import {normalizeRuleName as norm} from "./transformationState";
+const level=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.edition==="2014")?.level??0;
+const mod=(a,key,dynamic)=>{const s=Number(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key]);return Number.isInteger(s)&&s>=1&&s<=30?Math.floor((s-10)/2):null;};
+const dice=v=>{const m=String(v??"").match(/^([1-9]\d?)d([1-9]\d?)$/);return m?{count:Number(m[1]),sides:Number(m[2])}:null;};
+const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+export function attackAbilityChoices(a,w,mode,catalog,refs=[]){
+ const martial=level(a,"monk",refs)>0&&canUseMartialArts(a,w,mode,catalog);
+ const result=w?.finesse||martial?["for","des"]:[w&&isWeaponRanged(w)&&mode==="ranged"?"des":"for"];
+ if(w?.pactWeapon&&gameClassContexts(a,refs).some(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="lama del sortilegio"&&c.level>=3))result.push("car");
+ return result;
+}
+export function attackAbility(a,w,mode,catalog,dynamic,requested,refs=[]){
+ const choices=attackAbilityChoices(a,w,mode,catalog,refs);
+ if(requested&&!choices.includes(requested))throw Error("Caratteristica non consentita per questa arma.");
+ return requested||choices.reduce((best,k)=>(mod(a,k,dynamic)??-99)>(mod(a,best,dynamic)??-99)?k:best,choices[0]);
+}
+function heavyArmor(a,catalog,dynamic){
+ if(dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy"))return true;
+ const held=equipmentState(a).armor;
+ return Boolean(held&&(catalog?.gear||[]).some(r=>r.kind==="armor"&&norm(r.name)===norm(held.name)&&r.armorCategory==="heavy"));
+}
+export function recklessAdvantage(a,w,input,catalog,dynamic,refs=[]){
+ const own=input.channel!=="reaction"||input.reactionOutside===false;
+ return level(a,"barbarian",refs)>=2&&own&&input.mode==="melee"&&(!w||isWeaponMelee(w))&&attackAbility(a,w,input.mode,catalog,dynamic,input.ability,refs)==="for"&&classState(a).marks.reckless===turnState(a).round;
+}
+export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
+ const {mode,grip="one",outcome="hit",bonusFeature="",attackExtra=0,damageExtra=0}=input;
+ const ability=attackAbility(a,w,mode,catalog,dynamic,input.ability,refs),abilityBonus=mod(a,ability,dynamic);
+ if(abilityBonus===null)return null;
+ const n=Number(a.livello);if(!bounded(n,1,20))return null;
+ const prof=!w||weaponProficient(a,w,refs)?2+Math.floor((n-1)/4):0;
+ const dynamicRows=dynamic?.status==="ready"?dynamic.rows?.filter(r=>r.kind==="weapon"&&norm(r.name)===norm(w?.name))??[]:[];
+ const equipped=dynamicRows.length===1&&!w?.pactWeapon?dynamicRows[0]:null;
+ const magic=w?.pactMagicBonus??equipped?.weaponBonus??0;
+ const style=fightingStyleAttack(a,w,mode,grip,catalog,bonusFeature,refs);
+ const barbarian=level(a,"barbarian",refs),monk=level(a,"monk",refs);
+ const rage=barbarian&&classState(a).active.rage&&!heavyArmor(a,catalog,dynamic)&&ability==="for"&&mode==="melee"&&(!w||isWeaponMelee(w))?(barbarian>=16?4:barbarian>=9?3:2):0;
+ let base=w?.damageDice??equipped?.dice??(!w?"1":null),type=w?.damageType??equipped?.damageType??(!w?"contundente":null);
+ const versatile=norm(w?.properties).match(/versatile\s*\(([1-9]\d?d[1-9]\d?)\)/);
+ if(versatile&&grip==="two"&&mode==="melee")base=versatile[1];
+ if(bonusFeature==="polearm-master"){base="1d4";type="contundente";}
+ if(monk&&canUseMartialArts(a,w,mode,catalog)&&bonusFeature!=="polearm-master"){
+  const die=monk>=17?10:monk>=11?8:monk>=5?6:4,old=dice(base);
+  if(!old||die>old.sides*old.count)base="1d"+die;
+ }
+ const weaponDice=dice(base),critical=outcome==="critical";
+ const count=weaponDice?weaponDice.count*(critical?2:1)+(critical&&mode==="melee"&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0):0;
+ const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);
+ const damageModifier=offhand+magic+style.damage+rage+damageExtra;
+ const smite=level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
+ const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
+ const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;
+ return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:style.notes,rageBonus:rage,improvedSmite:smite};
+}
+export function resolveWeaponDice(profile,rolls,rerolls={}){
+ if(!profile||Array.isArray(rerolls)||!rerolls||typeof rerolls!=="object"||!Array.isArray(rolls)||rolls.length!==profile.diceCount||rolls.some(n=>!bounded(n,1,profile.die)))throw Error("Indica tutti i dadi effettivi dell’arma.");
+ if(profile.flat===null&&profile.diceCount===0)throw Error("Danno dell’arma non verificato.");
+ const values=[...rolls];
+ for(const [index,newRoll] of Object.entries(rerolls)){
+  const i=Number(index);
+  if(!profile.reroll||!bounded(i,0,values.length-1)||![1,2].includes(values[i])||!bounded(newRoll,1,profile.die))throw Error("Puoi ritirare una sola volta soltanto i dadi dell’arma che mostrano 1 o 2.");
+  values[i]=newRoll;
+ }
+ return {values,total:Math.max(0,values.reduce((sum,n)=>sum+n,0)+(profile.flat??0)+profile.damageModifier),...(profile.improvedSmite?{additional:profile.improvedSmite+" radioso"}:{})};
+}

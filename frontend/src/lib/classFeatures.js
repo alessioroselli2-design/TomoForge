@@ -342,6 +342,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
   if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
   if(f.mode==="rage"&&s.active.rage||f.mode==="wild"&&(s.active.wild||a.trasformazione_attiva))return "Trasformazione già attiva.";
+  if(f.id==="reckless"&&(t.attackAction||attackLedger(a).some(r=>r.channel!=="reaction"||r.reactionOutside===false)))return "Scegli Attacco Irruento prima del primo attacco del tuo turno.";
   if(f.mode==="surge"&&t.surgeUsed||f.mode==="once"&&s.marks[f.id]===t.round)return "Già utilizzato in questo turno.";
   const pool=featurePool(a,f);
   if(pool&&pool.available<=0&&f.mode!=="sorcery")return "Utilizzi esauriti.";

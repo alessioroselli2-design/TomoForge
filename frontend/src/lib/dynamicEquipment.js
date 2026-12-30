@@ -1,3 +1,4 @@
+import {hasFightingStyle} from "./fightingStyles";
 import {attunementCapacity,infusionAttunedCount,equippedInfusion,infusionBonus} from "./artificerInfusions";
 import {gameClassContexts} from "./classFeatures";
 import {hasAdvanceFeat} from "./abilityAdvance";
@@ -171,7 +172,7 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
  if(armor){let ac=formula(armor.formula,mod(scores.des));
   if(ac!==null&&armor.armorCategory==="medium"&&scores.des>=16&&hasAdvanceFeat(attrs,"medium-armor-master")&&/max\s*\+?2\)/i.test(String(armor.formula)))ac+=1;
   if(ac!==null&&armor.armorCategory==="heavy"&&old.some(c=>c.id==="cleric"&&c.level>=6&&c.sub==="dominio della forgia"))ac+=1;
-  armor.ac=ac===null?null:ac+armor.armorBonus;result.ac=armor.ac;if(ac===null)result.notices.push(armor.name+": formula CA da verificare");}
+  armor.ac=ac===null?null:ac+armor.armorBonus+(hasFightingStyle(attrs,"defense")?1:0);result.ac=armor.ac;if(ac===null)result.notices.push(armor.name+": formula CA da verificare");}
  const shield=shieldRows[0];
  if(!armor&&!config.baseAcOverride&&scores.des!==null){
   const first=old.find(c=>["barbarian","monk"].includes(c.id));

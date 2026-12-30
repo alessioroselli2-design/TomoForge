@@ -2,7 +2,7 @@ import {stillnessConditions} from "@/lib/classExtensions";
 import TinkeringPanel from "@/components/TinkeringPanel";
 import ClassRuleCoverage from "@/components/ClassRuleCoverage";
 import DivineChannelPanel from "@/components/DivineChannelPanel";
-import {MetamagicPanel,PassiveRulesPanel,InvocationPanel,WarlockPactPanel} from "@/components/AdvancedClassPanel";
+import {MetamagicPanel,PassiveRulesPanel,InvocationPanel,WarlockPactPanel,FightingStylesPanel} from "@/components/AdvancedClassPanel";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {Sparkles} from "lucide-react";
@@ -90,6 +90,7 @@ export default function ClassFeaturesPanel({attributes,sourceRefs,disabled,onCha
   {!compact&&contexts.length===1&&<p className="text-xs text-muted-foreground">Livello {contexts[0].level} · Regole {contexts[0].edition} · Si sbloccano con il livello.</p>}
   {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:features.length?contexts.map(context=><div key={context.id} className="space-y-2">{contexts.length>1&&<h4 className="font-heading text-gold">{context.name} · Livello {context.level}</h4>}{features.filter(f=>f.classId===context.id&&!['spell-event','omen-event'].includes(f.mode)).map(f=>f.id==="tinker"?<TinkeringPanel key="tinker" attrs={attributes} refs={sourceRefs} disabled={disabled} onChange={onChange}/>:f.id==="infuse"?<ArtificerInfusions key="infuse" attrs={attributes} catalog={catalog} refs={sourceRefs} disabled={disabled} onChange={onChange}/>:<Feature key={context.id+":"+context.edition+":"+context.level+":"+f.id} f={f} attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply} context={context} state={state} catalog={catalog} compact={compact}/>)}</div>):<p className="text-sm text-muted-foreground">Nessun privilegio attivo automatizzato a questo livello per queste regole. Gli incantesimi e le risorse manuali restano disponibili.</p>}
   <DivineChannelPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} onChange={onChange}/>
+  <FightingStylesPanel attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply}/>
   <MetamagicPanel attrs={attributes} refs={sourceRefs} disabled={disabled} apply={apply}/>
   <WarlockPactPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} apply={apply}/>
   <InvocationPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} apply={apply}/>

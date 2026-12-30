@@ -9,7 +9,7 @@ import {nextRound,spellCastBlock,activeEffects} from "@/lib/characterLivingCards
 
 // Choose a concrete action performed at the table, never an action-budget checkbox.
 const commonActions=["Scatto","Disimpegno","Schivata","Aiuto","Nascondersi","Cercare","Preparare","Usare un oggetto"];
-export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChange,catalog,compact=false,showAttack=true}){
+export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChange,catalog,dynamic,compact=false,showAttack=true}){
  const [notice,setNotice]=React.useState("");
  let turn,concentration,incapacity="",error="";
  try{turn=turnState(attributes);concentration=activeEffects(attributes).find(r=>r.concentration);incapacity=spellCastBlock(attributes);}catch(e){error=e.message;}
@@ -21,7 +21,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
   <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-heading text-base sm:text-lg text-gold"><Swords className="h-4 w-4"/> Turno{turn?" "+turn.round:""}</h3><span className="text-xs text-muted-foreground">5e {gameRuleset(attributes,sourceRefs)}</span></div>
   {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:<>
    <div hidden={!showAttack} className="space-y-2">
-    <CombatAttackPanel key={turn.round} attributes={attributes} sourceRefs={sourceRefs} catalog={catalog} disabled={disabled} onChange={onChange}/>
+    <CombatAttackPanel key={turn.round} attributes={attributes} sourceRefs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={disabled} onChange={onChange}/>
     <details className="border border-gold-deep/30 p-2">
      <summary className="cursor-pointer text-sm text-gold">Altre azioni</summary>
      <div className="mt-2 grid grid-cols-2 gap-1.5">

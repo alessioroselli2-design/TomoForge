@@ -1,3 +1,4 @@
+import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice} from "./weaponAttackRules";
 import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip} from "./warlockPacts";
 import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops} from "./combatFeats";
 import {equipmentState} from "./characterEquipment";
@@ -72,7 +73,7 @@ export function bonusAttackOptions(a,context,catalog){
  }
  return opts;
 }
-export function recordClassAttack(a,context,catalog,input){
+export function recordClassAttack(a,context,catalog,input,dynamic){
  if(String(a.pf_attuali)==="0"||a.effetti_attivi?.some?.(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Personaggio incapacitato o a 0 PF.");
  const channel=input.channel??"action",bonus=input.bonusFeature??"";
  if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
@@ -102,7 +103,7 @@ export function recordClassAttack(a,context,catalog,input){
  if(continuing&&group.restricted&&group.entries[0]?.pactWeapon&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
- const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,Boolean(classState(a).active["fighting-spirit"]&&weapon));
+ const featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,Boolean(classState(a).active["fighting-spirit"]&&weapon)||recklessAdvantage(a,weapon,input,catalog,dynamic));
  // If the player used the polearm bonus before finishing that Attack action,
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
@@ -118,7 +119,10 @@ export function recordClassAttack(a,context,catalog,input){
  const attackActions=channel!=="action"||continuing?taken:taken+1;
  const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
  const pactFacts=weapon?.pactWeapon?{pactWeapon:true,magicalAttack:true,...(weapon.pactMagicBonus?{attackModifier:(featFacts.attackModifier||0)+weapon.pactMagicBonus,damageBonus:outcome==="miss"?0:(featFacts.damageBonus||0)+weapon.pactMagicBonus,featNotes:[...(featFacts.featNotes||[]),"Arma del Patto Migliorata: +1 al tiro e ai danni"]}:{})}:{};
- const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,...pactFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const profile=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:featFacts.attackModifier??0,damageExtra:featFacts.damageBonus??0},catalog,dynamic);
+ const calculated=profile&&input.damageRolls!==undefined&&outcome!=="miss"?resolveWeaponDice(profile,input.damageRolls,input.damageRerolls):null;
+ const profileFacts=profile?{attackAbility:profile.ability,attackProficiency:profile.proficiency,attackTotalModifier:profile.attackModifier,...(outcome!=="miss"?{damageTotalModifier:profile.damageModifier,damageFormula:profile.damageFormula}:{}),...(profile.rageBonus?{rageBonus:profile.rageBonus}:{}),...(calculated?{resolvedWeaponDamage:calculated.total}:{}),...(profile.styleNotes.length?{styleNotes:profile.styleNotes}:{})}:{};
+ const row={weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="war-priest"),1));
  return {...patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...patch.turno_gioco,attackAction:channel==="action"||Boolean(turn.attackAction),...(attackActions?{attackActions}:{}),unarmedAttack:Boolean(turn.unarmedAttack)||channel==="action"&&!weapon,attacks:[...attackLedger(a),row]}};
