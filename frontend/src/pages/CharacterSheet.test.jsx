@@ -264,6 +264,18 @@ describe("CharacterSheet printable layout", () => {
     expect(api.put.mock.calls[0][1].attributes).toMatchObject({livello:6,punti_ferita:"40",pf_attuali:"28",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]});
   });
 
+  it("displays calculated passive checks for a multiclass character without rolling or saving",async()=>{
+    const character={...typicalCharacter,attributes:{...typicalCharacter.attributes,classe:"Ladro",sottoclasse:"Furfante",livello:5,sag:"16",int:"12",regolamento:"2014",talenti:["Osservatore"],competenze:["Percezione"],maestria_abilita:["Percezione"],livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Bardo",livello:2,sottoclasse:""}]}};
+    await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});
+    expect(container.querySelector('[data-testid="passive-check"]').textContent).toContain("24");
+    const choose=container.querySelector('select[aria-label="Tipo di tiro"]').closest("details").querySelectorAll("select");
+    const ability=Array.from(choose).find(el=>Array.from(el.options).some(opt=>opt.value==="Indagare"));
+    expect(ability).not.toBeNull();
+    await act(async()=>{ability.value="Indagare";ability.dispatchEvent(new Event("change",{bubbles:true}));});
+    expect(container.querySelector('[data-testid="passive-check"]').textContent).toContain("17");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it("prevents a second advancement after a timeout; fixed HP requires a deliberate choice",async()=>{
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6",sottoclasse:"Scuola di Invocazione"}};
     await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:{version:4,current:{},next:{},hit_die:"d6"}});

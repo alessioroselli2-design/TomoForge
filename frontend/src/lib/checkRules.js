@@ -84,6 +84,29 @@ export function checkFeatureOptions(a,kind,refs=[],catalog,skill){
  if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
  return [...result,...battleCheckOptions(a,kind,skill,catalog,refs)];
 }
+// Passive checks use the same skills and proficiency bonus as active checks,
+// but never roll, spend a resource or set combat state. Observant applies to
+// the two named passive checks, not their rolled equivalents.
+export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
+ const contexts=gameClassContexts(a,refs),key=skillAbilities[skill];
+ const level=gameNumber(a.livello,20),score=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key],30);
+ if(!key||!level||!score||!contexts.length||contexts.some(c=>c.edition!=="2014"))return null;
+ const prof=2+Math.floor((level-1)/4),proficient=has(checkProfs(a),skill),expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));
+ const parts=[{label:aliases[key],value:mod(score)}];
+ if(proficient)parts.push({label:expert?"Maestria":"Competenza",value:prof*(expert?2:1)});
+ else {
+  const champion=contexts.some(c=>c.id==="fighter"&&c.level>=7&&["campione","champion"].includes(c.sub))&&["for","des","cos"].includes(key);
+  if(champion||classLevel(a,"bard",refs)>=2)parts.push({label:champion?"Atleta Straordinario":"Factotum",value:champion?Math.ceil(prof/2):Math.floor(prof/2)});
+ }
+ if(norm(skill)==="persuasione"&&samurai(a,refs)){
+  const wis=gameNumber(dynamic?.status==="ready"?dynamic.scores?.sag??a.sag:a.sag,30);
+  if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});
+ }
+ if(hasAdvanceFeat(a,"observant")&&["percezione","indagare"].includes(norm(skill)))parts.push({label:"Osservatore",value:5});
+ const rule=checkRollMode(a,{...options,kind:"skill",skill},refs,dynamic);
+ if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
+ return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
+}
 export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance=""},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");

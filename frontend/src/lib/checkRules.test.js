@@ -1,5 +1,5 @@
 import {learnBattleManeuver} from "./battleMaster";
-import {resolveCheck,checkFeatureOptions,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
+import {resolveCheck,passiveSkillCheck,checkFeatureOptions,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
 import {multiclassComposition,applyClassFeature,featurePool,classFeatures,adjustClassPool} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
@@ -139,4 +139,20 @@ test("Learned Tasha maneuvers add a single shared superiority die only to an eli
  expect(()=>resolveCheck(a,{kind:"skill",skill:"Furtività",roll:10,checkFeature:"maneuver-ambush",featureRoll:11},[],null,catalog)).toThrow();
  expect(checkFeatureOptions(a,"skill",[],catalog,"Storia").some(f=>f.id==="maneuver-tactical-assessment")).toBe(true);
  expect(checkFeatureOptions(a,"skill",[],{...catalog,featureInventory:[]},"Storia")).toEqual([]);
+});
+
+
+test("passive perception and investigation are calculated from multiclass skills and Observant without rolling or spending resources",()=>{
+ const a={...base,...multiclassComposition([{classe:"Ladro",livello:3},{classe:"Bardo",livello:2}]),talenti:["Osservatore"]};
+ const trained={...a,...learnExpertise(a,"Percezione")};
+ expect(passiveSkillCheck(trained,"Percezione").total).toBe(24); // 10 + 3 SAG + 6 competence + 5 Observant
+ expect(passiveSkillCheck(trained,"Indagare").total).toBe(17); // 10 + 1 INT + 1 bard + 5 Observant
+ expect(passiveSkillCheck(trained,"Storia").total).toBe(12);
+ expect(passiveSkillCheck(trained,"Indagare",{externalMode:"advantage"}).total).toBe(22);
+ expect(passiveSkillCheck({...trained,indebolimento:1},"Indagare").total).toBe(12);
+ expect(passiveSkillCheck({...trained,indebolimento:1},"Indagare",{externalMode:"advantage"}).total).toBe(17);
+ expect(passiveSkillCheck(trained,"Percezione",{},[],{status:"ready",scores:{sag:18}}).total).toBe(25);
+ expect(resolveCheck(trained,{kind:"skill",skill:"Percezione",roll:10}).total).toBe(19);
+ expect(trained.risorse_gioco).toBeUndefined();
+ expect(passiveSkillCheck({...trained,regolamento:"2024"},"Percezione")).toBeNull();
 });
