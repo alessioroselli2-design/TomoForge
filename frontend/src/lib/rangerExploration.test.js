@@ -48,3 +48,11 @@ test('Primeval Awareness uses a real ordinary spell slot and six miles only in c
  expect(applyClassFeature(a,'awareness',{slot:0,terrain:'desert'}).privilegi_classe_gioco.active.awareness.name).toContain('1 miglio');
  expect(()=>applyClassFeature(a,'awareness',{slot:1,terrain:'forest'})).toThrow(/slot/);
 });
+
+
+test("Andatura grants advantage only for a saving throw against magical movement-impeding plants after Ranger 8",()=>{
+ const a=multi(8,2),lower=multi(2,8);
+ expect(resolveCheck(a,{kind:"save",ability:"for",roll:3,second:16,magicalPlants:true}).rollRule.advantage).toContain("Andatura sul Territorio");
+ expect(resolveCheck(lower,{kind:"save",ability:"for",roll:3,magicalPlants:true}).rollRule.mode).toBe("normal");
+ expect(resolveCheck(a,{kind:"ability",ability:"for",roll:3,magicalPlants:true}).rollRule.mode).toBe("normal");
+});

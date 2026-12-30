@@ -21,3 +21,15 @@ export function standUpCost(a,speed,refs=[]){
  const raw=decimal(speed);if(raw===null||gameRuleset(a,refs)!=="2014")return null;
  return raw===0?null:hasAdvanceFeat(a,"athlete")?1.5:round(raw/2);
 }
+
+
+// D&D Basic Rules 2014 movement and Ranger's Land's Stride; Mobile
+// removes difficult-terrain movement cost on a turn in which Dash was used.
+export function terrainMovementCost(a,{terrain,distance}={},refs=[]){
+ if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["normal","nonmagical","magical"].includes(terrain))throw Error("Terreno o movimento non disponibile.");
+ const meters=decimal(distance);if(meters===null)throw Error("Indica la distanza effettiva.");
+ const ranger=gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8);
+ const t=turnState(a),mobile=hasAdvanceFeat(a,"mobile")&&Boolean(t.dashAction||t.bonusDash||t.windDash);
+ const free=terrain==="normal"||terrain==="nonmagical"&&ranger||mobile;
+ return {meters,cost:round(meters*(free?1:2)),benefit:terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&ranger?"Andatura sul Territorio":""};
+}

@@ -57,7 +57,7 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace=""}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
@@ -72,6 +72,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind==="save"&&mageSlayerWithin(a,spellCasterDistance))advantage.push("Sterminatore di Maghi");
  if(gameClassContexts(a,refs).some(c=>c.edition==="2014")&&hasAdvanceFeat(a,"dungeon-delver")&&(kind==="save"&&trap===true||kind==="skill"&&secretDoor===true&&["percezione","indagare"].includes(norm(skill))))advantage.push("Esperto di Dungeon");
  if(rangerFavoredEnemy(a,{kind,key,skill,rangerPurpose,rangerEnemyType,rangerEnemyRace},refs))advantage.push("Nemico Prescelto");
+ if(kind==="save"&&magicalPlants===true&&gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8))advantage.push("Andatura sul Territorio");
  if(kind==="save"&&concentration&&hasAdvanceFeat(a,"war-caster"))advantage.push("Incantatore da Guerra");
  if(kind==="save"&&key==="des"&&hasCondition("trattenuto","trattenuta","restrained"))disadvantage.push("Trattenuto");
  if(kind!=="save"&&hasCondition("avvelenato","avvelenata","poisoned"))disadvantage.push("Avvelenato");
@@ -112,7 +113,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain=""},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
  if(!["skill","save","ability","initiative","tool"].includes(kind))throw Error("Tipo di tiro non valido.");
@@ -153,7 +154,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=(id==="wizard"?2:3))){const value=gameNumber(a[ability],30);if(value)parts.push({label,value:mod(value)});}
  }
- const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace},refs,dynamic);
+ const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants},refs,dynamic);
  let patch={},selected=d20;
  if(rollRule.mode!=="normal"){
   const extra=gameNumber(second,20);if(!extra)throw Error("Inserisci entrambi i d20: "+(rollRule.mode==="advantage"?"vantaggio":"svantaggio")+".");

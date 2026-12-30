@@ -4,7 +4,7 @@ import {learnInvocation} from "./warlockInvocations";
 import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove,mageSlayerConcentration} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,multiclassComposition,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
-import {recordClassAttack,resolveIncomingLucky,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger,rapidStrikeAvailable,rapidStrikePending} from "./combatActions";
+import {recordClassAttack,mobileTargets,resolveIncomingLucky,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger,rapidStrikeAvailable,rapidStrikePending} from "./combatActions";
 import {powerAttackOptions,combatFeatReactionOptions,weaponProficient} from "./combatFeats";
 import {nextRound} from "./characterLivingCards";
 const source={title:"Manuale del Giocatore",edition:"2014",page:149};
@@ -362,4 +362,14 @@ test("Fortunato against an attacker records only the die and point, not damage o
  expect(resolveIncomingLucky(a,{original:18,extra:4,choice:"extra"}).outcome).toBeNull();
  expect(resolveIncomingLucky(a,{original:18,opposingLuck:true}).selected).toBe(18);
  expect(()=>resolveIncomingLucky(a,{original:18,extra:21})).toThrow(/d20/);
+});
+
+
+test("Mobilità remembers the actual melee target even on a miss, but not ranged attacks or later turns",()=>{
+ const a={...sandboxCharacter("Ladro",5),talenti:["Mobilità"]};
+ const p=hit(a,"Stocco",{outcome:"miss",mobileTarget:"Goblin A"});
+ expect(mobileTargets(p)).toEqual(["Goblin A"]);
+ expect(mobileTargets({...p,...nextRound(p)})).toEqual([]);
+ expect(()=>hit(a,"Stocco",{channel:"reaction",reactionOutside:true,mobileTarget:"Goblin B"})).toThrow(/Mobilità/);
+ expect(()=>hit(a,"Arco Corto",{mode:"ranged",mobileTarget:"Goblin B"})).toThrow(/Mobilità/);
 });

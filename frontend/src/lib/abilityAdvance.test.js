@@ -55,3 +55,10 @@ test("Metamagic Adept requires Spellcasting/Pact Magic and can replace exactly o
  expect(revised.metamagia_talento).toEqual(["distant","quickened"]);
  expect(()=>abilityAdvancePatch(known,{...next,livello:12},{name:"Stregone",level:12,catalog,choice:{mode:"scores",first:"for",second:"des",metaFrom:"subtle",metaTo:"empowered"}})).toThrow();
 });
+
+
+test("Mobilità applies its verified 3 m speed increase when acquired",()=>{
+ const catalog={edition:"2014",feats:[{id:"mobile",name:"Mobilità",source:{edition:"2014"}}]};
+ const patch=abilityAdvancePatch({...a,velocita:"9 m"},base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"mobile"}});
+ expect(patch.velocita).toBe("12 m");expect(patch.talenti[0]).toMatchObject({nome:"Mobilità",automazione:"mobile"});
+});
