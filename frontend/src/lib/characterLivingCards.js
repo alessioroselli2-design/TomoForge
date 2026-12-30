@@ -42,7 +42,9 @@ export function knownSpell(attrs,card,options={}){
 // not the full class spell catalogue.
 export function prepareSpell(attrs,card,options={}){
  if(card?.type!=="spell"||!card.name||!card.id)throw Error("Carta incantesimo non valida.");
- if(knownSpell(attrs,card,options))return {};
+ const alreadyKnown=knownSpell(attrs,card,options);
+ if(alreadyKnown&&!options.learningClass)return {};
+ if(alreadyKnown&&!additionalSpellClassChoices(attrs,card,options).some(c=>c.id===options.learningClass))throw Error("L’incantesimo è già disponibile per la classe o deve essere prima associato.");
  const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,{...options,learning:true});if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,learning:true,arcanum:true})))throw Error(block);
  const chosen=chooseSpellLearningClass(attrs,card,level,options);
  if(chosen&&needsDailyPreparation(chosen,level)&&!preparationWindow(attrs))throw Error("Modifica la preparazione alla creazione o dopo un riposo lungo.");
@@ -52,7 +54,7 @@ export function prepareSpell(attrs,card,options={}){
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
- const match=k=>typeof k==="object"&&k&&(!chosen||!k.classe_incantatrice||k.classe_incantatrice===chosen.id)&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
+ const match=k=>typeof k==="object"&&k&&(!chosen||k.classe_incantatrice===chosen.id||!alreadyKnown&&!k.classe_incantatrice)&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
  return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true,...association}:k):[...list,{nome:card.name,...association,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
 }
 // Existing multiclass sheets may have spell names but no class attribution.
@@ -65,6 +67,20 @@ export function legacySpellClassChoices(attrs,card,options={}){
  if(assigned)return [];
  const choices=spellLearningChoices(attrs,card,level,{...options,resolvingLegacy:true});
  return choices.length>1?choices:[];
+}
+// The same spell can independently be learned/prepared by several classes.
+export function additionalSpellClassChoices(attrs,card,options={}){
+ if(!card||!knownSpell(attrs,card,options)||!spellLearningEnabled(attrs,options)||gameClassContexts(attrs,options.sourceRefs).length<2)return [];
+ const level=cardSpellLevel(card),name=normalize(card.name);
+ const all=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)].filter(k=>k&&(typeof k!=="object"||k.preparato!==false&&k.prepared!==false)&&normalize(typeof k==="string"?k:k.nome??k.name)===name);
+ const existing=new Set(all.filter(r=>typeof r==="object"&&r.classe_incantatrice).map(r=>r.classe_incantatrice));
+ const candidates=spellClassCandidates(attrs,card,level,{...options,learning:true}).filter(c=>c.maxKnownLevel>=level);
+ const grants=subclassSpellAccess(attrs,card,level,options).filter(r=>r.mode==="prepared");
+ for(const c of candidates)if(grants.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub)))existing.add(c.id);
+ // A legacy name shared by classes must be attributed before creating another entry.
+ if(!existing.size&&all.length){if(candidates.length!==1)return [];existing.add(candidates[0].id);}
+ if(!existing.size)return [];
+ return spellLearningChoices(attrs,card,level,options).filter(c=>!existing.has(c.id)&&!c.reason);
 }
 export function assignKnownSpellClass(attrs,card,classId,options={}){
  const choice=legacySpellClassChoices(attrs,card,options).find(c=>c.id===classId);

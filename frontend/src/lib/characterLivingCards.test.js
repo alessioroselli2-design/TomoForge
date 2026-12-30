@@ -1,4 +1,4 @@
-import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, activeEffects, spellDefaults, spellCastingTime, ritualCastPlan, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
+import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, additionalSpellClassChoices, activeEffects, spellDefaults, spellCastingTime, ritualCastPlan, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
 const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",...attributes}});
 const attrs={punti_ferita:20,pf_attuali:18,incantesimi:["Benedizione","Luce","Scudo"],slot_incantesimi:[{livello:1,totale:2,usati:1,recupero:"lungo",extra:true},{livello:2,totale:1,usati:0,recupero:"breve"},{livello:3,totale:1,usati:1},{totale:3},{livello:4,totale:3,usati:"?"}]};
 const options={id:"one",slot:"0",concentration:true,mode:"rounds",rounds:"3",note:"alleati"};
@@ -233,4 +233,18 @@ test("completed long casting consumes one slot, elapses timed effects and clears
  expect(patch.effetti_attivi).toEqual([]);
  expect(patch.prove_concentrazione).toEqual([]);
  expect(patch.turno_gioco.round).toBe(11);
+});
+
+test("a multiclass character can acquire the same spell independently without overwriting its first class",()=>{
+ const card=spell("Cura Ferite",1,{durata:"Istantanea",concentrazione:"No"});
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["cleric","druid"],coreIndexed:true}]};
+ const a={classe:"Chierico",livello:2,regolamento:"2014",sag:16,livelli_classi:[{classe:"Chierico",livello:1},{classe:"Druido",livello:1}],incantesimi:[{nome:card.name,classe_incantatrice:"cleric",livello_incantesimo:1,card_id:card.id}]};
+ expect(additionalSpellClassChoices(a,card,{catalog}).map(c=>c.id)).toEqual(["druid"]);
+ expect(()=>prepareSpell(a,card,{catalog,learningClass:"cleric"})).toThrow(/già disponibile/);
+ const next={...a,...prepareSpell(a,card,{catalog,learningClass:"druid"})};
+ expect(next.incantesimi).toEqual([a.incantesimi[0],{nome:card.name,classe_incantatrice:"druid",livello_incantesimo:1,card_id:card.id}]);
+ expect(additionalSpellClassChoices(next,card,{catalog})).toEqual([]);
+ const ambiguous={...a,incantesimi:[card.name]};
+ expect(additionalSpellClassChoices(ambiguous,card,{catalog})).toEqual([]);
+ expect(()=>prepareSpell(ambiguous,card,{catalog,learningClass:"druid"})).toThrow(/associato/);
 });

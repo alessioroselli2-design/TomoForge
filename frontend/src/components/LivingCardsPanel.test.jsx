@@ -106,3 +106,38 @@ test("a wizard can keep a spell in the book without preparing it or creating a c
   expect(button("PREPARA INCANTESIMO")).toBeTruthy();
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("ritual casting from the verified catalogue remains available with no ordinary slots",async()=>{
+ const card={type:"spell",id:"reference:detect",reference_ids:["detect"],referenceOnly:true,name:"Individuazione del Magico",attributes:{livello:1,tempo_lancio:"1 azione",durata:"10 minuti",concentrazione:"Sì",rituale:true}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["cleric"],coreIndexed:true}]};
+ const attrs={classe:"Chierico",livello:1,sag:16,regolamento:"2014",pf_attuali:18,incantesimi:[card.name],slot_incantesimi:[{livello:1,totale:2,usati:2}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));
+  await act(async()=>button(card.name).click());
+  expect(button("REGISTRA RITUALE COMPLETATO").disabled).toBe(false);
+  await act(async()=>button("REGISTRA RITUALE COMPLETATO").click());
+  expect(updates).toHaveBeenCalledTimes(1);
+  expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();
+  expect(updates.mock.calls[0][0].effetti_attivi[0]).toMatchObject({name:card.name,remaining_rounds:100});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("multiclass duplicate spell preparation is a separate choice and retains the original",async()=>{
+ const card={type:"spell",id:"reference:cure",reference_ids:["cure"],referenceOnly:true,name:"Cura Ferite",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["cleric","druid"],coreIndexed:true}]};
+ const attrs={classe:"Chierico",livello:2,regolamento:"2014",sag:16,livelli_classi:[{classe:"Chierico",livello:1},{classe:"Druido",livello:1}],pf_attuali:18,incantesimi:[{nome:card.name,classe_incantatrice:"cleric",livello_incantesimo:1,reference_id:"cure"}],slot_incantesimi:[{livello:1,totale:3,usati:0}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));
+  await act(async()=>button(card.name).click());
+  expect(button("PREPARA · DRUIDO")).toBeTruthy();
+  await act(async()=>button("PREPARA · DRUIDO").click());
+  expect(updates.mock.calls[0][0].incantesimi.map(x=>x.classe_incantatrice)).toEqual(["cleric","druid"]);
+  expect(button("PREPARA · DRUIDO")).toBeUndefined();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
