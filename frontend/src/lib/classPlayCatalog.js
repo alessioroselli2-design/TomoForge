@@ -1,9 +1,10 @@
 import {normalizeRuleName as norm} from "./transformationState";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
 
+export const canonicalClassName=v=>["ranger","esploratore","esploratrice"].includes(norm(v))?"ranger":norm(v);
 export function catalogClass(catalog,context){
  if(catalog?.edition!==context?.edition)return null;
- const matches=(catalog.classes||[]).filter(r=>r.source?.edition===context.edition&&norm(r.name)===norm(context.name));
+ const matches=(catalog.classes||[]).filter(r=>r.source?.edition===context.edition&&canonicalClassName(r.name)===canonicalClassName(context.name));
  return matches.length===1?matches[0]:null;
 }
 export function importedFeature(catalog,context,label){

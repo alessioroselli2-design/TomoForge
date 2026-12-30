@@ -1,5 +1,5 @@
 import {gameNumber} from "./characterPlay";
-import {classContext} from "./classFeatures";
+import {classContext,gameClassContexts,classSpellcasting} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 export const abilityOptions=[["for","Forza"],["des","Destrezza"],["cos","Costituzione"],["int","Intelligenza"],["sag","Saggezza"],["car","Carisma"]];
 const validAbilities=abilityOptions.map(r=>r[0]);
@@ -11,14 +11,29 @@ export function abilityAdvanceDue(name,level,edition="2014"){
 }
 const talentList=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/).filter(Boolean):[];
 const talentName=t=>norm(typeof t==="string"?t:t?.nome||t?.name);
-const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky"};
-const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"]};
+const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor"};
+const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"]};
 export const advanceFeatAbilities=feat=>featStats[supportedFeats[norm(feat?.name)]]||[];
 export function resilientAbility(a){const t=talentList(a).find(row=>supportedFeats[talentName(row)]==="resilient"&&validAbilities.includes(row?.caratteristica));return t?.caratteristica??null;}
 export function hasAdvanceFeat(a,key){return talentList(a).some(t=>supportedFeats[talentName(t)]===key);}
+export function armorProficiencies(a){
+ const list=Array.isArray(a.competenze_armature)?a.competenze_armature:typeof a.competenze_armature==="string"?a.competenze_armature.split(/[,;\n]/):[];
+ const tokens=list.map(v=>norm(typeof v==="string"?v:v?.nome||v?.name));
+ const classes=gameClassContexts(a),first=classes[0]?.id;
+ const light=classes.some(c=>["barbarian","bard","cleric","druid","fighter","paladin","ranger","rogue","warlock","artificer"].includes(c.id))||tokens.some(v=>/legger|tutte/.test(v))||hasAdvanceFeat(a,"light-armor")||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
+ const medium=classes.some(c=>["barbarian","cleric","druid","fighter","paladin","ranger","artificer"].includes(c.id)||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="bard"&&["collegio del valore","collegio delle spade"].includes(c.sub))||tokens.some(v=>/medi|tutte/.test(v))||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
+ const heavy=["fighter","paladin"].includes(first)||classes.some(c=>c.id==="cleric"&&["dominio della vita","dominio della guerra","dominio della natura","dominio della tempesta","dominio della forgia"].includes(c.sub)||c.id==="artificer"&&c.sub==="armaiolo"&&c.level>=3)||tokens.some(v=>/pesant|tutte/.test(v))||hasAdvanceFeat(a,"heavy-armor");
+ return {light,medium,heavy};
+}
+function featEligible(a,key){
+ const armor=armorProficiencies(a);
+ if(key==="medium-armor"&&!armor.light||["heavy-armor","medium-armor-master"].includes(key)&&!armor.medium||key==="heavy-armor-master"&&!armor.heavy)return false;
+ if(key==="war-caster"&&!classSpellcasting(a).length&&!a.trucchetti?.length&&!a.incantesimi?.length)return false;
+ return true;
+}
 export function verifiedAdvanceFeats(a,catalog){
  if(catalog?.edition!=="2014")return [];
- return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[norm(f.name)]&&!hasAdvanceFeat(a,supportedFeats[norm(f.name)]));
+ return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[norm(f.name)]&&!hasAdvanceFeat(a,supportedFeats[norm(f.name)])&&featEligible(a,supportedFeats[norm(f.name)]));
 }
 const mod=value=>Math.floor((Number(value)-10)/2);
 const numeric=value=>/^[-+]?\d+$/.test(String(value??"").trim())?Number(value):null;
@@ -50,6 +65,8 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
    if(castKey===ability&&oldMod===mod(a[ability])){const m=mod(result[ability]);result.modificatore_incantatore=fmt(m);if(numeric(a.cd_incantesimi)===8+oldProf+oldMod)result.cd_incantesimi=String(8+newProf+m);if(numeric(a.bonus_attacco_incantesimi)===oldProf+oldMod)result.bonus_attacco_incantesimi=fmt(newProf+m);}
   }
   if(key==="tough")addHP(2*newTotal);
+  if(["light-armor","medium-armor","heavy-armor"].includes(key)){const list=Array.isArray(a.competenze_armature)?a.competenze_armature:typeof a.competenze_armature==="string"?a.competenze_armature.split(/[,;\n]/):[];const learned=key==="light-armor"?["Armature leggere"]:key==="medium-armor"?["Armature medie","Scudi"]:["Armature pesanti"];result.competenze_armature=[...new Set([...list,...learned])];}
+  if(key==="mobile"){const speed=String(a.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(m|metri)?$/i);if(speed)result.velocita=String(Number(speed[1].replace(",","."))+3)+(speed[2]?" "+speed[2]:"");}
   if(key==="alert"){const old=numeric(a.iniziativa);if(old!==null)result.iniziativa=fmt(old+5);else if(!String(a.iniziativa??"").trim()&&gameNumber(a.des,30)!==null)result.iniziativa=fmt(mod(a.des)+5);}
   return result;
  }

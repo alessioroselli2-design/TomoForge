@@ -1,3 +1,4 @@
+import {canonicalClassName} from "@/lib/classPlayCatalog";
 import React from "react";
 import {Link} from "react-router-dom";
 import {FlaskConical,RotateCcw} from "lucide-react";
@@ -19,8 +20,8 @@ export default function ClassPlaySandbox(){
  const [advancing,setAdvancing]=React.useState(false);
  const [attrs,setAttrs]=React.useState(()=>sandboxCharacter("Chierico",5));
  const {data:catalog,status,retry}=useClassPlayCatalog("2014",true,true);
- const subclasses=Array.from(new Map((catalog?.subclasses||[]).filter(r=>norm(r.parent)===norm(choice)&&r.progression.some(p=>p.level<=level)).map(r=>[norm(r.name),r])).values());
- const activeClass=(catalog?.classes||[]).find(r=>norm(r.name)===norm(choice)),activeSub=subclasses.find(r=>norm(r.name)===norm(subclass));
+ const subclasses=Array.from(new Map((catalog?.subclasses||[]).filter(r=>canonicalClassName(r.parent)===canonicalClassName(choice)&&r.progression.some(p=>p.level<=level)).map(r=>[norm(r.name),r])).values());
+ const activeClass=(catalog?.classes||[]).find(r=>canonicalClassName(r.name)===canonicalClassName(choice)),activeSub=subclasses.find(r=>norm(r.name)===norm(subclass));
  const switchTo=(name,l,sub="")=>{setAdvancing(false);setChoice(name);setLevel(l);setSubclass(sub);setAttrs(sandboxCharacter(name,l,sub));reset(n=>n+1);};
  const multi=Array.isArray(attrs.livelli_classi);
  const switchMulti=(patch)=>{setAdvancing(false);const rows=patch?.livelli_classi??[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Guerriero",livello:2,sottoclasse:""}];const first=rows[0],next=sandboxMultiCharacter(rows);setChoice(first.classe);setLevel(next.livello);setSubclass(first.sottoclasse);setAttrs(next);reset(n=>n+1);};
@@ -51,7 +52,7 @@ export default function ClassPlaySandbox(){
    <summary className="cursor-pointer font-heading text-gold">{multi?attrs.livelli_classi.map(r=>r.classe+" "+r.livello).join(" / "):choice} dimostrativo · Livello {level} · Guida alla prova</summary><p className="text-xs text-muted-foreground mt-2">{subclass||"Classe base"} · Regole 2014</p>
    <p className="mt-3 text-sm">{multi?"Prova i privilegi delle singole classi nel turno condiviso. Gli slot e i recuperi seguono la composizione scelta.":demoGuide[choice]}</p>
    <div className="grid grid-cols-6 gap-1 mt-4 text-center text-xs">{["for","des","cos","int","sag","car"].map(k=><div key={k} className="border border-gold-deep/30 p-1.5"><span className="block text-gold">{k.toUpperCase()}</span><strong>{attrs[k]}</strong></div>)}</div>
-   {multi?<div className="mt-2 space-y-2">{attrs.livelli_classi.map(r=><React.Fragment key={r.classe}><Progression record={(catalog?.classes||[]).find(c=>norm(c.name)===norm(r.classe))} level={r.livello} title={"Progressione "+r.classe}/><Progression record={(catalog?.subclasses||[]).find(c=>norm(c.name)===norm(r.sottoclasse)&&norm(c.parent)===norm(r.classe))} level={r.livello} title={r.sottoclasse}/></React.Fragment>)}</div>:<div className="mt-2 space-y-2"><Progression record={activeClass} level={level} title="Progressione classe"/><Progression record={activeSub} level={level} title="Progressione sottoclasse"/></div>}
+   {multi?<div className="mt-2 space-y-2">{attrs.livelli_classi.map(r=><React.Fragment key={r.classe}><Progression record={(catalog?.classes||[]).find(c=>canonicalClassName(c.name)===canonicalClassName(r.classe))} level={r.livello} title={"Progressione "+r.classe}/><Progression record={(catalog?.subclasses||[]).find(c=>norm(c.name)===norm(r.sottoclasse)&&canonicalClassName(c.parent)===canonicalClassName(r.classe))} level={r.livello} title={r.sottoclasse}/></React.Fragment>)}</div>:<div className="mt-2 space-y-2"><Progression record={activeClass} level={level} title="Progressione classe"/><Progression record={activeSub} level={level} title="Progressione sottoclasse"/></div>}
   </details>
   <CharacterPlayPanel key={revision} demo demoCatalog={catalog} demoSpells={localSpells} attributes={attrs} sourceRefs={sourceRefs} onChange={p=>setAttrs(a=>({...a,...p}))} busy={false} conflict={false} dynamic={{enabled:false,status:"ready",scores:attrs}}/>
  </main></div>;

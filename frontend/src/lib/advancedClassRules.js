@@ -3,6 +3,8 @@
 import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {gameNumber,changeVitals} from "./characterPlay";
 import {actionBlock,consumeTurnAction} from "./turnActions";
+import {classDefenseTraits} from "./classExtensions";
+import {hasAdvanceFeat} from "./abilityAdvance";
 import {normalizeRuleName as norm} from "./transformationState";
 
 const cls=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.edition==="2014");
@@ -20,9 +22,9 @@ export function damageReactionOptions(a,kind,refs=[]){
  return [...(kind==="visible-hit"&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[])];
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{return hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||gameClassContexts(a,refs).some(c=>["cleric","sorcerer","wizard","warlock","monk"].includes(c.id)&&c.level>=6)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction=""}={},refs=[],dynamic){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false}={},refs=[],dynamic){
  const raw=gameNumber(amount);
  if(raw===null||!["other","visible-hit","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
  let damage=raw;const effects=[];
@@ -43,9 +45,13 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction=""}={
  }
  // Use only exact damage types. Multiple resistances never stack.
  const res=Array.isArray(a.resistenze)?a.resistenze:typeof a.resistenze==="string"?a.resistenze.split(/[,;\n]/):[];
- const resistances=[...res.filter(r=>typeof r==="string"),...(dynamic?.status==="ready"?dynamic.resistances||[]:[])].map(norm);
+ const heavyArmor=dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
+ const traits=classDefenseTraits(gameClassContexts(a,refs),a,{heavyArmor,nonmagicalAttack});
+ const resistances=[...res.filter(r=>typeof r==="string"),...(dynamic?.status==="ready"?dynamic.resistances||[]:[]),...traits.resistance].map(norm);
+ if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
  const rage=Boolean(classState(a).active.rage);
- if(type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
+ if(type&&traits.immunity.includes(norm(type))){damage=0;effects.push("Immunità");}
+ else if(trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
  const patch={...turn,...(damage?changeVitals({...a,...turn},"damage",damage):{})};

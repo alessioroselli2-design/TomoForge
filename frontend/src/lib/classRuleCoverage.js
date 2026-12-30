@@ -2,19 +2,25 @@ import {gameClassContexts,classFeatures} from "./classFeatures";
 import {passiveClassRules} from "./advancedClassRules";
 import {channelOptions} from "./domainChannelRules";
 import {normalizeRuleName as norm} from "./transformationState";
-import {catalogClass} from "./classPlayCatalog";
+import {catalogClass,canonicalClassName} from "./classPlayCatalog";
 const clean=v=>norm(v).replace(/[’']/g," ");
 export function classRuleCoverage(attrs,catalog,refs=[]){
  const contexts=gameClassContexts(attrs,refs),features=classFeatures(attrs,refs),passives=passiveClassRules(attrs,refs),channel=channelOptions(attrs,catalog,refs);
  return contexts.map(c=>{
   const main=catalogClass(catalog,c);
-  const sub=(catalog?.subclasses||[]).find(r=>r.source?.edition===c.edition&&norm(r.parent)===norm(c.name)&&norm(r.name)===c.sub);
-  const entries=[...(main?.progression||[]).map(r=>({...r,origin:c.name})),...(sub?.progression||[]).map(r=>({...r,origin:sub.name}))].filter(r=>r.level<=c.level).flatMap(r=>r.label.split(/\s*;\s*/).filter(Boolean).map(label=>{
+  const sub=(catalog?.subclasses||[]).find(r=>r.source?.edition===c.edition&&canonicalClassName(r.parent)===canonicalClassName(c.name)&&norm(r.name)===c.sub);
+  const progression=[...(main?.progression||[]).map(r=>({...r,origin:c.name})),...(sub?.progression||[]).map(r=>({...r,origin:sub.name}))].filter(r=>r.level<=c.level).flatMap(r=>r.label.split(/\s*;\s*/).filter(Boolean).map(label=>({...r,label})));
+  const inventory=(catalog?.featureInventory||[]).filter(r=>canonicalClassName(r.parent)===canonicalClassName(c.name)&&(!r.subclass||clean(r.subclass)===clean(c.sub))&&(!r.level||r.level<=c.level)).map(r=>({...r,origin:r.subclass||r.parent,label:r.name,fromInventory:true}));
+  const merged=new Map();
+  for(const r of [...progression,...inventory]){const k=clean(r.label);const old=merged.get(k);if(!old||r.source)merged.set(k,r);}
+  const entries=[...merged.values()].sort((a,b)=>(a.level??99)-(b.level??99)||a.label.localeCompare(b.label,"it")).map(r=>{const label=r.label;
    const n=clean(label);
-   const linked=features.some(f=>f.classId===c.id&&clean(f.label)===n&&f.mode!=="oath-channel"&&(f.mode!=="items"||["infuse","tinker"].includes(f.id)))||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>clean(a)===n))||n==="metamagia"||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
+   const matched=features.find(f=>f.classId===c.id&&[f.label,...(f.aliases||[])].some(a=>clean(a)===n));
+   const linked=matched&&!["choice","oath-channel","items","martial","check-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
+   const partial=Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
-   return {...r,label,status:linked?"linked":displayed?"displayed":"pending"};
-  }));
+   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};
+  });
   return {...c,available:Boolean(main),subAvailable:Boolean(!c.sub||sub),entries};
  });
 }

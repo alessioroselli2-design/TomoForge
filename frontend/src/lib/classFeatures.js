@@ -6,12 +6,13 @@ import {gameRuleset,actionBlock,consumeTurnAction,turnState,grantExtraAction} fr
 import {resolveWildForm,activeWildForm} from "./wildShapeRules";
 import {importedFeature,canUseMartialArts} from "./classPlayCatalog";
 import {attackLedger,eligibleSneak,eligibleSmite,smitePatch} from "./combatActions";
+import {extendedClassFeatures, extensionEffect, extensionBlock} from "./classExtensions";
 import {isWildShapeResource} from "./wildShapeResource";
 
 const names={
  barbarian:["Barbaro","barbara","barbarian"],bard:["Bardo","barda","bard"],cleric:["Chierico","chierica","cleric"],
  druid:["Druido","druida","druid"],fighter:["Guerriero","guerriera","fighter"],monk:["Monaco","monaca","monk"],
- paladin:["Paladino","paladina","paladin"],ranger:["Ranger"],rogue:["Ladro","ladra","rogue"],
+ paladin:["Paladino","paladina","paladin"],ranger:["Ranger","Esploratore","esploratrice","ranger"],rogue:["Ladro","ladra","rogue"],
  sorcerer:["Stregone","stregona","sorcerer"],warlock:["Warlock"],wizard:["Mago","maga","wizard"],artificer:["Artefice","artificer"]
 };
 export const CLASS_NAMES=Object.values(names).map(x=>x[0]);
@@ -33,7 +34,7 @@ export function multiclassContexts(a={},refs=[]){
  if(!Array.isArray(rows)||rows.length<2||rows.length>CLASS_NAMES.length||gameRuleset(a,refs)!=="2014")return [];
  const contexts=rows.map(r=>r&&classContext({classe:r.classe,livello:r.livello,sottoclasse:r.sottoclasse,regolamento:"2014"}));
  if(contexts.some(r=>!r)||new Set(contexts.map(r=>r.id)).size!==rows.length)return [];
- if(contexts.reduce((sum,r)=>sum+r.level,0)!==integer(a.livello,2,20)||norm(a.classe)!==norm(contexts[0].name)||norm(a.sottoclasse)!==contexts[0].sub)return [];
+ if(contexts.reduce((sum,r)=>sum+r.level,0)!==integer(a.livello,2,20)||classContext({classe:a.classe,livello:1,regolamento:"2014"})?.id!==contexts[0].id||norm(a.sottoclasse)!==contexts[0].sub)return [];
  if(contexts.some(r=>r.sub&&r.level<subclassUnlock(r.name)))return [];
  return contexts;
 }
@@ -146,7 +147,7 @@ function featuresFor(a,c){
  case "fighter":rows=[
   resource("second-wind","Recuperare Energie",1,old?1:l>=10?4:l>=4?3:2,old?"breve":"lungo","Tira 1d10 e recupera il risultato più il livello da guerriero.",{action:"bonus",mode:"heal-d10",partial:!old,aliases:["second wind","recupero energie","recuperare energie"]}),
   resource("surge","Azione Impetuosa",2,l>=17?2:1,"breve","Ottieni un'azione in più nel turno, una sola attivazione per turno."+(old?"":" Non può essere un'azione Magica."),{mode:"surge",aliases:["action surge","azione impetuosa"]}),
-  ...(old?[resource("indomitable","Indomito",9,l>=17?3:l>=13?2:1,"lungo","Ritira un tiro salvezza fallito; usa il nuovo risultato.",{aliases:["indomitable"]})]:[])
+  ...(old?[resource("indomitable","Indomito",9,l>=17?3:l>=13?2:1,"lungo","Ritira un tiro salvezza fallito; usa il nuovo risultato.",{mode:"check-event",aliases:["indomitable"]})]:[])
  ];break;
  case "monk":rows=[feature("martial","Arti Marziali",1,old?"Colpo senz’armi come azione bonus dopo un attacco idoneo.":"Colpo senz’armi come azione bonus.",{action:"bonus",mode:"martial"}),resource("ki",old?"Punti Ki":"Punti Focalizzazione",2,l,"breve",old?"Scegli una tecnica. Raffica di Colpi richiede che tu abbia effettuato l'azione Attacco.":"Tecniche a pagamento: Raffica, Disimpegno + Schivata, Disimpegno + Scatto.",{action:"bonus",mode:"choice",choices:old?["Raffica di Colpi","Difesa Paziente","Passo del Vento"]:["Raffica di Colpi","Difesa Paziente (+ Schivata)","Passo del Vento (+ Disimpegno)"],aliases:["ki","punti ki","focus points","punti focalizzazione","punti di focalizzazione"]}),...(!old?[feature("monk-free","Tecniche senza punti",2,"Disimpegno o Scatto con l’azione bonus, senza consumare focalizzazione.",{action:"bonus",mode:"choice",choices:["Disimpegno","Scatto"]})]:[])];break;
  case "paladin":rows=[
@@ -167,7 +168,7 @@ function featuresFor(a,c){
   resource("flash","Lampo di Genio",7,modifier(a,"int"),"lungo","Aggiungi il modificatore di Intelligenza a una prova o tiro salvezza di una creatura idonea.",{action:"reaction",aliases:["flash of genius","lampo di genio"]})
  ];break;
  }
- return rows.filter(r=>r.level<=l).map(r=>({...r,classId:c.id}));
+ return [...rows,...(old?extendedClassFeatures(a,c):[])].filter(r=>r.level<=l).map(r=>({...r,classId:c.id}));
 }
 export function classFeatures(a,refs=[]){
  const contexts=gameClassContexts(a,refs),features=contexts.flatMap(c=>featuresFor(a,c));
@@ -210,7 +211,7 @@ export function classState(a){
  const s=a.privilegi_classe_gioco;
  if(s==null)return emptyState();
  if(s.version!==1||!s.active||typeof s.active!=="object"||Array.isArray(s.active)||!s.marks||typeof s.marks!=="object"||!s.items||typeof s.items!=="object"||typeof s.short!=="boolean"||typeof s.long!=="boolean"||
- Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100)||
+ Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness","fighting-spirit"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100)||
  Object.values(s.marks).some(n=>!integer(n,1,999999))||Object.values(s.items).some(list=>!Array.isArray(list)||list.length>20||list.some(v=>typeof v!=="string"||v.length>100)))throw Error("Stato dei privilegi non riconosciuto: nessun dato modificato.");
  return s;
 }
@@ -251,6 +252,8 @@ export function classRestPatch(a,rest,refs=[]){
  const active=rest==="breve"&&s.active.wild?.rounds>600?{wild:{...s.active.wild,rounds:s.active.wild.rounds-600}}:{};
  const patch=statePatch({...s,active,marks:{},short:rest==="breve",long:rest==="lungo"});
  if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
+ const celestial=contexts.find(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="il celestiale"&&c.level>=10);
+ if(celestial){const car=integer(a.car,1,30);if(car!==null)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,celestial.level+Math.floor((car-10)/2)));}
  if(rest==="lungo"&&Array.isArray(a.slot_incantesimi)&&a.slot_incantesimi.some(r=>r.origine==="tf:sorcery"))patch.slot_incantesimi=a.slot_incantesimi.filter(r=>r.origine!=="tf:sorcery");
  return patch;
 }
@@ -276,6 +279,8 @@ export function featureBlock(a,f,refs=[],catalog=null){
   const s=classState(a),t=turnState(a),c=gameClassContexts(a,refs).find(r=>r.id===f.classId)??classContext(a,refs);
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
+  const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
+  if(f.mode==="check-event")return "Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";
   if(f.mode==="oath-channel")return "Opzioni del giuramento non ancora automatizzate: usa il contatore condiviso in Correggi utilizzi."
   if(["sneak","smite"].includes(f.mode)||f.mode==="martial"&&c.edition==="2014"){
@@ -355,8 +360,9 @@ export function applyClassFeature(a,id,input={},refs=[]){
    sum+=row.level*count;slots=slots.map((r,j)=>j===row.i?{...r,usati:row.used-count}:r);
   }
   if(!sum||sum>Math.ceil(l/2))throw Error("Superato il budget di recupero arcano, oppure nessuno slot scelto.");
-  patch.slot_incantesimi=slots;next.short=false;
- }else if(mode==="items")throw Error("Infusione o oggetto non verificabili automaticamente.");
+  patch.slot_incantesimi=slots;
+ }else if(mode==="extension"){const result=extensionEffect({...a,...patch},c,f,input,s,t,{heal,integer});Object.assign(patch,result.patch);if(result.state)next=result.state;if(result.cost!==undefined)cost=result.cost;}
+ else if(mode==="items")throw Error("Infusione o oggetto non verificabili automaticamente.");
  else if(mode==="arcanum")throw Error("Lancia l’Arcanum dal grimorio.");
  else if(mode==="pact")return {};
  if(pool)Object.assign(patch,adjustClassPool(a,f,cost));

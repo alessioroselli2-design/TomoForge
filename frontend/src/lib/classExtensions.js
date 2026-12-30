@@ -1,0 +1,74 @@
+// Explicit 2014 rules, checked against the imported player manuals. Class
+// level (not total level), roll values, and action/resource costs are distinct.
+import {normalizeRuleName as norm} from "./transformationState";
+const ability=(a,k)=>/^\d+$/.test(String(a[k]??""))&&Number(a[k])>=1&&Number(a[k])<=30?Math.floor((Number(a[k])-10)/2):null;
+const minimumMod=(a,k)=>ability(a,k)===null?null:Math.max(1,ability(a,k));
+const named=(c,...names)=>names.some(s=>norm(s)===c.sub);
+const row=(id,label,level,total,recovery,details,extra={})=>({id,label,level,total,recovery,details,mode:"extension",...extra});
+export function extendedClassFeatures(a,c){
+ if(c.edition!=="2014")return [];
+ const l=c.level,ch=minimumMod(a,"car"),wi=minimumMod(a,"sag"),out=[];
+ if(c.id==="druid"&&named(c,"Circolo della Terra","Circle of the Land"))out.push(row("natural-recovery","Recupero Naturale",2,1,"lungo","Recupera slot spesi durante un riposo breve, per complessivi "+Math.ceil(l/2)+" livelli, senza slot sopra il 5°.",{mode:"arcane"}));
+ if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("dreams-balm","Balsamo della Corte dell’Estate",2,l,"lungo","Cura a distanza con una riserva di d6 (al massimo metà del livello da druido, arrotondato per difetto, per utilizzo); 1 PF temporaneo per dado impiegato.",{action:"bonus",input:"healing-dice",diceLimit:Math.floor(l/2),tempPerDie:true}));
+ if(c.id==="fighter"&&named(c,"Samurai"))out.push(row("fighting-spirit","Spirito Combattivo",3,3,"lungo","Vantaggio agli attacchi con arma per questo turno e "+(l>=15?15:l>=10?10:5)+" PF temporanei.",{action:"bonus",input:"none",temporary:l>=15?15:l>=10?10:5}));
+ if(c.id==="monk"&&named(c,"Via della Mano Aperta","Way of the Open Hand"))out.push(row("wholeness","Integrità del Corpo",6,1,"lungo","Recupera "+3*l+" PF.",{action:"action",input:"none",healing:3*l}));
+ if(c.id==="sorcerer"&&named(c,"Anima Divina","Divine Soul")){
+  out.push(row("favored-gods","Prescelto dagli Dèi",1,1,"breve","Dopo un attacco mancato o un tiro salvezza fallito, aggiungi 2d4.",{mode:"check-event"}));
+  out.push(row("unearthly-recovery","Recupero Ultraterreno",18,1,"lungo","Se hai meno della metà dei PF massimi, recuperi metà dei PF massimi.",{action:"bonus",input:"none",belowHalf:true}));
+ }
+ if(c.id==="warlock"&&named(c,"Il Celestiale","Celestial"))out.push(row("healing-light","Luce Guaritrice",1,1+l,"lungo","Dadi d6 di cura, massimo "+(ch??"—")+" per utilizzo.",{action:"bonus",input:"healing-dice",diceLimit:ch}));
+ if(c.id==="warlock"&&named(c,"L’Immondo","L'Immondo","Fiend"))out.push(row("dark-luck","Fortuna dell’Oscuro",6,1,"breve","Aggiungi 1d10 a una prova o tiro salvezza prima della risoluzione.",{mode:"check-event"}));
+ if(c.id==="warlock"&&named(c,"Il Signore Fatato","Archfey"))out.push(row("fey-presence","Presenza Fatata",1,1,"breve","Scegli affascinare o spaventare: le creature nell’area effettuano un TS SAG contro la CD del warlock.",{action:"action",mode:"choice",choices:["Affascinare","Spaventare"]}));
+ if(c.id==="rogue")out.push(row("stroke-luck","Colpo di Fortuna",20,1,"breve","Trasforma in successo un attacco mancato o in un 20 naturale una prova di caratteristica fallita.",{mode:"check-event"}));
+ if(c.id==="paladin")out.push(row("cleansing-touch","Tocco Purificatore",14,ch,"lungo","Termina un incantesimo che agisce su di te o su una creatura consenziente toccata.",{action:"action",input:"end-spell"}));
+ if(c.id==="cleric"&&named(c,"Dominio della Guerra","War Domain"))out.push(row("war-priest","Sacerdote di Guerra",1,wi,"lungo","Dopo l’azione Attacco, puoi effettuare un attacco aggiuntivo con arma come azione bonus.",{mode:"attack-event"}));
+ return out;
+}
+export function extensionBlock(a,c,f,t,s){
+ if(f.mode==="attack-event")return "Disponibile direttamente nel registro degli attacchi.";
+ if(f.mode!=="extension")return "";
+ if(f.belowHalf&&(!Number(a.punti_ferita)||Number(a.pf_attuali??a.punti_ferita)>=Number(a.punti_ferita)/2))return "Serve meno della metà dei PF massimi.";
+ if(f.input==="end-spell"&&!a.effetti_attivi?.some?.(r=>r.kind==="spell"))return "Nessun incantesimo attivo sulla scheda.";
+ return "";
+}
+export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
+ const patch={};let cost=1,state;
+ if(f.temporary){
+  patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,f.temporary));
+  state={...s,active:{...s.active,"fighting-spirit":{name:f.label,rounds:1}}};
+ }else if(f.healing||f.belowHalf)Object.assign(patch,heal(a,f.healing||Math.floor(Number(a.punti_ferita)/2)));
+ else if(f.input==="healing-dice"){
+  cost=integer(input.dice,1,f.diceLimit??0);
+  const amount=cost&&integer(input.amount,cost,6*cost);
+  if(!cost||!amount)throw Error("Indica numero di d6 e somma dei risultati (da "+(cost||1)+" a "+6*(cost||1)+").");
+  if(input.target!=="ally"){
+   const hp=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??hp;
+   if(current<hp)Object.assign(patch,heal(a,amount));
+   if(f.tempPerDie)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,cost));
+  }
+ }else if(f.input==="end-spell"){
+  const list=a.effetti_attivi;
+  if(!Array.isArray(list)||!list.some(r=>r.id===input.effect&&r.kind==="spell"))throw Error("Scegli l’incantesimo attivo da terminare.");
+  patch.effetti_attivi=list.filter(r=>r.id!==input.effect);
+ }else throw Error("Effetto non riconosciuto.");
+ return {patch,state,cost};
+}
+
+const physical=["contundente","perforante","tagliente"];
+export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
+ const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
+ if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
+ if(has("paladin",10)&&String(attrs.pf_attuali)!=="0"&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
+ if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&String(attrs.pf_attuali)!=="0")conditions.add("affascinato");
+ if(has("warlock",6,"Il Celestiale","Celestial"))resistance.add("radioso");
+ if(has("warlock",10,"Il Grande Antico","Great Old One"))resistance.add("psichico");
+ if(has("wizard",10,"Scuola di Necromanzia","School of Necromancy"))resistance.add("necrotico");
+ if(has("sorcerer",6,"Stregoneria della Tempesta","Storm Sorcery"))["fulmine","tuono"].forEach(x=>resistance.add(x));
+ if(has("sorcerer",18,"Stregoneria della Tempesta","Storm Sorcery"))["fulmine","tuono"].forEach(x=>immunity.add(x));
+ if(has("cleric",6,"Dominio della Forgia","Forge Domain"))resistance.add("fuoco");
+ if(has("cleric",17,"Dominio della Forgia","Forge Domain")){immunity.add("fuoco");if(heavyArmor&&nonmagicalAttack)physical.forEach(x=>resistance.add(x));}
+ if(has("cleric",17,"Dominio della Guerra","War Domain")&&nonmagicalAttack)physical.forEach(x=>resistance.add(x));
+ if(has("barbarian",6,"Cammino del Berserker","Path of the Berserker")&&attrs.privilegi_classe_gioco?.active?.rage){conditions.add("affascinato");conditions.add("spaventato");}
+ return {resistance:[...resistance],immunity:[...immunity],conditions:[...conditions]};
+}

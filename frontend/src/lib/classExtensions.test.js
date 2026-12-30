@@ -1,0 +1,74 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {classContext,classFeatures,applyClassFeature,featurePool,classState} from "./classFeatures";
+import {catalogClass} from "./classPlayCatalog";
+import {recordClassAttack,bonusAttackOptions,attackRemaining} from "./combatActions";
+import {resolveDamageEvent} from "./advancedClassRules";
+import {resolveCheck,resolveConcentrationSave} from "./checkRules";
+import {changeVitals,restGame,pendingConcentration} from "./characterPlay";
+import {activateSpell,nextRound,resolveSpellHealing} from "./characterLivingCards";
+import {classRuleCoverage} from "./classRuleCoverage";
+const source={title:"Manuale",edition:"2014"};
+const weapon={id:"Mazza",name:"Mazza",category:"semplice_mischia",source,properties:"",finesse:false};
+const cat={edition:"2014",classes:[{name:"Chierico",source,progression:[]},{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]},{name:"Esploratore",source,progression:[]}],subclasses:[],weapons:[weapon]};
+const merge=(a,p)=>({...a,...p}),pool=(a,id)=>featurePool(a,classFeatures(a).find(f=>f.id===id));
+const hit=(a,input={})=>recordClassAttack(a,classContext(a),cat,{weaponId:weapon.id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,...input});
+test("Esploratore and Ranger are the same class and its verified catalog is found",()=>{
+ const a={...sandboxCharacter("Ranger",5),classe:"Esploratore"};
+ expect(classContext(a).id).toBe("ranger");expect(catalogClass(cat,classContext(a)).name).toBe("Esploratore");
+});
+test("Samurai consumes a bonus action, gives temporary HP and affects attacks until its turn ends",()=>{
+ let a=sandboxCharacter("Guerriero",10,"Samurai");a.equipaggiamento=["Mazza"];
+ a=merge(a,applyClassFeature(a,"fighting-spirit"));
+ expect(a.pf_temporanei).toBe("10");expect(a.turno_gioco.bonus).toBe(true);
+ expect(pool(a,"fighting-spirit").available).toBe(2);
+ a=merge(a,hit(a));expect(a.turno_gioco.attacks[0].roll).toBe("advantage");
+ a=merge(a,nextRound(a));expect(classState(a).active["fighting-spirit"]).toBeUndefined();
+ expect(()=>applyClassFeature(a,"wholeness")).toThrow();
+});
+test("War Priest is an actual bonus weapon attack, not a second Attack action",()=>{
+ let a=sandboxCharacter("Chierico",5,"Dominio della Guerra");
+ expect(bonusAttackOptions(a,classContext(a),cat)).toEqual([]);
+ a=merge(a,hit(a));expect(bonusAttackOptions(a,classContext(a),cat).map(x=>x.key)).toContain("war-priest");
+ a=merge(a,hit(a,{channel:"bonus",bonusFeature:"war-priest"}));
+ expect(a.turno_gioco.attacks).toHaveLength(2);expect(a.turno_gioco.attackActions).toBe(1);expect(a.turno_gioco.bonus).toBe(true);expect(attackRemaining(a,classContext(a),cat)).toBe(0);
+ expect(pool(a,"war-priest").available).toBe(2);
+ expect(()=>hit(a,{channel:"bonus",bonusFeature:"war-priest"})).toThrow();
+});
+test("Life domain uses spell-slot level for healing and heals itself when the target is another creature",()=>{
+ const a=sandboxCharacter("Chierico",6,"Dominio della Vita"),card={id:"heal",type:"spell",name:"Cura Ferite",attributes:{livello:1,durata:"Istantanea",tempo_lancio:"1 azione"}};
+ const healing=resolveSpellHealing(a,card,2,{healTarget:"ally",healRoll:5,healClass:"cleric"});expect(healing.amount).toBe(12);expect(healing.self).toBe(4);
+ const p=activateSpell(a,card,{id:"heal-cast",slot:"0",healTarget:"self",healRoll:4,healClass:"cleric"});
+ expect(p.pf_attuali).toBe(String(a.punti_ferita));expect(p.slot_incantesimi[0].usati).toBe(1);
+ expect(()=>resolveSpellHealing(a,card,2,{healTarget:"self",healRoll:1})).toThrow();
+});
+test("Celestial healing pool and long-rest recovery use warlock level; temporary HP uses max",()=>{
+ let a=sandboxCharacter("Warlock",10,"Il Celestiale");
+ a=merge(a,applyClassFeature(a,"healing-light",{target:"ally",dice:2,amount:7}));expect(pool(a,"healing-light").available).toBe(9);
+ a=merge(a,restGame(a,"breve"));expect(pool(a,"healing-light").available).toBe(9);expect(a.pf_temporanei).toBe("13");
+ a=merge(a,restGame(a,"lungo"));expect(pool(a,"healing-light").available).toBe(11);
+});
+test("Class resistances, immunities and the armor talent do not stack resistance twice",()=>{
+ const s=sandboxCharacter("Stregone",6,"Stregoneria della Tempesta");expect(resolveDamageEvent(s,{amount:11,type:"Tuono"}).damage).toBe(5);
+ expect(resolveDamageEvent(sandboxCharacter("Monaco",10),{amount:11,type:"Veleno"}).damage).toBe(0);
+ const a={...sandboxCharacter("Chierico",17,"Dominio della Forgia"),talenti:["Maestro delle Armature Pesanti"]};
+ expect(resolveDamageEvent(a,{amount:13,type:"Tagliente",nonmagicalAttack:true},[],{status:"ready",rows:[{kind:"armor",armorCategory:"heavy"}]}).damage).toBe(5);
+ expect(resolveDamageEvent(a,{amount:13,type:"Fuoco"}).damage).toBe(0);
+});
+test("Favored by the Gods only applies after a failed saving throw and spends the correct pool",()=>{
+ const a=sandboxCharacter("Stregone",5,"Anima Divina");
+ expect(()=>resolveCheck(a,{kind:"save",ability:"cos",roll:20,dc:15,checkFeature:"favored-gods",featureRoll:5})).toThrow();
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:2,dc:15,checkFeature:"favored-gods",featureRoll:5});
+ expect(result.total).toBe(12);expect(pool(merge(a,result.patch),"favored-gods").available).toBe(0);
+});
+test("Damage queues concentration saves and failure removes the spell; War Caster rolls two d20",()=>{
+ let a={...sandboxCharacter("Chierico",5),talenti:["Incantatore da Guerra"],effetti_attivi:[{id:"bless",name:"Benedizione",kind:"spell",mode:"rounds",remaining_rounds:10,note:"",duration_label:"1 minuto",concentration:true}]};
+ a=merge(a,changeVitals(a,"damage",21));expect(pendingConcentration(a)[0].dc).toBe(10);
+ expect(()=>resolveConcentrationSave(a,{roll:2})).toThrow();
+ let result=resolveConcentrationSave(a,{roll:2,second:12});expect(result.success).toBe(true);a=merge(a,result.patch);expect(pendingConcentration(a)).toHaveLength(0);
+ a=merge(a,changeVitals(a,"damage",1));result=resolveConcentrationSave(a,{roll:1,second:2});expect(result.success).toBe(false);expect(result.patch.effetti_attivi).toEqual([]);
+});
+test("Coverage includes actual catalog records even if the progression table omitted them",()=>{
+ const a=sandboxCharacter("Chierico",5,"Dominio della Guerra");
+ const result=classRuleCoverage(a,{...cat,featureInventory:[{id:"r",name:"Sacerdote di Guerra",parent:"Chierico",subclass:"Dominio della Guerra",level:1,source},{id:"x",name:"Non collegato",parent:"Chierico",subclass:"Dominio della Guerra",level:1,source},{id:"u",name:"Fonte sconosciuta",parent:"Chierico",level:2,source:null}]});
+ expect(result[0].entries.map(r=>r.status)).toEqual(["pending","linked","source-pending"]);
+});

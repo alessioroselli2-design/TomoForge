@@ -1,3 +1,4 @@
+import {canonicalClassName} from "@/lib/classPlayCatalog";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {Plus,Trash2} from "lucide-react";
@@ -16,7 +17,7 @@ export default function MulticlassSplit({rows,catalog,onChange,onRemove,disabled
  return <div data-testid="multiclass-split" className="space-y-2 border border-gold-deep/50 p-3 bg-card">
   <div className="flex items-center justify-between gap-2"><strong className="font-heading text-gold">Multiclasse · Livello {total}/20</strong><Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onRemove}>CLASSE SINGOLA</Button></div>
   {rows.map((r,i)=>{
-   const available=Array.from(new Map((catalog?.subclasses||[]).filter(s=>norm(s.parent)===norm(r.classe)).map(s=>[norm(s.name),s])).values());
+   const available=Array.from(new Map((catalog?.subclasses||[]).filter(s=>canonicalClassName(s.parent)===canonicalClassName(r.classe)).map(s=>[norm(s.name),s])).values());
    const selected=r.sottoclasse||"";
    return <div className="grid grid-cols-2 gap-2 border-b border-gold-deep/30 pb-2" key={i}>
     <label className="text-sm text-gold">{i===0?"Classe iniziale":"Classe "+(i+1)}<select aria-label={i===0?"Classe iniziale":"Classe "+(i+1)} data-testid={i===0?"multi-primary":"multi-class-"+i} className={field} disabled={disabled} value={r.classe} onChange={event=>updateRow(i,"classe",event.target.value)}>{CLASS_NAMES.filter(c=>c===r.classe||unused.includes(c)).map(c=><option key={c}>{c}</option>)}</select></label>

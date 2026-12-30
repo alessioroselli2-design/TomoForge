@@ -1,9 +1,10 @@
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
-import {classSpellBlock,multiclassSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
-import { gameNumber, gameVitals } from "./characterPlay.js";
+import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
+import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
+import {classDefenseTraits} from "./classExtensions";
 import {STARRY_ID,isIncapacitating,readStarryState} from "./transformationState";
 
 // All changes are patches to the existing, versioned session draft.
@@ -147,6 +148,32 @@ export function spellCastBlock(attrs,card=null,options={}){
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
 
 }
+// Healing dice are recorded as rolled at the table. The application adds
+// the casting modifier, upcast dice and class benefits, then updates self HP.
+const healingDiceByName={"cura ferite":8,"parola guaritrice":4};
+export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[]){
+ const name=cleanRule(card?.name),sides=healingDiceByName[name],level=Number(slotLevel);
+ if(!sides||!Number.isInteger(level)||level<1||level>9||gameRuleset(attrs,sourceRefs)!=="2014")return null;
+ const contexts=gameClassContexts(attrs,sourceRefs),life=contexts.find(c=>c.id==="cleric"&&c.sub==="dominio della vita");
+ const casters=classSpellcasting(attrs,sourceRefs).filter(c=>{
+  const name=cleanRule(card?.name),allowed=name==="cura ferite"?["artificer","bard","cleric","druid","paladin","ranger","sorcerer","warlock"]:["bard","cleric","druid","artificer","sorcerer","warlock"];
+  return allowed.includes(c.id)&&c.maxSpellLevel>=1&&(!(c.id==="sorcerer")||c.sub==="anima divina")&&(!(c.id==="warlock")||c.sub==="il celestiale"&&name==="cura ferite")&&(!(c.id==="artificer")||name==="cura ferite"||c.sub==="alchimista");
+ });
+ if(!casters.length)return null;
+ return {dice:level,sides,level,casters,bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17};
+}
+export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
+ const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs);
+ if(!plan)throw Error("Non è disponibile una regola di guarigione per questo lancio.");
+ const caster=plan.casters.find(c=>c.id===input.healClass)??(plan.casters.length===1?plan.casters[0]:null);
+ if(!caster||!["self","ally"].includes(input.healTarget))throw Error("Scegli classe incantatrice e bersaglio.");
+ const score=gameNumber(attrs[caster.ability],30);if(!score)throw Error("Caratteristica da incantatore non valida.");
+ const rolled=plan.maximized?plan.dice*plan.sides:gameNumber(input.healRoll,plan.dice*plan.sides);
+ if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d"+plan.sides+".");
+ const amount=Math.max(0,rolled+Math.floor((score-10)/2)+plan.bonus);
+ const self=input.healTarget==="self"?amount:plan.selfBonus;
+ return {amount,self,patch:self?changeVitals(attrs,"heal",self):{}};
+}
 export function activateSpell(attrs,card,options={}){
  const level=cardSpellLevel(card);let rules=spellDefaults(card);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
@@ -170,6 +197,7 @@ export function activateSpell(attrs,card,options={}){
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
   }
  }
+ if(options.healTarget){const result=resolveSpellHealing({...attrs,...patch},card,chosenSlot?.level??level,options,options.sourceRefs);Object.assign(patch,result.patch);}
  if(rules.mode!=="instant"){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   patch.effetti_attivi=appendEffect(rows,row);
@@ -178,16 +206,17 @@ export function activateSpell(attrs,card,options={}){
 }
 export function addCondition(attrs,options){
  const rows=activeEffects(attrs);
+ if(classDefenseTraits(gameClassContexts(attrs),attrs).conditions.includes(cleanRule(options.name)))throw Error("Il personaggio è immune a questa condizione.");
  const row=makeEffect({...options,kind:"condition",concentration:false});
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
  const patch={effetti_attivi:appendEffect(isIncapacitating(row.name)?rows.filter(r=>!r.concentration):rows,row)};
- if(isIncapacitating(row.name)){if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs,row.name));}
+ if(isIncapacitating(row.name)){patch.prove_concentrazione=[];if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs,row.name));}
  return patch;
 }
 export function endEffect(attrs,id){
  if(id===STARRY_ID&&readStarryState(attrs))return {trasformazione_attiva:null};
- return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id)};
+ return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
 }
 export function nextRound(attrs){
  const patch={...advanceTurn(attrs),...classRoundPatch(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};

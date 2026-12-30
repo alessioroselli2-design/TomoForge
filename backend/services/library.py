@@ -427,7 +427,7 @@ def translate_spanish_reference_batch(records: list[dict]) -> tuple[dict[str, di
 
 async def private_reference_records(
     user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False, reference_ids: set[str] | None = None,
-    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None
+    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None, play_metadata_only: bool = False
 ) -> list[dict]:
     """Return the owner's references without silent PostgREST result truncation.
 
@@ -465,8 +465,10 @@ async def private_reference_records(
     records: list[dict] = []
     try:
         while True:
-            if readiness_only and isinstance(collection, SupabaseCollection):
+            if (readiness_only or play_metadata_only) and isinstance(collection, SupabaseCollection):
                 fields = "id,reference_type,source_refs,source_language,translation_status,translation_error,review_status,review_flags"
+                if play_metadata_only:
+                    fields += ",name,parent_class,parent_subclass,level,attributes"
                 statement = collection.apply_filters(collection.client.table(collection.name).select(fields), query)
                 result = await asyncio.to_thread(statement.order("id").range(len(records), len(records) + page_size - 1).execute)
                 page = result.data or []

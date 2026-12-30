@@ -1,3 +1,4 @@
+import {canonicalClassName} from "./classPlayCatalog";
 import {abilityAdvancePatch} from "./abilityAdvance";
 import {gameNumber,gameVitals} from "./characterPlay";
 import {classContext,gameClassContexts,hasMulticlass,CLASS_NAMES,multiclassComposition,multiclassPrerequisiteErrors,classHitDie,classSlots,subclassUnlock,normalizeClassResources} from "./classFeatures";
@@ -23,7 +24,7 @@ export function advancementOptions(attrs,refs=[]){
 }
 export function advancementSubclasses(catalog,name){
  if(catalog?.edition!=="2014")return [];
- return Array.from(new Map((catalog.subclasses||[]).filter(s=>s.source?.edition==="2014"&&norm(s.parent)===norm(name)).map(s=>[norm(s.name),s])).values());
+ return Array.from(new Map((catalog.subclasses||[]).filter(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(name)).map(s=>[norm(s.name),s])).values());
 }
 const key=r=>Number(r.livello)+":"+(r.recupero==="breve"?"pact":"ordinary");
 function verifiedProgressionSlots(attrs,next,refs){

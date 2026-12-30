@@ -1,3 +1,4 @@
+import ConcentrationCheckPanel from "@/components/ConcentrationCheckPanel";
 import CheckRulesPanel from "@/components/CheckRulesPanel";
 import {DamageRulesPanel} from "@/components/AdvancedClassPanel";
 import {canResolveDamage} from "@/lib/advancedClassRules";
@@ -82,6 +83,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <nav aria-label="Sezioni modalità gioco" className="grid grid-cols-4 gap-1 border-y border-gold-deep/40 py-1.5">
    {tabs.map(([id,label,Icon])=><button type="button" key={id} data-testid={"play-tab-"+id} aria-pressed={tab===id} aria-controls={"play-section-"+id} onClick={()=>setTab(id)} className={"min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 rounded-sm border px-0.5 py-1.5 text-[11px] sm:text-xs leading-tight break-words "+(tab===id?"border-gold bg-gold/20 text-gold":"border-transparent text-muted-foreground hover:text-gold")}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span></button>)}
   </nav>
+  <ConcentrationCheckPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <TurnActionsPanel compact showAttack={tab==="combat"} catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <div id="play-section-combat" hidden={tab!=="combat"} className="space-y-3">
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}

@@ -18,7 +18,20 @@ export function gameVitals(attrs={}){
  const base=baseVitals(attrs),wild=activeWildForm(attrs);
  return wild?{max:wild.form.hp,current:wild.hp,temporary:base.temporary,assumed:false,form:wild.name,base}:base;
 }
-export function changeVitals(attrs,kind,amount){
+export function pendingConcentration(attrs){
+ const current=attrs.effetti_attivi?.find?.(r=>r.concentration===true);
+ if(!current)return [];
+ const rows=attrs.prove_concentrazione??[];
+ if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.effect!=="string"||!Number.isInteger(r.dc)||r.dc<10||r.dc>4999))throw Error("Prove di concentrazione salvate non riconosciute.");
+ return rows.filter(r=>r.effect===current.id);
+}
+function concentrationDamagePatch(attrs,damage){
+ const current=attrs.effetti_attivi?.find?.(r=>r.concentration===true);
+ if(!current||!damage)return {};
+ const rows=pendingConcentration(attrs);
+ return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
+}
+export function changeVitals(attrs,kind,amount,{skipConcentration=false}={}){
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
@@ -34,9 +47,9 @@ export function changeVitals(attrs,kind,amount){
   else throw Error("Operazione non valida");
   const active={...state.active};
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
-  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed)}:{})};
+  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
-  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current)}:patch;
+  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true})}:patch;
  }
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
  const withVitals=patch=>{
@@ -44,12 +57,12 @@ export function changeVitals(attrs,kind,amount){
   if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
   Object.assign(patch,classIncapacityPatch(attrs));
   const rows=attrs.effetti_attivi;
-  if(Array.isArray(rows)&&rows.every(r=>r&&typeof r.concentration==="boolean"&&typeof r.id==="string")&&rows.some(r=>r.concentration))patch.effetti_attivi=rows.filter(r=>!r.concentration);
+  if(Array.isArray(rows)&&rows.every(r=>r&&typeof r.concentration==="boolean"&&typeof r.id==="string")&&rows.some(r=>r.concentration)){patch.effetti_attivi=rows.filter(r=>!r.concentration);patch.prove_concentrazione=[];}
   return patch;
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  return {...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)})};
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(Math.max(0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});

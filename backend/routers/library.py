@@ -18,7 +18,7 @@ from reference_library import (
 
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
-from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, ADVANCE_FEAT_NAMES, INVOCATION_RULES
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
 from schemas.library import (
@@ -308,9 +308,10 @@ async def read_only_class_play_catalog(
         user.user_id, db=db, reference_types={"spell"}, normalized_names=PLAY_SPELL_NAMES,
     ) if demo else []
     infusion_records = await private_reference_records(user.user_id, db=db, reference_types={"class_feature", "other"}, normalized_names=set(INFUSION_RULES) | REPLICA_TABLES) if edition == "2014" and (demo or artificer) else []
-    feats = await private_reference_records(user.user_id, db=db, reference_types={"feat"}, normalized_names=ADVANCE_FEAT_NAMES) if edition == "2014" else []
-    invocations = await private_reference_records(user.user_id, db=db, reference_types={"class_feature"}, normalized_names=set(INVOCATION_RULES)) if edition == "2014" else []
-    return class_play_catalog([*references, *spells, *infusion_records, *feats, *invocations], edition)
+    mechanics = await private_reference_records(
+        user.user_id, db=db, reference_types={"feat", "class_feature"}, play_metadata_only=True,
+    )
+    return class_play_catalog([*references, *spells, *infusion_records, *mechanics], edition)
 
 
 @router.get("/library/{reference_id}")

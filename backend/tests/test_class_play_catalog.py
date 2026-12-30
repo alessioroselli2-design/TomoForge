@@ -47,3 +47,16 @@ def test_verified_supported_talents_and_invocations():
     catalog = class_play_catalog([feat, invocation, base("Sconosciuto", "feat", {})], "2014")
     assert [r["name"] for r in catalog["feats"]] == ["Robusto"]
     assert [r["key"] for r in catalog["invocations"]] == ["armor"]
+
+
+def test_audit_inventory_preserves_verified_unassociated_records_without_source_text():
+    feature = base("Esempio", "class_feature", {"classe_genitore": "Chierico", "livello": 3})
+    missing_source = {**base("Edizione ignota", "class_feature", {}), "source_refs": [], "parent_class": "Chierico"}
+    talent = base("Non ancora collegato", "feat", {})
+    catalog = class_play_catalog([feature, missing_source, talent], "2014")
+    assert len(catalog["featureInventory"]) == 2
+    assert catalog["featureInventory"][0]["level"] == 3
+    assert catalog["featureInventory"][1]["source"] is None
+    assert catalog["featInventory"][0]["name"] == "Non ancora collegato"
+    assert catalog["feats"] == []
+    assert all("full_text" not in row for row in catalog["featureInventory"])

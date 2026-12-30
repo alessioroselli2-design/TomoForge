@@ -1,4 +1,6 @@
 import {attunementCapacity,infusionAttunedCount,equippedInfusion,infusionBonus} from "./artificerInfusions";
+import {gameClassContexts} from "./classFeatures";
+import {hasAdvanceFeat} from "./abilityAdvance";
 import {equipmentState,isEquipmentCard} from "./characterEquipment";
 import {evolutionHistory,linkedEvolutionReferences} from "./cardEvolutions";
 
@@ -150,7 +152,11 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   }
   if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
   if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";
-  if(kind==="armor"){row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")];armorRows.push(row);}
+  if(kind==="armor"){
+   const category=norm(a.categoria_armatura||a.categoria||a.tipo);
+   row.armorCategory=/pesant|heavy/.test(category)?"heavy":/medi|medium/.test(category)?"medium":/legger|light/.test(category)?"light":null;
+   row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")];armorRows.push(row);
+  }
   if(kind==="shield"){row.shield=parseShield(a.classe_armatura);shieldRows.push(row);}
   if(kind==="weapon"){
    row.weaponAttributes=a;
@@ -161,9 +167,21 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   }
   result.rows.push(row);
  }
- const armor=armorRows[0];
- if(armor){const ac=formula(armor.formula,mod(scores.des));armor.ac=ac===null?null:ac+armor.armorBonus;result.ac=armor.ac;if(ac===null)result.notices.push(armor.name+": formula CA da verificare");}
+ const armor=armorRows[0],contexts=gameClassContexts(attrs),old=contexts.filter(c=>c.edition==="2014");
+ if(armor){let ac=formula(armor.formula,mod(scores.des));
+  if(ac!==null&&armor.armorCategory==="medium"&&scores.des>=16&&hasAdvanceFeat(attrs,"medium-armor-master")&&/max\s*\+?2\)/i.test(String(armor.formula)))ac+=1;
+  if(ac!==null&&armor.armorCategory==="heavy"&&old.some(c=>c.id==="cleric"&&c.level>=6&&c.sub==="dominio della forgia"))ac+=1;
+  armor.ac=ac===null?null:ac+armor.armorBonus;result.ac=armor.ac;if(ac===null)result.notices.push(armor.name+": formula CA da verificare");}
  const shield=shieldRows[0];
+ if(!armor&&!config.baseAcOverride&&scores.des!==null){
+  const first=old.find(c=>["barbarian","monk"].includes(c.id));
+  const other=first?.id==="barbarian"?scores.cos:scores.sag;
+  const natural=first&&other!==null&&(first.id==="barbarian"||!shield)?10+mod(scores.des)+mod(other):null;
+  const draconic=old.some(c=>c.id==="sorcerer"&&c.sub==="discendenza draconica")?13+mod(scores.des):null;
+  const bases=[natural,draconic].filter(v=>v!==null);
+  if(bases.length)result.ac=Math.max(...bases);
+ }
+ if(result.ac!==null&&hasAdvanceFeat(attrs,"dual-wielder")&&result.rows.filter(r=>r.kind==="weapon"&&["main","off"].includes(r.slot)&&ordinaryMelee.has(norm(r.name))&&!/due mani|two.handed/.test(weaponProperties(r.weaponAttributes||{}))).length===2)result.ac+=1;
  if(shield){if(shield.shield===null){result.ac=null;result.notices.push(shield.name+": bonus scudo da verificare");}else if(result.ac!==null)result.ac+=shield.shield;}
  if(result.ac!==null)result.ac+=result.rows.filter(r=>r.kind!=="shield"||r===shield).reduce((sum,r)=>sum+(r.extraAc||0),0);
  if(shieldRows.length>1)result.notices.push("Un solo scudo contribuisce alla CA.");

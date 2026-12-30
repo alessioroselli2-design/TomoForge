@@ -4,19 +4,20 @@ import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
 import {gameClassContexts,classIncapacitated,classState,sustainRage} from "@/lib/classFeatures";
 import {ownedWeapons,isWeaponMelee,isWeaponRanged} from "@/lib/classPlayCatalog";
-import {attackRemaining,attackLedger,recordClassAttack,attackCapacity} from "@/lib/combatActions";
+import {attackRemaining,attackLedger,recordClassAttack,attackCapacity,bonusAttackOptions} from "@/lib/combatActions";
 import {actionBlock,recordAttackAction,turnState} from "@/lib/turnActions";
 const field="w-full min-h-11 border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const outcomes={miss:"Mancato",hit:"Colpito",critical:"Critico"};
 export default function CombatAttackPanel({attributes,sourceRefs,catalog,disabled,onChange}){
  const contexts=gameClassContexts(attributes,sourceRefs),context=contexts.find(r=>["rogue","paladin","monk"].includes(r.id))??contexts[0],hasRogue=contexts.some(r=>r.id==="rogue"),hasPaladin=contexts.some(r=>r.id==="paladin");
- const crit=criticalThreshold(attributes,sourceRefs),champion=crit<20;
+ const crit=criticalThreshold(attributes,sourceRefs),champion=crit<20,warPriest=contexts.some(c=>c.id==="cleric"&&c.sub==="dominio della guerra"),samurai=contexts.some(c=>c.id==="fighter"&&c.sub==="samurai"&&c.level>=3);
+ const [attackType,setAttackType]=React.useState("action");
  const [natural,setNatural]=React.useState("");
  const [open,setOpen]=React.useState(false),[weaponId,setWeapon]=React.useState(""),[mode,setMode]=React.useState("melee"),[roll,setRoll]=React.useState("normal"),[outcome,setOutcome]=React.useState(""),[nearby,setNearby]=React.useState("no"),[target,setTarget]=React.useState("other");
  // Detailed facts are necessary only for conditional class privileges. For
  // other classes, Attack is one action (including any Extra Attacks at the
  // table); no invented hit, damage, weapon properties or eligibility.
- if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)&&!champion){
+ if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)&&!champion&&!warPriest&&!samurai){
   let turn,block="";try{turn=turnState(attributes);block=actionBlock(attributes,"action");}catch(err){block=err.message;}
   const unavailable=disabled||classIncapacitated(attributes)||Boolean(block);
   const attack=()=>{if(unavailable)return;try{onChange({...recordAttackAction(attributes),...(classState(attributes).active.rage?sustainRage(attributes):{})});}catch(err){toast.error(err.message);}};
@@ -25,27 +26,27 @@ export default function CombatAttackPanel({attributes,sourceRefs,catalog,disable
    {turn?.attackAction&&<p role="status" className="text-xs text-gold">Attacco registrato</p>}{attackCapacity(attributes,context,catalog)>1&&<p className="text-xs text-muted-foreground">{attackCapacity(attributes,context,catalog)} attacchi per azione Attacco</p>}
   </div>;
  }
- let remaining=0,attacks=[],error="";
- try{remaining=attackRemaining(attributes,context,catalog);attacks=attackLedger(attributes);}catch(e){error=e.message;}
+ let remaining=0,attacks=[],error="",bonusOptions=[];
+ try{remaining=attackRemaining(attributes,context,catalog);attacks=attackLedger(attributes);bonusOptions=bonusAttackOptions(attributes,context,catalog);}catch(e){error=e.message;}
  const weapons=ownedWeapons(attributes,catalog,context),chosen=weapons.find(w=>w.id===weaponId);
  const melee=weaponId==="unarmed"||isWeaponMelee(chosen),ranged=isWeaponRanged(chosen)||chosen?.thrown;
  const setChoice=id=>{setWeapon(id);const w=weapons.find(w=>w.id===id);setMode(id==="unarmed"||isWeaponMelee(w)?"melee":"ranged");};
- const use=()=>{try{onChange(recordClassAttack(attributes,context,catalog,{weaponId,mode,roll,outcome,naturalRoll:natural,nearbyEnemy:nearby==="yes",target}));setOpen(false);setOutcome("");setNatural("");}catch(e){toast.error(e.message);}};
+ const use=()=>{try{onChange(recordClassAttack(attributes,context,catalog,{weaponId,mode,roll,outcome,naturalRoll:natural,nearbyEnemy:nearby==="yes",target,channel:attackType==="action"?"action":"bonus",bonusFeature:attackType}));setOpen(false);setOutcome("");setNatural("");setAttackType("action");}catch(e){toast.error(e.message);}};
  return <div className="space-y-2 border-t border-gold-deep/35 pt-3" data-testid="combat-attack-panel">
   <h4 className="font-heading text-gold">Attacchi del turno</h4>
   {attacks.map((r,i)=><div className="flex items-center justify-between gap-2 text-sm border border-border p-2" key={i}><span>{r.weapon} · {r.mode==="melee"?"Mischia":"Distanza"}</span><strong className={r.outcome==="miss"?"text-muted-foreground":"text-gold"}>{outcomes[r.outcome]}{r.smite?" · Punizione":""}</strong></div>)}
   {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}
   {!catalog?<p className="text-sm text-muted-foreground">Attendi il caricamento delle armi verificate.</p>:<>
-   {!open?<Button type="button" data-testid="play-attack" className="w-full min-h-11 bg-gold text-obsidian" disabled={disabled||Boolean(error)||classIncapacitated(attributes)||!remaining} onClick={()=>setOpen(true)}>ATTACCA ({remaining})</Button>:<div className="space-y-3">
+   {!open?<><Button type="button" data-testid="play-attack" className="w-full min-h-11 bg-gold text-obsidian" disabled={disabled||Boolean(error)||classIncapacitated(attributes)||!remaining} onClick={()=>{setAttackType("action");setOpen(true);}}>ATTACCA ({remaining})</Button>{bonusOptions.map(opt=><Button key={opt.key} type="button" variant="outline" className="w-full" disabled={disabled||Boolean(error)||classIncapacitated(attributes)} onClick={()=>{setAttackType(opt.key);if(opt.key==="martial-arts")setChoice("unarmed");setOpen(true);}}>{opt.label.toUpperCase()} · ATTACCO BONUS</Button>)}</>:<div className="space-y-3">
     <label className="block text-sm text-gold">Arma<select className={field} value={weaponId} onChange={e=>setChoice(e.target.value)}><option value="">Scegli dall’equipaggiamento</option><option value="unarmed">Colpo senz’armi</option>{weapons.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
     {!weapons.length&&<p className="text-xs text-muted-foreground">Nessuna arma dell’equipaggiamento riconosciuta nel manuale.</p>}
     {chosen&&<p className="text-xs text-muted-foreground">{chosen.properties} · {chosen.source.title}{chosen.source.page?" p. "+chosen.source.page:""}</p>}
     {melee&&ranged&&<label className="block text-sm text-gold">Modalità<select className={field} value={mode} onChange={e=>setMode(e.target.value)}><option value="melee">Mischia</option><option value="ranged">Lancio</option></select></label>}
     {champion&&<label className="block text-sm text-gold">Risultato naturale del d20 (critico da {crit})<input className={field} type="number" min="1" max="20" value={natural} onChange={e=>setNatural(e.target.value)}/></label>}
     <label className="block text-sm text-gold">Esito del tiro<select className={field} value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Scegli esito</option><option value="hit">Colpito</option><option value="miss">Mancato</option><option value="critical">Critico</option></select></label>
-    {hasRogue&&<><label className="block text-sm text-gold">Tipo di tiro<select className={field} value={roll} onChange={e=>setRoll(e.target.value)}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label>{roll==="normal"&&<label className="block text-sm text-gold">Un altro nemico del bersaglio entro 1,5 m<select className={field} value={nearby} onChange={e=>setNearby(e.target.value)}><option value="no">Nessuno o incapacitato</option><option value="yes">Presente e in grado di agire</option></select></label>}</>}
+    {(hasRogue||samurai)&&<><label className="block text-sm text-gold">Tipo di tiro (fattori esterni)<select className={field} value={roll} onChange={e=>setRoll(e.target.value)}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label>{roll==="normal"&&<label className="block text-sm text-gold">Un altro nemico del bersaglio entro 1,5 m<select className={field} value={nearby} onChange={e=>setNearby(e.target.value)}><option value="no">Nessuno o incapacitato</option><option value="yes">Presente e in grado di agire</option></select></label>}</>}
     {hasPaladin&&<label className="block text-sm text-gold">Tipo di bersaglio<select className={field} value={target} onChange={e=>setTarget(e.target.value)}><option value="other">Altra creatura</option><option value="undead">Non morto</option><option value="fiend">Immondo</option></select></label>}
-    <Button type="button" className="w-full bg-gold text-obsidian" disabled={disabled||!weaponId||!outcome||!remaining||Boolean(error)||classIncapacitated(attributes)} onClick={use}>REGISTRA ESITO</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button>
+    <Button type="button" className="w-full bg-gold text-obsidian" disabled={disabled||!weaponId||!outcome||(attackType==="action"?!remaining:!bonusOptions.some(o=>o.key===attackType))||Boolean(error)||classIncapacitated(attributes)} onClick={use}>REGISTRA ESITO</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button>
    </div>}
   </>}
  </div>;

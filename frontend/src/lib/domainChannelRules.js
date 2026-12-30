@@ -1,4 +1,6 @@
+import {canonicalClassName} from "./classPlayCatalog";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
+import {skillAbilities} from "./checkRules";
 import {gameNumber,gameVitals,changeVitals} from "./characterPlay";
 import {actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -6,22 +8,30 @@ import {normalizeRuleName as norm} from "./transformationState";
 // progression become buttons. External target rolls and positioning remain
 // table facts, not guessed combat outcomes.
 const registry=[
+ {key:"knowledge",classId:"cleric",sub:["dominio della conoscenza"],aliases:["conoscenze secolari"],label:"Conoscenze Secolari",action:"action",mode:"knowledge",level:2},
+ {key:"trickery-cloak",classId:"cleric",sub:["dominio dell'inganno"],aliases:["manto di ombre"],label:"Manto di Ombre",action:"action",mode:"external",level:6},
+ {key:"trickery-double",classId:"cleric",sub:["dominio dell'inganno"],aliases:["invocare duplicato"],label:"Invocare Duplicato",action:"action",mode:"external",level:2},
+ {key:"nature",classId:"cleric",sub:["dominio della natura"],aliases:["charme su animali e vegetali"],label:"Charme su Animali e Vegetali",action:"action",mode:"external",level:2},
+ {key:"grave",classId:"cleric",sub:["dominio della tomba"],aliases:["verso la tomba"],label:"Verso la Tomba",action:"action",mode:"external",level:2},
+ {key:"ancients-wrath",classId:"paladin",sub:["giuramento degli antichi"],aliases:["collera della natura"],label:"Collera della Natura",action:"action",mode:"external",level:3},
+ {key:"ancients-turn",classId:"paladin",sub:["giuramento degli antichi"],aliases:["scacciare gli infedeli"],label:"Scacciare gli Infedeli",action:"action",mode:"external",level:3},
+ {key:"devotion-weapon",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione"],aliases:["arma consacrata"],label:"Arma Consacrata",action:"action",mode:"sacred-weapon",level:3},
  {key:"life",classId:"cleric",sub:["dominio della vita","vita","life domain"],aliases:["preservare vita","preservare la vita"],label:"Preservare Vita",action:"action",mode:"life"},
- {key:"light",classId:"cleric",sub:["dominio della luce","luce","light domain"],aliases:["splendore dell alba","splendore dell'alba","radiosita dell'alba","radiosita dell alba"],label:"Splendore dell’Alba",action:"action",mode:"light"},
+ {key:"light",classId:"cleric",sub:["dominio della luce","luce","light domain"],aliases:["fulgore dell alba","splendore dell alba","splendore dell'alba","radiosita dell'alba","radiosita dell alba"],label:"Splendore dell’Alba",action:"action",mode:"light"},
  {key:"tempest",classId:"cleric",sub:["dominio della tempesta","tempesta","tempest domain"],aliases:["collera distruttiva","ira distruttiva"],label:"Collera Distruttiva",mode:"max-damage"},
  {key:"war",classId:"cleric",sub:["dominio della guerra","guerra","war domain"],aliases:["colpo guidato","attacco guidato"],label:"Colpo Guidato",mode:"attack"},
  {key:"war-ally",classId:"cleric",sub:["dominio della guerra","guerra","war domain"],aliases:["benedizione del dio della guerra","benedizione del dio guerriero"],label:"Benedizione del Dio della Guerra",action:"reaction",mode:"attack"},
- {key:"devotion-turn",classId:"paladin",sub:["giuramento di devozione","devozione","oath of devotion"],aliases:["scacciare i sacrileghi","scacciare l'empieta","scacciare l empieta"],label:"Scacciare i Sacrileghi",action:"action",mode:"external"},
- {key:"vengeance-vow",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["voto di inimicizia","voto di inimicizia"],label:"Voto di Inimicizia",action:"bonus",mode:"external"},
+ {key:"devotion-turn",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione","devozione","oath of devotion"],aliases:["scacciare i sacrileghi","scacciare l'empieta","scacciare l empieta"],label:"Scacciare i Sacrileghi",action:"action",mode:"external"},
+ {key:"vengeance-vow",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["giuramento di inimicizia","voto di inimicizia"],label:"Voto di Inimicizia",action:"bonus",mode:"external"},
  {key:"vengeance-abjure",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["abiurare nemico","abiurare il nemico"],label:"Abiurare Nemico",action:"action",mode:"external"},
 ];
 const words=s=>norm(s).replace(/[’']/g," ");
 export function channelOptions(a,catalog,refs=[]){
  if(catalog?.edition!=="2014")return [];
  return gameClassContexts(a,refs).flatMap(c=>{
-  const sub=(catalog.subclasses||[]).find(r=>r.source?.edition==="2014"&&norm(r.parent)===norm(c.name)&&words(r.name)===words(c.sub));
+  const sub=(catalog.subclasses||[]).find(r=>r.source?.edition==="2014"&&canonicalClassName(r.parent)===canonicalClassName(c.name)&&words(r.name)===words(c.sub));
   if(!sub)return [];
-  return registry.filter(r=>r.classId===c.id&&r.sub.some(s=>words(s)===words(c.sub))&&sub.progression?.some(p=>p.level<=c.level&&r.aliases.some(s=>words(p.label).includes(words(s))))).map(r=>({...r,level:c.level}));
+  return registry.filter(r=>r.classId===c.id&&r.sub.some(s=>words(s)===words(c.sub))&&c.level>=(r.level??1)&&(sub.progression?.some(p=>p.level<=c.level&&r.aliases.some(s=>words(p.label).includes(words(s))))||(catalog.featureInventory||[]).some(p=>p.source?.edition==="2014"&&p.level<=c.level&&words(p.subclass)===words(c.sub)&&r.aliases.some(alias=>words(p.name).includes(words(alias)))))).map(r=>({...r,level:c.level}));
  });
 }
 export function channelBlock(a,r,refs=[]){
@@ -52,7 +62,11 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
   if(!count||![4,6,8,10,12,20].includes(sides)||!["Fulmine","Tuono"].includes(input.type))throw Error("Indica il danno da fulmine o tuono e i dadi effettivi.");
   message="Dadi massimizzati: "+count*sides+" danni "+input.type.toLowerCase()+" (modificatori separati).";
  }else if(r.mode==="attack")message="+10 al tiro per colpire registrato al tavolo.";
- else message=r.label+" attivato; registra il bersaglio e la risoluzione al tavolo.";
+ else if(r.mode==="sacred-weapon"){const cha=gameNumber(a.car,30);if(!cha)throw Error("Carisma non valido.");const effects=a.effetti_attivi??[];if(effects.some(e=>e.id==="tf:sacred-weapon"))throw Error("Arma Consacrata già attiva.");patch.effetti_attivi=[...effects,{id:"tf:sacred-weapon",kind:"spell",name:r.label,concentration:false,mode:"rounds",remaining_rounds:10,note:"Bonus ai tiri per colpire: "+Math.max(1,Math.floor((cha-10)/2)),duration_label:"1 minuto"}];message="Arma Consacrata attiva.";}else if(r.mode==="knowledge"){
+  const skill=String(input.skill??"").trim();if(!Object.hasOwn(skillAbilities,skill))throw Error("Scegli una competenza.");
+  const effects=a.effetti_attivi??[];if(effects.some(e=>e.id==="tf:knowledge-skill"))throw Error("Conoscenze Secolari già attivo.");
+  patch.effetti_attivi=[...effects,{id:"tf:knowledge-skill",kind:"spell",name:r.label,concentration:false,mode:"rounds",remaining_rounds:100,note:skill,duration_label:"10 minuti"}];message="Competenza temporanea: "+skill+".";
+ }else message=r.label+" attivato; registra il bersaglio e la risoluzione al tavolo.";
  Object.assign(patch,adjustClassPool(a,f,1));
  return {patch,message};
 }
