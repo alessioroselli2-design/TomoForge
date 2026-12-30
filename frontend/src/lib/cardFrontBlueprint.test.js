@@ -345,3 +345,9 @@ test("a class with one populated field keeps the three printed labels aligned",(
  const front=buildFrontBlueprint({type:"character",name:"Ladro Guerriero",attributes:{classe:"Ladro",sottoclasse:"Furfante",livello:5,livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:2,sottoclasse:""}]}});
  expect(front.subtitle).toBe("Ladro 3 • Guerriero 2");
  });
+
+ test("multiclass front keeps all chosen subclass names in the existing subclass cell",()=>{
+ const front=buildFrontBlueprint({type:"character",name:"Collaudo",attributes:{razza:"Umano",classe:"Rogue",sottoclasse:"Furfante",livello:6,regolamento:"2014",livelli_classi:[{classe:"Rogue",livello:3,sottoclasse:"Furfante"},{classe:"Fighter",livello:3,sottoclasse:"Campione"}],des:14}});
+ expect(front.subtitle).toBe("Ladro 3 • Guerriero 3");
+ expect(front.details).toContainEqual({label:"Sottoclassi",value:"Furfante • Campione",key:"sottoclasse"});
+ });

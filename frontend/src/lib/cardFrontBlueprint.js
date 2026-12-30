@@ -1,3 +1,4 @@
+import {multiclassContexts} from "./classFeatures";
 import {narrativeOnly} from "./cardNarrative";
 import { classNarrativeReplacement } from "./classCardNarrative";
 import {characterCardDescription} from "./characterCardDescription";
@@ -138,8 +139,13 @@ export const buildFrontBlueprint = (card = {}) => {
   const abilities = (type === "monster" || type === "character")
     ? ABILITY_KEYS.filter((key) => scalar(attrs[key])).map((key) => ({ label: key.toUpperCase(), value: formattedAbility(attrs[key]) }))
     : [];
+  const multiclass = type === "character" ? multiclassContexts(attrs, card.source_refs) : [];
+  const multiclassSubclasses = multiclass.length ? multiclass.flatMap((c,index) =>
+    c.sub ? [String(attrs.livelli_classi[index].sottoclasse).trim()] : []) : [];
   const details = (DETAIL_KEYS[type] || DETAIL_KEYS.custom)
-    .map((key) => ({ label: attrLabel(key), value: shortText(readable(attrs[key]), 85), key }))
+    .map((key) => key === "sottoclasse" && multiclassSubclasses.length
+      ? {label:multiclassSubclasses.length>1?"Sottoclassi":attrLabel(key),value:shortText(multiclassSubclasses.join(" • "),85),key}
+      : ({ label: attrLabel(key), value: shortText(readable(attrs[key]), 85), key }))
     .filter((entry) => entry.value)
     .slice(0, type === "monster" ? 3 : (abilities.length ? 2 : 3));
   const heading = typeLabel(type, card.custom_type).toUpperCase();
@@ -167,8 +173,7 @@ export const buildFrontBlueprint = (card = {}) => {
     ];
     if (isSubclass) return [parent, "Sottoclasse"];
     if (type === "character") {
-      const split=attrs.livelli_classi;
-      if(Array.isArray(split)&&split.length>=2&&split.length<=13&&split.every(r=>typeof r?.classe==="string"&&Number.isInteger(Number(r.livello))&&Number(r.livello)>0)&&split.reduce((n,r)=>n+Number(r.livello),0)===Number(attrs.livello))return split.map(r=>r.classe+" "+r.livello);
+      if(multiclass.length)return multiclass.map(r=>r.name+" "+r.level);
       return [pick(attrs, ["classe", "class"]),pick(attrs, ["sottoclasse", "subclass"])];
     }
     if (type === "race") return ["Razza"];

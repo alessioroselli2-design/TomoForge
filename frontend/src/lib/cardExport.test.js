@@ -340,6 +340,7 @@ describe("card export renderers", () => {
     for (const front of [png, single.front, sheet, a4.front]) {
       expect(written(front)).toContain("Ladro 3 • Guerriero 3");
       expect(written(front)).toContain("LIV. 6");
+      expect(written(front)).toContain("Furfante • Campione");
     }
     const pages = await addCharacterSheetPdfPages(pdf, card);
     expect(pages).toHaveLength(1);

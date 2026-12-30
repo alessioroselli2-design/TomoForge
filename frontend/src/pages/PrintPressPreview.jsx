@@ -3,7 +3,7 @@ import jsPDF from "jspdf";
 import { CardFront } from "@/components/TradingCard";
 import { getCornerPreviewRadius } from "@/lib/pressGeometry";
 import { PRESS_SPEC, addPressCardPages } from "@/lib/pressExport";
-import { addSingleCardA4PdfPages, createCardPng, createCardBackPng } from "@/lib/cardExport";
+import { addCharacterSheetPdfPages, addSingleCardA4PdfPages, createCardPng, createCardBackPng } from "@/lib/cardExport";
 import { getMetalProofLayers } from "@/lib/frameColorProof";
 
 const SAMPLES=[
@@ -26,6 +26,7 @@ const SAMPLES=[
  {type:"armor",name:"Cotta di Maglia",attributes:{categoria_armatura:"pesante",classe_armatura:"16"}},
  {type:"character",name:"Personaggio · Luce",back:{variant:"luminous"},attributes:{classe:"Druido",livello:"5"}},
  {type:"character",name:"Personaggio · Argento",back:{variant:"silver"},attributes:{classe:"Druido",livello:"5"}},
+ {type:"character",name:"Collaudo Multiclasse",back:{variant:"luminous"},attributes:{classe:"Ladro",sottoclasse:"Furfante",livello:6,regolamento:"2014",razza:"Umano",for:12,des:16,cos:14,int:12,sag:10,car:10,classe_armatura:15,punti_ferita:42,pf_attuali:36,bonus_competenza:3,dadi_vita:"3d8 + 3d10",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]}},
 ];
 function FaceZoom({face,onClose}) {
  const modal=React.useRef(null);
@@ -110,6 +111,17 @@ export default function PrintPressPreview(){
   }catch(error){setFeedback("Errore di esportazione: "+(error?.message||"riprova"));}
   finally{setBusy(false);}
  }
+ async function downloadSheet(){
+  if(busy||card.type!=="character")return;
+  setBusy(true);setFeedback("Preparazione della scheda personaggio…");
+  try{
+   const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
+   await addCharacterSheetPdfPages(pdf,card);
+   pdf.save("tomeforge-prova-scheda-personaggio.pdf");
+   setFeedback("Scheda personaggio PDF generata. Nessun dato salvato.");
+  }catch(error){setFeedback("Errore di esportazione: "+(error?.message||"riprova"));}
+  finally{setBusy(false);}
+ }
  async function downloadPng(back){
   if(!ref.current||busy)return;
   setBusy(true);setFeedback("Preparazione PNG…");
@@ -172,6 +184,7 @@ export default function PrintPressPreview(){
    <div className="flex flex-wrap justify-center gap-3 mt-6">
     <button disabled={busy||!proof} onClick={()=>download(true)} className="border border-gold bg-gold text-obsidian px-4 py-3 text-sm">SCARICA PDF TIPOGRAFIA</button>
     <button disabled={busy||!proof} onClick={()=>download(false)} className="border border-gold px-4 py-3 text-sm">SCARICA PDF A4 FRONTE/RETRO</button>
+    {card.type==="character"&&<button disabled={busy||!proof} onClick={downloadSheet} className="border border-gold px-4 py-3 text-sm">SCARICA SCHEDA PERSONAGGIO A4</button>}
     <button disabled={busy||!proof} onClick={()=>downloadPng(false)} className="border border-gold px-4 py-3 text-sm">PNG FRONTE</button>
     <button disabled={busy||!proof} onClick={()=>downloadPng(true)} className="border border-gold px-4 py-3 text-sm">PNG RETRO</button>
    </div>
