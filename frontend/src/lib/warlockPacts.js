@@ -77,7 +77,7 @@ export function setTalismanWearer(a,wearer,refs=[]){
  if(!talismanWearer(a,refs)||!["self","other","away"].includes(wearer))throw Error("Talismano non disponibile.");
  const s=classState(a);return {privilegi_classe_gioco:{...s,items:{...s.items,"warlock-talisman-wearer":[wearer]}}};
 }
-export function useExternalTalisman(a,{total,dc,die}={},refs=[]){
+export function resolveExternalTalisman(a,{total,dc,die}={},refs=[]){
  const f=classFeatures(a,refs).find(r=>r.id==="talisman"),n=Number(total),target=Number(dc),d=Number(die);
  if(talismanWearer(a,refs)!=="other"||!f||featurePool(a,f).available<1)throw Error("Talismano non disponibile per un altro portatore.");
  if(total==null||dc==null||die==null||total===""||dc===""||die===""||!Number.isInteger(n)||!Number.isInteger(target)||target<1||target>99||n>=target||!Number.isInteger(d)||d<1||d>4)throw Error("Registra una prova fallita e il d4 reale.");

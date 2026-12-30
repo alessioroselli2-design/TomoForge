@@ -1,4 +1,4 @@
-import {warlockPact,chooseWarlockPact,tomeCantrips,learnTomeCantrip,tomeRitualPlan,learnTomeRitual,pactRitualAvailable,talismanWearer,setTalismanWearer,useExternalTalisman} from "./warlockPacts";
+import {warlockPact,chooseWarlockPact,tomeCantrips,learnTomeCantrip,tomeRitualPlan,learnTomeRitual,pactRitualAvailable,talismanWearer,setTalismanWearer,resolveExternalTalisman} from "./warlockPacts";
 import {knownInvocations,learnInvocation} from "./warlockInvocations";
 import {classSlots,spellClassCandidates,multiclassComposition,classFeatures,featurePool} from "./classFeatures";
 import {knownSpell,activateSpell,ritualCastPlan} from "./characterLivingCards";
@@ -72,8 +72,8 @@ test("The talisman uses a total-level proficiency reserve shared between its wea
  expect(()=>resolveCheck(c,{...event,kind:"save"})).toThrow();
  c={...c,...setTalismanWearer(c,"other")};
  expect(()=>resolveCheck(c,event)).toThrow();
- expect(()=>useExternalTalisman(c,{total:10,dc:10,die:2})).toThrow();
- const result=useExternalTalisman(c,{total:8,dc:10,die:2});
+ expect(()=>resolveExternalTalisman(c,{total:10,dc:10,die:2})).toThrow();
+ const result=resolveExternalTalisman(c,{total:8,dc:10,die:2});
  expect(result).toMatchObject({total:10,success:true});
  c={...c,...result.patch};expect(pool(c)).toBe(2);
  expect(pool({...c,...restGame(c,"breve")})).toBe(2);
