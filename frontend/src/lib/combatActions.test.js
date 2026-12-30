@@ -242,8 +242,9 @@ test("An attuned Repeating Shot infusion removes the need for a free ammunition 
  let a={...combatant(["Esperto di Balestre"],"Balestra a Mano","Stocco"),...multiclassComposition([{classe:"Guerriero",livello:5},{classe:"Artefice",livello:2}])};
  const infusion={key:"colpo ripetuto",name:"Colpo Ripetuto",target:"main",item:"Balestra a Mano",attune:true,attuned:true};
  a={...a,infusioni_artefice:{version:1,known:[infusion.key],active:[infusion],replacedAt:0}};
- const attacked=recordFeat(a,"Stocco");
- expect(bonusAttackOptions(attacked,classContext(attacked),featCatalog).some(f=>f.key==="crossbow-expert")).toBe(true);
+ const ctx=gameClassContexts(a)[0];
+ const attacked=merge(a,recordClassAttack(a,ctx,featCatalog,{weaponId:"Stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false}));
+ expect(bonusAttackOptions(attacked,ctx,featCatalog).some(f=>f.key==="crossbow-expert")).toBe(true);
  const unattuned={...attacked,infusioni_artefice:{...a.infusioni_artefice,active:[{...infusion,attuned:false}]}};
- expect(bonusAttackOptions(unattuned,classContext(unattuned),featCatalog).some(f=>f.key==="crossbow-expert")).toBe(false);
+ expect(bonusAttackOptions(unattuned,ctx,featCatalog).some(f=>f.key==="crossbow-expert")).toBe(false);
 });
