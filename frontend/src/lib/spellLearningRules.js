@@ -1,3 +1,4 @@
+import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 // Class-specific 2014 preparation/knowledge capacity. The player chooses
 // a class only when a spell is available to more than one of their classes.
 // Counts exclude verified automatic subclass grants and Mystic Arcanum.
@@ -85,7 +86,7 @@ export function spellLearningChoices(a,card,level,options={}){
   let reason=capacity.limit===null?"Completa il punteggio della caratteristica da incantatore.":used>=capacity.limit?"Limite degli incantesimi della classe raggiunto.":"";
   if(!reason&&!options.resolvingLegacy&&ambiguous&&used+ambiguous>=capacity.limit)reason="Associa gli incantesimi già conosciuti alle rispettive classi prima di aggiungerne altri.";
   if(!reason&&restricted){
-   const school=spellSchool(card);
+   const school=spellSchool(verifiedSpellMechanics(card,options.catalog));
    if(!school)reason="Scuola dell’incantesimo non verificata.";
    else if(!schools[c.id].some(s=>school.includes(s))&&offSchool>=unrestrictedLimit(c))reason="Scelte fuori dalle scuole della sottoclasse esaurite.";
   }

@@ -1,0 +1,25 @@
+// Prefer the reviewed catalogue to editable collection-card mechanics.
+// Keep the original card identity; never mix a reviewed spell's rules with
+// the mutable aliases on the personal card.
+import {normalizeRuleName as norm} from "./transformationState";
+const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
+const levelOf=c=>{
+ const raw=String(c?.attributes?.livello??c?.attributes?.level??c?.attributes?.livello_incantesimo??"").toLowerCase().trim();
+ if(raw==="trucchetto")return 0;
+ const m=raw.match(/^([0-9])(?:\s*°)?(?:\s*livello)?$/);
+ return m?Number(m[1]):null;
+};
+const complete=c=>typeof c?.attributes?.tempo_lancio==="string"&&c.attributes.tempo_lancio.trim()&&typeof c.attributes.durata==="string"&&c.attributes.durata.trim();
+export function verifiedSpellMechanics(card,catalog){
+ if(!card||catalog?.edition!=="2014")return card;
+ const level=levelOf(card);
+ if(level===null)return card;
+ const candidates=[...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].filter(r=>key(r.name)===key(card.name)&&levelOf(r)===level&&complete(r));
+ if(!candidates.length)return card;
+ // Both projections are drawn from the same reviewed source. If that
+ // invariant fails, do not silently substitute conflicting mechanics.
+ const reference=candidates[0];
+ const fields=["tempo_lancio","durata","concentrazione","scuola","gittata","danno","tiro_salvezza","bersagli_massimi","bersagli_solo_creature","bersagli_aumento_slot"];
+ if(candidates.some(r=>fields.some(k=>norm(String(r.attributes[k]??""))!==norm(String(reference.attributes[k]??"")))))return {...card,attributes:{livello:level},description:undefined};
+ return {...card,attributes:{...reference.attributes},description:undefined};
+}

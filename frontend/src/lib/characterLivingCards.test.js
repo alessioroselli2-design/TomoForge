@@ -248,3 +248,22 @@ test("a multiclass character can acquire the same spell independently without ov
  expect(additionalSpellClassChoices(ambiguous,card,{catalog})).toEqual([]);
  expect(()=>prepareSpell(ambiguous,card,{catalog,learningClass:"druid"})).toThrow(/associato/);
 });
+
+test("reviewed spell timing and concentration override an editable personal card",()=>{
+ const owned=spell("Parola Guaritrice",1,{tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì"});
+ const ref={...owned,id:"reference:healing-word",referenceOnly:true,attributes:{...owned.attributes,tempo_lancio:"1 azione bonus",durata:"Istantanea",concentrazione:"No"}};
+ const catalog={edition:"2014",baseSpells:[ref],baseSpellAccess:[{name:ref.name,spellLevel:1,classes:["cleric"],coreIndexed:true}]};
+ const a={classe:"Chierico",livello:1,sag:16,regolamento:"2014",pf_attuali:18,incantesimi:[owned.name],slot_incantesimi:[{livello:1,totale:2,usati:0}]};
+ const patch=activateSpell(a,owned,{catalog,id:"healing",slot:"0"});
+ expect(patch.turno_gioco.bonus).toBe(true);
+ expect(patch.turno_gioco.action).toBe(false);
+ expect(patch.slot_incantesimi[0].usati).toBe(1);
+ expect(patch.effetti_attivi).toBeUndefined();
+});
+test("third-caster learning cannot substitute a personal card school for the reviewed school",()=>{
+ const choice=spell("Charme su Persone",1,{scuola:"Invocazione"});
+ const verified={...choice,id:"reference:charm",attributes:{...choice.attributes,scuola:"Ammaliamento"}};
+ const catalog={edition:"2014",baseSpells:[spell("Sonno",1,{scuola:"Ammaliamento"}),verified],baseSpellAccess:[{name:"Sonno",spellLevel:1,classes:["wizard"],coreIndexed:true},{name:choice.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ const a={classe:"Guerriero",sottoclasse:"Cavaliere Mistico",livello:3,regolamento:"2014",int:16,incantesimi:["Sonno"]};
+ expect(()=>prepareSpell(a,choice,{catalog})).toThrow(/fuori dalle scuole/);
+});

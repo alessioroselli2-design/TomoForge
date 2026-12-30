@@ -1,3 +1,4 @@
+import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
@@ -248,7 +249,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
  if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
  if(ritual&&(options.arcanum||options.specialCast||options.invocation))return "I rituali non combinano utilizzi speciali.";
- const mechanics=ritual?.reference??card;
+ const mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);
  let rules=spellDefaults(mechanics),time=spellCastingTime(mechanics);
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
  const invocation=options.invocation===true?invocationSpell(attrs,card,options.sourceRefs):null;
@@ -318,7 +319,7 @@ export function resolveStarryChalice(attrs,card,slotLevel,input){
  return {amount,patch:input.chaliceTarget==="self"&&amount?changeVitals(attrs,"heal",amount):{}};
 }
 export function activateSpell(attrs,card,options={}){
- const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null,mechanics=ritual?.reference??card;
+ const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null,mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);
  let rules=spellDefaults(mechanics);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
  if(options.ritual===true&&!ritual)throw Error("Rituale non disponibile per questa classe o incantesimo.");

@@ -1,3 +1,4 @@
+import {verifiedSpellMechanics} from "@/lib/verifiedSpellMechanics";
 import {wizardBookEntries,wizardBookPlan,addWizardBookSpell,unprepareChoices,unprepareSpell,preparationWindow} from "@/lib/spellbookRules";
 import {spellLearningChoices} from "@/lib/spellLearningRules";
 import {invocationSpell,invocationEffect} from "@/lib/warlockInvocations";
@@ -71,11 +72,12 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
  const stars=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo delle stelle"&&c.level>=2);
  const land=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo della terra"&&c.level>=3);
  const terrains=Array.from(new Set((catalog?.spellAccess||[]).filter(r=>r.terrain&&r.source?.edition==="2014").map(r=>r.terrain))).sort((a,b)=>a.localeCompare(b,"it"));
- const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(selected),prepared=selected&&knownSpell(attributes,selected,{catalog,sourceRefs});
+ const mechanics=verifiedSpellMechanics(selected,catalog);
+ const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(mechanics),prepared=selected&&knownSpell(attributes,selected,{catalog,sourceRefs});
  const counters=gameSlots(attributes),summary=gameSlotSummary(attributes);
  const slotChoices=Array.from(slots.reduce((map,row)=>{const key=row.level+":"+(row.pact?"pact":"ordinary");const entry=map.get(key);if(entry)entry.available+=row.total-row.used;else map.set(key,{...row,available:row.total-row.used});return map;},new Map()).values());
  const blocked=disabled||Boolean(error);
- const time=spellCastingTime(selected);
+ const time=spellCastingTime(mechanics);
  const ritualPlan=selected?ritualCastPlan(attributes,selected,{catalog,sourceRefs}):null;
  const ritualClass=ritualPlan?.casters.some(c=>c.id===form.ritualClass)?form.ritualClass:ritualPlan?.casters.length===1?ritualPlan.casters[0].id:"";
  const longRounds=time.kind==="long"&&gameRuleset(attributes,sourceRefs)==="2014"?castingTimeRounds(time):null;
@@ -84,7 +86,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
  const chalicePlan=selected?starryChalicePlan(attributes,selected,healPlan?.level??level,{sourceRefs}):null;
  let chalicePreview=null;try{if(chalicePlan&&form.healTarget)chalicePreview=resolveStarryChalice(attributes,selected,healPlan.level,{...form,sourceRefs});}catch{}
  const arcanum=arcanumFeature(attributes,level,sourceRefs),invocation=invocationSpell(attributes,selected,sourceRefs),invNote=invocationEffect(attributes,selected,sourceRefs);
- let learned=[],metaPreview=null,metaError="";try{learned=knownMetamagic(attributes,sourceRefs);if(selected&&(form.metamagic||form.empowered))metaPreview=metamagicSpellModifier(attributes,selected,time,rules,level,{...form,sourceRefs,slotLevel:slots.find(r=>String(r.index)===form.slot)?.level??slots[0]?.level??level});}catch(e){metaError=e.message;}
+ let learned=[],metaPreview=null,metaError="";try{learned=knownMetamagic(attributes,sourceRefs);if(selected&&(form.metamagic||form.empowered))metaPreview=metamagicSpellModifier(attributes,mechanics,time,rules,level,{...form,sourceRefs,slotLevel:slots.find(r=>String(r.index)===form.slot)?.level??slots[0]?.level??level});}catch(e){metaError=e.message;}
  let freeGrant=null;try{freeGrant=selected?grantedFreeSpell(attributes,selected,{catalog,sourceRefs}):null;}catch{}
  const legacyFree=!gameClassContexts(attributes,sourceRefs).some(c=>c.edition==="2014");
  const bookPlan=selected?wizardBookPlan(attributes,selected,{catalog,sourceRefs}):null;
