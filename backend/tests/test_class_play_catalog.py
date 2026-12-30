@@ -285,3 +285,17 @@ def test_legacy_verified_manual_pages_can_be_linked_without_reclassifying_unveri
     assert all(r["source"] is None for r in c["featureInventory"][1:])
     assert c["featInventory"][0]["source"] is None
     assert class_play_catalog([good], "2024")["featureInventory"][0]["source"] is None
+
+
+def test_explicit_legacy_spanish_feat_support_is_not_a_second_playable_talent():
+    canonical = base("Osservatore", "feat", {})
+    canonical["id"] = "canonical"
+    marker = {"excluded_from_cards_and_pending_only": True, "canonical_double_verified": True, "canonical_Italian_feat_record_id": "canonical"}
+    support = base("OSSERVATORE", "feat", {"tomoForge_20261028_legacy_spanish_feat_support": marker})
+    support["id"] = "support"
+    catalog = class_play_catalog([support, canonical], "2014")
+    assert [r["id"] for r in catalog["featInventory"]] == ["canonical"]
+    assert [r["id"] for r in catalog["feats"]] == ["canonical"]
+    assert [r["id"] for r in class_play_catalog([support], "2014")["featInventory"]] == ["support"]
+    wrong = {**canonical, "name": "Altro talento"}
+    assert len(class_play_catalog([support, wrong], "2014")["featInventory"]) == 2

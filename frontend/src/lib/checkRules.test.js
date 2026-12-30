@@ -156,3 +156,16 @@ test("passive perception and investigation are calculated from multiclass skills
  expect(trained.risorse_gioco).toBeUndefined();
  expect(passiveSkillCheck({...trained,regolamento:"2024"},"Percezione")).toBeNull();
 });
+
+
+test("Dungeon Delver applies advantage to secret-door checks and trap saves, not unrelated rolls",()=>{
+ const a={...base,classe:"Ladro",livello:5,talenti:["Esperto di Dungeon"]};
+ expect(checkRollMode(a,{kind:"skill",skill:"Percezione",secretDoor:true}).mode).toBe("advantage");
+ expect(checkRollMode(a,{kind:"skill",skill:"Indagare",secretDoor:true}).mode).toBe("advantage");
+ expect(checkRollMode(a,{kind:"skill",skill:"Arcano",secretDoor:true}).mode).toBe("normal");
+ expect(checkRollMode(a,{kind:"skill",skill:"Percezione"}).mode).toBe("normal");
+ expect(resolveCheck(a,{kind:"save",ability:"des",roll:3,second:15,trap:true}).selected).toBe(15);
+ expect(checkRollMode(a,{kind:"save",ability:"des",trap:true,externalMode:"disadvantage"}).mode).toBe("normal");
+ expect(passiveSkillCheck(a,"Percezione",{secretDoor:true}).total).toBe(21);
+ expect(checkRollMode({...a,talenti:[]},{kind:"save",ability:"des",trap:true}).mode).toBe("normal");
+});

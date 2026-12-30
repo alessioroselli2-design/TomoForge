@@ -276,6 +276,18 @@ describe("CharacterSheet printable layout", () => {
     expect(api.put).not.toHaveBeenCalled();
   });
 
+  it("adds Dungeon Delver advantage from the actual secret-door context only",async()=>{
+    const character={...typicalCharacter,attributes:{...typicalCharacter.attributes,classe:"Ladro",livello:5,sag:"16",regolamento:"2014",talenti:["Esperto di Dungeon"],competenze:["Percezione"]}};
+    await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});
+    expect(container.querySelector('[data-testid="passive-check"]').textContent).toContain("16");
+    const fact=container.querySelector('[aria-label="Circostanza Esperto di Dungeon"]');
+    expect(fact).not.toBeNull();
+    await act(async()=>{fact.value="secret";fact.dispatchEvent(new Event("change",{bubbles:true}));});
+    expect(container.querySelector('[data-testid="passive-check"]').textContent).toContain("21");
+    expect(container.textContent).toContain("Vantaggio · Esperto di Dungeon");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it("prevents a second advancement after a timeout; fixed HP requires a deliberate choice",async()=>{
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,dadi_vita:"d6",sottoclasse:"Scuola di Invocazione"}};
     await renderSheet(character,{[`/cards/${character.id}/level-up-preview`]:{version:4,current:{},next:{},hit_die:"d6"}});

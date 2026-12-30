@@ -255,13 +255,32 @@ def _spell_access(row, source):
     return tiers
 
 
+def _historical_feat_support(record, canonical_feats):
+    marker = (record.get("attributes") or {}).get("tomoForge_20261028_legacy_spanish_feat_support")
+    if record.get("reference_type") != "feat" or not isinstance(marker, dict):
+        return False
+    if marker.get("excluded_from_cards_and_pending_only") is not True or marker.get("canonical_double_verified") is not True:
+        return False
+    canonical = canonical_feats.get(marker.get("canonical_Italian_feat_record_id"))
+    if not canonical or canonical.get("id") == record.get("id"):
+        return False
+    return normalize_reference_name(canonical.get("name", "")) == normalize_reference_name(record.get("name", ""))
+
+
 def class_play_catalog(records, edition):
     classes, subclasses, weapons, spells, infusions, replicas, gear, feats, invocations = [], [], [], [], [], [], [], [], []
     feature_inventory, feat_inventory = [], []
     tool_catalog = {}
     spell_access = {}
     seen = set()
+    records = list(records)
+    canonical_feats = {r["id"]: r for r in records if r.get("reference_type") == "feat" and isinstance(r.get("id"), str) and r.get("review_status") == "verified" and reference_is_trusted(r)}
     for row in records:
+        # Explicit historical Spanish supporting copies must not appear as
+        # separate playable talents or missing rules when the canonical record
+        # is present. If the canonical row is missing, keep the inventory visible.
+        if _historical_feat_support(row, canonical_feats):
+            continue
         name, rid, kind = row.get("name"), row.get("id"), row.get("reference_type")
         if not isinstance(name, str) or not name or not isinstance(rid, str) or len(name) > 160:
             continue
