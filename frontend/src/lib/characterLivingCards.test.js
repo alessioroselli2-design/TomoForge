@@ -1,4 +1,4 @@
-import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, activeEffects, spellDefaults, spellCastingTime, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
+import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, activeEffects, spellDefaults, spellCastingTime, ritualCastPlan, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
 const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",...attributes}});
 const attrs={punti_ferita:20,pf_attuali:18,incantesimi:["Benedizione","Luce","Scudo"],slot_incantesimi:[{livello:1,totale:2,usati:1,recupero:"lungo",extra:true},{livello:2,totale:1,usati:0,recupero:"breve"},{livello:3,totale:1,usati:1},{totale:3},{livello:4,totale:3,usati:"?"}]};
 const options={id:"one",slot:"0",concentration:true,mode:"rounds",rounds:"3",note:"alleati"};
@@ -203,4 +203,34 @@ test("legacy overlapping multiclass spells can be attributed without guessing",(
  const next={...a,...assignKnownSpellClass(a,card,"druid",{catalog})};
  expect(next.incantesimi).toEqual([{nome:"Cura Ferite",classe_incantatrice:"druid",livello_incantesimo:1}]);
  expect(legacySpellClassChoices(next,card,{catalog})).toEqual([]);
+});
+
+
+test("2014 rituals require reviewed metadata and an eligible source class, and don't spend slots",()=>{
+ const ritual=spell("Individuazione del Magico",1,{rituale:true,durata:"10 minuti",concentrazione:"Sì"});
+ const catalog={edition:"2014",baseSpells:[ritual],baseSpellAccess:[{name:ritual.name,spellLevel:1,classes:["wizard","cleric","sorcerer"],coreIndexed:true}]};
+ const a={classe:"Chierico",livello:3,sag:16,regolamento:"2014",incantesimi:[ritual.name],slot_incantesimi:[{livello:1,totale:4,usati:4}]};
+ expect(ritualCastPlan(a,ritual,{catalog}).rounds).toBe(101);
+ expect(()=>activateSpell(a,ritual,{catalog,ritual:true,id:"ritual"})).toThrow(/prolungato/);
+ const patch=activateSpell(a,ritual,{catalog,ritual:true,completedLongCast:true,id:"ritual"});
+ expect(patch.slot_incantesimi).toBeUndefined();
+ expect(patch.effetti_attivi[0]).toMatchObject({name:ritual.name,remaining_rounds:100,concentration:true});
+ expect(patch.turno_gioco.round).toBe(102);
+ expect(ritualCastPlan({...a,classe:"Stregone"},ritual,{catalog})).toBeNull();
+ expect(ritualCastPlan(a,ritual,{catalog:{...catalog,baseSpells:[{...ritual,attributes:{...ritual.attributes,rituale:false}}]}})).toBeNull();
+ const wizard={...a,classe:"Mago",int:16,incantesimi:[{nome:ritual.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:false,origine_libro:"livello"}]};
+ expect(knownSpell(wizard,ritual,{catalog})).toBe(false);
+ expect(ritualCastPlan(wizard,ritual,{catalog}).casters[0].id).toBe("wizard");
+ expect(activateSpell(wizard,ritual,{catalog,ritual:true,completedLongCast:true,id:"wizard-ritual"}).effetti_attivi[0].name).toBe(ritual.name);
+});
+test("completed long casting consumes one slot, elapses timed effects and clears earlier concentration",()=>{
+ const card=spell("Scudo",1,{tempo_lancio:"1 minuto",durata:"Istantanea",concentrazione:"No"});
+ const initial=activateSpell(attrs,spell(),options);
+ const condition=addCondition({...attrs,...initial},{id:"short",name:"Prono",mode:"rounds",rounds:2,note:""});
+ const a={...attrs,...initial,...condition,prove_concentrazione:[{effect:"one",dc:10}]};
+ const patch=activateSpell(a,card,{completedLongCast:true,id:"done",slot:"1"});
+ expect(patch.slot_incantesimi[1].usati).toBe(1);
+ expect(patch.effetti_attivi).toEqual([]);
+ expect(patch.prove_concentrazione).toEqual([]);
+ expect(patch.turno_gioco.round).toBe(11);
 });

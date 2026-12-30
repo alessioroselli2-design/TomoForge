@@ -247,7 +247,7 @@ def class_play_catalog(records, edition):
                 for ref in row.get("source_refs") or [] if isinstance(ref, dict)
             ):
                 continue
-            fields = {k: attrs.get(k) for k in ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza", "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot")}
+            fields = {k: attrs.get(k) for k in ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza", "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "rituale")}
             if fields["livello"] is None or not fields["durata"] or not fields["tempo_lancio"]:
                 continue
             spells.append({"id": "demo:" + rid, "type": "spell", "name": name, "attributes": fields, "source": source})
@@ -304,9 +304,10 @@ def subclass_spell_cards(records, access, edition):
         return []
     allowed = {(normalize_reference_name(r["name"]), r["spellLevel"]) for r in access}
     fields = ("livello", "durata", "tempo_lancio", "concentrazione", "scuola", "gittata", "danno", "tiro_salvezza",
-              "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "classi")
+              "bersagli_massimi", "bersagli_solo_creature", "bersagli_aumento_slot", "classi", "rituale")
     selected = {}
     conflicts = set()
+    ritual_conflicts = set()
     for row in records:
         source = _source(row, edition)
         if not source or row.get("reference_type") != "spell" or not isinstance(row.get("id"), str):
@@ -322,6 +323,8 @@ def subclass_spell_cards(records, access, edition):
             continue
         data = {k: attrs.get(k) for k in fields}
         data["livello"] = level
+        ritual = attrs.get("rituale")
+        data["rituale"] = True if ritual is True or isinstance(ritual, str) and normalize_reference_name(ritual) in ("si", "true", "yes") else False if ritual is False or isinstance(ritual, str) and normalize_reference_name(ritual) in ("no", "false") else None
         # The canonical source outranks derived or crosscheck records.
         primary = any(isinstance(r, dict) and r.get("logical_source_id") == "phb_2014_it" and r.get("source_status") == "active" for r in row.get("source_refs") or [])
         card = {"id": "reference:" + row["id"], "reference_ids": [row["id"]], "name": name, "type": "spell",
@@ -330,8 +333,17 @@ def subclass_spell_cards(records, access, edition):
         if old is None or primary and not old[0]:
             selected[key] = (primary, card)
             conflicts.discard(key)
+            ritual_conflicts.discard(key)
         elif primary == old[0]:
             # Do not silently pick between inconsistent reviewed mechanics.
+            # Ignore absent ritual metadata; conflicting explicit values are not trusted.
+            previous_ritual = old[1]["attributes"]["rituale"]
+            if previous_ritual is not None and data["rituale"] is not None and previous_ritual != data["rituale"]:
+                ritual_conflicts.add(key)
+            elif previous_ritual is None and data["rituale"] is not None and key not in ritual_conflicts:
+                old[1]["attributes"]["rituale"] = data["rituale"]
+            if key in ritual_conflicts:
+                old[1]["attributes"]["rituale"] = None
             core = ("durata", "tempo_lancio", "concentrazione")
             if any(normalize_reference_name(str(data.get(k) or "")) != normalize_reference_name(str(old[1]["attributes"].get(k) or "")) for k in core):
                 conflicts.add(key)

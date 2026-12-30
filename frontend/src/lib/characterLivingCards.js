@@ -1,10 +1,10 @@
-import {needsDailyPreparation,preparationWindow,wizardBookPlan} from "./spellbookRules";
+import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
-import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
+import {classSpellBlock,gameClassContexts,classSpellcasting,spellClassCandidates,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
-import {actionBlock,consumeTurnAction,advanceTurn,gameRuleset} from "./turnActions";
+import {actionBlock,consumeTurnAction,advanceTurn,turnState,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
 import {classDefenseTraits} from "./classExtensions";
 import {STARRY_ID,isIncapacitating,readStarryState} from "./transformationState";
@@ -156,6 +156,54 @@ export function spellCastingTime(card){
  if(/^(?:\d+|un[oa]?|one)\s*(?:minut[oi]s?|minutes?|or[ae]|hours?|horas?|giorn[oi]|days?|dias?)/.test(value))return {kind:"long",label:raw};
  return {kind:null,label:raw};
 }
+// Ritual permission comes from reviewed catalogue metadata, not a mutable
+// card label. A wizard can use a book spell without preparing it.
+export function ritualCastPlan(attrs,card,options={}){
+ const catalog=options.catalog,level=cardSpellLevel(card);
+ if(!card||!level||catalog?.edition!=="2014")return null;
+ const matches=[...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].filter(r=>normalize(r.name)===normalize(card.name)&&cardSpellLevel(r)===level);
+ const reference=matches.find(r=>r.attributes?.rituale===true||positive.test(cleanRule(r.attributes?.rituale)));
+ if(!reference||matches.some(r=>r.attributes?.rituale===false||negative.test(cleanRule(r.attributes?.rituale))))return null;
+ const rounds=castingTimeRounds(spellCastingTime(reference));
+ if(rounds===null||!spellDefaults(reference).mode)return null;
+ const candidates=spellClassCandidates(attrs,reference,level,{...options,learning:true}).filter(c=>c.edition==="2014"&&c.maxSpellLevel>=level);
+ const grants=subclassSpellAccess(attrs,reference,level,options).filter(r=>r.mode==="prepared");
+ const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati)].filter(k=>k&&(typeof k!=="object"||k.preparato!==false&&k.prepared!==false)&&normalize(typeof k==="string"?k:k.nome??k.name)===normalize(card.name));
+ const eligible=candidates.filter(c=>{
+  if(c.id==="wizard")return wizardBookContains(attrs,reference,options);
+  if(!["bard","cleric","druid","artificer"].includes(c.id))return false;
+  return grants.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub))||known.some(k=>typeof k==="object"&&k.classe_incantatrice===c.id)||candidates.length===1&&known.some(k=>typeof k==="string"||!k.classe_incantatrice);
+ });
+ return eligible.length?{casters:eligible,rounds:rounds+100,reference}:null;
+}
+export function castingTimeRounds(time){
+ if(time?.kind==="action")return 1;
+ if(time?.kind!=="long")return null;
+ const value=cleanRule(time.label);
+ const m=value.match(/^(\d+|un[oa]?|one)\s*(minut[oi]s?|minutes?|or[ae]|hours?|horas?|giorn[oi]|days?|dias?)(?:\b|\s|$)/);
+ if(!m)return null;
+ const n=/^\d+$/.test(m[1])?Number(m[1]):1;
+ const factor=/^min/.test(m[2])?10:/^(or|hour|hor)/.test(m[2])?600:14400;
+ const rounds=n*factor;
+ return Number.isSafeInteger(rounds)&&rounds>=1&&rounds<=999999?rounds:null;
+}
+export function castingDurationLabel(rounds){
+ const sec=rounds*6,minutes=Math.floor(sec/60),remaining=sec%60;
+ return (minutes?minutes+" min":"")+(remaining?(minutes?" + ":"")+remaining+" s":"");
+}
+// Register a completed uninterrupted interval outside combat. Timed
+// effects elapse without repeated taps, and concentration ends when the
+// long casting starts; the slot is spent only after valid completion.
+function elapsedCastingPatch(attrs,rounds){
+ const current=turnState(attrs),next=current.round+rounds;
+ if(!Number.isSafeInteger(next)||next>999999)throw Error("Tempo di lancio oltre il limite del registro.");
+ const patch={...advanceTurn(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]),prove_concentrazione:[]};
+ patch.turno_gioco.round=next;
+ const state=classRoundPatch(attrs).privilegi_classe_gioco;
+ if(state)patch.privilegi_classe_gioco={...state,active:Object.fromEntries(Object.entries(state.active).filter(([,r])=>r.rounds>=rounds).map(([k,r])=>[k,{...r,rounds:r.rounds-rounds+1}]))};
+ const starry=readStarryState(attrs);if(starry)patch.trasformazione_attiva=starry.remaining_rounds>rounds?{...starry,remaining_rounds:starry.remaining_rounds-rounds}:null;
+ return patch;
+}
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
 export function grantedFreeSpell(attrs,card,options={}){
@@ -181,17 +229,24 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
- const level=cardSpellLevel(card);let rules=spellDefaults(card),time=spellCastingTime(card);
+ const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
+ if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
+ if(ritual&&(options.arcanum||options.specialCast||options.invocation))return "I rituali non combinano utilizzi speciali.";
+ const mechanics=ritual?.reference??card;
+ let rules=spellDefaults(mechanics),time=spellCastingTime(mechanics);
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
  const invocation=options.invocation===true?invocationSpell(attrs,card,options.sourceRefs):null;
  if(options.invocation===true&&!invocation)return "Supplica non conosciuta o incantesimo non compatibile.";
  const freeBlock=freeCastBlock(attrs,card,options);if(freeBlock)return freeBlock;
- const multiBlock=invocation?null:multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
+ const multiBlock=invocation||ritual?null:multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
  if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
- if(time.kind==="long")return "Lancio prolungato: gestisci il tempo di preparazione al tavolo; non è un lancio di un solo turno.";
+ const prolonged=Boolean(ritual)||time.kind==="long";
+ if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
+ if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,card,time,rules,level,{...options,slotLevel:options.slot==='free'?level:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:ritual||options.slot==='free'?level:slot?.level??level});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
+ if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
 
 }
@@ -227,7 +282,7 @@ export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
 // A slot-funded healing spell triggers the Starry Chalice once, without
 // a second action or slot. The player supplies only rolls and target facts.
 export function starryChalicePlan(attrs,card,slotLevel,options={}){
- if(options.arcanum||options.invocation||options.slot==="free"||options.specialCast)return null;
+ if(options.ritual||options.arcanum||options.invocation||options.slot==="free"||options.specialCast)return null;
  const druid=gameClassContexts(attrs,options.sourceRefs).find(c=>c.id==="druid"&&c.edition==="2014"&&c.sub==="circolo delle stelle"&&c.level>=2);
  if(!druid||!spellHealingPlan(attrs,card,slotLevel,options.sourceRefs))return null;
  let shape;try{shape=readStarryState(attrs);}catch{return null;}
@@ -247,18 +302,22 @@ export function resolveStarryChalice(attrs,card,slotLevel,input){
  return {amount,patch:input.chaliceTarget==="self"&&amount?changeVitals(attrs,"heal",amount):{}};
 }
 export function activateSpell(attrs,card,options={}){
- const level=cardSpellLevel(card);let rules=spellDefaults(card);
+ const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null,mechanics=ritual?.reference??card;
+ let rules=spellDefaults(mechanics);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
- if(!knownSpell(attrs,card,options)&&!(options.invocation===true&&invocationSpell(attrs,card,options.sourceRefs)))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
+ if(options.ritual===true&&!ritual)throw Error("Rituale non disponibile per questa classe o incantesimo.");
+ if(!knownSpell(attrs,card,options)&&!ritual&&!(options.invocation===true&&invocationSpell(attrs,card,options.sourceRefs)))throw Error("Aggiungi prima l’incantesimo al grimorio del personaggio.");
  if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
  const blocked=spellCastBlock(attrs,card,options);
  if(blocked)throw Error(blocked);
- const rows=activeEffects(attrs);
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
- const meta=metamagicSpellModifier(attrs,card,spellCastingTime(card),rules,level,{...options,slotLevel:options.slot==='free'?level:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
- const patch=consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ const normalTime=spellCastingTime(mechanics);
+ const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:ritual||options.slot==='free'?level:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
+ const elapsed=ritual?.rounds??(normalTime.kind==="long"?castingTimeRounds(normalTime):null);
+ const patch=elapsed?elapsedCastingPatch(attrs,elapsed):consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ const rows=elapsed?patch.effetti_attivi:activeEffects(attrs);
  Object.assign(patch,meta.patch);
- if(level>0){
+ if(level>0&&!ritual){
   const slots=availableSpellSlots(attrs,level);
   // A special casting is a deliberate action in advanced controls, not an
   // automatically inferred entitlement or a normal per-cast confirmation.
@@ -272,7 +331,7 @@ export function activateSpell(attrs,card,options={}){
    patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
   }
  }
- const healingLevel=options.slot==="free"?level:chosenSlot?.level??level;
+ const healingLevel=ritual||options.slot==="free"?level:chosenSlot?.level??level;
  const chalice=starryChalicePlan(attrs,card,healingLevel,options);
  if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
  if(options.healTarget){
@@ -281,7 +340,7 @@ export function activateSpell(attrs,card,options={}){
   else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
  }else if(options.chaliceTarget)throw Error("Registra prima la guarigione dell’incantesimo.");
  if(rules.mode!=="instant"){
-  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
+  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,ritual?"Rituale":null,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   // The new concentration replaces the previous one only after the cast is valid.
   patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
   if(rules.concentration&&Array.isArray(attrs.prove_concentrazione))patch.prove_concentrazione=[];

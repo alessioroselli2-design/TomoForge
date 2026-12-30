@@ -155,3 +155,14 @@ def test_verified_explicit_class_and_ranger_support_only():
     assert base_spell_access([supported], "2014")[0]["classes"] == ["ranger"]
     unsupported = base("Altro", "spell", {"livello": 1, "ranger_class_spell_list_20261028": audit})
     assert base_spell_access([unsupported], "2014") == []
+
+
+def test_ritual_tag_is_projected_from_verified_spell_metadata():
+    from class_play_catalog import subclass_spell_cards
+    spell = base("Individuazione del Magico", "spell", {"livello": 1, "tempo_lancio": "1 azione", "durata": "10 minuti", "rituale": "Sì"})
+    rows = subclass_spell_cards([spell], [{"name": spell["name"], "spellLevel": 1}], "2014")
+    assert rows[0]["attributes"]["rituale"] is True
+    assert "full_text" not in rows[0]
+    contradictory = {**spell, "id": "other", "attributes": {**spell["attributes"], "rituale": False}}
+    rows = subclass_spell_cards([spell, contradictory], [{"name": spell["name"], "spellLevel": 1}], "2014")
+    assert rows[0]["attributes"]["rituale"] is None
