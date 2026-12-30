@@ -41,3 +41,20 @@ test("accepted class aliases advance the original row rather than adding a dupli
  expect(p.livelli_classi).toMatchObject([{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]);
  expect(p.dadi_vita).toBe("3d8 + 3d10");
 });
+
+
+test("multiclass proficiency updates a single/shared caster DC and attack without overriding custom values",()=>{
+ const a={...multi(["Druido",3,"Circolo delle Stelle"],["Guerriero",1]),caratteristica_incantatore:"Saggezza",modificatore_incantatore:"+3",cd_incantesimi:"13",bonus_attacco_incantesimi:"+5"};
+ const cast=multiclassLevelUpPatch(a,{name:"Guerriero"},catalog);
+ expect(cast).toMatchObject({livello:5,bonus_competenza:3,cd_incantesimi:"14",bonus_attacco_incantesimi:"+6",caratteristica_incantatore:"Saggezza",modificatore_incantatore:"+3"});
+ const manual=multiclassLevelUpPatch({...a,cd_incantesimi:"17",bonus_attacco_incantesimi:"+9"},{name:"Guerriero"},catalog);
+ expect(manual.cd_incantesimi).toBeUndefined();expect(manual.bonus_attacco_incantesimi).toBeUndefined();
+});
+
+test("ability score advancement updates resource maxima after the choice and keeps uses spent",()=>{
+ const a={...multi(["Bardo",3,"Collegio della Sapienza"],["Guerriero",1]),car:15,risorse_gioco:[{id:"tf:inspiration",nome:"Ispirazione Bardica",totale:2,usati:1,recupero:"lungo"}]};
+ const patch=multiclassLevelUpPatch(a,{name:"Bardo",asi:{mode:"scores",first:"car",second:"des"}},catalog);
+ expect(patch.car).toBe("16");
+ expect(patch.risorse_gioco).toContainEqual({id:"tf:inspiration",nome:"Ispirazione Bardica",totale:3,usati:1,recupero:"lungo"});
+ expect(patch.cd_incantesimi).toBe("14");
+});

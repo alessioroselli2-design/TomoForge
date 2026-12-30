@@ -270,6 +270,14 @@ describe("CharacterSheet printable layout", () => {
     expect(container.textContent).toContain("Ladro 3 · Furfante · Guerriero 3 · Campione");
   });
 
+  it("displays separate spell DC and attack for different multiclass casting abilities",async()=>{
+    const character={...typicalCharacter,attributes:{...typicalCharacter.attributes,classe:"Druido",livello:5,sag:16,int:18,cd_incantesimi:"99",regolamento:"2014",livelli_classi:[{classe:"Druido",livello:3},{classe:"Mago",livello:2}]}};
+    await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});
+    expect(container.textContent).toContain("Druido: 14 · Mago: 15");
+    expect(container.textContent).toContain("Druido: +6 · Mago: +7");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it("displays calculated passive checks for a multiclass character without rolling or saving",async()=>{
     const character={...typicalCharacter,attributes:{...typicalCharacter.attributes,classe:"Ladro",sottoclasse:"Furfante",livello:5,sag:"16",int:"12",regolamento:"2014",talenti:["Osservatore"],competenze:["Percezione"],maestria_abilita:["Percezione"],livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Bardo",livello:2,sottoclasse:""}]}};
     await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});

@@ -99,6 +99,14 @@ export function classSpellcasting(a,refs=[]){
   return {...c,ability,maxSpellLevel:c.id==="warlock"?pactSlots(c.level)[0].livello:ordinarySlots(casterLevel(c)).length,maxKnownLevel:c.id==="warlock"?Math.max(pactSlots(c.level)[0].livello,c.level>=17?9:c.level>=15?8:c.level>=13?7:c.level>=11?6:0):ordinarySlots(casterLevel(c)).length,dc:mod==null?null:8+prof+mod,attack:mod==null?null:prof+mod};
  });
 }
+// Different spellcasting abilities must never inherit one class's saved CD.
+// This read-only display projection does not rewrite a manual character field.
+export function mixedCasterValues(a,refs=[]){
+ if(!multiclassContexts(a,refs).length)return [];
+ const rows=classSpellcasting(a,refs);
+ if(new Set(rows.map(r=>r.ability)).size<2)return [];
+ return rows;
+}
 // Slot level is not the level of spell a class can know. A higher shared
 // slot may upcast a known lower-level spell, not unlock new class spells.
 // Match only the verified access for this exact subclass and class level.

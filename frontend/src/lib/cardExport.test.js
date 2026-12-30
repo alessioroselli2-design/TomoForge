@@ -349,6 +349,15 @@ describe("card export renderers", () => {
     }
   });
 
+  it("prints the correct CD per spellcasting class on an A4 character sheet",async()=>{
+    const card={type:"character",name:"Incantatore",attributes:{classe:"Druido",livello:5,sag:16,int:18,cd_incantesimi:"99",regolamento:"2014",livelli_classi:[{classe:"Druido",livello:3},{classe:"Mago",livello:2}]}};
+    const pdf={addImage:jest.fn(),addPage:jest.fn()};
+    const pages=await addCharacterSheetPdfPages(pdf,card);
+    expect(pages).toHaveLength(1);
+    expect(written(pages[0])).toContain("Druido: 14 Mago: 15");
+    expect(written(pages[0])).not.toContain(" 99 ");
+  });
+
   it("keeps all thirteen class levels on the character sheet and its overflow pages", async () => {
     const names = ["Ladro", "Guerriero", "Barbaro", "Bardo", "Chierico", "Druido", "Monaco", "Paladino", "Ranger", "Stregone", "Warlock", "Mago", "Artefice"];
     const rows = names.map(classe => ({classe, livello: 1}));

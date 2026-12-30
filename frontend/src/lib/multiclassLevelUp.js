@@ -1,6 +1,6 @@
 import {abilityAdvancePatch} from "./abilityAdvance";
 import {gameNumber,gameVitals} from "./characterPlay";
-import {classContext,gameClassContexts,hasMulticlass,CLASS_NAMES,multiclassComposition,multiclassPrerequisiteErrors,classHitDie,subclassUnlock,normalizeClassResources} from "./classFeatures";
+import {classContext,gameClassContexts,hasMulticlass,CLASS_NAMES,multiclassComposition,multiclassPrerequisiteErrors,classHitDie,subclassUnlock,normalizeClassResources,classSpellcasting} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {nextCharacterLevel,verifiedProgressionSlots,verifiedLevelSubclasses} from "./characterLevelUp";
 export function levelUpRows(attrs,refs=[]){
@@ -42,8 +42,30 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  if(hp.max+gain>9999)throw Error("PF massimi non validi.");
  Object.assign(patch,{punti_ferita:String(hp.max+gain),pf_attuali:String(hp.current>0?hp.current+gain:0)});
  patch.slot_incantesimi=verifiedProgressionSlots(attrs,{...attrs,...patch},refs);
- Object.assign(patch,normalizeClassResources({...attrs,...patch},refs));
- return abilityAdvancePatch(attrs,patch,{name:option.name,level:option.level,choice:choices.asi,catalog});
+ const result=abilityAdvancePatch(attrs,patch,{name:option.name,level:option.level,choice:choices.asi,catalog});
+ // The saved summary is only unambiguous when every caster uses the same
+ // ability. Preserve explicit house-rule overrides instead of selecting the
+ // starting class's DC for spells learned in another class.
+ const previous=classSpellcasting(attrs,refs),next=classSpellcasting({...attrs,...result},refs);
+ const sameAbility=rows=>rows.length>0&&rows.every(c=>c.ability===rows[0].ability&&c.dc!==null);
+ const number=value=>/^[+-]?\d+$/.test(String(value??"").trim())?Number(value):null;
+ const empty=value=>value===undefined||value===null||String(value).trim()==="";
+ const fmt=value=>(value>=0?"+":"")+value;
+ if(sameAbility(next)){
+  const cast=next[0],old=sameAbility(previous)?previous[0]:null;
+  const abilityNames={for:"Forza",des:"Destrezza",cos:"Costituzione",int:"Intelligenza",sag:"Saggezza",car:"Carisma"};
+  const oldAbility=norm(attrs.caratteristica_incantatore);
+  if(!oldAbility||old&&[old.ability,norm(abilityNames[old.ability])].includes(oldAbility)){
+   result.caratteristica_incantatore=abilityNames[cast.ability];
+   result.modificatore_incantatore=fmt(cast.attack-result.bonus_competenza);
+  }
+  if(empty(attrs.cd_incantesimi)||old&&number(attrs.cd_incantesimi)===old.dc)result.cd_incantesimi=String(cast.dc);
+  if(empty(attrs.bonus_attacco_incantesimi)||old&&number(attrs.bonus_attacco_incantesimi)===old.attack)result.bonus_attacco_incantesimi=fmt(cast.attack);
+ }
+ // ASI and feats may change a resource's ability-based maximum; normalize
+ // only after those choices, leaving existing expenditures untouched.
+ Object.assign(result,normalizeClassResources({...attrs,...result},refs));
+ return result;
 }
 export function advancementFeatures(catalog,option,subclass){
  if(!option||catalog?.edition!=="2014")return [];

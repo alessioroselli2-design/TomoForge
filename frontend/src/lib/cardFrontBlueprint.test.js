@@ -351,3 +351,8 @@ test("a class with one populated field keeps the three printed labels aligned",(
  expect(front.subtitle).toBe("Ladro 3 • Guerriero 3");
  expect(front.details).toContainEqual({label:"Sottoclassi",value:"Furfante • Campione",key:"sottoclasse"});
  });
+
+ test("mixed spellcasters show class-specific CD instead of a stale generic CD",()=>{
+ const front=buildFrontBlueprint({type:"character",name:"Incantatore",attributes:{classe:"Druido",livello:5,sag:16,int:18,cd_incantesimi:"99",regolamento:"2014",livelli_classi:[{classe:"Druido",livello:3},{classe:"Mago",livello:2}]}});
+ expect(front.highlights).toContainEqual(expect.objectContaining({label:"CD Inc.",value:"Dru 14 / Mag 15"}));
+ });

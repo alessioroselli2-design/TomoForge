@@ -1,5 +1,5 @@
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
-import { multiclassContexts } from "@/lib/classFeatures";
+import { multiclassContexts,mixedCasterValues } from "@/lib/classFeatures";
 import { buildFrontBlueprint } from "@/lib/cardFrontBlueprint";
 import { getFrontStatIcon } from "@/lib/frontStatIcons";
 import { getClassPrimaryAbilityIcons } from "@/lib/classPrimaryAbilityIcons";
@@ -799,7 +799,14 @@ const createCharacterSheetCanvas = async (card) => {
   sheetBox(ctx, 48, 365, 168, 60, "Classe armatura", sheetValue(attrs.classe_armatura));
   sheetBox(ctx, 228, 365, 168, 60, "Punti ferita", sheetValue(attrs.punti_ferita));
   sheetBox(ctx, 408, 365, 168, 60, "Bonus competenza", sheetValue(attrs.bonus_competenza));
-  sheetBox(ctx, 588, 365, 158, 60, "CD incantesimi", sheetValue(attrs.cd_incantesimi));
+  const mixedCasting=mixedCasterValues(attrs,card.source_refs);
+  if(mixedCasting.length){
+    const label="CD incantesimi",height=75;
+    ctx.font="600 16px 'Spectral', Georgia, serif";
+    const lines=mixedCasting.flatMap(c=>wrapTextLines(ctx,`${c.name}: ${c.dc??"—"}`,138));
+    drawSheetBoxLines(ctx,588,365,158,height,label,lines);
+    identitySections.push({label,height,lines});
+  }else sheetBox(ctx, 588, 365, 158, 60, "CD incantesimi", sheetValue(attrs.cd_incantesimi));
 
   sheetBox(ctx, 48, 448, 338, 118, "Competenze", sheetValue(attrs.competenze));
   sheetBox(ctx, 408, 448, 338, 118, "Slot incantesimi", (attrs.slot_incantesimi || [])

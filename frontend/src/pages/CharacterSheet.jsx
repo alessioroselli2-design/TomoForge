@@ -1,4 +1,4 @@
-import {withClassSlots,multiclassContexts,hasMulticlass} from "@/lib/classFeatures";
+import {withClassSlots,multiclassContexts,hasMulticlass,mixedCasterValues} from "@/lib/classFeatures";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
 import { useNavigate, useParams } from "react-router-dom";
@@ -198,6 +198,12 @@ export default function CharacterSheet() {
   const proficiency = attributes.bonus_competenza || derivedProficiency(level);
   const multi=multiclassContexts(attributes,card.source_refs);
   const isMulti=hasMulticlass(attributes);
+  const mixedCasting=mixedCasterValues(attributes,card.source_refs);
+  const abilityNames={for:"Forza",des:"Destrezza",cos:"Costituzione",int:"Intelligenza",sag:"Saggezza",car:"Carisma"};
+  const signedValue=v=>v==null?"—":(v>=0?"+":"")+v;
+  const casterText=(project,fallback)=>mixedCasting.length?mixedCasting.map(c=>`${c.name}: ${project(c)}`).join(" · "):fallback||"—";
+  const castingDC=casterText(c=>c.dc??"—",attributes.cd_incantesimi);
+
   const identity=[attributes.razza,attributes.sottorazza,...(multi.length?multi.map((c,index)=>c.name+" "+c.level+(c.sub?" · "+(attributes.livelli_classi[index]?.sottoclasse||""):"")):[attributes.classe,attributes.sottoclasse])].filter(Boolean).join(" · ");
   const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
@@ -401,7 +407,7 @@ export default function CharacterSheet() {
                   ["PF attuali", attributes.pf_attuali || "—"],
                   ["PF temporanei", attributes.pf_temporanei || "—"],
                   ["Velocità", attributes.velocita || "—"],
-                  ["CD incantesimi", attributes.cd_incantesimi || "—"],
+                  ["CD incantesimi", castingDC],
                 ].map(([label, value]) => (
                   <div key={label} className="border border-border/80 bg-obsidian/45 px-3 py-3">
                     <p className="font-label text-[9px] tracking-widest text-gold/70">{label.toUpperCase()}</p>
@@ -438,14 +444,14 @@ export default function CharacterSheet() {
                 <h2 className="font-label text-xs tracking-[0.18em] text-gold">CARATTERISTICA DA INCANTATORE</h2>
                 <div className="mt-3 grid grid-cols-3 gap-3">
                   {[
-                    ["Caratteristica", attributes.caratteristica_incantatore || "—"],
-                    ["Modificatore", attributes.modificatore_incantatore || "—"],
-                    ["Bonus attacco", attributes.bonus_attacco_incantesimi || "—"],
-                    ["CD tiro salvezza", attributes.cd_incantesimi || "—"],
+                    ["Caratteristica", casterText(c=>abilityNames[c.ability],attributes.caratteristica_incantatore)],
+                    ["Modificatore", casterText(c=>signedValue(c.attack==null?null:c.attack-(2+Math.floor((Number(attributes.livello)-1)/4))),attributes.modificatore_incantatore)],
+                    ["Bonus attacco", casterText(c=>signedValue(c.attack),attributes.bonus_attacco_incantesimi)],
+                    ["CD tiro salvezza", castingDC],
                   ].map(([label, value]) => (
                     <div key={label} className="border border-border/80 bg-obsidian/45 px-3 py-3">
                       <p className="font-label text-[9px] tracking-widest text-gold/70">{label.toUpperCase()}</p>
-                      <p className="mt-1 font-body text-base text-foreground">{value}</p>
+                      <p className="tf-wrap-anywhere mt-1 font-body text-base text-foreground">{value}</p>
                     </div>
                   ))}
                 </div>
