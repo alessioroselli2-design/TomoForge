@@ -1,4 +1,4 @@
-import {resolveCheck,learnExpertise,checkRollMode,initiativeRecovery} from "./checkRules";
+import {resolveCheck,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
 import {multiclassComposition,applyClassFeature,featurePool,classFeatures,adjustClassPool} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
@@ -108,4 +108,19 @@ test("Mage Slayer adds save advantage only for spells cast from within 1.5 m and
  expect(checkRollMode(a,{kind:"save",ability:"des",spellCasterDistance:2}).mode).toBe("normal");
  expect(checkRollMode(a,{kind:"skill",skill:"Furtività",spellCasterDistance:1}).mode).toBe("normal");
  expect(checkRollMode(a,{kind:"save",ability:"des",spellCasterDistance:1,externalMode:"disadvantage"}).mode).toBe("normal");
+});
+
+test("Slippery Mind and Elegant Courtier grant the correct saving throw proficiency and Wisdom to Persuasion",()=>{
+ const rogue={...base,classe:"Ladro",livello:15};
+ expect(resolveCheck(rogue,{kind:"save",ability:"sag",roll:10}).total).toBe(18);
+ expect(resolveCheck({...rogue,livello:14},{kind:"save",ability:"sag",roll:10}).total).toBe(13);
+ const samurai={...base,classe:"Guerriero",sottoclasse:"Samurai",livello:7};
+ expect(resolveCheck(samurai,{kind:"save",ability:"sag",roll:10}).total).toBe(16);
+ expect(resolveCheck(samurai,{kind:"skill",skill:"Persuasione",roll:10}).total).toBe(17);
+ expect(samuraiSaveOptions(samurai)).toEqual([]);
+ const wise={...base,...multiclassComposition([{classe:"Chierico",livello:1},{classe:"Guerriero",livello:7,sottoclasse:"Samurai"}])};
+ expect(samuraiSaveOptions(wise)).toEqual(["int"]);
+ const picked={...wise,...learnSamuraiSave(wise,"int")};
+ expect(resolveCheck(picked,{kind:"save",ability:"int",roll:10}).total).toBe(14);
+ expect(()=>learnSamuraiSave(picked,"int")).toThrow();
 });

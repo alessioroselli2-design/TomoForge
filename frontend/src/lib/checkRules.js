@@ -12,6 +12,18 @@ import {shieldMasterBonus,mageSlayerWithin} from "./combatFeats";
 export {skillAbilities} from "./proficiencyRules";
 import {skillAbilities,knownToolKeys} from "./proficiencyRules";
 const classSaves={barbarian:["for","cos"],bard:["des","car"],cleric:["sag","car"],druid:["int","sag"],fighter:["for","cos"],monk:["for","des"],paladin:["sag","car"],ranger:["for","des"],rogue:["des","int"],sorcerer:["cos","car"],warlock:["sag","car"],wizard:["int","sag"],artificer:["cos","int"]};
+const samurai=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="fighter"&&c.edition==="2014"&&c.sub==="samurai"&&c.level>=7);
+const independentSave=(a,key,refs=[])=>Boolean(classSaves[gameClassContexts(a,refs)[0]?.id]?.includes(key)||resilientAbility(a)===key||classLevel(a,"monk",refs)>=14||key==="sag"&&classLevel(a,"rogue",refs)>=15);
+export function samuraiSaveOptions(a,refs=[]){
+ if(!samurai(a,refs)||!independentSave(a,"sag",refs)||classState(a).items["samurai-save"]?.length)return [];
+ return ["int","car"].filter(k=>!independentSave(a,k,refs));
+}
+export function learnSamuraiSave(a,key,refs=[]){
+ if(!samuraiSaveOptions(a,refs).includes(key))throw Error("Scegli un tiro salvezza consentito da Cortigiano Elegante.");
+ const s=classState(a);
+ return {privilegi_classe_gioco:{...s,items:{...s.items,"samurai-save":[key]}}};
+}
+const samuraiSave=(a,key,refs=[])=>Boolean(samurai(a,refs)&&(classState(a).items["samurai-save"]?.includes(key)||key==="sag"&&!independentSave(a,"sag",refs)));
 const aliases={for:"forza",des:"destrezza",cos:"costituzione",int:"intelligenza",sag:"saggezza",car:"carisma"};
 const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
@@ -85,7 +97,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  let proficient=false,expert=false;
  if(kind==="save"){
   const list=names(a.tiri_salvezza);
-  proficient=classLevel(a,"monk",refs)>=14||classSaves[contexts[0].id]?.includes(key)||resilientAbility(a)===key||list.includes(key)||list.includes(aliases[key]);
+  proficient=independentSave(a,key,refs)||samuraiSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a),skill);
   expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));
@@ -107,6 +119,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  }
  const shield=kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
+ if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(dynamic?.status==="ready"?dynamic.scores?.sag??a.sag:a.sag,30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=(id==="wizard"?2:3))){const value=gameNumber(a[ability],30);if(value)parts.push({label,value:mod(value)});}

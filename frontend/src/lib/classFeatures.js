@@ -379,6 +379,10 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(input.target!=="ally")Object.assign(patch,heal(a,cost));
  }else if(mode==="choice"){
   if(!f.choices.includes(input.choice))throw Error("Scegli un'opzione.");
+  if(c.edition==="2014"&&id==="ki"&&input.choice==="Passo del Vento"){
+   if(!["dash","disengage"].includes(input.windAction))throw Error("Scegli Scatto o Disimpegno per Passo del Vento.");
+   patch.turno_gioco={...patch.turno_gioco,stepWind:true,...(input.windAction==="dash"?{windDash:true}:{windDisengage:true})};
+  }
   if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"){
    if(!t.attackAction)throw Error("Prima registra l’azione Attacco nel turno.");
    patch.turno_gioco={...patch.turno_gioco,bonusAttack:{key:"flurry",remaining:2}};

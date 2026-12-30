@@ -1,0 +1,23 @@
+import {gameClassContexts,classIncapacitated} from "./classFeatures";
+import {turnState,gameRuleset} from "./turnActions";
+import {hasAdvanceFeat} from "./abilityAdvance";
+const decimal=v=>{if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(String(v).replace(",","."));return Number.isFinite(n)&&n>=0&&n<=1000?n:null;};
+const round=v=>Math.round(v*100)/100;
+// Distances are in the same 1.5 m/5 ft convention as the imported Italian
+// game material. Approach and remaining movement are table facts.
+export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
+ if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["long","high"].includes(kind))throw Error("Salto non disponibile.");
+ const strength=Number(dynamic?.status==="ready"?dynamic.scores?.for??a.for:a.for),approach=decimal(runUp),budget=decimal(remaining);
+ if(!Number.isInteger(strength)||strength<1||strength>30||approach===null||budget===null)throw Error("Indica Forza, rincorsa e movimento ancora disponibile.");
+ const athlete=hasAdvanceFeat(a,"athlete"),running=approach>=(athlete?1.5:3),modifier=Math.floor((strength-10)/2);
+ const champion=gameClassContexts(a,refs).some(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=7&&["campione","champion"].includes(c.sub));
+ const bonus=kind==="long"&&running&&champion?Math.max(0,modifier):0;
+ const base=kind==="long"?strength:Math.max(0,3+modifier);
+ const wind=turnState(a).stepWind===true;
+ const theoretical=round((base+bonus)*0.3*(running?1:0.5)*(wind?2:1));
+ return {running,theoretical,maximum:round(Math.min(theoretical,budget)),championBonus:round(bonus*0.3*(wind?2:1)),wind};
+}
+export function standUpCost(a,speed,refs=[]){
+ const raw=decimal(speed);if(raw===null||gameRuleset(a,refs)!=="2014")return null;
+ return raw===0?null:hasAdvanceFeat(a,"athlete")?1.5:round(raw/2);
+}

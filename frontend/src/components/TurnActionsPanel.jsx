@@ -1,3 +1,5 @@
+import {jumpPlan,standUpCost} from "@/lib/movementRules";
+import {hasAdvanceFeat} from "@/lib/abilityAdvance";
 import {survivorEligible,championTurnStart} from "@/lib/advancedClassRules";
 import React from "react";
 import {Button} from "@/components/ui/button";
@@ -11,7 +13,9 @@ import {nextRound,spellCastBlock,activeEffects} from "@/lib/characterLivingCards
 // Choose a concrete action performed at the table, never an action-budget checkbox.
 const commonActions=["Scatto","Disimpegno","Schivata","Aiuto","Nascondersi","Cercare","Preparare","Usare un oggetto"];
 export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChange,catalog,dynamic,compact=false,showAttack=true}){
- const [notice,setNotice]=React.useState("");
+ const [notice,setNotice]=React.useState(""),[jumpKind,setJumpKind]=React.useState("long"),[runUp,setRunUp]=React.useState(""),[remainingMove,setRemainingMove]=React.useState("");
+ let movement=null;try{movement=jumpPlan(attributes,{kind:jumpKind,runUp,remaining:remainingMove},sourceRefs,dynamic);}catch{}
+ const speed=String(attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],standCost=standUpCost(attributes,speed,sourceRefs);
  let turn,concentration,incapacity="",error="";
  try{turn=turnState(attributes);concentration=activeEffects(attributes).find(r=>r.concentration);incapacity=spellCastBlock(attributes);}catch(e){error=e.message;}
  const apply=(fn,message="")=>{if(disabled||error)return;try{onChange(fn(attributes));setNotice(message);}catch(e){toast.error(e.message);}};
@@ -23,6 +27,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
   {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:<>
    <div hidden={!showAttack} className="space-y-2">
     <CombatAttackPanel key={turn.round} attributes={attributes} sourceRefs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={disabled} onChange={onChange}/>
+    {gameRuleset(attributes,sourceRefs)==="2014"&&<details className="border border-gold-deep/30 p-2 space-y-2"><summary className="cursor-pointer text-sm text-gold">Movimento e salti</summary><label className="block text-xs">Tipo di salto<select className="w-full min-h-11 bg-input border p-2 text-base" value={jumpKind} onChange={e=>setJumpKind(e.target.value)}><option value="long">In lungo</option><option value="high">In alto</option></select></label><div className="grid grid-cols-2 gap-2"><label className="block text-xs">Rincorsa (m)<input className="w-full min-h-11 bg-input border p-2 text-base" type="number" min="0" step="0.5" value={runUp} onChange={e=>setRunUp(e.target.value)}/></label><label className="block text-xs">Movimento rimasto (m)<input className="w-full min-h-11 bg-input border p-2 text-base" type="number" min="0" step="0.5" value={remainingMove} onChange={e=>setRemainingMove(e.target.value)}/></label></div>{movement&&<p className="text-sm text-gold">Salto massimo: {movement.maximum} m{movement.championBonus>0?" · Atleta Straordinario +"+movement.championBonus+" m":""}{movement.wind?" · Passo del Vento":""}</p>}{standCost!==null&&<p className="text-xs">Rialzarsi da prono: {standCost} m di movimento.</p>}{hasAdvanceFeat(attributes,"athlete")&&<p className="text-xs text-gold">Atleta: arrampicarsi non costa movimento extra.</p>}</details>}
     <details className="border border-gold-deep/30 p-2">
      <summary className="cursor-pointer text-sm text-gold">Altre azioni</summary>
      <div className="mt-2 grid grid-cols-2 gap-1.5">
