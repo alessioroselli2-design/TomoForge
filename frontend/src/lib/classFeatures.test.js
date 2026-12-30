@@ -247,3 +247,22 @@ test("optional Tasha membership only applies after setting the campaign choice",
  expect(multiclassSpellBlock({...enabled,...setOptionalSpellLists(enabled,false)},card,1,{catalog})).toMatch(/non disponibile/);
  expect(enabled.incantesimi).toEqual(["Comando"]);
 });
+
+test("Sorcerous Restoration at sorcerer level 20 restores up to four sorcery points per short rest",()=>{
+ const a=character("Stregone",20),f=classFeatures(a).find(r=>r.id==="sorcery");
+ let c=merge(a,adjustClassPool(a,f,7));
+ c=rest(c,"breve");expect(pool(c,"sorcery").available).toBe(17);
+ c=rest(c,"breve");expect(pool(c,"sorcery").available).toBe(20);
+ const lower=character("Stregone",19),g=classFeatures(lower).find(r=>r.id==="sorcery");
+ expect(pool(rest(merge(lower,adjustClassPool(lower,g,6)),"breve"),"sorcery").available).toBe(13);
+});
+test("Eldritch Master restores only spent pact slots after a minute, once per long rest",()=>{
+ const a=character("Warlock",20),c={...a,slot_incantesimi:[{livello:5,totale:4,usati:3,recupero:"breve"},{livello:3,totale:1,usati:1,recupero:"lungo"}]};
+ expect(()=>use(c,"eldritch-master",{seconds:59})).toThrow();
+ const restored=use(c,"eldritch-master",{seconds:60});
+ expect(restored.slot_incantesimi.map(r=>r.usati)).toEqual([0,1]);
+ expect(pool(restored,"eldritch-master").available).toBe(0);
+ expect(()=>use({...restored,slot_incantesimi:c.slot_incantesimi},"eldritch-master",{seconds:60})).toThrow();
+ expect(pool(rest(restored,"lungo"),"eldritch-master").available).toBe(1);
+ expect(()=>use(character("Warlock",19),"eldritch-master",{seconds:60})).toThrow();
+});

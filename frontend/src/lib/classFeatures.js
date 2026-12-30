@@ -203,7 +203,7 @@ function featuresFor(a,c){
   feature("cunning","Azione Scaltra",2,"Scatto, Disimpegno o Nascondersi come azione bonus.",{action:"bonus",mode:"choice",choices:["Scatto","Disimpegno","Nascondersi"]})
  ];break;
  case "sorcerer":rows=[resource("sorcery","Punti Stregoneria",2,l,"lungo","Converti slot in punti o punti in slot. La Metamagia dipende dalle opzioni conosciute.",{action:old?"bonus":undefined,mode:"sorcery",aliases:["sorcery points","punti stregoneria"]})];break;
- case "warlock":rows=[feature("pact","Magia del Patto",1,"Gli slot del patto si recuperano con un riposo breve o lungo.",{mode:"pact"}),...(old&&l>=3&&warlockPact(a)==="talisman"?[resource("talisman","Patto del Talismano",3,2+Math.floor((Number(a.livello)-1)/4),"lungo","Un d4 a una prova fallita del portatore; riserva condivisa.",{mode:"check-event"})]:[]),...[6,7,8,9].map(n=>resource("arcanum-"+n,"Arcanum Mistico — livello "+n,2*n-1,1,"lungo","Scegli il tuo incantesimo Arcanum conosciuto nel grimorio. Il lancio usa questo privilegio invece di uno slot.",{mode:"arcanum",spellLevel:n}))];break;
+ case "warlock":rows=[feature("pact","Magia del Patto",1,"Gli slot del patto si recuperano con un riposo breve o lungo.",{mode:"pact"}),...(old&&l>=20?[resource("eldritch-master","Maestro dell’Occulto",20,1,"lungo","Dopo un minuto di supplica recuperi tutti gli slot di Magia del Patto consumati.",{mode:"eldritch-master",aliases:["Maestro Occulto","Eldritch Master"]})]:[]),...(old&&l>=3&&warlockPact(a)==="talisman"?[resource("talisman","Patto del Talismano",3,2+Math.floor((Number(a.livello)-1)/4),"lungo","Un d4 a una prova fallita del portatore; riserva condivisa.",{mode:"check-event"})]:[]),...[6,7,8,9].map(n=>resource("arcanum-"+n,"Arcanum Mistico — livello "+n,2*n-1,1,"lungo","Scegli il tuo incantesimo Arcanum conosciuto nel grimorio. Il lancio usa questo privilegio invece di uno slot.",{mode:"arcanum",spellLevel:n}))];break;
  case "wizard":rows=[resource("arcane","Recupero Arcano",1,1,"lungo","Dopo un riposo breve, recupera slot per un totale di "+Math.ceil(l/2)+" livelli, nessuno superiore al 5°.",{mode:"arcane",aliases:["arcane recovery"]})];break;
  case "artificer":if(old)rows=[
   feature("tinker","Magia Minore",1,"Registra gli oggetti dotati di un piccolo effetto magico. Massimo "+(modifier(a,"int")??"—")+".",{action:"action",mode:"items",limit:modifier(a,"int")}),
@@ -301,6 +301,10 @@ export function classRestPatch(a,rest,refs=[]){
  if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
  const celestial=contexts.find(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="il celestiale"&&c.level>=10);
  if(celestial){const car=integer(a.car,1,30);if(car!==null)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,celestial.level+Math.floor((car-10)/2)));}
+ if(rest==="breve"&&contexts.some(c=>c.id==="sorcerer"&&c.edition==="2014"&&c.level>=20)){
+  const working={...a,...patch},f=classFeatures(working,refs).find(r=>r.id==="sorcery");
+  if(f){try{const p=featurePool(working,f);if(p.used)Object.assign(patch,adjustClassPool(working,f,-Math.min(4,p.used)));}catch{/* do not destroy conflicting manual resources */}}
+ }
  if(rest==="lungo"&&contexts.some(c=>c.id==="druid"&&c.sub==="circolo delle stelle"&&c.level>=6))patch.presagio_cosmico_gioco=null;
  if(rest==="lungo"&&Array.isArray(a.slot_incantesimi)&&a.slot_incantesimi.some(r=>r.origine==="tf:sorcery"))patch.slot_incantesimi=a.slot_incantesimi.filter(r=>r.origine!=="tf:sorcery");
  return patch;
@@ -342,6 +346,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
    if(f.mode==="martial"&&(!canUseMartialArts(a,null,"melee",catalog)||!attackLedger(a).some(r=>r.monkWeapon&&(!r.channel||r.channel==="action"))))return "Serve un attacco senz’armi o con arma da monaco; senza armatura e scudo.";
   }
   if(f.mode==="hunter-mark"&&Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.concentration))return "Termina prima la concentrazione attiva.";
+  if(f.mode==="eldritch-master"&&!slotRows(a).some(r=>r.recovery==="breve"&&r.level===5&&r.used>0&&(!r.origin||r.origin==="tf:pact")))return "Nessuno slot di Magia del Patto consumato.";
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
   if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
   if(f.mode==="rage"&&s.active.rage||f.mode==="wild"&&(s.active.wild||a.trasformazione_attiva))return "Trasformazione già attiva.";
@@ -409,6 +414,11 @@ export function applyClassFeature(a,id,input={},refs=[]){
    const list=a.slot_incantesimi??[];if(!Array.isArray(list)||list.length>=50)throw Error("Troppi slot.");
    patch.slot_incantesimi=[...list,{livello:level,totale:1,usati:0,recupero:"manuale",origine:"tf:sorcery"}];
   }else throw Error("Scegli una conversione.");
+ }else if(mode==="eldritch-master"){
+  if(!integer(input.seconds,60,86400))throw Error("Registra almeno un minuto effettivo di supplica.");
+  const eligible=new Set(slotRows(a).filter(r=>r.recovery==="breve"&&r.level===5&&r.used>0&&(!r.origin||r.origin==="tf:pact")).map(r=>r.i));
+  if(!eligible.size)throw Error("Nessuno slot di Magia del Patto da recuperare.");
+  patch.slot_incantesimi=a.slot_incantesimi.map((r,i)=>eligible.has(i)?{...r,usati:0}:r);
  }else if(mode==="arcane"){
   const picks=input.recover??{};let sum=0;
   let slots=a.slot_incantesimi??[];

@@ -1,5 +1,5 @@
-import {resolveCheck,learnExpertise,checkRollMode} from "./checkRules";
-import {multiclassComposition,applyClassFeature,featurePool,classFeatures} from "./classFeatures";
+import {resolveCheck,learnExpertise,checkRollMode,initiativeRecovery} from "./checkRules";
+import {multiclassComposition,applyClassFeature,featurePool,classFeatures,adjustClassPool} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
  let a={...base,...multiclassComposition([{classe:"Ladro",livello:11},{classe:"Bardo",livello:3}])};
@@ -77,4 +77,18 @@ test("verified tool checks use actual competence, double artificer proficiency a
  expect(()=>resolveCheck(a,{kind:"tool",tool:"missing",ability:"int",roll:10},[],null,data)).toThrow();
  const bard={...base,classe:"Bardo",livello:5};
  expect(resolveCheck(bard,{kind:"tool",tool:"flute",ability:"int",roll:10},[],null,data).total).toBe(12);
+});
+
+test("Initiative recovery at class capstones and Samurai level ten is automatic, once per combat",()=>{
+ for(const [classe,livello,sottoclasse,id,recovery] of [["Bardo",20,"","inspiration",1],["Monaco",20,"","ki",4],["Guerriero",10,"Samurai","fighting-spirit",1]]){
+  const character={...base,classe,livello,sottoclasse},feature=classFeatures(character).find(f=>f.id===id),pool=featurePool(character,feature);
+  const empty={...character,...adjustClassPool(character,feature,pool.total)};
+  const result=resolveCheck(empty,{kind:"initiative",roll:10});
+  const started={...empty,...result.patch};
+  expect(featurePool(started,feature).available).toBe(recovery);
+  expect(initiativeRecovery(started,undefined)).toEqual({});
+  const depleted={...started,...adjustClassPool(started,feature,recovery)};
+  expect(initiativeRecovery(depleted,undefined)).toEqual({});
+ }
+ expect(initiativeRecovery({...base,classe:"Bardo",livello:19})).toEqual({});
 });

@@ -3,7 +3,7 @@ import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains,wizardSignatureSpell,wizardCapstonePlan,consumeWizardFreeSpell} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
-import {metamagicSpellModifier} from "./advancedClassRules";
+import {metamagicSpellModifier,championTurnStart} from "./advancedClassRules";
 import {classSpellBlock,gameClassContexts,classSpellcasting,spellClassCandidates,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,turnState,gameRuleset} from "./turnActions";
@@ -405,11 +405,11 @@ export function endEffect(attrs,id){
  if(id===STARRY_ID&&readStarryState(attrs))return {trasformazione_attiva:null};
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
 }
-export function nextRound(attrs){
+export function nextRound(attrs,refs=[],dynamic){
  const patch={...advanceTurn(attrs),...classRoundPatch(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
  const starry=readStarryState(attrs);
  if(starry)patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
- return patch;
+ return {...patch,...championTurnStart({...attrs,...patch},refs,dynamic)};
 }
 
 

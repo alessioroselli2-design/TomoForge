@@ -3,7 +3,7 @@ import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleM
 // A player records facts of an event, never whether a rule is applicable.
 import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {gameNumber,changeVitals,gameVitals} from "./characterPlay";
-import {actionBlock,consumeTurnAction} from "./turnActions";
+import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {classDefenseTraits} from "./classExtensions";
 import {resolveCheck,checkRollMode} from "./checkRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
@@ -223,4 +223,23 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
  }
  if(featurePool(a,f).available<total)throw Error("Punti stregoneria insufficienti.");
  return {time:nextTime,rules:nextRules,patch:adjustClassPool(a,f,total),note:note.join(" · ")};
+}
+
+
+export function survivorEligible(a,refs=[]){
+ const fighter=cls(a,"fighter",refs);
+ return Boolean(fighter?.level>=18&&["campione","champion"].includes(fighter.sub));
+}
+// At the beginning of each personal turn, only while above zero and at or
+// below half of maximum HP. A turn stamp prevents retroactive/repeated healing.
+export function championTurnStart(a,refs=[],dynamic){
+ if(!survivorEligible(a,refs))return {};
+ const turn=turnState(a);
+ if(turn.survivorStarted)return {};
+ if(dynamic?.enabled&&dynamic.status!=="ready")return {};
+ const hp=gameVitals(a),constitution=gameNumber(dynamic?.status==="ready"?dynamic.scores?.cos??a.cos:a.cos,30);
+ if(hp.max===null||hp.current===null||!constitution)return {};
+ const amount=5+Math.floor((constitution-10)/2);
+ const heal=hp.current>0&&hp.current*2<=hp.max&&amount>0?changeVitals(a,"heal",amount):{};
+ return {...heal,turno_gioco:{...turn,survivorStarted:true}};
 }

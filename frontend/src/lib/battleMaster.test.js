@@ -188,7 +188,7 @@ test("Relentless recovers one superiority die at initiative only when empty, onc
  expect(beginBattleInitiative(c,catalog)).toEqual({});
  c=merge(c,endBattleCombat(c));
  expect(battleMasterInfo(merge(c,beginBattleInitiative(c,catalog)),catalog).pool.available).toBe(1);
- expect(beginBattleInitiative({...empty,livello:14},catalog)).toEqual({});
+ expect(beginBattleInitiative({...empty,livello:14},catalog).risorse_gioco).toBeUndefined();
 });
 
 test("Know Your Enemy requires two distinct traits and one minute outside combat; only records DM comparisons",()=>{

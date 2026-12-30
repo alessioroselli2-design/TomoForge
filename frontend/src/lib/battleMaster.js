@@ -199,9 +199,9 @@ export function learnStudentTool(a,catalog,id,refs=[]){
 export function battleCombatActive(a){return classState(a).items["battle-combat"]?.[0]==="active";}
 export function beginBattleInitiative(a,catalog,refs=[]){
  const info=battleMasterInfo(a,catalog,refs);
- if(!info||info.context.level<15||battleCombatActive(a))return {};
+ if(!info||battleCombatActive(a))return {};
  const s=classState(a);
- return {...(info.pool.available===0?adjustClassPool(a,info.feature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
+ return {...(info.context.level>=15&&info.pool.available===0?adjustClassPool(a,info.feature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
 }
 export function endBattleCombat(a){
  if(!battleCombatActive(a))return {};

@@ -1,3 +1,4 @@
+import {survivorEligible,championTurnStart} from "@/lib/advancedClassRules";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {Swords,Shield} from "lucide-react";
@@ -29,13 +30,14 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
      </div>
     </details>
    </div>
+   {survivorEligible(attributes,sourceRefs)&&!turn.survivorStarted&&<Button type="button" className="w-full" variant="outline" disabled={disabled||Boolean(dynamic?.enabled&&dynamic.status!=="ready")} onClick={()=>apply(a=>championTurnStart(a,sourceRefs,dynamic),"Inizio turno registrato")}>INIZIA TURNO</Button>}
    {incapacity&&<p className="text-sm text-amber-200">{incapacity}</p>}
    {notice&&<p role="status" className="text-xs text-gold">{notice}</p>}
    <div className="flex items-center justify-between gap-2 border-t border-gold-deep/30 pt-2">
     <div className="min-w-0 text-xs sm:text-sm"><span className="text-gold">Concentrazione: </span>{concentration?concentration.name:"Libera"}</div>
     <Button type="button" data-testid="turn-reaction" variant="outline" title="Registra una reazione effettuata al tavolo" aria-label="Registra reazione al tavolo" className="shrink-0 min-h-11 px-2 text-xs" disabled={reactionUnavailable} onClick={()=>apply(a=>consumeTurnAction(a,"reaction"),"Reazione registrata")}><Shield className="w-4 h-4 mr-1"/>{turn.reaction?"Reazione usata":"Reazione"}</Button>
    </div>
-   <Button type="button" data-testid="turn-next-round" variant={compact?"default":"outline"} className={compact?"w-full min-h-11 bg-gold text-obsidian":"w-full"} disabled={disabled} onClick={()=>apply(nextRound)}>{compact?"TERMINA TURNO":"AVANZA DI UN ROUND"}</Button>
+   <Button type="button" data-testid="turn-next-round" variant={compact?"default":"outline"} className={compact?"w-full min-h-11 bg-gold text-obsidian":"w-full"} disabled={disabled} onClick={()=>apply(a=>nextRound(a,sourceRefs,dynamic))}>{compact?"TERMINA TURNO":"AVANZA DI UN ROUND"}</Button>
   </>}
  </section>;
 }

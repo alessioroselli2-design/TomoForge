@@ -1,3 +1,4 @@
+import {championTurnStart} from "./advancedClassRules";
 import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, additionalSpellClassChoices, activeEffects, spellDefaults, spellCastingTime, ritualCastPlan, spellCastBlock, spellHealingPlan, resolveSpellHealing, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
 const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",...attributes}});
 const attrs={punti_ferita:20,pf_attuali:18,incantesimi:["Benedizione","Luce","Scudo"],slot_incantesimi:[{livello:1,totale:2,usati:1,recupero:"lungo",extra:true},{livello:2,totale:1,usati:0,recupero:"breve"},{livello:3,totale:1,usati:1},{totale:3},{livello:4,totale:3,usati:"?"}]};
@@ -288,4 +289,15 @@ test("Heal has a fixed upcast amount without a casting modifier or dice and clea
  expect(result.amount).toBe(80);
  expect(result.patch.pf_attuali).toBe("90");
  expect(result.patch.effetti_attivi.map(r=>r.name)).toEqual(["Avvelenato"]);
+});
+
+test("Champion Survivor heals at start of personal turn only, at half HP or less but not at zero",()=>{
+ const a={classe:"Guerriero",sottoclasse:"Campione",regolamento:"2014",livello:18,cos:16,punti_ferita:100,pf_attuali:50};
+ const p=championTurnStart(a);expect(p.pf_attuali).toBe("58");
+ expect(championTurnStart({...a,...p})).toEqual({});
+ expect(nextRound({...a,pf_attuali:40,...{turno_gioco:p.turno_gioco}}).pf_attuali).toBe("48");
+ expect(championTurnStart({...a,pf_attuali:51}).pf_attuali).toBeUndefined();
+ expect(championTurnStart({...a,pf_attuali:0}).pf_attuali).toBeUndefined();
+ expect(championTurnStart({...a,livello:17})).toEqual({});
+ expect(championTurnStart({...a,sottoclasse:"Samurai"})).toEqual({});
 });

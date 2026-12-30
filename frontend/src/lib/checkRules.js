@@ -1,4 +1,4 @@
-import {knownToolKeys,beginBattleInitiative} from "./battleMaster";
+import {knownToolKeys,beginBattleInitiative,battleCombatActive} from "./battleMaster";
 import {talismanWearer} from "./warlockPacts";
 import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
@@ -138,7 +138,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   parts.push({label:"Lampo di Genio",value:mod(intelligence)});
   patch={...patch,...applyClassFeature({...a,...patch},"flash",{},refs)};
  }
- if(kind==="initiative")patch={...patch,...beginBattleInitiative({...a,...patch},catalog,refs)};
+ if(kind==="initiative")patch={...patch,...initiativeRecovery({...a,...patch},catalog,refs)};
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
  if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});
  return {die,rolled:d20,selected:original,rollRule,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
@@ -150,4 +150,28 @@ export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll
  const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,checkFeature,featureRoll,dc:event.dc},refs,dynamic);
  const success=result.total>=event.dc;
  return {...result,dc:event.dc,success,patch:{...result.patch,prove_concentrazione:success?rows.slice(1):[],...(!success?{effetti_attivi:a.effetti_attivi.filter(r=>r.id!==event.effect)}:{})}};
+}
+
+
+// Initiative-gated restoration is one event, shared by every class on a
+// multiclass character. Re-entering the same initiative cannot farm resources.
+export function initiativeRecovery(a,catalog,refs=[]){
+ if(battleCombatActive(a))return {};
+ const contexts=gameClassContexts(a,refs).filter(c=>c.edition==="2014");
+ const grants=[
+  [contexts.some(c=>c.id==="bard"&&c.level>=20),"inspiration",1],
+  [contexts.some(c=>c.id==="monk"&&c.level>=20),"ki",4],
+  [contexts.some(c=>c.id==="fighter"&&c.level>=10&&c.sub==="samurai"),"fighting-spirit",1],
+ ];
+ let patch=beginBattleInitiative(a,catalog,refs);
+ if(!grants.some(([enabled])=>enabled))return patch;
+ for(const [enabled,id,amount] of grants){
+  if(!enabled)continue;
+  const working={...a,...patch},feature=classFeatures(working,refs).find(r=>r.id===id);
+  if(!feature)continue;
+  const pool=featurePool(working,feature);
+  if(pool.available===0)patch={...patch,...adjustClassPool(working,feature,-Math.min(amount,pool.total))};
+ }
+ const s=classState({...a,...patch});
+ return {...patch,privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
 }
