@@ -4,7 +4,7 @@ import {learnInvocation} from "./warlockInvocations";
 import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove,mageSlayerConcentration} from "./combatFeats";
 import {sandboxCharacter,sandboxMultiCharacter,sandboxSpells,DEMO_CLASSES} from "./classSandbox";
 import {classContext,gameClassContexts,classFeatures,multiclassComposition,featureBlock,applyClassFeature,featurePool} from "./classFeatures";
-import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger} from "./combatActions";
+import {recordClassAttack,eligibleSneak,eligibleSmite,attackRemaining,smiteDice,sneakDice,bonusAttackOptions,pairedWeapons,attackLedger,rapidStrikeAvailable,rapidStrikePending} from "./combatActions";
 import {powerAttackOptions,combatFeatReactionOptions,weaponProficient} from "./combatFeats";
 import {nextRound} from "./characterLivingCards";
 const source={title:"Manuale del Giocatore",edition:"2014",page:149};
@@ -304,4 +304,24 @@ test("Mage Slayer reaction uses the actual nearby spellcasting event and never c
  expect(mageSlayerConcentration(a,0)).toBeNull();
  expect(mageSlayerConcentration({...a,talenti:[]},25)).toBeNull();
  expect(()=>recordFeat({...a,talenti:[]},"Stocco",event)).toThrow();
+});
+
+test("Samurai Rapid Strike trades actual advantage for one more weapon attack against the same target once per turn",()=>{
+ const data={...catalog,classes:[...catalog.classes,{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ const a={...sandboxCharacter("Guerriero",15),sottoclasse:"Samurai",equipaggiamento:["Stocco"]},event={weaponId:"Stocco",mode:"melee",roll:"advantage",outcome:"hit",target:"other",nearbyEnemy:false};
+ const strike=(c,extra={})=>merge(c,recordClassAttack(c,classContext(c),data,{...event,...extra}));
+ expect(rapidStrikeAvailable(a,classContext(a),data)).toBe(true);
+ expect(()=>strike(a,{rapidStrike:true,rapidTarget:"Orco",roll:"normal"})).toThrow();
+ expect(()=>strike({...a,livello:14},{rapidStrike:true,rapidTarget:"Orco"})).toThrow();
+ let c=strike(a,{rapidStrike:true,rapidTarget:"Orco"});
+ expect(attackLedger(c)[0]).toMatchObject({roll:"normal",rapidStrike:true,rapidTarget:"Orco"});
+ expect(attackRemaining(c,classContext(c),data)).toBe(3);
+ expect(rapidStrikePending(c,classContext(c),data)).toMatchObject({target:"Orco",required:false});
+ expect(()=>strike(c,{rapidExtra:true,rapidTarget:"Troll"})).toThrow();
+ c=strike(c,{rapidExtra:true,rapidTarget:"Orco"});expect(attackLedger(c)[1].rapidExtra).toBe(true);
+ expect(rapidStrikePending(c,classContext(c),data)).toBeNull();
+ c=strike(strike(c));expect(attackRemaining(c,classContext(c),data)).toBe(0);
+ c=merge(c,applyClassFeature(c,"surge"));expect(attackRemaining(c,classContext(c),data)).toBe(3);
+ expect(()=>strike(c,{rapidStrike:true,rapidTarget:"Orco"})).toThrow();
+ c=strike(strike(strike(c)));expect(attackRemaining(c,classContext(c),data)).toBe(0);
 });
