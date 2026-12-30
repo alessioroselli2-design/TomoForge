@@ -216,3 +216,9 @@ def test_verified_tool_table_alias_and_artisan_classification():
     assert {row["name"]: row["kind"] for row in catalog} == {"Strumenti da Calzolaio": "artisan", "Flauto": "other", "Utensili da Cuoco": "artisan"}
     assert all(row["source"]["edition"] == "2014" and row["source"]["page"] == 154 for row in catalog)
     assert class_play_catalog(tools, "2024")["tools"] == []
+
+
+def test_skilled_is_exposed_only_from_verified_2014_record():
+    row = base("Abile", "feat", {})
+    assert class_play_catalog([row], "2014")["feats"][0]["name"] == "Abile"
+    assert class_play_catalog([row], "2024")["feats"] == []

@@ -92,3 +92,12 @@ test("Initiative recovery at class capstones and Samurai level ten is automatic,
  }
  expect(initiativeRecovery({...base,classe:"Bardo",livello:19})).toEqual({});
 });
+
+test("Rogue expertise can apply to thieves tools, including automatic multiclass competence, without doubling twice",()=>{
+ const catalog={edition:"2014",tools:[{id:"thieves",name:"Arnesi da Scasso",key:"arnesi da scasso",source:{edition:"2014"}}]};
+ const rogue={...base,classe:"Ladro",livello:11};
+ const accustomed={...rogue,...learnExpertise(rogue,"Arnesi da Scasso")};
+ expect(resolveCheck(accustomed,{kind:"tool",tool:"thieves",ability:"des",roll:3},[],null,catalog).total).toBe(21);
+ expect(()=>learnExpertise(accustomed,"Arnesi da Scasso")).toThrow();
+ expect(()=>learnExpertise({...base,classe:"Bardo",livello:3,strumenti:"Arnesi da Scasso"},"Arnesi da Scasso")).toThrow();
+});

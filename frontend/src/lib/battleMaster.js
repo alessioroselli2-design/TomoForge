@@ -1,3 +1,4 @@
+import {knownToolKeys} from "./proficiencyRules";
 import {gameClassContexts,classFeatures,classIncapacitated,classState,featurePool,adjustClassPool} from "./classFeatures";
 import {attackLedger} from "./combatActions";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -181,14 +182,9 @@ export function endBattleFootwork(a){
 
 // Tool choices are gated by the verified owner catalog, not by player
 // confirmation of the prerequisite. The character chooses the actual tool.
-const toolKey=name=>norm(name)==="scorte da calzolaio"?"strumenti da calzolaio":norm(name);
-export function knownToolKeys(a){
- const list=Array.isArray(a.strumenti)?a.strumenti:typeof a.strumenti==="string"?a.strumenti.split(/[,;\n]/):[];
- return [...new Set(list.map(v=>toolKey(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];
-}
 export function studentToolOptions(a,catalog,refs=[]){
  if(!battleMasterInfo(a,catalog,refs)||classState(a).items["battle-student-tool"]?.length)return [];
- return (catalog.tools??[]).filter(r=>r.kind==="artisan"&&r.source?.edition==="2014"&&!knownToolKeys(a).includes(toolKey(r.name)));
+ return (catalog.tools??[]).filter(r=>r.kind==="artisan"&&r.source?.edition==="2014"&&!knownToolKeys(a,refs).includes(r.key??norm(r.name)));
 }
 export function learnStudentTool(a,catalog,id,refs=[]){
  const tool=studentToolOptions(a,catalog,refs).find(r=>r.id===id);

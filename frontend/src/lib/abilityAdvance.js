@@ -1,3 +1,4 @@
+import {skillAbilities,permanentSkillKeys,knownToolKeys} from "./proficiencyRules";
 import {gameNumber} from "./characterPlay";
 import {classContext,gameClassContexts,classSpellcasting} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -12,7 +13,7 @@ export function abilityAdvanceDue(name,level,edition="2014"){
 const talentList=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/).filter(Boolean):[];
 const featKey=v=>norm(v).replace(/[’\x27]/g," ");
 const talentName=t=>featKey(typeof t==="string"?t:t?.nome||t?.name);
-const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master"};
+const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled"};
 const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
 export function advanceFeatWeapons(feat,catalog){
  if(supportedFeats[featKey(feat?.name)]!=="weapon-master"||catalog?.edition!=="2014")return [];
@@ -20,12 +21,19 @@ export function advanceFeatWeapons(feat,catalog){
  for(const w of catalog.weapons||[])if(w.source?.edition==="2014"&&w.id&&w.name&&/^(semplice|guerra)_(mischia|distanza)$/.test(w.category)&&!unique.has(featKey(w.name)))unique.set(featKey(w.name),w);
  return [...unique.values()];
 }
+export function advanceFeatSkillChoices(a,feat,catalog,refs=[]){
+ if(supportedFeats[featKey(feat?.name)]!=="skilled"||catalog?.edition!=="2014")return [];
+ const skills=permanentSkillKeys(a),tools=knownToolKeys(a,refs),seen=new Set();
+ return [...Object.keys(skillAbilities).filter(name=>!skills.includes(norm(name))).map(name=>({id:"skill:"+norm(name),name,kind:"skill"})),
+  ...(catalog.tools??[]).filter(r=>r.id&&r.name&&r.source?.edition==="2014"&&!tools.includes(r.key??norm(r.name))&&!seen.has(r.key??norm(r.name))&&seen.add(r.key??norm(r.name))).map(r=>({id:"tool:"+r.id,name:r.name,kind:"tool"}))];
+}
 export const advanceFeatAbilities=feat=>featStats[supportedFeats[featKey(feat?.name)]]||[];
 export function resilientAbility(a){const t=talentList(a).find(row=>supportedFeats[talentName(row)]==="resilient"&&validAbilities.includes(row?.caratteristica));return t?.caratteristica??null;}
 export const advanceFeatKey=name=>supportedFeats[featKey(name)]??null;
 export function hasAdvanceFeat(a,key){return talentList(a).some(t=>supportedFeats[talentName(t)]===key);}
 export function armorProficiencies(a){
- const list=Array.isArray(a.competenze_armature)?a.competenze_armature:typeof a.competenze_armature==="string"?a.competenze_armature.split(/[,;\n]/):[];
+ const raw=a.competenze_armature??a.competenza_armature;
+ const list=Array.isArray(raw)?raw:typeof raw==="string"?raw.split(/[,;\n]/):[];
  const tokens=list.map(v=>norm(typeof v==="string"?v:v?.nome||v?.name));
  const classes=gameClassContexts(a),first=classes[0]?.id;
  const light=classes.some(c=>["barbarian","bard","cleric","druid","fighter","paladin","ranger","rogue","warlock","artificer"].includes(c.id))||tokens.some(v=>/legger|tutte/.test(v))||hasAdvanceFeat(a,"light-armor")||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
@@ -42,7 +50,7 @@ function featEligible(a,key){
 }
 export function verifiedAdvanceFeats(a,catalog){
  if(catalog?.edition!=="2014")return [];
- return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])&&featEligible(a,supportedFeats[featKey(f.name)])&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4));
+ return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])&&featEligible(a,supportedFeats[featKey(f.name)])&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4)&&(supportedFeats[featKey(f.name)]!=="skilled"||advanceFeatSkillChoices(a,f,catalog).length>=3));
 }
 const mod=value=>Math.floor((Number(value)-10)/2);
 const numeric=value=>/^[-+]?\d+$/.test(String(value??"").trim())?Number(value):null;
@@ -74,6 +82,15 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
    const learned=choices.map(id=>options.find(w=>w.id===id).name),existing=new Set(previous.map(v=>featKey(typeof v==="string"?v:v?.nome||v?.name)));
    result.competenze_armi=[...previous,...learned.filter(name=>!existing.has(featKey(name)))];
    result.talenti[result.talenti.length-1].armi=learned;
+  }
+  if(key==="skilled"){
+   const options=advanceFeatSkillChoices(a,item,catalog),ids=choice.proficiencies;
+   if(!Array.isArray(ids)||ids.length!==3||new Set(ids).size!==3||ids.some(id=>!options.some(r=>r.id===id)))throw Error("Scegli tre nuove competenze distinte in abilità o strumenti verificati.");
+   const chosen=ids.map(id=>options.find(r=>r.id===id)),previous=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean):[];
+   const newSkills=chosen.filter(r=>r.kind==="skill").map(r=>r.name),newTools=chosen.filter(r=>r.kind==="tool").map(r=>r.name);
+   if(newSkills.length)result.competenze=[...previous(a.competenze),...newSkills];
+   if(newTools.length)result.strumenti=[...previous(a.strumenti).map(v=>typeof v==="string"?v:v?.nome??v?.name).filter(Boolean),...newTools].join(", ");
+   result.talenti[result.talenti.length-1].competenze=chosen.map(r=>r.name);
   }
   if(eligible.length)result[ability]=String(Number(a[ability])+1);
   if(key==="observant"){const previous=numeric(a.percezione_passiva);if(previous!==null)result.percezione_passiva=String(previous+5+(ability==="sag"?mod(result.sag)-mod(a.sag):0));}

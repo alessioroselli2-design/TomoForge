@@ -1,4 +1,4 @@
-import {knownToolKeys,beginBattleInitiative,battleCombatActive} from "./battleMaster";
+import {beginBattleInitiative,battleCombatActive} from "./battleMaster";
 import {talismanWearer} from "./warlockPacts";
 import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
@@ -9,9 +9,8 @@ import {actionBlock} from "./turnActions";
 import {shieldMasterBonus} from "./combatFeats";
 // D20 is the actual result read at the table. The calculation never rolls
 // for the player, decides a hidden DC, or takes a saving throw for another PC.
-export const skillAbilities={
- "Acrobazia":"des","Addestrare Animali":"sag","Arcano":"int","Atletica":"for","Furtività":"des","Indagare":"int","Inganno":"car","Intimidire":"car","Intrattenere":"car","Intuizione":"sag","Medicina":"sag","Natura":"int","Percezione":"sag","Persuasione":"car","Rapidità di Mano":"des","Religione":"int","Sopravvivenza":"sag","Storia":"int"
-};
+export {skillAbilities} from "./proficiencyRules";
+import {skillAbilities,knownToolKeys} from "./proficiencyRules";
 const classSaves={barbarian:["for","cos"],bard:["des","car"],cleric:["sag","car"],druid:["int","sag"],fighter:["for","cos"],monk:["for","des"],paladin:["sag","car"],ranger:["for","des"],rogue:["des","int"],sorcerer:["cos","car"],warlock:["sag","car"],wizard:["int","sag"],artificer:["cos","int"]};
 const aliases={for:"forza",des:"destrezza",cos:"costituzione",int:"intelligenza",sag:"saggezza",car:"carisma"};
 const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
@@ -23,13 +22,13 @@ export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
 }
-export function expertiseOptions(a){
+export function expertiseOptions(a,refs=[]){
  const prof=checkProfs(a);
- return Object.keys(skillAbilities).filter(s=>has(prof,s));
+ return [...Object.keys(skillAbilities).filter(s=>has(prof,s)),...(classLevel(a,"rogue",refs)>=1&&knownToolKeys(a,refs).includes("arnesi da scasso")?["Arnesi da Scasso"]:[])];
 }
 export function learnedExpertise(a,refs=[]){
  const values=names(a.maestria_abilita);
- return [...new Set(values)].filter(s=>expertiseOptions(a).some(k=>norm(k)===s)).slice(0,expertiseLimit(a,refs));
+ return [...new Set(values)].filter(s=>expertiseOptions(a,refs).some(k=>norm(k)===s)).slice(0,expertiseLimit(a,refs));
 }
 export function learnExpertise(a,skill,refs=[]){
  const current=learnedExpertise(a,refs);
@@ -92,8 +91,9 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  }else if(kind==="tool"){
   const row=catalog?.edition==="2014"&&catalog.tools?.find(r=>r.id===tool&&r.source?.edition==="2014");
   if(!row)throw Error("Scegli uno strumento verificato.");
-  proficient=knownToolKeys(a).includes(row.key??norm(row.name));
-  expert=proficient&&classLevel(a,"artificer",refs)>=6;
+  const toolName=row.key??norm(row.name);
+  proficient=knownToolKeys(a,refs).includes(toolName);
+  expert=proficient&&(classLevel(a,"artificer",refs)>=6||toolName==="arnesi da scasso"&&learnedExpertise(a,refs).includes(toolName));
  }
  if(proficient)parts.push({label:expert?"Maestria":"Competenza",value:prof*(expert?2:1)});
  if(!proficient&&kind!=="save"){

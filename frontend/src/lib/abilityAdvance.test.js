@@ -1,5 +1,5 @@
 import {weaponProficient} from "./combatFeats";
-import {abilityAdvanceDue,abilityAdvancePatch} from "./abilityAdvance";
+import {abilityAdvanceDue,abilityAdvancePatch,advanceFeatSkillChoices} from "./abilityAdvance";
 const a={classe:"Guerriero",livello:5,for:18,des:16,cos:15,int:10,sag:12,car:10,punti_ferita:40,pf_attuali:30,bonus_competenza:"+3",iniziativa:"+3"};
 const base={livello:6,punti_ferita:"48",pf_attuali:"38",bonus_competenza:3};
 test("extra fighter and rogue improvements are based on class level, not total",()=>{
@@ -30,4 +30,16 @@ test("Weapon Master increases one physical score and learns four distinct verifi
  expect(weaponProficient({...mage,...patch},weapons[0])).toBe(true);
  expect(weaponProficient({...mage,...patch},weapons[4])).toBe(false);
  for(const invalid of [["0","0","2","3"],["0","1","2","fake"],["0","1","2"]])expect(()=>abilityAdvancePatch(mage,base,{name:"Mago",level:4,catalog,choice:{...choice,weapons:invalid}})).toThrow(/quattro armi/);
+});
+
+test("Skilled chooses three distinct new skills or tools and persists their real proficiency",()=>{
+ const source={edition:"2014"},catalog={edition:"2014",feats:[{id:"sk",name:"Abile",source}],tools:[{id:"smith",name:"Strumenti da Fabbro",key:"strumenti da fabbro",source},{id:"flute",name:"Flauto",kind:"other",source}]};
+ const pre={...a,competenze:["Atletica"],strumenti:"Flauto"},opts=advanceFeatSkillChoices(pre,catalog.feats[0],catalog);
+ expect(opts.some(r=>r.id==="skill:atletica")).toBe(false);expect(opts.some(r=>r.id==="tool:flute")).toBe(false);
+ const choices=["skill:arcano","skill:percezione","tool:smith"];
+ const p=abilityAdvancePatch(pre,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"sk",proficiencies:choices}});
+ expect(p.competenze).toEqual(["Atletica","Arcano","Percezione"]);expect(p.strumenti).toBe("Flauto, Strumenti da Fabbro");
+ expect(p.talenti[0].competenze).toEqual(["Arcano","Percezione","Strumenti da Fabbro"]);
+ expect(()=>abilityAdvancePatch(pre,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"sk",proficiencies:["skill:arcano","skill:arcano","tool:smith"]}})).toThrow();
+ expect(()=>abilityAdvancePatch(pre,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"sk",proficiencies:["skill:arcano","skill:atletica","tool:smith"]}})).toThrow();
 });

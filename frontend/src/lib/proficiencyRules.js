@@ -1,0 +1,14 @@
+import {gameClassContexts} from "./classFeatures";
+import {normalizeRuleName as norm} from "./transformationState";
+export const skillAbilities={
+ "Acrobazia":"des","Addestrare Animali":"sag","Arcano":"int","Atletica":"for","Furtività":"des","Indagare":"int","Inganno":"car","Intimidire":"car","Intrattenere":"car","Intuizione":"sag","Medicina":"sag","Natura":"int","Percezione":"sag","Persuasione":"car","Rapidità di Mano":"des","Religione":"int","Sopravvivenza":"sag","Storia":"int"
+};
+const toolKey=name=>norm(name)==="scorte da calzolaio"?"strumenti da calzolaio":norm(name);
+export function knownToolKeys(a,refs=[]){
+ const list=Array.isArray(a.strumenti)?a.strumenti:typeof a.strumenti==="string"?a.strumenti.split(/[,;\n]/):[];
+ const contexts=gameClassContexts(a,refs).filter(c=>c.edition==="2014");
+ const granted=[...(contexts.some(c=>["rogue","artificer"].includes(c.id))?["arnesi da scasso"]:[]),...(contexts.some(c=>c.id==="artificer")?["strumenti da inventore"]:[])];
+ return [...new Set([...list.map(v=>toolKey(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean),...granted])];
+}
+
+export function permanentSkillKeys(a){const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];return [...new Set([a.competenze,a.abilita,a.competenze_abilita].flatMap(list).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];}
