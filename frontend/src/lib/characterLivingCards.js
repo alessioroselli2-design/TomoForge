@@ -1,4 +1,4 @@
-import {chooseSpellLearningClass} from "./spellLearningRules";
+import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
 import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
@@ -50,6 +50,27 @@ export function prepareSpell(attrs,card,options={}){
  const list=asSpells(existing);
  const match=k=>typeof k==="object"&&k&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
  return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true,...association}:k):[...list,{nome:card.name,...association,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
+}
+// Existing multiclass sheets may have spell names but no class attribution.
+export function legacySpellClassChoices(attrs,card,options={}){
+ if(!card||!knownSpell(attrs,card,options)||!spellLearningEnabled(attrs,options)||gameClassContexts(attrs,options.sourceRefs).length<2)return [];
+ const level=cardSpellLevel(card);
+ if(subclassSpellAccess(attrs,card,level,options).some(r=>r.mode==="prepared"))return [];
+ const name=normalize(card.name);
+ const assigned=asSpells(attrs.incantesimi).some(k=>k&&typeof k==="object"&&k.classe_incantatrice&&normalize(k.nome??k.name)===name&&Number(k.livello_incantesimo)===level&&k.preparato!==false&&k.prepared!==false);
+ if(assigned)return [];
+ const choices=spellLearningChoices(attrs,card,level,{...options,resolvingLegacy:true});
+ return choices.length>1?choices:[];
+}
+export function assignKnownSpellClass(attrs,card,classId,options={}){
+ const choice=legacySpellClassChoices(attrs,card,options).find(c=>c.id===classId);
+ if(!choice)throw Error("La classe non corrisponde a un incantesimo conosciuto.");
+ if(choice.reason)throw Error(choice.reason);
+ const list=asSpells(attrs.incantesimi),name=normalize(card.name);
+ const matches=k=>normalize(typeof k==="string"?k:k?.nome??k?.name)===name;
+ const metadata={classe_incantatrice:choice.id,livello_incantesimo:cardSpellLevel(card)};
+ const next=k=>({...((typeof k==="object"&&k)||{nome:card.name}),...metadata});
+ return {incantesimi:list.some(matches)?list.map(k=>matches(k)?next(k):k):[...list,next({nome:card.name,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})})]};
 }
 export const cardSpellLevel=card=>spellLevel(card?.attributes?.livello??card?.attributes?.level??card?.attributes?.livello_incantesimo);
 const MAX_SPELL_ROUNDS=5256000; // one year in six-second rounds

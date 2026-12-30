@@ -144,3 +144,14 @@ def test_artificer_partial_positive_list_requires_reviewed_tier():
                  [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_section_verified", "physical_page_start": 13}])
     assert "artificer" in base_spell_access([cure], "2014", [table])[0]["classes"]
     assert "artificer" not in base_spell_access([cure], "2014", [{**table, "review_status": "needs_review"}])[0]["classes"]
+
+
+def test_verified_explicit_class_and_ranger_support_only():
+    from class_play_catalog import base_spell_access
+    spell = base("Esempio", "spell", {"livello": 1, "classi": ["Bardo", "Chierico"]})
+    assert base_spell_access([spell], "2014")[0]["classes"] == ["bard", "cleric"]
+    audit = {"class": "Ranger", "class_spell_level": "1", "support_spell_name": "Esempio", "source_is_class_spell_list_not_new_spell": True, "original_Italian_canonical_spell_preserved": True}
+    supported = base("Esempio", "spell", {"livello": 1, "ranger_class_spell_list_20261028": audit})
+    assert base_spell_access([supported], "2014")[0]["classes"] == ["ranger"]
+    unsupported = base("Altro", "spell", {"livello": 1, "ranger_class_spell_list_20261028": audit})
+    assert base_spell_access([unsupported], "2014") == []

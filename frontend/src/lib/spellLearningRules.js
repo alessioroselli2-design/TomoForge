@@ -83,6 +83,7 @@ export function spellLearningChoices(a,card,level,options={}){
   // Existing unassociated choices are not guessed or charged to every class.
   // Show the uncertainty separately; new additions always carry their class.
   let reason=capacity.limit===null?"Completa il punteggio della caratteristica da incantatore.":used>=capacity.limit?"Limite degli incantesimi della classe raggiunto.":"";
+  if(!reason&&!options.resolvingLegacy&&ambiguous&&used+ambiguous>=capacity.limit)reason="Associa gli incantesimi già conosciuti alle rispettive classi prima di aggiungerne altri.";
   if(!reason&&restricted){
    const school=spellSchool(card);
    if(!school)reason="Scuola dell’incantesimo non verificata.";

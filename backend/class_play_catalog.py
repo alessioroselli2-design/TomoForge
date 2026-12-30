@@ -386,10 +386,18 @@ def base_spell_access(records, edition, artificer_tables=()):
         key = (normalize_reference_name(name), int(level))
         core = SRD_SPELL_CLASSES.get(key, ())
         classes = set(core)
+        # Explicit class fields in a verified spell record are positive
+        # source evidence, unlike editable collection card metadata.
+        class_names = {"bardo": "bard", "bard": "bard", "chierico": "cleric", "cleric": "cleric", "druido": "druid", "druid": "druid", "mago": "wizard", "wizard": "wizard", "paladino": "paladin", "paladin": "paladin", "ranger": "ranger", "esploratore": "ranger", "stregone": "sorcerer", "sorcerer": "sorcerer", "warlock": "warlock", "artefice": "artificer", "artificer": "artificer"}
+        raw_classes = attrs.get("classi")
+        if isinstance(raw_classes, str):
+            raw_classes = re.split(r"[,;/]", raw_classes)
+        if isinstance(raw_classes, list):
+            classes.update(class_names[k] for value in raw_classes if isinstance(value, str) and (k := normalize_reference_name(value)) in class_names)
         if key[1] in art_tiers and key[0] in ARTIFICER_SPELL_TIERS.get(key[1], ()):
             classes.add("artificer")
         ranger = attrs.get("ranger_class_spell_list_20261028")
-        if isinstance(ranger, dict) and ranger.get("class") == "Ranger" and str(ranger.get("class_spell_level")) == level and ranger.get("source_is_class_spell_list_not_new_spell") is True and ranger.get("original_Italian_canonical_spell_preserved") is True:
+        if isinstance(ranger, dict) and ranger.get("class") == "Ranger" and str(ranger.get("class_spell_level")) == level and ranger.get("source_is_class_spell_list_not_new_spell") is True and ranger.get("original_Italian_canonical_spell_preserved") is True and normalize_reference_name(ranger.get("support_spell_name", "")) == key[0]:
             classes.add("ranger")
         if not classes:
             continue

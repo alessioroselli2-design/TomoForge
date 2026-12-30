@@ -1,4 +1,4 @@
-import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, activeEffects, spellDefaults, spellCastingTime, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
+import { spellLevel, availableSpellSlots, knownSpell, prepareSpell, assignKnownSpellClass, legacySpellClassChoices, activeEffects, spellDefaults, spellCastingTime, spellCastBlock, activateSpell, addCondition, nextRound, endEffect } from "./characterLivingCards";
 const spell=(name="Benedizione",level="1",attributes={})=>({id:"card-"+name,type:"spell",name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",...attributes}});
 const attrs={punti_ferita:20,pf_attuali:18,incantesimi:["Benedizione","Luce","Scudo"],slot_incantesimi:[{livello:1,totale:2,usati:1,recupero:"lungo",extra:true},{livello:2,totale:1,usati:0,recupero:"breve"},{livello:3,totale:1,usati:1},{totale:3},{livello:4,totale:3,usati:"?"}]};
 const options={id:"one",slot:"0",concentration:true,mode:"rounds",rounds:"3",note:"alleati"};
@@ -184,4 +184,22 @@ test("third-caster restricted schools preserve one off-school initial choice",()
  const a={classe:"Guerriero",sottoclasse:"Cavaliere Mistico",livello:3,regolamento:"2014",int:16,incantesimi:["Sonno"]};
  expect(()=>prepareSpell(a,spell("Charme su Persone",1,{scuola:"Ammaliamento"}),{catalog})).toThrow(/fuori dalle scuole/);
  expect(prepareSpell(a,spell("Dardo Incantato",1,{scuola:"Invocazione"}),{catalog}).incantesimi[1]).toMatchObject({classe_incantatrice:"fighter",livello_incantesimo:1});
+});
+
+
+test("editable spell labels cannot override verified 2014 class membership",()=>{
+ const a={classe:"Chierico",livello:3,regolamento:"2014",sag:16};
+ const catalog={edition:"2014",baseSpellAccess:[{name:"Dardo Incantato",spellLevel:1,classes:["wizard","sorcerer"],coreIndexed:true}]};
+ expect(()=>prepareSpell(a,spell("Dardo Incantato",1,{classi:["Chierico"]}),{catalog})).toThrow(/non disponibile/);
+});
+
+test("legacy overlapping multiclass spells can be attributed without guessing",()=>{
+ const catalog={edition:"2014",baseSpellAccess:[{name:"Cura Ferite",spellLevel:1,classes:["cleric","druid"],coreIndexed:true}]};
+ const a={classe:"Chierico",livello:2,regolamento:"2014",sag:14,livelli_classi:[{classe:"Chierico",livello:1},{classe:"Druido",livello:1}],incantesimi:["Cura Ferite"]};
+ const card=spell("Cura Ferite",1);
+ expect(legacySpellClassChoices(a,card,{catalog}).map(c=>c.id)).toEqual(["cleric","druid"]);
+ expect(()=>assignKnownSpellClass(a,card,"wizard",{catalog})).toThrow(/non corrisponde/);
+ const next={...a,...assignKnownSpellClass(a,card,"druid",{catalog})};
+ expect(next.incantesimi).toEqual([{nome:"Cura Ferite",classe_incantatrice:"druid",livello_incantesimo:1}]);
+ expect(legacySpellClassChoices(next,card,{catalog})).toEqual([]);
 });

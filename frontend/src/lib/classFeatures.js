@@ -124,14 +124,15 @@ export function spellClassCandidates(a,card,level,options={}){
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(!options.learning&&assigned.length&&!assigned.includes(c.id)&&!granted.some(r=>r.mode==="prepared"))return false;
   if(granted.length)return true;
-  if(listedIds.includes(listId)||row?.classes?.includes(listId))return true;
-  if(c.id==="sorcerer"&&c.sub==="anima divina"&&(listedIds.includes("cleric")||row?.classes?.includes("cleric")))return true;
+  if(row?.classes?.includes(listId))return true;
+  if(c.id==="sorcerer"&&c.sub==="anima divina"&&row?.classes?.includes("cleric"))return true;
+  // An editable card label cannot override the verified mapping.
+  if(indexed&&(options.learning||row?.coreIndexed&&["bard","cleric","druid","wizard","paladin","ranger","sorcerer","warlock"].includes(listId)))return false;
+  if(listedIds.includes(listId)||c.id==="sorcerer"&&c.sub==="anima divina"&&listedIds.includes("cleric"))return true;
   if(listedIds.length)return false;
-  // SRD covers base-list membership, not optional/reviewed feature grants.
-  if(row?.coreIndexed&&["bard","cleric","druid","wizard","paladin","ranger","sorcerer","warlock"].includes(listId))return false;
-  // Preserve legacy casting from previously selected supplemental spells;
-  // never infer eligibility for new selections from absent metadata.
-  return !indexed||!options.learning;
+  // Preserve legacy casting of supplemental spells when membership is not
+  // indexed. New selections require reviewed class membership.
+  return true;
  });
 }
 export function multiclassSpellBlock(a,card,level,options={}){
