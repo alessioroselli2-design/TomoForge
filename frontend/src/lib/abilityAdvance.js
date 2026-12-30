@@ -12,8 +12,14 @@ export function abilityAdvanceDue(name,level,edition="2014"){
 const talentList=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/).filter(Boolean):[];
 const featKey=v=>norm(v).replace(/[’\x27]/g," ");
 const talentName=t=>featKey(typeof t==="string"?t:t?.nome||t?.name);
-const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger"};
-const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"]};
+const supportedFeats={"robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master"};
+const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
+export function advanceFeatWeapons(feat,catalog){
+ if(supportedFeats[featKey(feat?.name)]!=="weapon-master"||catalog?.edition!=="2014")return [];
+ const unique=new Map();
+ for(const w of catalog.weapons||[])if(w.source?.edition==="2014"&&w.id&&w.name&&/^(semplice|guerra)_(mischia|distanza)$/.test(w.category)&&!unique.has(featKey(w.name)))unique.set(featKey(w.name),w);
+ return [...unique.values()];
+}
 export const advanceFeatAbilities=feat=>featStats[supportedFeats[featKey(feat?.name)]]||[];
 export function resilientAbility(a){const t=talentList(a).find(row=>supportedFeats[talentName(row)]==="resilient"&&validAbilities.includes(row?.caratteristica));return t?.caratteristica??null;}
 export const advanceFeatKey=name=>supportedFeats[featKey(name)]??null;
@@ -36,7 +42,7 @@ function featEligible(a,key){
 }
 export function verifiedAdvanceFeats(a,catalog){
  if(catalog?.edition!=="2014")return [];
- return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])&&featEligible(a,supportedFeats[featKey(f.name)]));
+ return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])&&featEligible(a,supportedFeats[featKey(f.name)])&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4));
 }
 const mod=value=>Math.floor((Number(value)-10)/2);
 const numeric=value=>/^[-+]?\d+$/.test(String(value??"").trim())?Number(value):null;
@@ -61,6 +67,14 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
   const eligible=advanceFeatAbilities(item),ability=eligible.length===1?eligible[0]:choice.ability;
   if(eligible.length&&(!eligible.includes(ability)||!gameNumber(a[ability],19)))throw Error("Scegli una caratteristica valida per il talento (massimo 20).");
   result.talenti=[...talentList(a),{nome:item.name,reference_id:item.id,automazione:key,...(eligible.length?{caratteristica:ability}:{})}];
+  if(key==="weapon-master"){
+   const choices=choice.weapons,options=advanceFeatWeapons(item,catalog);
+   if(!Array.isArray(choices)||choices.length!==4||new Set(choices).size!==4||choices.some(id=>!options.some(w=>w.id===id)))throw Error("Scegli quattro armi semplici o da guerra distinte dal catalogo verificato.");
+   const previous=Array.isArray(a.competenze_armi)?a.competenze_armi:typeof a.competenze_armi==="string"?a.competenze_armi.split(/[,;\n]/).filter(Boolean):[];
+   const learned=choices.map(id=>options.find(w=>w.id===id).name),existing=new Set(previous.map(v=>featKey(typeof v==="string"?v:v?.nome||v?.name)));
+   result.competenze_armi=[...previous,...learned.filter(name=>!existing.has(featKey(name)))];
+   result.talenti[result.talenti.length-1].armi=learned;
+  }
   if(eligible.length)result[ability]=String(Number(a[ability])+1);
   if(key==="observant"){const previous=numeric(a.percezione_passiva);if(previous!==null)result.percezione_passiva=String(previous+5+(ability==="sag"?mod(result.sag)-mod(a.sag):0));}
   if(eligible.length){const conDiff=result.cos===undefined?0:mod(result.cos)-mod(a.cos);addHP(conDiff*newTotal);if(result.des!==undefined&&numeric(a.iniziativa)!==null)result.iniziativa=fmt(numeric(a.iniziativa)+mod(result.des)-mod(a.des));

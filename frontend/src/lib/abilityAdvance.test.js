@@ -1,3 +1,4 @@
+import {weaponProficient} from "./combatFeats";
 import {abilityAdvanceDue,abilityAdvancePatch} from "./abilityAdvance";
 const a={classe:"Guerriero",livello:5,for:18,des:16,cos:15,int:10,sag:12,car:10,punti_ferita:40,pf_attuali:30,bonus_competenza:"+3",iniziativa:"+3"};
 const base={livello:6,punti_ferita:"48",pf_attuali:"38",bonus_competenza:3};
@@ -15,4 +16,18 @@ test("robust feat from verified library adds two HP per total level and continue
  const next=abilityAdvancePatch({...a,...p},{livello:7,punti_ferita:"68",pf_attuali:"58"},{name:"Guerriero",level:7});
  expect(next.punti_ferita).toBe("70");
  expect(()=>abilityAdvancePatch(a,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"unknown"}})).toThrow();
+});
+
+test("Weapon Master increases one physical score and learns four distinct verified simple or martial weapons",()=>{
+ const source={edition:"2014"},weapons=["Stocco","Alabarda","Lancia","Arco Lungo","Ascia"].map((name,i)=>({id:String(i),name,source,category:i===2?"semplice_mischia":i===3?"guerra_distanza":"guerra_mischia"}));
+ const catalog={edition:"2014",feats:[{id:"w",name:"Maestro d’Armi",source}],weapons:[...weapons,{id:"fake",name:"Fittizia",source:{edition:"2024"},category:"guerra_mischia"}]};
+ const mage={...a,classe:"Mago",competenze_armi:["Pugnale"],des:17};
+ const choice={mode:"feat",feat:"w",ability:"des",weapons:["0","1","2","3"]};
+ const patch=abilityAdvancePatch(mage,base,{name:"Mago",level:4,catalog,choice});
+ expect(patch.des).toBe("18");
+ expect(patch.competenze_armi).toEqual(["Pugnale","Stocco","Alabarda","Lancia","Arco Lungo"]);
+ expect(patch.talenti[0].armi).toEqual(["Stocco","Alabarda","Lancia","Arco Lungo"]);
+ expect(weaponProficient({...mage,...patch},weapons[0])).toBe(true);
+ expect(weaponProficient({...mage,...patch},weapons[4])).toBe(false);
+ for(const invalid of [["0","0","2","3"],["0","1","2","fake"],["0","1","2"]])expect(()=>abilityAdvancePatch(mage,base,{name:"Mago",level:4,catalog,choice:{...choice,weapons:invalid}})).toThrow(/quattro armi/);
 });

@@ -40,7 +40,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
  * until each effect has an independently reviewed coverage declaration.
  */
 // Add reviewed feat statuses only with rule-by-rule evidence and tests.
-const reviewedFeatAutomation=Object.freeze({"savage-attacker":"linked"});
+const reviewedFeatAutomation=Object.freeze({"savage-attacker":"linked","weapon-master":"linked"});
 export function auditRuleCoverage2014(catalog){
  if(catalog?.edition!=="2014")throw Error("Catalogo 2014 non disponibile.");
  const subjects=[],uncatalogued=[],identity=new Set();
