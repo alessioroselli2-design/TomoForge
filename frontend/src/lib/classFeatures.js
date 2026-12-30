@@ -118,9 +118,12 @@ export function spellClassCandidates(a,card,level,options={}){
  const indexed=options.catalog?.edition==="2014"&&Array.isArray(options.catalog.baseSpellAccess);
  const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
  const row=indexed&&options.catalog.baseSpellAccess.find(r=>r.spellLevel===level&&key(r.name)===key(card?.name));
+ const assigned=Array.isArray(a.incantesimi)?a.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&key(k.nome??k.name)===key(card?.name)&&Number(k.livello_incantesimo)===level&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
  return casters.filter(c=>{
   const listId=thirdCaster(c)?"wizard":c.id;
-  if(access.some(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub)))return true;
+  const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
+  if(!options.learning&&assigned.length&&!assigned.includes(c.id)&&!granted.some(r=>r.mode==="prepared"))return false;
+  if(granted.length)return true;
   if(listedIds.includes(listId)||row?.classes?.includes(listId))return true;
   if(c.id==="sorcerer"&&c.sub==="anima divina"&&(listedIds.includes("cleric")||row?.classes?.includes("cleric")))return true;
   if(listedIds.length)return false;

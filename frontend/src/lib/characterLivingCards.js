@@ -1,3 +1,4 @@
+import {chooseSpellLearningClass} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier} from "./advancedClassRules";
 import {classSpellBlock,gameClassContexts,classSpellcasting,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
@@ -42,11 +43,13 @@ export function prepareSpell(attrs,card,options={}){
  if(card?.type!=="spell"||!card.name||!card.id)throw Error("Carta incantesimo non valida.");
  if(knownSpell(attrs,card,options))return {};
  const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,{...options,learning:true});if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,learning:true,arcanum:true})))throw Error(block);
+ const chosen=chooseSpellLearningClass(attrs,card,level,options);
+ const association=chosen?{classe_incantatrice:chosen.id,livello_incantesimo:level}:{};
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
  const match=k=>typeof k==="object"&&k&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
- return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true}:k):[...list,{nome:card.name,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
+ return {incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true,...association}:k):[...list,{nome:card.name,...association,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
 }
 export const cardSpellLevel=card=>spellLevel(card?.attributes?.livello??card?.attributes?.level??card?.attributes?.livello_incantesimo);
 const MAX_SPELL_ROUNDS=5256000; // one year in six-second rounds
@@ -171,11 +174,14 @@ export function spellCastBlock(attrs,card=null,options={}){
 // Healing dice are recorded as rolled at the table. The application adds
 // the casting modifier, upcast dice and class benefits, then updates self HP.
 const healingDiceByName={"cura ferite":8,"parola guaritrice":4};
-export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[]){
+export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[],catalog){
  const name=cleanRule(card?.name),sides=healingDiceByName[name],level=Number(slotLevel);
  if(!sides||!Number.isInteger(level)||level<1||level>9||gameRuleset(attrs,sourceRefs)!=="2014")return null;
  const contexts=gameClassContexts(attrs,sourceRefs),life=contexts.find(c=>c.id==="cleric"&&c.sub==="dominio della vita");
+ const selectedClasses=Array.isArray(attrs.incantesimi)?attrs.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&cleanRule(k.nome??k.name)===name&&Number(k.livello_incantesimo)===1&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
+ const granted=subclassSpellAccess(attrs,card,1,{catalog,sourceRefs}).filter(r=>r.mode==="prepared");
  const casters=classSpellcasting(attrs,sourceRefs).filter(c=>{
+  if(selectedClasses.length&&!selectedClasses.includes(c.id)&&!granted.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub)))return false;
   const name=cleanRule(card?.name),allowed=name==="cura ferite"?["artificer","bard","cleric","druid","paladin","ranger","sorcerer","warlock"]:["bard","cleric","druid","artificer","sorcerer","warlock"];
   return allowed.includes(c.id)&&c.maxSpellLevel>=1&&(!(c.id==="sorcerer")||c.sub==="anima divina")&&(!(c.id==="warlock")||c.sub==="il celestiale"&&name==="cura ferite")&&(!(c.id==="artificer")||name==="cura ferite"||c.sub==="alchimista");
  });
@@ -183,7 +189,7 @@ export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[]){
  return {dice:level,sides,level,casters,bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17};
 }
 export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
- const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs);
+ const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs,input.catalog);
  if(!plan)throw Error("Non è disponibile una regola di guarigione per questo lancio.");
  const caster=plan.casters.find(c=>c.id===input.healClass)??(plan.casters.length===1?plan.casters[0]:null);
  if(!caster||!["self","ally"].includes(input.healTarget))throw Error("Scegli classe incantatrice e bersaglio.");

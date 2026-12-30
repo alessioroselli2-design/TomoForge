@@ -1,3 +1,4 @@
+import {spellLearningChoices} from "@/lib/spellLearningRules";
 import {invocationSpell,invocationEffect} from "@/lib/warlockInvocations";
 import {knownMetamagic,metamagicDefinitions,metamagicSpellModifier} from "@/lib/advancedClassRules";
 import {arcanumFeature,gameClassContexts,subclassSpellAccess,spellClassCandidates} from "@/lib/classFeatures";
@@ -73,15 +74,18 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
  const slotChoices=Array.from(slots.reduce((map,row)=>{const key=row.level+":"+(row.pact?"pact":"ordinary");const entry=map.get(key);if(entry)entry.available+=row.total-row.used;else map.set(key,{...row,available:row.total-row.used});return map;},new Map()).values());
  const blocked=disabled||Boolean(error);
  const time=spellCastingTime(selected);
- const healPlan=selected?spellHealingPlan(attributes,selected,slots.find(r=>String(r.index)===form.slot)?.level??slots[0]?.level??level,sourceRefs):null;
- let healPreview=null;try{if(healPlan&&form.healTarget)healPreview=resolveSpellHealing(attributes,selected,healPlan.level,{...form,healClass:form.healClass??healPlan.casters[0].id},sourceRefs);}catch{}
+ const healPlan=selected?spellHealingPlan(attributes,selected,slots.find(r=>String(r.index)===form.slot)?.level??slots[0]?.level??level,sourceRefs,catalog):null;
+ let healPreview=null;try{if(healPlan&&form.healTarget)healPreview=resolveSpellHealing(attributes,selected,healPlan.level,{...form,healClass:form.healClass??healPlan.casters[0].id,catalog},sourceRefs);}catch{}
  const chalicePlan=selected?starryChalicePlan(attributes,selected,healPlan?.level??level,{sourceRefs}):null;
  let chalicePreview=null;try{if(chalicePlan&&form.healTarget)chalicePreview=resolveStarryChalice(attributes,selected,healPlan.level,{...form,sourceRefs});}catch{}
  const arcanum=arcanumFeature(attributes,level,sourceRefs),invocation=invocationSpell(attributes,selected,sourceRefs),invNote=invocationEffect(attributes,selected,sourceRefs);
  let learned=[],metaPreview=null,metaError="";try{learned=knownMetamagic(attributes,sourceRefs);if(selected&&(form.metamagic||form.empowered))metaPreview=metamagicSpellModifier(attributes,selected,time,rules,level,{...form,sourceRefs,slotLevel:slots.find(r=>String(r.index)===form.slot)?.level??slots[0]?.level??level});}catch(e){metaError=e.message;}
  let freeGrant=null;try{freeGrant=selected?grantedFreeSpell(attributes,selected,{catalog,sourceRefs}):null;}catch{}
  const legacyFree=!gameClassContexts(attributes,sourceRefs).some(c=>c.edition==="2014");
- let preparationBlock="";if(selected&&!prepared&&!invocation){try{prepareSpell(attributes,selected,{catalog,sourceRefs});}catch(e){preparationBlock=e.message;}}
+ const learningChoices=selected&&!prepared&&!invocation?spellLearningChoices(attributes,selected,level,{catalog,sourceRefs}):[];
+ const canLearn=learningChoices.filter(c=>!c.reason);
+ const selectedLearningClass=canLearn.some(c=>c.id===form.learningClass)?form.learningClass:canLearn.length===1?canLearn[0].id:"";
+ let preparationBlock="";if(selected&&!prepared&&!invocation){try{prepareSpell(attributes,selected,{catalog,sourceRefs,learningClass:selectedLearningClass});}catch(e){preparationBlock=e.message;}}
  let castingBlock="",specialBlock="",arcBlock="",invBlock="",turn=null;
  try{
   turn=turnState(attributes);
@@ -131,7 +135,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
     {demoCards===undefined&&!selected.referenceOnly&&<Button type="button" variant="outline" aria-expanded={showCard} onClick={()=>setShowCard(v=>!v)}>{showCard?"NASCONDI CARTA":"MOSTRA CARTA ORIGINALE"}</Button>}
     {showCard&&!selected.referenceOnly&&<div className="mx-auto w-full max-w-[300px]"><CardFront card={selected}/></div>}
     {subclassSpellAccess(attributes,selected,level,{catalog,sourceRefs}).some(r=>r.mode==="prepared")&&<p className="text-sm text-gold">{level===0?"Trucchetto concesso dalla sottoclasse":"Sempre preparato dalla sottoclasse"}</p>}
-    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared&&!invocation?<div className="space-y-2">{preparationBlock?<p role="alert" className="text-sm text-amber-200">{preparationBlock}</p>:<p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale.</p>}<Button type="button" className="w-full" disabled={blocked||Boolean(preparationBlock)} onClick={()=>apply(a=>prepareSpell(a,selected,{catalog,sourceRefs}),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
+    {level===null||!rules.mode?<p role="alert" className="text-sm">Livello, durata o concentrazione non riconosciuti. Completa la carta prima di lanciarla.</p>:!prepared&&!invocation?<div className="space-y-2">{learningChoices.length>1&&<label className="block text-sm text-gold">Classe incantatrice<select aria-label="Classe incantatrice" className={field} value={selectedLearningClass} disabled={blocked} onChange={e=>patchForm({learningClass:e.target.value})}><option value="">Scegli la classe</option>{learningChoices.map(c=><option key={c.id} value={c.id} disabled={Boolean(c.reason)}>{c.name} · {c.used}/{c.limit??"?"}</option>)}</select></label>}{learningChoices.length>0&&<div className="text-xs text-muted-foreground">{learningChoices.map(c=><p key={c.id}>{c.name}: {c.used}/{c.limit??"?"} {c.kind==="cantrip"?"trucchetti":c.kind==="prepared"?"preparati":c.kind.startsWith("arcanum:")?"Arcanum":"conosciuti"}{c.ambiguous>0?" · "+c.ambiguous+" da associare":""}</p>)}</div>}{preparationBlock?<p role="alert" className="text-sm text-amber-200">{preparationBlock}</p>:<p className="text-sm text-muted-foreground">Non è ancora nel grimorio personale.</p>}<Button type="button" className="w-full" disabled={blocked||Boolean(preparationBlock)} onClick={()=>apply(a=>prepareSpell(a,selected,{catalog,sourceRefs,learningClass:selectedLearningClass}),"Incantesimo aggiunto al grimorio")}>AGGIUNGI AL GRIMORIO</Button></div>:<>
      {level>0&&slotChoices.length===1&&<p className="text-sm text-gold">Consuma 1 slot di livello {slotChoices[0].level}{slotChoices[0].pact?" del Patto":""}.</p>}
      {level>0&&slotChoices.length>1&&<label className="block text-sm text-gold">Slot da consumare<select aria-label="Slot da consumare" className={field} value={slots.some(s=>String(s.index)===form.slot)?form.slot:"auto"} disabled={blocked} onChange={e=>patchForm({slot:e.target.value})}><option value="auto">Livello {slots[0].level} · automatico</option>{slotChoices.map(s=><option key={s.index} value={String(s.index)}>Livello {s.level}{s.pact?" · Patto":""} · {s.available} disponibili</option>)}</select></label>}
      {time.kind==="reaction"&&<label className="block text-sm text-gold">Momento della reazione<select aria-label="Momento della reazione" className={field} disabled={blocked} value={form.reactionOutside?"outside":"own"} onChange={e=>patchForm({reactionOutside:e.target.value==="outside"})}><option value="outside">Nel turno di un altro personaggio</option><option value="own">Nel mio turno</option></select></label>}

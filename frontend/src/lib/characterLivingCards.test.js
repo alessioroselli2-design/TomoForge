@@ -150,12 +150,38 @@ test("multiclass cannot borrow unrelated subclass spell access or a cantrip from
 
 
 test("verified core class membership prevents learning or casting unrelated spells",()=>{
- const cleric={...attrs,classe:"Chierico",livello:5,regolamento:"2014"};
+ const cleric={...attrs,classe:"Chierico",livello:5,regolamento:"2014",sag:18,int:16};
  const catalog={edition:"2014",baseSpellAccess:[{name:"Dardo Incantato",spellLevel:1,classes:["wizard","sorcerer"],coreIndexed:true},{name:"Cura Ferite",spellLevel:1,classes:["cleric","druid"],coreIndexed:true}]};
  const magic=spell("Dardo Incantato",1);
  expect(()=>prepareSpell(cleric,magic,{catalog})).toThrow(/non disponibile/);
  expect(spellCastBlock(cleric,magic,{catalog})).toMatch(/non disponibile/);
- expect(prepareSpell(cleric,spell("Cura Ferite",1),{catalog}).incantesimi).toContainEqual({nome:"Cura Ferite",card_id:"card-Cura Ferite"});
+ expect(prepareSpell(cleric,spell("Cura Ferite",1),{catalog}).incantesimi).toContainEqual({nome:"Cura Ferite",card_id:"card-Cura Ferite",classe_incantatrice:"cleric",livello_incantesimo:1});
  expect(()=>prepareSpell(cleric,spell("Sconosciuto",1),{catalog})).toThrow(/non disponibile/);
- expect(prepareSpell({...cleric,classe:"Mago"},magic,{catalog}).incantesimi).toContainEqual({nome:"Dardo Incantato",card_id:"card-Dardo Incantato"});
+ expect(prepareSpell({...cleric,classe:"Mago"},magic,{catalog}).incantesimi).toContainEqual({nome:"Dardo Incantato",card_id:"card-Dardo Incantato",classe_incantatrice:"wizard",livello_incantesimo:1});
+});
+
+
+test("preparation counts by class, and choices overlapping multiple classes are explicit",()=>{
+ const catalog={edition:"2014",baseSpellAccess:[
+  {name:"Cura Ferite",spellLevel:1,classes:["cleric","druid"],coreIndexed:true},
+  {name:"Benedizione",spellLevel:1,classes:["cleric"],coreIndexed:true},
+  {name:"Santuario",spellLevel:1,classes:["cleric"],coreIndexed:true}
+ ]};
+ const a={classe:"Chierico",livello:1,regolamento:"2014",sag:12,incantesimi:["Benedizione","Santuario"]};
+ expect(()=>prepareSpell(a,spell("Cura Ferite",1),{catalog})).toThrow(/Limite/);
+ const multi={...a,livello:2,livelli_classi:[{classe:"Chierico",livello:1},{classe:"Druido",livello:1}],incantesimi:[]};
+ expect(()=>prepareSpell(multi,spell("Cura Ferite",1),{catalog})).toThrow(/Scegli per quale classe/);
+ expect(prepareSpell(multi,spell("Cura Ferite",1),{catalog,learningClass:"druid"}).incantesimi[0]).toMatchObject({classe_incantatrice:"druid",livello_incantesimo:1});
+});
+
+
+test("third-caster restricted schools preserve one off-school initial choice",()=>{
+ const catalog={edition:"2014",baseSpellAccess:[
+  {name:"Dardo Incantato",spellLevel:1,classes:["wizard"],coreIndexed:true},
+  {name:"Charme su Persone",spellLevel:1,classes:["wizard"],coreIndexed:true},
+  {name:"Sonno",spellLevel:1,classes:["wizard"],coreIndexed:true}
+ ],baseSpells:[spell("Sonno",1,{scuola:"Ammaliamento"})]};
+ const a={classe:"Guerriero",sottoclasse:"Cavaliere Mistico",livello:3,regolamento:"2014",int:16,incantesimi:["Sonno"]};
+ expect(()=>prepareSpell(a,spell("Charme su Persone",1,{scuola:"Ammaliamento"}),{catalog})).toThrow(/fuori dalle scuole/);
+ expect(prepareSpell(a,spell("Dardo Incantato",1,{scuola:"Invocazione"}),{catalog}).incantesimi[1]).toMatchObject({classe_incantatrice:"fighter",livello_incantesimo:1});
 });
