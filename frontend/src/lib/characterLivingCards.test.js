@@ -276,7 +276,7 @@ test("mass healing and prayer scale from their own spell level, including Life d
  const mass=spell("Parola Guaritrice di Massa",3,{tempo_lancio:"1 azione bonus",durata:"Istantanea",concentrazione:"No"});
  expect(spellHealingPlan(a,mass,3)).toMatchObject({dice:1,sides:4,multi:true});
  expect(resolveSpellHealing(a,mass,3,{healTarget:"ally",healRoll:4})).toMatchObject({amount:12,self:5});
- expect(()=>resolveSpellHealing(a,mass,2,{healTarget:"ally",healRoll:4})).toThrow(/non è disponibile/);
+ expect(()=>resolveSpellHealing(a,mass,2,{healTarget:"ally",healRoll:4})).toThrow(/non è disponibile/i);
 });
 test("Heal has a fixed upcast amount without a casting modifier or dice and clears blindness and deafness",()=>{
  const card=spell("Guarigione",6,{durata:"Istantanea",concentrazione:"No"});

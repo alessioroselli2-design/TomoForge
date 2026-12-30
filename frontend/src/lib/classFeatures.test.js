@@ -211,3 +211,27 @@ test("Star Map grants Guiding Bolt casts equal to total proficiency, recovered o
  expect(()=>activateSpell({...a,carta_celeste_smarrita:true},spellCard,options)).toThrow();
  expect(()=>activateSpell({...a,incantesimi:["Dardo Incantato"]},spell("Dardo Incantato"),options)).toThrow(/privilegio verificato/);
 });
+
+test("every two-class level distribution through character level 20 preserves class gates and independent spell pools",()=>{
+ const full=new Set(["Bardo","Chierico","Druido","Stregone","Mago"]);
+ const half=new Set(["Paladino","Ranger"]);
+ const third=new Set(["Guerriero","Ladro"]);
+ const oracle=[[],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+ const entry=(n,l)=>[n,l,l>=3&&n==="Guerriero"?"Cavaliere Mistico":l>=3&&n==="Ladro"?"Mistificatore Arcano":""];
+ const weight=([name,l,sub],shared)=>full.has(name)?l:name==="Artefice"?Math.ceil(l/2):half.has(name)&&l>=2?(shared?Math.floor(l/2):Math.ceil(l/2)):third.has(name)&&sub?(shared?Math.floor(l/3):Math.ceil(l/3)):0;
+ let count=0;
+ for(let i=0;i<CLASS_NAMES.length;i++)for(let j=i+1;j<CLASS_NAMES.length;j++)for(let x=1;x<20;x++)for(let y=1;x+y<=20;y++){
+  for(const order of [[entry(CLASS_NAMES[i],x),entry(CLASS_NAMES[j],y)],[entry(CLASS_NAMES[j],y),entry(CLASS_NAMES[i],x)]]){
+   const a=multi(...order),ctx=gameClassContexts(a),shared=order.filter(v=>weight(v,false)>0).length>1;
+   const spellLevel=order.reduce((n,v)=>n+weight(v,shared),0),slots=classSlots(a);
+   const pact=order.find(v=>v[0]==="Warlock");
+   const ordinary=slots.filter(s=>s.recupero==="lungo").map(s=>s.totale);
+   const pactRows=slots.filter(s=>s.recupero==="breve");
+   const prof=2+Math.floor((x+y-1)/4);
+   const ok=a.livello===x+y&&a.bonus_competenza===prof&&ctx.length===2&&ctx.every((c,index)=>c.name===order[index][0]&&c.level===order[index][1])&&JSON.stringify(ordinary)===JSON.stringify(oracle[spellLevel])&&pactRows.length===(pact?1:0)&&(!pact||pactRows[0].livello===Math.min(5,Math.ceil(pact[1]/2))&&pactRows[0].totale===(pact[1]===1?1:pact[1]<11?2:pact[1]<17?3:4));
+   if(!ok)throw Error("Composizione non conforme: "+JSON.stringify({order,ctx,slots,spellLevel}));
+   count++;
+  }
+ }
+ expect(count).toBe(29640);
+});
