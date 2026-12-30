@@ -18,7 +18,7 @@ export const BATTLE_MANEUVERS=[
  {id:"lunging",name:"Attacco con Affondo",mode:"attack"},
  {id:"sweep",name:"Attacco a Spazzata",mode:"hit"},
  {id:"command",name:"Colpo del Comandante",mode:"command"},
- {id:"evasive",name:"Passo Elusivo",mode:"pending"},
+ {id:"evasive",name:"Passo Elusivo",mode:"movement"},
  {id:"goad",name:"Attacco Provocatorio",mode:"hit",save:"sag"}
 ];
 const byId=id=>BATTLE_MANEUVERS.find(r=>r.id===id);
@@ -156,4 +156,63 @@ export function battleCommanderEffect(a,catalog,{ally,outcome,dice}={},refs=[]){
  if(!info||!battleManeuverAvailable(a,catalog,"command",refs)||actionBlock(a,"bonus")||!name||name.length>100||!["miss","hit","critical","declined"].includes(outcome))throw Error("Colpo del Comandante richiede una manovra conosciuta, un’azione bonus, un dado e un alleato che possa vederti o sentirti.");
  const count=outcome==="critical"?2:outcome==="hit"?1:0,damage=sumDice(dice??[],count,info.die);
  return {feature:info.feature,row:{id:"command",name:byId("command").name,die:info.die,dice:(dice??[]).map(Number),damage:0,ally:name,allyOutcome:outcome,allyDamage:damage,outcome:name+": "+(outcome==="declined"?"non usa la reazione":outcome==="miss"?"attacco mancato":damage+" danni aggiuntivi")}};
+}
+
+
+// Movement itself consumes neither the action nor the bonus action. The
+// temporary AC applies only while that movement actually continues.
+export function battleFootworkAvailable(a,catalog,refs=[]){
+ return battleManeuverAvailable(a,catalog,"evasive",refs)&&!turnState(a).battleFootwork;
+}
+export function battleFootworkBonus(a,refs=[]){
+ if(!battleMasterContext(a,refs)||classIncapacitated(a))return 0;
+ try{return turnState(a).battleFootwork?.bonus??0;}catch{return 0;}
+}
+export function startBattleFootwork(a,catalog,die,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ if(!info||!battleFootworkAvailable(a,catalog,refs)||!integer(die,1,info.die))throw Error("Passo Elusivo richiede una manovra conosciuta e un dado di superiorità valido all’inizio del movimento.");
+ return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turnState(a),battleFootwork:{bonus:Number(die),die:info.die}}};
+}
+export function endBattleFootwork(a){
+ const {battleFootwork,...turn}=turnState(a);
+ if(!battleFootwork)throw Error("Nessun movimento con Passo Elusivo in corso.");
+ return {turno_gioco:turn};
+}
+
+// Tool choices are gated by the verified owner catalog, not by player
+// confirmation of the prerequisite. The character chooses the actual tool.
+const toolKey=name=>norm(name)==="scorte da calzolaio"?"strumenti da calzolaio":norm(name);
+export function knownToolKeys(a){
+ const list=Array.isArray(a.strumenti)?a.strumenti:typeof a.strumenti==="string"?a.strumenti.split(/[,;\n]/):[];
+ return [...new Set(list.map(v=>toolKey(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];
+}
+export function studentToolOptions(a,catalog,refs=[]){
+ if(!battleMasterInfo(a,catalog,refs)||classState(a).items["battle-student-tool"]?.length)return [];
+ return (catalog.tools??[]).filter(r=>r.kind==="artisan"&&r.source?.edition==="2014"&&!knownToolKeys(a).includes(toolKey(r.name)));
+}
+export function learnStudentTool(a,catalog,id,refs=[]){
+ const tool=studentToolOptions(a,catalog,refs).find(r=>r.id===id);
+ if(!tool)throw Error("Scegli uno strumento da artigiano verificato non ancora posseduto.");
+ const s=classState(a),list=Array.isArray(a.strumenti)?a.strumenti.map(v=>typeof v==="string"?v:v?.nome??v?.name).filter(Boolean):typeof a.strumenti==="string"?a.strumenti.split(/[,;\n]/).map(v=>v.trim()).filter(Boolean):[];
+ return {strumenti:[...list,tool.name].join(", "),privilegi_classe_gioco:{...s,items:{...s.items,"battle-student-tool":[tool.name]}}};
+}
+export function battleCombatActive(a){return classState(a).items["battle-combat"]?.[0]==="active";}
+export function beginBattleInitiative(a,catalog,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ if(!info||info.context.level<15||battleCombatActive(a))return {};
+ const s=classState(a);
+ return {...(info.pool.available===0?adjustClassPool(a,info.feature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
+}
+export function endBattleCombat(a){
+ if(!battleCombatActive(a))return {};
+ const s=classState(a),items={...s.items};delete items["battle-combat"];
+ return {privilegi_classe_gioco:{...s,items}};
+}
+
+export const BATTLE_ENEMY_TRAITS=[["for","Forza"],["des","Destrezza"],["cos","Costituzione"],["ac","Classe Armatura"],["hp","PF attuali"],["level","Livelli totali"],["fighter","Livelli da guerriero"]];
+export function inspectBattleEnemy(a,catalog,{target,seconds,first,second,firstResult,secondResult,outsideCombat}={},refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),name=String(target??"").trim(),valid=new Set(BATTLE_ENEMY_TRAITS.map(r=>r[0])),results=["higher","equal","lower"];
+ if(!info||info.context.level<7||classIncapacitated(a)||battleCombatActive(a)||outsideCombat!==true||!name||name.length>100||!integer(seconds,60,86400)||!valid.has(first)||!valid.has(second)||first===second||!results.includes(firstResult)||!results.includes(secondResult))throw Error("Conosci il tuo Nemico richiede un minuto di osservazione o interazione fuori combattimento e due caratteristiche distinte riferite dal Master.");
+ const s=classState(a);
+ return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-enemy":[name,first+":"+firstResult,second+":"+secondResult]}}};
 }

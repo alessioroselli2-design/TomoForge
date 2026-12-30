@@ -68,3 +68,13 @@ test("Shield Master adds only the actual held shield bonus to a Dexterity save a
  expect(resolveCheck(a,{...event,saveTargets:"self"},[],{...dyn,rows:[]}).total).toBe(13);
  expect(resolveCheck({...a,pf_attuali:0},{...event,saveTargets:"self"},[],dyn).total).toBe(13);
 });
+
+test("verified tool checks use actual competence, double artificer proficiency at level six, and bard half proficiency otherwise",()=>{
+ const data={edition:"2014",tools:[{id:"smith",name:"Strumenti da Fabbro",key:"strumenti da fabbro",source:{edition:"2014"}},{id:"flute",name:"Flauto",key:"flauto",source:{edition:"2014"}}]};
+ const a={...base,classe:"Artefice",livello:6,strumenti:"Strumenti da Fabbro"};
+ expect(resolveCheck(a,{kind:"tool",tool:"smith",ability:"int",roll:10},[],null,data).total).toBe(17);
+ expect(resolveCheck(a,{kind:"tool",tool:"flute",ability:"int",roll:10},[],null,data).total).toBe(11);
+ expect(()=>resolveCheck(a,{kind:"tool",tool:"missing",ability:"int",roll:10},[],null,data)).toThrow();
+ const bard={...base,classe:"Bardo",livello:5};
+ expect(resolveCheck(bard,{kind:"tool",tool:"flute",ability:"int",roll:10},[],null,data).total).toBe(12);
+});

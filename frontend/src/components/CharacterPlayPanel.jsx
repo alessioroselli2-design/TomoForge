@@ -1,3 +1,4 @@
+import {battleFootworkBonus} from "@/lib/battleMaster";
 import HitDicePanel from "@/components/HitDicePanel";
 import {hitDiceRecoveryPlan} from "@/lib/hitDice";
 import ConcentrationCheckPanel from "@/components/ConcentrationCheckPanel";
@@ -54,7 +55,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const add=()=>{try{if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
  let recoveryPlan={pools:[],budget:0,needsChoice:false};try{recoveryPlan=hitDiceRecoveryPlan(attributes,sourceRefs);}catch{}
  const controlsDisabled=busy||conflict;
- const armorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
+ const baseArmorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
+ const armorClass=Number(baseArmorClass)>0?Number(baseArmorClass)+battleFootworkBonus(attributes,sourceRefs):baseArmorClass;
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
  return <section data-testid="character-play" className="no-print mt-6 space-y-3 border border-gold-deep/65 bg-card/85 p-2.5 sm:p-5">
   <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{contexts.length?" · "+contexts.map(c=>c.name+" "+c.level).join(" / "):""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>
@@ -93,7 +95,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <ProtectionPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
-   {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
+   {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} catalog={catalog} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
    <ClassFeaturesPanel compact catalog={catalog} dynamic={dynamic} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <StarryFormPanel catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   </div>

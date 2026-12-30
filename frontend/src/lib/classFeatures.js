@@ -296,7 +296,8 @@ export function classRestPatch(a,rest,refs=[]){
  if(!contexts.length&&a.privilegi_classe_gioco==null)return {};
  const s=classState(a);
  const active=rest==="breve"&&s.active.wild?.rounds>600?{wild:{...s.active.wild,rounds:s.active.wild.rounds-600}}:{};
- const patch=statePatch({...s,active,marks:{},short:rest==="breve",long:rest==="lungo"});
+ const items={...s.items};delete items["battle-combat"];
+ const patch=statePatch({...s,active,items,marks:{},short:rest==="breve",long:rest==="lungo"});
  if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
  const celestial=contexts.find(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="il celestiale"&&c.level>=10);
  if(celestial){const car=integer(a.car,1,30);if(car!==null)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,celestial.level+Math.floor((car-10)/2)));}

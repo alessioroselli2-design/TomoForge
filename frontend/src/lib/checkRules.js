@@ -1,3 +1,4 @@
+import {knownToolKeys,beginBattleInitiative} from "./battleMaster";
 import {talismanWearer} from "./warlockPacts";
 import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
@@ -65,16 +66,16 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
 }
 export function checkFeatureOptions(a,kind,refs=[]){
  if(classIncapacitated(a))return [];
- const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save"||f.id==="talisman"&&["ability","skill"].includes(kind)&&talismanWearer(a,refs)==="self");
+ const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save"||f.id==="talisman"&&["ability","skill","tool"].includes(kind)&&talismanWearer(a,refs)==="self");
  const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:f.id==="talisman"?4:0,needsFailure:f.id!=="dark-luck"}));
  const ki=classFeatures(a,refs).find(f=>f.id==="ki");
  if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
  return result;
 }
-export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc="",saveTargets=""},refs=[],dynamic){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc="",saveTargets=""},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
- if(!["skill","save","ability","initiative"].includes(kind))throw Error("Tipo di tiro non valido.");
+ if(!["skill","save","ability","initiative","tool"].includes(kind))throw Error("Tipo di tiro non valido.");
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!Object.hasOwn(aliases,key))throw Error("Scegli una caratteristica.");
  const d20=gameNumber(roll,20),s=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key],30);
@@ -88,6 +89,11 @@ export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="
  }else if(kind==="skill"){
   proficient=has(checkProfs(a),skill);
   expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));
+ }else if(kind==="tool"){
+  const row=catalog?.edition==="2014"&&catalog.tools?.find(r=>r.id===tool&&r.source?.edition==="2014");
+  if(!row)throw Error("Scegli uno strumento verificato.");
+  proficient=knownToolKeys(a).includes(row.key??norm(row.name));
+  expert=proficient&&classLevel(a,"artificer",refs)>=6;
  }
  if(proficient)parts.push({label:expert?"Maestria":"Competenza",value:prof*(expert?2:1)});
  if(!proficient&&kind!=="save"){
@@ -132,6 +138,7 @@ export function resolveCheck(a,{kind,ability,skill,roll,second="",externalMode="
   parts.push({label:"Lampo di Genio",value:mod(intelligence)});
   patch={...patch,...applyClassFeature({...a,...patch},"flash",{},refs)};
  }
+ if(kind==="initiative")patch={...patch,...beginBattleInitiative({...a,...patch},catalog,refs)};
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
  if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});
  return {die,rolled:d20,selected:original,rollRule,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};

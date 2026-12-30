@@ -1,6 +1,6 @@
 import {resolveDamageEvent,damageReactionOptions,canResolveDamage} from "./advancedClassRules";
 import {combatFeatReactionOptions} from "./combatFeats";
-import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint} from "./battleMaster";
+import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint,battleFootworkAvailable,battleFootworkBonus,startBattleFootwork,endBattleFootwork,learnStudentTool,studentToolOptions,beginBattleInitiative,endBattleCombat,battleCombatActive,inspectBattleEnemy} from "./battleMaster";
 import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
 import {recordClassAttack,attackLedger,recordBattleCommand,battleCommandAvailable,attackRemaining} from "./combatActions";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
@@ -150,4 +150,52 @@ test("Commander's Strike trades exactly one attack and the bonus action for an a
  const first=strike(learn(a,"command")),after=merge(first,recordBattleCommand(first,classContext(first),catalog,{ally:"Lia",outcome:"declined",dice:[]}));
  expect(attackRemaining(after,classContext(after),catalog)).toBe(0);
  expect(after.turno_gioco.attacks[1].foregone).toBe(true);
+});
+
+test("Evasive Footwork increases AC only during movement, spends one die but no action",()=>{
+ let c=learn(a,"evasive");
+ expect(battleFootworkAvailable(c,catalog)).toBe(true);
+ expect(()=>startBattleFootwork(c,catalog,9)).toThrow();
+ expect(()=>startBattleFootwork(a,catalog,5)).toThrow();
+ c=merge(c,startBattleFootwork(c,catalog,5));
+ expect(battleFootworkBonus(c)).toBe(5);
+ expect(c.turno_gioco).toMatchObject({action:false,bonus:false,reaction:false});
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(3);
+ expect(()=>startBattleFootwork(c,catalog,3)).toThrow();
+ expect(battleFootworkBonus(merge(c,advanceTurn(c)))).toBe(0);
+ c=merge(c,endBattleFootwork(c));
+ expect(battleFootworkBonus(c)).toBe(0);
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(3);
+});
+
+test("Student of War adds exactly one verified artisan tool, never a musical instrument",()=>{
+ const data={...catalog,tools:[{id:"smith",name:"Strumenti da Fabbro",kind:"artisan",source},{id:"cook",name:"Utensili da Cuoco",kind:"artisan",source},{id:"flute",name:"Flauto",kind:"other",source}]};
+ const c={...a,strumenti:"Utensili da Cuoco"};
+ expect(studentToolOptions(c,data).map(r=>r.id)).toEqual(["smith"]);
+ expect(()=>learnStudentTool(c,data,"flute")).toThrow();
+ expect(()=>learnStudentTool(c,data,"cook")).toThrow();
+ const updated=merge(c,learnStudentTool(c,data,"smith"));
+ expect(updated.strumenti).toBe("Utensili da Cuoco, Strumenti da Fabbro");
+ expect(()=>learnStudentTool(updated,data,"smith")).toThrow();
+});
+test("Relentless recovers one superiority die at initiative only when empty, once per combat",()=>{
+ const veteran={...a,livello:15},feature=classFeatures(veteran).find(r=>r.id==="superiority");
+ const empty=merge(veteran,adjustClassPool(veteran,feature,6));
+ let c=merge(empty,beginBattleInitiative(empty,catalog));
+ expect(battleCombatActive(c)).toBe(true);
+ expect(battleMasterInfo(c,catalog).pool.available).toBe(1);
+ c=merge(c,adjustClassPool(c,feature,1));
+ expect(beginBattleInitiative(c,catalog)).toEqual({});
+ c=merge(c,endBattleCombat(c));
+ expect(battleMasterInfo(merge(c,beginBattleInitiative(c,catalog)),catalog).pool.available).toBe(1);
+ expect(beginBattleInitiative({...empty,livello:14},catalog)).toEqual({});
+});
+
+test("Know Your Enemy requires two distinct traits and one minute outside combat; only records DM comparisons",()=>{
+ const c={...a,livello:7},event={target:"Guardia",seconds:60,first:"for",second:"ac",firstResult:"higher",secondResult:"lower",outsideCombat:true};
+ expect(inspectBattleEnemy(c,catalog,event).privilegi_classe_gioco.items["battle-enemy"]).toEqual(["Guardia","for:higher","ac:lower"]);
+ expect(()=>inspectBattleEnemy(c,catalog,{...event,seconds:59})).toThrow();
+ expect(()=>inspectBattleEnemy(c,catalog,{...event,second:"for"})).toThrow();
+ expect(()=>inspectBattleEnemy(c,catalog,{...event,outsideCombat:false})).toThrow();
+ expect(()=>inspectBattleEnemy(a,catalog,event)).toThrow();
 });
