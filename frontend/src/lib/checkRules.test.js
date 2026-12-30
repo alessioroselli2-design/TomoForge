@@ -1,4 +1,5 @@
-import {resolveCheck,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
+import {learnBattleManeuver} from "./battleMaster";
+import {resolveCheck,checkFeatureOptions,learnExpertise,checkRollMode,initiativeRecovery,samuraiSaveOptions,learnSamuraiSave} from "./checkRules";
 import {multiclassComposition,applyClassFeature,featurePool,classFeatures,adjustClassPool} from "./classFeatures";
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
@@ -123,4 +124,19 @@ test("Slippery Mind and Elegant Courtier grant the correct saving throw proficie
  const picked={...wise,...learnSamuraiSave(wise,"int")};
  expect(resolveCheck(picked,{kind:"save",ability:"int",roll:10}).total).toBe(14);
  expect(()=>learnSamuraiSave(picked,"int")).toThrow();
+});
+
+test("Learned Tasha maneuvers add a single shared superiority die only to an eligible check",()=>{
+ const source={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43};
+ const catalog={edition:"2014",subclasses:[{name:"Maestro di Battaglia",parent:"Guerriero",source:{edition:"2014"},progression:[{level:3,label:"Superiorità in Combattimento"}]}],featureInventory:["Imboscata","Presenza Imponente","Valutazione Tattica"].map(name=>({name,parent:"Guerriero",subclass:"Maestro di Battaglia",source}))};
+ let a={...base,classe:"Guerriero",sottoclasse:"Maestro di Battaglia",livello:10};
+ for(const id of ["ambush","commanding-presence","tactical-assessment"])a={...a,...learnBattleManeuver(a,catalog,id)};
+ const feature=classFeatures(a).find(f=>f.id==="superiority");
+ let r=resolveCheck(a,{kind:"initiative",roll:10,checkFeature:"maneuver-ambush",featureRoll:10},[],null,catalog);
+ expect(r.total).toBe(23);a={...a,...r.patch};expect(featurePool(a,feature).available).toBe(4);
+ r=resolveCheck(a,{kind:"skill",skill:"Persuasione",roll:10,checkFeature:"maneuver-commanding-presence",featureRoll:5},[],null,catalog);expect(r.total).toBe(19);
+ expect(()=>resolveCheck(a,{kind:"save",ability:"car",roll:10,checkFeature:"maneuver-commanding-presence",featureRoll:5},[],null,catalog)).toThrow();
+ expect(()=>resolveCheck(a,{kind:"skill",skill:"Furtività",roll:10,checkFeature:"maneuver-ambush",featureRoll:11},[],null,catalog)).toThrow();
+ expect(checkFeatureOptions(a,"skill",[],catalog,"Storia").some(f=>f.id==="maneuver-tactical-assessment")).toBe(true);
+ expect(checkFeatureOptions(a,"skill",[],{...catalog,featureInventory:[]},"Storia")).toEqual([]);
 });

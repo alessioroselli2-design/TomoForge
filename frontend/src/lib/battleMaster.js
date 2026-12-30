@@ -20,9 +20,17 @@ export const BATTLE_MANEUVERS=[
  {id:"sweep",name:"Attacco a Spazzata",mode:"hit"},
  {id:"command",name:"Colpo del Comandante",mode:"command"},
  {id:"evasive",name:"Passo Elusivo",mode:"movement"},
- {id:"goad",name:"Attacco Provocatorio",mode:"hit",save:"sag"}
+ {id:"goad",name:"Attacco Provocatorio",mode:"hit",save:"sag"},
+ {id:"ambush",name:"Imboscata",mode:"check",supplement:true},
+ {id:"commanding-presence",name:"Presenza Imponente",mode:"check",supplement:true},
+ {id:"tactical-assessment",name:"Valutazione Tattica",mode:"check",supplement:true},
+ {id:"quick-toss",name:"Lancio Rapido",mode:"attack",supplement:true},
+ {id:"brace",name:"Preparazione",mode:"attack",supplement:true}
 ];
 const byId=id=>BATTLE_MANEUVERS.find(r=>r.id===id);
+export function availableBattleManeuvers(catalog){
+ return BATTLE_MANEUVERS.filter(r=>!r.supplement||catalog?.edition==="2014"&&(catalog.featureInventory??[]).some(f=>f.source?.edition==="2014"&&norm(f.source.title).includes("tasha")&&canonicalClassName(f.parent)==="guerriero"&&norm(f.subclass)==="maestro di battaglia"&&norm(f.name)===norm(r.name)));
+}
 export function battleMasterContext(a,refs=[]){return gameClassContexts(a,refs).find(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=3&&["maestro di battaglia","battle master"].includes(c.sub))??null;}
 export function battleMasterInfo(a,catalog,refs=[]){
  const c=battleMasterContext(a,refs);
@@ -31,14 +39,14 @@ export function battleMasterInfo(a,catalog,refs=[]){
  const feature=classFeatures(a,refs).find(r=>r.id==="superiority");
  if(!verified||!feature)return null;
  const limit=c.level>=15?9:c.level>=10?7:c.level>=7?5:3,die=c.level>=18?12:c.level>=10?10:8;
- const state=classState(a),known=[...new Set(state.items["battle-maneuvers"]??[])].filter(id=>byId(id)).slice(0,limit);
+ const choices=availableBattleManeuvers(catalog),state=classState(a),known=[...new Set(state.items["battle-maneuvers"]??[])].filter(id=>byId(id)).slice(0,limit);
  const replacementLevel=[7,10,15].includes(c.level)?String(c.level):null;
  const mayReplace=Boolean(replacementLevel&&known.length>=limit-2&&!(state.items["battle-replacements"]??[]).includes(replacementLevel));
- return {context:c,feature,limit,die,known,pool:featurePool(a,feature),mayReplace,replacementLevel};
+ return {context:c,feature,limit,die,known,choices,pool:featurePool(a,feature),mayReplace,replacementLevel};
 }
 export function learnBattleManeuver(a,catalog,id,replacing="",refs=[]){
  const info=battleMasterInfo(a,catalog,refs),s=classState(a);
- if(!info||!byId(id)||info.known.includes(id))throw Error("Manovra non disponibile o già appresa.");
+ if(!info||!info.choices.some(r=>r.id===id)||info.known.includes(id))throw Error("Manovra non disponibile o già appresa.");
  let known;
  if(replacing){
   if(!info.mayReplace||!info.known.includes(replacing))throw Error("Sostituzione di manovra non disponibile a questo livello.");
@@ -117,7 +125,7 @@ export function battleRally(a,catalog,{die,ally}={},refs=[],dynamic){
 
 export function battleManeuverAvailable(a,catalog,id,refs=[]){
  const info=battleMasterInfo(a,catalog,refs);
- return Boolean(info&&info.known.includes(id)&&info.pool.available>0&&!classIncapacitated(a));
+ return Boolean(info&&info.choices.some(r=>r.id===id)&&info.known.includes(id)&&info.pool.available>0&&!classIncapacitated(a));
 }
 export function battleParry(a,catalog,die,refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),dex=score(a,"des",dynamic);
@@ -136,16 +144,19 @@ export function pendingBattleFeint(a,{channel,reactionOutside}={}){
  return row&&!row.used&&(channel!=="reaction"||reactionOutside===false)?row:null;
 }
 export function battleFeintMatches(a,input){const pending=pendingBattleFeint(a,input);return Boolean(pending&&input.battleTarget&&input.battleTarget!=="__other"&&norm(input.battleTarget)===norm(pending.target));}
-export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,reactionOutside,mode,outcome,natural,battleTarget}={},refs=[]){
+export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,reactionOutside,mode,outcome,natural,battleTarget,bonusFeature}={},refs=[]){
  const feint=battleFeintMatches(a,{channel,reactionOutside,battleTarget});
- if(feint&&(id&&id!=="feint"||channel==="reaction"&&reactionTrigger==="riposte"))throw Error("La Finta è già la manovra di questo attacco.");
- const chosen=feint?"feint":reactionTrigger==="riposte"&&channel==="reaction"?"riposte":id;
+ const forced=channel==="reaction"&&["riposte","brace"].includes(reactionTrigger)?reactionTrigger:channel==="bonus"&&bonusFeature==="quick-toss"?"quick-toss":"";
+ if(feint&&(id&&id!=="feint"||forced))throw Error("La Finta è già la manovra di questo attacco.");
+ const chosen=feint?"feint":forced||id;
  if(!chosen)return null;
- if(!["precision","riposte","lunging","feint"].includes(chosen)||id&&id!==chosen||chosen==="feint"&&!feint||chosen!=="feint"&&!battleManeuverAvailable(a,catalog,chosen,refs))throw Error("Manovra non disponibile o non conosciuta.");
+ if(!["precision","riposte","lunging","feint","quick-toss","brace"].includes(chosen)||id&&id!==chosen||chosen==="feint"&&!feint||chosen!=="feint"&&!battleManeuverAvailable(a,catalog,chosen,refs))throw Error("Manovra non disponibile o non conosciuta.");
  const info=battleMasterInfo(a,catalog,refs);
  if(!info||!info.known.includes(chosen))throw Error("Manovra non verificata.");
  if(chosen==="lunging"&&(mode!=="melee"||channel==="reaction"&&reactionOutside!==false))throw Error("Affondo è utilizzabile solo per un attacco in mischia durante il tuo turno.");
  if(chosen==="riposte"&&(channel!=="reaction"||reactionTrigger!=="riposte"||mode!=="melee"))throw Error("Risposta richiede un attacco in mischia mancato contro di te e la tua reazione.");
+ if(chosen==="quick-toss"&&(channel!=="bonus"||bonusFeature!=="quick-toss"||mode!=="ranged"))throw Error("Lancio Rapido richiede un attacco da lancio come azione bonus.");
+ if(chosen==="brace"&&(channel!=="reaction"||reactionTrigger!=="brace"||mode!=="melee"))throw Error("Preparazione richiede la reazione all’ingresso di una creatura nella portata dell’arma da mischia impugnata.");
  if(chosen==="precision"&&!integer(natural,1,20))throw Error("Indica il risultato naturale del d20 per Attacco Preciso.");
  const die=chosen==="feint"?pendingBattleFeint(a,{channel,reactionOutside}).die:info.die;
  const count=chosen==="precision"?1:outcome==="miss"?0:outcome==="critical"?2:1,amount=sumDice(dice??[],count,die);
@@ -211,4 +222,15 @@ export function inspectBattleEnemy(a,catalog,{target,seconds,first,second,firstR
  if(!info||info.context.level<7||classIncapacitated(a)||battleCombatActive(a)||outsideCombat!==true||!name||name.length>100||!integer(seconds,60,86400)||!valid.has(first)||!valid.has(second)||first===second||!results.includes(firstResult)||!results.includes(secondResult))throw Error("Conosci il tuo Nemico richiede un minuto di osservazione o interazione fuori combattimento e due caratteristiche distinte riferite dal Master.");
  const s=classState(a);
  return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-enemy":[name,first+":"+firstResult,second+":"+secondResult]}}};
+}
+
+export function battleCheckOptions(a,kind,skill,catalog,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),key=norm(skill??"");
+ if(!info||!info.pool.available||classIncapacitated(a))return [];
+ const permitted=[
+  ["ambush",kind==="initiative"||kind==="skill"&&key==="furtivita"],
+  ["commanding-presence",kind==="skill"&&["intimidire","intimidazione","intrattenere","intrattenimento","persuasione"].includes(key)],
+  ["tactical-assessment",kind==="skill"&&["indagare","investigazione","storia","intuizione"].includes(key)]
+ ];
+ return permitted.filter(([id,ok])=>ok&&info.known.includes(id)&&info.choices.some(r=>r.id===id)).map(([id])=>({id:"maneuver-"+id,label:byId(id).name,resourceId:"superiority",die:info.die,needsFailure:false}));
 }

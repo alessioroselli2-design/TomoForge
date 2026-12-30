@@ -199,3 +199,41 @@ test("Know Your Enemy requires two distinct traits and one minute outside combat
  expect(()=>inspectBattleEnemy(c,catalog,{...event,outsideCombat:false})).toThrow();
  expect(()=>inspectBattleEnemy(a,catalog,event)).toThrow();
 });
+
+test("Tasha maneuvers must have their specific verified class feature in the catalog",()=>{
+ expect(()=>learnBattleManeuver(a,catalog,"ambush")).toThrow();
+ const extended={...catalog,featureInventory:[{name:"Imboscata",parent:"Guerriero",subclass:"Maestro di Battaglia",source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43}}]};
+ const c=merge(a,learnBattleManeuver(a,extended,"ambush"));
+ expect(battleMasterInfo(c,extended).known).toEqual(["ambush"]);
+ expect(()=>learnBattleManeuver(c,extended,"commanding-presence")).toThrow();
+});
+
+// The supplementary weapon attacks are available only with a reviewed
+// maneuver, the real trigger and the correct action economy.
+test("Quick Toss consumes the bonus action and a superiority die without requiring an Attack action",()=>{
+ const tasha={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43};
+ const data={...catalog,featureInventory:[{name:"Lancio Rapido",parent:"Guerriero",subclass:"Maestro di Battaglia",source:tasha}],weapons:[...catalog.weapons,{id:"dagger",name:"Pugnale",source,category:"semplice_mischia",finesse:true,thrown:true,damageDice:"1d4",damageType:"perforante"}]};
+ let c={...a,equipaggiamento:["Stocco","Pugnale"]};c=merge(c,learnBattleManeuver(c,data,"quick-toss"));
+ const event={weaponId:"dagger",mode:"ranged",channel:"bonus",bonusFeature:"quick-toss",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,battleDice:[6]};
+ expect(()=>recordClassAttack(c,classContext(c),data,{...event,mode:"melee"})).toThrow();
+ expect(()=>recordClassAttack(c,classContext(c),data,{...event,battleManeuver:"precision"})).toThrow();
+ const result=merge(c,recordClassAttack(c,classContext(c),data,event));
+ expect(result.turno_gioco).toMatchObject({bonus:true,action:false});
+ expect(attackLedger(result)[0].maneuver).toMatchObject({id:"quick-toss",damage:6});
+ expect(battleMasterInfo(result,data).pool.available).toBe(3);
+ expect(()=>recordClassAttack(result,classContext(result),data,event)).toThrow();
+});
+
+test("Brace uses a wielded melee weapon and the reaction, not an opportunity attack",()=>{
+ const data={...catalog,featureInventory:[{name:"Preparazione",parent:"Guerriero",subclass:"Maestro di Battaglia",source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43}}]};
+ let c=merge({...a,talenti:["Sentinella"]},learnBattleManeuver(a,data,"brace"));
+ const input={weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,channel:"reaction",reactionOutside:true,reactionTrigger:"brace",battleDice:[4]};
+ expect(()=>recordClassAttack(c,classContext(c),data,input)).toThrow();
+ c={...c,equipaggiamento_attivo:{main:{card_id:"owned-stocco",name:"Stocco",type:"weapon"}}};
+ const result=merge(c,recordClassAttack(c,classContext(c),data,input));
+ expect(result.turno_gioco.reaction).toBe(true);
+ expect(attackLedger(result)[0].maneuver).toMatchObject({id:"brace",damage:4});
+ expect(attackLedger(result)[0].targetSpeedZero).toBeUndefined();
+ expect(battleMasterInfo(result,data).pool.available).toBe(3);
+ expect(()=>recordClassAttack(result,classContext(result),data,input)).toThrow();
+});

@@ -1,4 +1,4 @@
-import {beginBattleInitiative,battleCombatActive} from "./battleMaster";
+import {beginBattleInitiative,battleCombatActive,battleCheckOptions} from "./battleMaster";
 import {talismanWearer} from "./warlockPacts";
 import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
@@ -76,13 +76,13 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(exhaustion!==null&&(kind==="save"?exhaustion>=3:exhaustion>=1))disadvantage.push("Indebolimento");
  return {mode:advantage.length&&disadvantage.length?"normal":advantage.length?"advantage":disadvantage.length?"disadvantage":"normal",advantage,disadvantage};
 }
-export function checkFeatureOptions(a,kind,refs=[]){
+export function checkFeatureOptions(a,kind,refs=[],catalog,skill){
  if(classIncapacitated(a))return [];
  const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save"||f.id==="talisman"&&["ability","skill","tool"].includes(kind)&&talismanWearer(a,refs)==="self");
  const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:f.id==="talisman"?4:0,needsFailure:f.id!=="dark-luck"}));
  const ki=classFeatures(a,refs).find(f=>f.id==="ki");
  if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
- return result;
+ return [...result,...battleCheckOptions(a,kind,skill,catalog,refs)];
 }
 export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance=""},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
@@ -139,7 +139,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const totalFor=n=>Math.max(minimumTotal,n+parts.reduce((sum,r)=>sum+r.value,0));
  let die=floorDie(selected);
  if(checkFeature){
-  const working={...a,...patch},f=checkFeatureOptions(working,kind,refs).find(r=>r.id===checkFeature);
+  const working={...a,...patch},f=checkFeatureOptions(working,kind,refs,catalog,skill).find(r=>r.id===checkFeature);
   if(!f)throw Error("Privilegio non disponibile per questo tiro.");
   if(f.needsFailure){const target=gameNumber(dc,99);if(!target||totalFor(die)>=target)throw Error("Indica la CD della prova o del tiro fallito.");}
   if(f.id==="stroke-luck")die=20;
