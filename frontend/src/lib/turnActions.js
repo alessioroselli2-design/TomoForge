@@ -13,6 +13,10 @@ export function turnState(attrs={}){
   const r=row.lastDuelistSpellAttack;
   if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["miss","hit","critical"].includes(r.outcome)||!["normal","advantage"].includes(r.roll))throw Error("Tiro di Maestro Duellante non riconosciuto.");
  }
+ if(row.lastSculpt!==undefined){
+  const r=row.lastSculpt;
+  if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||!Number.isInteger(r.castLevel)||r.castLevel<0||r.castLevel>9||!Array.isArray(r.targets)||!r.targets.length||r.targets.length>1+r.castLevel||r.targets.some(t=>typeof t!=="string"||!t.trim()||t.length>100)||typeof r.zeroDamage!=="boolean")throw Error("Registro Plasmare Incantesimi non riconosciuto.");
+ }
  if(row.lastPortentSpell!==undefined){
   const r=row.lastPortentSpell;
   if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||typeof r.target!=="string"||!r.target||r.target.length>100||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["miss","hit","critical"].includes(r.outcome))throw Error("Tiro Portento con incantesimo non riconosciuto.");

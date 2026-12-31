@@ -381,3 +381,26 @@ test("Portento in the real grimoire replaces single spell attack, critical damag
   expect(host.querySelector('[data-testid="last-portent-spell"]').textContent).toContain("Goblin");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Evoker grimoire tracks selected protected creatures and adds the actual Wizard Intelligence modifier once",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"fire",name:"Palla di Fuoco",attributes:{livello:3,scuola:"Invocazione",tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago, Stregone",richiede_tiro_salvezza:true,danno_dadi_verificati:{count:8,sides:6,up:1,fixed:0,mode:"save",saveSuccess:"half"}}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const attrs={...sandboxMultiCharacter([{classe:"Mago",livello:10,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:5}]),int:16,incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:3},{nome:card.name,classe_incantatrice:"sorcerer",livello_incantesimo:3}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} embedded catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(el.tagName==="SELECT"?HTMLSelectElement.prototype:el.tagName==="TEXTAREA"?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Palla di Fuoco").click());
+  await set(label("Plasmare Incantesimi","textarea"),"Compagno A, Compagno B");
+  await set(label("Classe effettiva del lancio","select"),"wizard");
+  await set(label("Esito al tavolo","select"),"success");
+  const dice=[...host.querySelectorAll("label")].filter(l=>l.textContent.trim().startsWith("d6 ·")).map(l=>l.querySelector("input"));
+  expect(dice).toHaveLength(8);for(const d of dice)await set(d,"4");
+  expect(host.querySelector('[data-testid="spell-damage-result"]').textContent).toContain("17");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0].turno_gioco).toMatchObject({lastSpellDamage:{total:17},lastSculpt:{targets:["Compagno A","Compagno B"],zeroDamage:true}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

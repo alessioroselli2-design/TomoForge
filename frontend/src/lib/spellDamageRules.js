@@ -1,3 +1,4 @@
+import {potentCantrip,empoweredEvocationPlan} from "./evocationRules";
 // Factual dice profiles are projected by the verified owner spell catalogue.
 // A DM provides a target's actual save/attack outcome; we calculate the dice,
 // critical, half damage, spending and limited rerolls without guessing it.
@@ -9,19 +10,23 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const scale=base===0&&!row.per?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):1;
  const count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0),outcome=input.damageOutcome??"";
  const valid=row.mode==="attack"?["hit","critical","miss"]:row.mode==="save"?["failure","success"]:["damage"];
- const noDamage=outcome==="miss"||outcome==="success"&&row.saveSuccess==="none";
- return {...row,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount:row.per==="beam"?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):row.per==="ray"?3+Number(slotLevel)-base:1};
+ const perCount=row.per==="beam"?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):row.per==="ray"?3+Number(slotLevel)-base:1;
+ const potent=potentCantrip(a,card,row,input),empowered=empoweredEvocationPlan(a,card,row,perCount,input);
+ const saveSuccess=potent?"half":row.saveSuccess;
+ const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
+ return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
  if(!p||!p.outcomes.includes(p.outcome))throw Error("Scegli l’esito effettivo del tiro per colpire o del tiro salvezza.");
+ if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
  const empowered=input.metamagic==="empowered"||input.empowered===true,rolls=input.damageRolls??{},rerolls=input.damageRerolls??{};
  const values=Array.from({length:p.count},(_,i)=>rolls[i]);
  if(values.some(v=>!integer(v,1,p.sides))||Object.keys(rolls).some(k=>String(rolls[k]??"").trim()!==""&&(!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count)))throw Error("Registra tutti i risultati dei "+p.count+"d"+p.sides+".");
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
  const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
  if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||!integer(rerolls[k],1,p.sides))||keys.length&&!empowered||empowered&&(!cha||keys.length===0||keys.length>cha))throw Error("Incantesimo Potenziato richiede da uno a "+(cha??"modificatore di Carisma (minimo uno)")+" dadi ritirati validi. Usa i nuovi risultati.");
- const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),sum=p.noDamage?0:final.reduce((n,v)=>n+v,0)+p.fixed;
+ const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),sum=p.noDamage?0:final.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0);
  const total=p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum;
  return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half"};
 }

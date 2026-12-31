@@ -1,0 +1,48 @@
+import {gameClassContexts,spellClassCandidates} from "./classFeatures";
+import {normalizeRuleName as norm} from "./transformationState";
+import {verifiedSpellMechanics,reviewedSpellCandidates} from "./verifiedSpellMechanics";
+export function evoker(a,refs=[]){
+ return gameClassContexts(a,refs).find(c=>c.id==="wizard"&&c.edition==="2014"&&c.level>=2&&["scuola di invocazione","evocation","school of evocation"].includes(c.sub))??null;
+}
+export function reviewedEvocation(card,catalog){
+ const checked=verifiedSpellMechanics(card,catalog);
+ return reviewedSpellCandidates(card,catalog).length>0&&["invocazione","evocation"].includes(norm(checked?.attributes?.scuola));
+}
+const spellLevel=card=>{const s=String(card?.attributes?.livello??card?.attributes?.level??"").trim().toLowerCase(),m=s.match(/^([0-9])(?:\s*°)?(?:\s*livello)?$/);return s==="trucchetto"?0:m?Number(m[1]):null;};
+const reviewedDamage=(card,catalog,row)=>{
+ const checked=verifiedSpellMechanics(card,catalog);
+ return reviewedSpellCandidates(card,catalog).length>0&&JSON.stringify(checked?.attributes?.danno_dadi_verificati??null)===JSON.stringify(row??null);
+};
+export function potentCantrip(a,card,row,options={}){
+ return Boolean(evoker(a,options.sourceRefs)?.level>=6&&spellLevel(card)===0&&row?.mode==="save"&&reviewedDamage(card,options.catalog,row));
+}
+// One actual damage roll of a Wizard evocation spell. Do not duplicate the
+// Intelligence bonus across independently resolved beams/rays/direct bursts.
+export function empoweredEvocationPlan(a,card,row,perCount,options={}){
+ const c=evoker(a,options.sourceRefs);
+ if(!c||c.level<10||!["attack","save"].includes(row?.mode)||perCount!==1||!reviewedEvocation(card,options.catalog)||!reviewedDamage(card,options.catalog,row))return null;
+ const mechanics=verifiedSpellMechanics(card,options.catalog),level=spellLevel(mechanics);
+ const casters=spellClassCandidates(a,mechanics,level,options).filter(c=>c.maxKnownLevel>=level);
+ if(!casters.some(c=>c.id==="wizard"))return null;
+ const claimed=[options.evocationCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass,options.periodicCaster,options.powerSurgeSpell&&"wizard"].filter(Boolean);
+ const consistent=new Set(claimed).size<=1;
+ const caster=consistent?(claimed.length?casters.find(c=>c.id===claimed[0]):casters.length===1?casters[0]:null):null;
+ const int=Number(a.int),bonus=Number.isInteger(int)&&int>=1&&int<=30?Math.max(0,Math.floor((int-10)/2)):null;
+ return {casters,caster:caster?.id??null,needsCaster:!caster,bonus:caster?.id==="wizard"?bonus:0,valid:consistent&&bonus!==null};
+}
+export function sculptSpellPlan(a,card,castLevel,options={}){
+ const c=evoker(a,options.sourceRefs),mechanics=verifiedSpellMechanics(card,options.catalog),row=mechanics?.attributes?.danno_dadi_verificati;
+ const fields=mechanics?.attributes??{};
+ const save=row?.mode==="save"||fields.richiede_tiro_salvezza===true||/\b(forza|destrezza|costituzione|intelligenza|saggezza|carisma|strength|dexterity|constitution|intelligence|wisdom|charisma)\b/.test(norm(fields.tiro_salvezza));
+ if(!c||!Number.isInteger(castLevel)||castLevel<0||castLevel>9||!reviewedEvocation(card,options.catalog)||!save)return null;
+ const zeroDamage=row?.mode==="save"&&(row.saveSuccess==="half"||row.saveSuccess==="none"&&!potentCantrip(a,mechanics,row,options));
+ return {maximum:1+castLevel,zeroDamage};
+}
+export function resolveSculptSpell(a,card,castLevel,options={}){
+ const raw=String(options.sculptTargets??"").trim();if(!raw)return null;
+ const plan=sculptSpellPlan(a,card,castLevel,options);
+ if(!plan)throw Error("Plasmare Incantesimi richiede un incantesimo di Invocazione verificato con tiro salvezza.");
+ const targets=raw.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+ if(!targets.length||targets.length>plan.maximum||targets.some(t=>t.length>100||["self","io","me","me stesso","me stessa","il mio personaggio"].includes(norm(t)))||new Set(targets.map(norm)).size!==targets.length)throw Error("Indica fino a "+plan.maximum+" altre creature visibili, distinte ed effettivamente coinvolte.");
+ return {name:String(card.name).slice(0,200),castLevel,targets,zeroDamage:plan.zeroDamage};
+}

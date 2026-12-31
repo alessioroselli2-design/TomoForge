@@ -40,7 +40,8 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const assassinPartial=c.id==="rogue"&&c.edition==="2014"&&["assassino","assassin"].includes(c.sub)&&["assassinare","assassinate","colpo mortale","death strike","maestro infiltrato","impostore","infiltration expertise","impostor"].includes(n);
    const interventionPartial=c.id==="cleric"&&c.edition==="2014"&&c.level>=10&&["intervento divino","intervento divino migliorato","divine intervention","divine intervention improvement"].includes(n);
    const divinationPartial=c.id==="wizard"&&c.edition==="2014"&&["scuola di divinazione","divination","school of divination"].includes(c.sub)&&["divinazione esperta","expert divination","terzo occhio","the third eye","portento","portento superiore","portent","greater portent"].includes(n);
-   const partial=divinationPartial||interventionPartial||assassinPartial||abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
+   const evocationPartial=c.id==="wizard"&&c.edition==="2014"&&["scuola di invocazione","evocation","school of evocation"].includes(c.sub)&&["plasmare incantesimi","scolpire incantesimi","sculpt spells","trucchetto potente","potent cantrip","invocazione potente","empowered evocation"].includes(n);
+   const partial=evocationPartial||divinationPartial||interventionPartial||assassinPartial||abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
    return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};
   });

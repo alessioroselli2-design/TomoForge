@@ -1,0 +1,41 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {spellDamagePlan,resolveSpellDamage} from "./spellDamageRules";
+import {activateSpell,spellCastBlock} from "./characterLivingCards";
+import {sculptSpellPlan,resolveSculptSpell} from "./evocationRules";
+const make=(name,livello,classi,school,profile)=>({id:name,name,type:"spell",attributes:{livello,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi,scuola:school,richiede_tiro_salvezza:profile.mode==="save",danno_dadi_verificati:profile}});
+const fire=make("Palla di Fuoco",3,"Mago, Stregone","Invocazione",{mode:"save",count:8,sides:6,up:1,fixed:0,saveSuccess:"half"});
+const sacred=make("Fiamma Sacra",0,"Chierico","Invocazione",{mode:"save",count:1,sides:8,up:0,fixed:0,saveSuccess:"none"});
+const bolt=make("Dardo di Fuoco",0,"Mago","Invocazione",{mode:"attack",count:1,sides:10,up:0,fixed:0});
+const catalog={edition:"2014",baseSpells:[fire,sacred,bolt]};
+const opts={catalog,id:"cast"};
+const rolls=(n,v)=>Object.fromEntries(Array.from({length:n},(_,i)=>[i,v]));
+test("Potent Cantrip from actual Wizard6 gives half damage on any verified damaging save cantrip, not attack miss",()=>{
+ const a={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Invocazione"},{classe:"Chierico",livello:1}]),incantesimi:[{nome:sacred.name,classe_incantatrice:"cleric",livello_incantesimo:0}]};
+ expect(spellDamagePlan(a,sacred,0,{catalog,damageOutcome:"success"})).toMatchObject({count:2,potent:true,saveSuccess:"half"});
+ const p=activateSpell(a,sacred,{...opts,damageOutcome:"success",damageRolls:{0:7,1:4}});
+ expect(p.turno_gioco.lastSpellDamage).toMatchObject({total:5,outcome:"success"});
+ expect(resolveSpellDamage(a,bolt,0,{catalog,damageOutcome:"miss"}).total).toBe(0);
+ const low=sandboxMultiCharacter([{classe:"Mago",livello:5,sottoclasse:"Scuola di Invocazione"},{classe:"Chierico",livello:2}]);
+ expect(resolveSpellDamage(low,sacred,0,{catalog,damageOutcome:"success"}).total).toBe(0);
+});
+test("Empowered Evocation adds actual INT once before save half, only on true Wizard cast",()=>{
+ const a={...sandboxMultiCharacter([{classe:"Mago",livello:10,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:5}]),int:16,incantesimi:[{nome:fire.name,classe_incantatrice:"wizard",livello_incantesimo:3},{nome:fire.name,classe_incantatrice:"sorcerer",livello_incantesimo:3}]};
+ const input={...opts,damageOutcome:"success",damageRolls:rolls(8,4)};
+ expect(spellCastBlock(a,fire,input)).toMatch(/classe effettiva/);
+ expect(activateSpell(a,fire,{...input,evocationCaster:"wizard"}).turno_gioco.lastSpellDamage.total).toBe(17);
+ expect(activateSpell(a,fire,{...input,evocationCaster:"sorcerer"}).turno_gioco.lastSpellDamage.total).toBe(16);
+ expect(resolveSpellDamage(a,fire,3,{damageOutcome:"failure",damageRolls:rolls(8,4)}).total).toBe(32);
+ const ray={...bolt,attributes:{...bolt.attributes,danno_dadi_verificati:{...bolt.attributes.danno_dadi_verificati,per:"ray"}}};
+ expect(spellDamagePlan(a,ray,3,{catalog:{edition:"2014",baseSpells:[ray]},damageOutcome:"hit"}).empowered).toBeNull();
+});
+test("Sculpt Spells saves selected other visible affected creatures, independent of damage to others; actual upcast maximum",()=>{
+ const a={...sandboxCharacter("Mago",7,"Scuola di Invocazione"),incantesimi:[fire.name]};
+ expect(sculptSpellPlan(a,fire,4,{catalog})).toMatchObject({maximum:5,zeroDamage:true});
+ expect(()=>resolveSculptSpell(a,fire,3,{catalog,sculptTargets:"A,B,C,D,E"})).toThrow(/4 altre/);
+ expect(()=>resolveSculptSpell(a,fire,3,{catalog,sculptTargets:"A,a"})).toThrow(/distinte/);
+ expect(()=>resolveSculptSpell(a,fire,3,{catalog,sculptTargets:"Il mio personaggio"})).toThrow(/altre/);
+ const p=activateSpell(a,fire,{...opts,slot:3,sculptTargets:"Alleato A, Alleato B",damageOutcome:"failure",damageRolls:rolls(9,4)});
+ expect(p.turno_gioco.lastSculpt).toMatchObject({castLevel:4,targets:["Alleato A","Alleato B"],zeroDamage:true});
+ expect(p.turno_gioco.lastSpellDamage.total).toBe(36);
+ expect(sculptSpellPlan(a,fire,3,{catalog:{edition:"2014",baseSpells:[]}})).toBeNull();
+});
