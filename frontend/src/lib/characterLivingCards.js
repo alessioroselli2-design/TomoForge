@@ -1,3 +1,4 @@
+import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
 import {isTomeCantrip,pactRitualAvailable} from "./warlockPacts";
 import {resolveSpellDamage} from "./spellDamageRules";
@@ -248,22 +249,33 @@ function freeCastBlock(attrs,card,options){
 }
 // Lucky is a separate resource from spell slots and sorcery points. A spell
 // attack must have a reviewed attack rule and a legal individual caster.
-export function luckySpellAttack(attrs,card,options={}){
+function verifiedSpellAttackCaster(attrs,card,options,classId,label){
  const level=cardSpellLevel(card),catalog=options.catalog,mechanics=verifiedSpellMechanics(card,catalog);
  const key=v=>normalize(v).replace(/[^a-z0-9]+/g," ").trim();
- if(catalog?.edition!=="2014"||!["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||![...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].some(r=>key(r.name)===key(card.name)&&cardSpellLevel(r)===level&&r.attributes?.attacco_incantesimo===mechanics.attributes.attacco_incantesimo&&r.attributes?.tempo_lancio&&r.attributes?.durata))throw Error("Fortunato richiede un tiro per colpire con incantesimo verificato.");
+ if(catalog?.edition!=="2014"||!["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||![...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].some(r=>key(r.name)===key(card.name)&&cardSpellLevel(r)===level&&r.attributes?.attacco_incantesimo===mechanics.attributes.attacco_incantesimo&&r.attributes?.tempo_lancio&&r.attributes?.durata))throw Error(label+" richiede un tiro per colpire con incantesimo verificato.");
+ const casters=spellClassCandidates(attrs,mechanics,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
+ const caster=classId?casters.find(c=>c.id===classId):casters.length===1?casters[0]:null;
+ if(!caster)throw Error("Scegli la classe con cui hai lanciato l’incantesimo.");
+ return caster;
+}
+export function luckySpellAttack(attrs,card,options={}){
+ const caster=verifiedSpellAttackCaster(attrs,card,options,options.luckyClass,"Fortunato");
  if(options.metamagic==="seeking"||options.seeking===true)throw Error("Registra Fortunato e Incantesimo Mirato come tiri distinti.");
  const f=classFeatures(attrs,options.sourceRefs).find(r=>r.id==="lucky");
  if(!f||featurePool(attrs,f).available<1)throw Error("Punto fortuna non disponibile.");
- const casters=spellClassCandidates(attrs,mechanics,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
- const caster=options.luckyClass?casters.find(c=>c.id===options.luckyClass):casters.length===1?casters[0]:null;
- if(!caster)throw Error("Scegli la classe con cui hai lanciato l’incantesimo.");
  const natural=luckyDie({first:options.luckyOriginal,second:options.luckyOther,extra:options.luckyExtra,mode:options.luckyMode??"normal",choice:options.luckyChoice??"extra"});
  const total=natural+caster.attack,raw=String(options.luckyAC??"").trim(),ac=raw?gameNumber(raw,99):null;
  if(raw&&(!ac||ac<1))throw Error("CA bersaglio non valida.");
  const outcome=natural===1?"miss":natural===20?"critical":ac!==null?total>=ac?"hit":"miss":null;
  if(options.damageOutcome&&outcome&&options.damageOutcome!==outcome)throw Error("L’esito dei danni deve corrispondere al tiro per colpire scelto con Fortunato.");
  return {name:String(card.name).slice(0,200),caster:caster.name,natural,total,outcome,feature:f};
+}
+export function favoredSpellAttack(attrs,card,options={}){
+ const caster=verifiedSpellAttackCaster(attrs,card,options,options.favoredClass,"Prescelto dagli Dèi");
+ if(options.luckySpell||options.metamagic==="seeking"||options.seeking===true)throw Error("Registra separatamente i tiri modificati da Fortunato o Incantesimo Mirato.");
+ const result=favoredGodsAttack(attrs,{natural:options.favoredNatural,modifier:caster.attack,dice:[options.favoredFirst,options.favoredSecond],ac:options.favoredAC,initialOutcome:options.favoredInitialOutcome,finalOutcome:options.favoredOutcome},options.sourceRefs);
+ if(options.damageOutcome&&options.damageOutcome!==result.outcome)throw Error("L’esito dei danni deve corrispondere al tiro per colpire dopo Prescelto dagli Dèi.");
+ return {...result,name:String(card.name).slice(0,200),caster:caster.name,natural:Number(options.favoredNatural)};
 }
 export function spellCastBlock(attrs,card=null,options={}){
  const hp=gameVitals(attrs);
@@ -287,7 +299,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -397,6 +409,7 @@ export function activateSpell(attrs,card,options={}){
   }
  }
  if(options.luckySpell){const {feature,...attack}=luckySpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastLuckySpellAttack:attack};}
+ if(options.favoredSpell){const {feature,...attack}=favoredSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastFavoredSpellAttack:attack};}
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
  if(options.damageOutcome){const result=resolveSpellDamage(attrs,mechanics,healingLevel,options);patch.turno_gioco={...patch.turno_gioco,lastSpellDamage:{name:card.name,total:result.total,outcome:result.outcome,per:result.per,rerolled:result.rerolled}};}
  const chalice=starryChalicePlan(attrs,card,healingLevel,options);

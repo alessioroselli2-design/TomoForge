@@ -343,7 +343,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
   if(f.mode==="battle-event")return "Scegli una manovra nel suo pannello, collegata a un evento di combattimento.";
-  if(f.mode==="check-event")return f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
+  if(f.mode==="check-event")return f.id==="favored-gods"?"Disponibile negli attacchi, nel grimorio e nei tiri salvezza falliti.":f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="spell-event")return "Disponibile nel grimorio.";
   if(f.mode==="omen-event")return "Disponibile nel pannello Presagio Cosmico.";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";

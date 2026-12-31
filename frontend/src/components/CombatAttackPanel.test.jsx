@@ -51,3 +51,28 @@ it('registers an incoming Lucky attack without applying damage or a reaction',as
   expect(onChange.mock.calls[0][0]).not.toHaveProperty('pf_attuali');expect(onChange.mock.calls[0][0]).not.toHaveProperty('turno_gioco');
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('records the actual failed weapon attack after Divine Soul 2d4 recovery',async()=>{
+ const attrs={...sandboxCharacter('Stregone',5,'Anima Divina'),equipaggiamento:['Pugnale']},onChange=jest.fn();
+ const localCatalog={edition:'2014',classes:[{name:'Stregone',source,progression:[]}],weapons:[{name:'Pugnale',id:'pugnale',source,category:'semplice_mischia',finesse:true,properties:'Accurata'}]};
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(element,value)=>{expect(element).toBeTruthy();await act(async()=>{const proto=element.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,value);element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={localCatalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(byLabel('Arma','select'),'pugnale');
+  await set(byLabel('Risultato naturale','input'),'7');
+  await set(byLabel('Esito del tiro','select'),'miss');
+  await act(async()=>byLabel('Applica 2d4','input').click());
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');
+  expect(button.disabled).toBe(true);
+  await set(byLabel('Primo d4','input'),'2');
+  await set(byLabel('Secondo d4','input'),'3');
+  await set(byLabel('CA effettiva','input'),'16');
+  expect(container.textContent).toContain('Totale 13 + 5 = 18 · Colpito');
+  expect(button.disabled).toBe(false);expect(onChange).not.toHaveBeenCalled();
+  await act(async()=>button.click());expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{naturalRoll:7,outcome:'hit',favoredBonus:5,attackTotal:18}]},risorse_gioco:[{nome:'Prescelto dagli Dèi',usati:1,totale:1}]});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

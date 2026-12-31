@@ -1,7 +1,7 @@
 import {resolveDamageEvent,damageReactionOptions,canResolveDamage} from "./advancedClassRules";
 import {combatFeatReactionOptions} from "./combatFeats";
 import {battleMasterInfo,learnBattleManeuver,applyBattleHit,battleHitOptions,battleRally,rallyAvailable,battleManeuverDC,battleFeint,battleFootworkAvailable,battleFootworkBonus,startBattleFootwork,endBattleFootwork,learnStudentTool,studentToolOptions,beginBattleInitiative,endBattleCombat,battleCombatActive,inspectBattleEnemy,battleSwitch,battleSwitchBonus,battleGrappleOption,battleGrapple} from "./battleMaster";
-import {classContext,classFeatures,applyClassFeature,adjustClassPool} from "./classFeatures";
+import {classContext,classFeatures,applyClassFeature,adjustClassPool,gameClassContexts,featurePool} from "./classFeatures";
 import {recordClassAttack,attackLedger,recordBattleCommand,battleCommandAvailable,attackRemaining} from "./combatActions";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
 const source={edition:"2014",title:"Manuale del Giocatore",page:73};
@@ -264,4 +264,15 @@ test("Grappling Strike follows the latest successful melee hit, compares Athleti
  expect(attackLedger(result)[0].maneuver.grapple).toMatchObject({total:21,success:true});
  expect(battleMasterInfo(result,data).pool.available).toBe(3);
  expect(battleGrappleOption(result,data)).toBeNull();
+});
+
+test("Battle Master/Divine Soul can apply Prescelto dagli Dèi after a miss even after Precision Attack",()=>{
+ let c=learn({...a,livello:6,livelli_classi:[{classe:"Guerriero",livello:5,sottoclasse:"Maestro di Battaglia"},{classe:"Stregone",livello:1,sottoclasse:"Anima Divina"}]},"precision");
+ const context=gameClassContexts(c)[0];
+ const input={weaponId:"stocco",mode:"melee",ability:"des",roll:"normal",outcome:"miss",target:"other",nearbyEnemy:false,naturalRoll:5,battleManeuver:"precision",battleDice:[4],favoredDice:[2,3],favoredAC:18};
+ const p=merge(c,recordClassAttack(c,context,catalog,input));
+ expect(attackLedger(p)[0]).toMatchObject({outcome:"hit",naturalRoll:5,attackTotal:21,favoredBonus:5,maneuver:{id:"precision",attackBonus:4}});
+ expect(battleMasterInfo(p,catalog).pool.available).toBe(3);
+ expect(featurePool(p,classFeatures(p).find(f=>f.id==="favored-gods")).available).toBe(0);
+ expect(()=>recordClassAttack(c,context,catalog,{...input,favoredAC:16})).toThrow(/già colpito/);
 });

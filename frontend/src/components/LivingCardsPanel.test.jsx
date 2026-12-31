@@ -163,3 +163,25 @@ test("Fortunato on a reviewed spell attack records the selected d20 and slot tog
   expect(updates.mock.calls[0][0]).toMatchObject({slot_incantesimi:[{usati:1}],risorse_gioco:[{nome:'Fortunato',usati:1,totale:3}],turno_gioco:{lastLuckySpellAttack:{natural:18,total:25,outcome:'hit'}}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Prescelto dagli Dèi can rescue a reviewed Divine Soul attack spell and consumes the correct resource",async()=>{
+ const card={type:"spell",id:"reference:ray",reference_ids:["ray"],referenceOnly:true,name:"Raggio di Infermità",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",attacco_incantesimo:"ranged"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["sorcerer"],coreIndexed:true}]};
+ const attrs={classe:"Stregone",sottoclasse:"Anima Divina",livello:5,car:18,regolamento:"2014",pf_attuali:18,incantesimi:[card.name],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const label=prefix=>Array.from(host.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix));
+ const set=async(prefix,value)=>{const el=label(prefix).querySelector('input');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));});};
+ const button=title=>[...host.querySelectorAll('button')].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(card.name).click());
+  await act(async()=>label('Applica 2d4 dopo').querySelector('input').click());
+  expect(button('LANCIA INCANTESIMO').disabled).toBe(true);
+  await set('d20 effettivo','8');await set('Primo d4','2');await set('Secondo d4','3');await set('CA effettiva','18');
+  expect(host.textContent).toContain('Totale 15 + 5 = 20 · Colpito');
+  expect(button('LANCIA INCANTESIMO').disabled).toBe(false);expect(updates).not.toHaveBeenCalled();
+  await act(async()=>button('LANCIA INCANTESIMO').click());
+  expect(updates).toHaveBeenCalledTimes(1);
+  expect(updates.mock.calls[0][0]).toMatchObject({slot_incantesimi:[{usati:1}],risorse_gioco:[{nome:'Prescelto dagli Dèi',usati:1,totale:1}],turno_gioco:{lastFavoredSpellAttack:{natural:8,total:20,outcome:'hit',bonus:5}}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

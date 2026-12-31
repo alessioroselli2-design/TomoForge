@@ -315,3 +315,18 @@ test("Fortunato on verified spell attack spends one separate point and one spell
  expect(()=>activateSpell({...a,talenti:[]},card,event)).toThrow(/fortuna non disponibile/);
  expect(()=>activateSpell(a,card,{...event,luckyOther:""})).toThrow(/tutti i d20/);
 });
+
+test("Divine Soul 1 can rescue a verified Wizard spell attack with shared pool and slot, without fabricating a critical",()=>{
+ const card=spell("Raggio di Infermità",1,{durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged"});
+ const a={...attrs,classe:"Mago",sottoclasse:"Scuola di Invocazione",livello:5,regolamento:"2014",livelli_classi:[{classe:"Mago",livello:4,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:1,sottoclasse:"Anima Divina"}],int:18,car:14,incantesimi:[card.name],slot_incantesimi:[{livello:1,totale:4,usati:1,recupero:"lungo"}]};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const event={id:"favored-spell",slot:"0",catalog,favoredSpell:true,favoredInitialOutcome:"miss",favoredClass:"wizard",favoredNatural:8,favoredFirst:2,favoredSecond:3,favoredAC:18};
+ const p=activateSpell(a,card,event);
+ expect(p).toMatchObject({slot_incantesimi:[{livello:1,totale:4,usati:2}],risorse_gioco:[{nome:"Prescelto dagli Dèi",totale:1,usati:1}],turno_gioco:{action:true,lastFavoredSpellAttack:{name:card.name,caster:"Mago",natural:8,before:15,total:20,outcome:"hit",bonus:5}}});
+ expect(nextRound({...a,...p}).turno_gioco.lastFavoredSpellAttack).toBeUndefined();
+ expect(()=>activateSpell(a,card,{...event,favoredNatural:18})).toThrow(/già colpito/);
+ expect(()=>activateSpell(a,card,{...event,favoredClass:"sorcerer"})).toThrow(/classe/);
+ expect(()=>activateSpell(a,card,{...event,favoredSecond:5})).toThrow(/d4/);
+ expect(()=>activateSpell(a,card,{...event,favoredAC:"",favoredOutcome:"critical"})).toThrow(/esito/);
+ expect(a.slot_incantesimi[0].usati).toBe(1);
+});

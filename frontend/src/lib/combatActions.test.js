@@ -1,3 +1,5 @@
+import {resolveCheck} from "./checkRules";
+import {restGame} from "./characterPlay";
 import {recordDashAction,consumeTurnAction} from "./turnActions";
 import {chooseWarlockPact,conjurePactBlade,dismissPactBlade,pactBlade} from "./warlockPacts";
 import {learnInvocation} from "./warlockInvocations";
@@ -372,4 +374,37 @@ test("Mobilità remembers the actual melee target even on a miss, but not ranged
  expect(mobileTargets({...p,...nextRound(p)})).toEqual([]);
  expect(()=>hit(a,"Stocco",{channel:"reaction",reactionOutside:true,mobileTarget:"Goblin B"})).toThrow(/Mobilità/);
  expect(()=>hit(a,"Arco Corto",{mode:"ranged",mobileTarget:"Goblin B"})).toThrow(/Mobilità/);
+});
+
+test("Divine Soul 1 adds two actual d4 to a missed Rogue attack, not a critical, spending the same short-rest pool",()=>{
+ const a=sandboxMultiCharacter([{classe:"Ladro",livello:4,sottoclasse:"Furfante"},{classe:"Stregone",livello:1,sottoclasse:"Anima Divina"}]);
+ const attack=(attrs,id,fields={})=>merge(attrs,recordClassAttack(attrs,gameClassContexts(attrs)[0],catalog,{weaponId:id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,...fields}));
+ const f=classFeatures(a).find(row=>row.id==="favored-gods");
+ const event={naturalRoll:7,outcome:"miss",roll:"advantage",favoredDice:[2,3],favoredAC:16};
+ const p=attack(a,"Stocco",event);
+ expect(attackLedger(p)[0]).toMatchObject({naturalRoll:7,outcome:"hit",attackTotal:18,favoredBonus:5});
+ expect(eligibleSneak(p)).toBe(true);
+ expect(featurePool(p,f).available).toBe(0);
+ expect(featurePool(a,f).available).toBe(1);
+ expect(()=>attack(a,"Stocco",{...event,naturalRoll:15})).toThrow(/già colpito/);
+ expect(()=>attack(a,"Stocco",{...event,favoredDice:[0,4]})).toThrow(/d4/);
+ expect(()=>attack(a,"Stocco",{...event,outcome:"hit"})).toThrow(/mancato/);
+ expect(attackLedger(attack(a,"Stocco",{...event,naturalRoll:1,favoredAC:"",favoredOutcome:"miss"}))[0].outcome).toBe("miss");
+ expect(()=>attack(a,"Stocco",{...event,favoredAC:"",favoredOutcome:"critical"})).toThrow(/esito/);
+ expect(()=>attack({...a,livelli_classi:[a.livelli_classi[0],{...a.livelli_classi[1],sottoclasse:"Magia Selvaggia"}]},"Stocco",event)).toThrow(/non disponibile/);
+ expect(()=>attack(merge(p,nextRound(p)),"Stocco",event)).toThrow(/non disponibile/);
+});
+
+test("Divine Soul weapon and saving throw share uses; a short rest restores the single use",()=>{
+ const a=sandboxMultiCharacter([{classe:"Ladro",livello:4,sottoclasse:"Furfante"},{classe:"Stregone",livello:1,sottoclasse:"Anima Divina"}]);
+ const f=classFeatures(a).find(row=>row.id==="favored-gods");
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:2,dc:18,checkFeature:"favored-gods",featureRoll:5});
+ const spent=merge(a,result.patch);
+ const event={weaponId:"Stocco",mode:"melee",roll:"normal",outcome:"miss",target:"other",nearbyEnemy:false,naturalRoll:7,favoredDice:[2,3],favoredAC:16};
+ expect(()=>recordClassAttack(spent,gameClassContexts(spent)[0],catalog,event)).toThrow(/non disponibile/);
+ const rested=merge(spent,restGame(spent,"breve"));
+ expect(featurePool(rested,f).available).toBe(1);
+ const p=merge(rested,recordClassAttack(rested,gameClassContexts(rested)[0],catalog,event));
+ expect(featurePool(p,f).available).toBe(0);
+ expect(()=>resolveCheck(p,{kind:"save",ability:"cos",roll:2,dc:18,checkFeature:"favored-gods",featureRoll:5})).toThrow();
 });
