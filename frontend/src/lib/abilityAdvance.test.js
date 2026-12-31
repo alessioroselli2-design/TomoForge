@@ -62,3 +62,16 @@ test("Mobilità applies its verified 3 m speed increase when acquired",()=>{
  const patch=abilityAdvancePatch({...a,velocita:"9 m"},base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"mobile"}});
  expect(patch.velocita).toBe("12 m");expect(patch.talenti[0]).toMatchObject({nome:"Mobilità",automazione:"mobile"});
 });
+
+test("Healer, Linguist and repeatable Elemental Adept are source-gated; languages and elements are explicit choices",()=>{
+ const source={edition:"2014"},catalog={edition:"2014",feats:[{id:"h",name:"Guaritore",source},{id:"l",name:"Linguista",source},{id:"e",name:"Adepto Elementale",source}]};
+ expect(abilityAdvancePatch(a,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"h"}}).talenti[0].automazione).toBe("healer");
+ const l=abilityAdvancePatch({...a,linguaggi:"Comune"},base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"l",languages:["Elfico","Nanico","Draconico"]}});
+ expect(l.int).toBe("11");expect(l.linguaggi).toEqual(["Comune","Elfico","Nanico","Draconico"]);
+ expect(()=>abilityAdvancePatch({...a,linguaggi:"Comune"},base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"l",languages:["Comune","Nanico","Draconico"]}})).toThrow();
+ expect(()=>abilityAdvancePatch(a,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat:"e",element:"fuoco"}})).toThrow();
+ const caster={...a,classe:"Mago",livello:7},adv={...base,livello:8},choose=(prev,element)=>abilityAdvancePatch(prev,adv,{name:"Mago",level:8,catalog,choice:{mode:"feat",feat:"e",element}});
+ const e=choose(caster,"fuoco");expect(e.talenti[0].elemento).toBe("fuoco");
+ expect(choose({...caster,...e},"freddo").talenti.map(r=>r.elemento)).toEqual(["fuoco","freddo"]);
+ expect(()=>choose({...caster,...e},"fuoco")).toThrow();
+});

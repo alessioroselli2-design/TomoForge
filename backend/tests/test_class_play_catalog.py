@@ -359,3 +359,10 @@ def test_canonical_inspiring_leader_is_available_as_verified_feat():
     got = class_play_catalog([feat], "2014")["feats"]
     assert got[0]["name"] == "Condottiero Ispiratore"
     assert class_play_catalog([{**feat, "review_status": "needs_review"}], "2014")["feats"] == []
+
+
+def test_additional_verified_phb_feats_are_selectable_without_exposing_other_editions():
+    names = ["Guaritore", "Linguista", "Adepto Elementale"]
+    rows = [base(name, "feat", {}) for name in names]
+    assert [row["name"] for row in class_play_catalog(rows, "2014")["feats"]] == names
+    assert class_play_catalog(rows, "2024")["feats"] == []

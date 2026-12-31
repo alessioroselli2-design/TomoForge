@@ -12,7 +12,7 @@ export default function PeriodicSpellPanel({attrs,effect,catalog,refs,disabled,o
  const [form,setForm]=React.useState(blank),[movement,setMovement]=React.useState(""),[notice,setNotice]=React.useState(""),[moveError,setMoveError]=React.useState("");
  const plan=periodicEffectPlan(attrs,effect.id,catalog);if(!plan)return null;
  const profile=plan.profile,damageOutcome=profile.mode==="direct"?"damage":form.damageOutcome,input={...form,damageOutcome};
- const dice=periodicDicePlan(attrs,plan,input);
+ const dice=periodicDicePlan(attrs,plan,{...input,sourceRefs:refs});
  const set=(k,v)=>setForm(old=>({...old,[k]:v}));
  const surge=powerSurgeInfo(attrs,refs);
  const harvestPlan=grimHarvestPlan(attrs,plan.card,plan.provenance.slotLevel,{catalog,sourceRefs:refs});
@@ -31,6 +31,7 @@ export default function PeriodicSpellPanel({attrs,effect,catalog,refs,disabled,o
  {form.trigger==="ram"&&<label className="block">Metri percorsi dalla sfera<input className={field} type="number" min="0" max={profile.move?.meters} step="0.5" value={form.distance} onChange={e=>set("distance",e.target.value)}/></label>}
  {profile.shapechanger&&<label className="flex items-center gap-2"><input type="checkbox" checked={form.shapechanger} onChange={e=>set("shapechanger",e.target.checked)}/> La creatura è un mutaforma (TS con svantaggio; sul fallimento torna alla forma originale)</label>}
  {profile.mode==="save"&&<label className="block">Esito del tiro salvezza ({profile.save}{plan.provenance.dc?" · CD "+plan.provenance.dc:""})<select className={field} value={form.damageOutcome} onChange={e=>setForm(old=>({...old,damageOutcome:e.target.value,damageRolls:{},harvest:null}))}><option value="">Esito al tavolo</option><option value="failure">Fallito</option><option value="success">Riuscito (metà danni)</option></select></label>}
+ {dice?.elementalAdept&&<label className="block">Adepto Elementale · difesa del bersaglio<select className={field} value={form.elementalTargetDefense??""} onChange={e=>setForm(old=>({...old,elementalTargetDefense:e.target.value}))}><option value="">Non specificata</option><option value="normal">Nessuna</option><option value="resistant">Resistenza ignorata</option><option value="immune">Immunità</option><option value="vulnerable">Vulnerabilità</option></select></label>}
  {damageOutcome&&dice?.count>0&&<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{Array.from({length:dice.count},(_,i)=><label className="block text-xs" key={i}>d{dice.sides} · {i+1}<input type="number" inputMode="numeric" min="1" max={dice.sides} className={field} value={form.damageRolls[i]??""} onChange={e=>setForm(old=>({...old,damageRolls:{...old.damageRolls,[i]:e.target.value}}))}/></label>)}</div>}
  {surge&&plan.provenance.caster==="wizard"&&surge.available>0&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={form.powerSurge} onChange={e=>set("powerSurge",e.target.checked)}/> Impulso di Potere (+{surge.damage} danni da forza dopo un danno effettivo)</label>}
  {harvestPlan&&form.target&&damageOutcome&&<GrimHarvestInputs plan={harvestPlan} value={form.harvest} onChange={v=>set("harvest",v)} disabled={disabled} lockedTarget={form.target}/>}

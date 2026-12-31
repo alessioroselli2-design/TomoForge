@@ -60,7 +60,7 @@ export function periodicEffectPlan(a,effectId,catalog){
 export function periodicDicePlan(a,plan,input={}){
  if(!plan)return null;
  const {profile,provenance}=plan;
- const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile}};
+ const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile,tipi_danno:[provenance.damageType]}};
  return spellDamagePlan(a,card,provenance.slotLevel,input);
 }
 export function movePeriodicSpell(a,effectId,distance,catalog){
@@ -83,8 +83,8 @@ export function resolvePeriodicDamage(a,effectId,input={},catalog,refs=[]){
  const previous=turn.periodicDamage??[],signature=e=>e.effect===effectId&&e.trigger===trigger&&norm(e.target)===norm(target)&&e.owner===owner;
  if(previous.some(signature))throw Error("Questo evento è già stato registrato per la creatura nel turno indicato.");
  if(previous.length>=100)throw Error("Troppi eventi persistenti nel round.");
- const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile}};
- const result=resolveSpellDamage(a,card,provenance.slotLevel,{damageOutcome:input.damageOutcome,damageRolls:input.damageRolls});
+ const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile,tipi_danno:[provenance.damageType]}};
+ const result=resolveSpellDamage(a,card,provenance.slotLevel,{damageOutcome:input.damageOutcome,damageRolls:input.damageRolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs});
  const event={effect:effectId,name:row.name,trigger,target,owner,total:result.total,type:provenance.damageType,outcome:result.outcome};
  let patch=trigger==="ram"?consumeTurnAction(a,"bonus"):{turno_gioco:{...turn}};
  patch.turno_gioco={...patch.turno_gioco,periodicDamage:[...previous,event]};

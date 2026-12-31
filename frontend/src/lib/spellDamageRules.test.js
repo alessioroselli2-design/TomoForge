@@ -26,3 +26,14 @@ test("Empowered Spell replaces at most Charisma modifier dice, forces new result
  expect(()=>resolveSpellDamage(actor,c,1,input)).toThrow();
  expect(()=>resolveSpellDamage(actor,c,1,{...input,damageRolls:[6,5],damageRerolls:{0:1}})).toThrow();
 });
+
+test("Elemental Adept raises final rolled ones on chosen single-type spell and bypasses resistance, not immunity",()=>{
+ const a={classe:"Mago",livello:5,regolamento:"2014",talenti:[{nome:"Adepto Elementale",elemento:"fuoco"}]};
+ const card={name:"Dardo di Fuoco",attributes:{livello:0,tipi_danno:["fuoco"],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack"}}};
+ const input={damageOutcome:"hit",damageRolls:{0:1,1:3}};
+ expect(resolveSpellDamage(a,card,0,{...input,elementalTargetDefense:"resistant"})).toMatchObject({total:5,onesAdjusted:1,resistanceIgnored:true,final:[1,3],adjusted:[2,3]});
+ expect(resolveSpellDamage(a,card,0,{...input,elementalTargetDefense:"immune"}).total).toBe(0);
+ expect(resolveSpellDamage(a,card,0,{...input,elementalTargetDefense:"vulnerable"}).total).toBe(10);
+ expect(resolveSpellDamage(a,{...card,attributes:{...card.attributes,tipi_danno:["freddo"]}},0,input).total).toBe(4);
+ expect(resolveSpellDamage(a,{...card,attributes:{...card.attributes,tipi_danno:["fuoco","freddo"]}},0,input).total).toBe(4);
+});

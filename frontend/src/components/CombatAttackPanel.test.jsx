@@ -167,3 +167,15 @@ it('pure Diviner can use detailed attack form to consume Portento before any wea
   expect(onChange.mock.calls[0][0]).toMatchObject({portento_gioco:{spent:[{value:20}]},turno_gioco:{attacks:[{portent:20,outcome:'critical'}]}});
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('opens detailed weapon attacks for a Bladesinger even without other conditional class features',async()=>{
+ const attrs={...sandboxCharacter('Mago',6,'Canto della Lama'),equipaggiamento:['Stocco']},onChange=jest.fn();
+ const localCatalog={edition:'2014',classes:[{name:'Mago',source,progression:[]}],subclasses:[{name:'Canto della Lama',parent:'Mago',source,progression:[{level:6,label:'Attacco Extra'}]}],weapons:catalog.weapons};
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={localCatalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  expect(container.textContent).toContain('REGISTRA ESITO');
+  expect(onChange).not.toHaveBeenCalled();
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

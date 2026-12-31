@@ -1,3 +1,4 @@
+import {restHealer} from "./healerFeat";
 import {activePolymorph,shapechangerVitals,restShapechanger} from "./shapechanger";
 import {restTransmuter,restAlchemyEffects} from "./transmuterRules";
 import {elapseIllusion} from "./illusionistRules";
@@ -184,7 +185,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}
  const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,rest==="lungo"?4800:600);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
- Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
+ Object.assign(patch,clearOwnLeadership(attrs),restHealer(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }

@@ -14,8 +14,14 @@ export function abilityAdvanceDue(name,level,edition="2014"){
 const talentList=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/).filter(Boolean):[];
 const featKey=v=>norm(v).replace(/[’\x27]/g," ");
 const talentName=t=>featKey(typeof t==="string"?t:t?.nome||t?.name);
-const supportedFeats={"condottiero ispiratore":"inspiring-leader","leader ispiratore":"inspiring-leader","inspiring leader":"inspiring-leader","robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled","sterminatore di maghi":"mage-slayer","adepto di metamagia":"metamagic-adept"};
-const featStats={resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
+const supportedFeats={"guaritore":"healer","adepto elementale":"elemental-adept","linguista":"linguist","condottiero ispiratore":"inspiring-leader","leader ispiratore":"inspiring-leader","inspiring leader":"inspiring-leader","robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled","sterminatore di maghi":"mage-slayer","adepto di metamagia":"metamagic-adept"};
+const featStats={linguist:["int"],resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
+export const elementalAdeptTypes=["acido","freddo","fuoco","fulmine","tuono"];
+export function elementalAdeptLearned(a){return [...new Set(talentList(a).filter(t=>supportedFeats[talentName(t)]==="elemental-adept"&&elementalAdeptTypes.includes(t?.elemento)).map(t=>t.elemento))];}
+export const elementalAdeptChoices=a=>elementalAdeptTypes.filter(t=>!elementalAdeptLearned(a).includes(t));
+const languageList=a=>Array.isArray(a.linguaggi)?a.linguaggi:typeof a.linguaggi==="string"?a.linguaggi.split(/[,;\n]/).filter(Boolean):[];
+const languageNames=a=>languageList(a).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name));
+export const linguistLanguageOptions=a=>["Comune","Nanico","Elfico","Gigante","Gnomesco","Goblin","Halfling","Orchesco","Abissale","Celestiale","Draconico","Gergo delle Profondità","Infernale","Primordiale","Silvano","Sottocomune"].filter(v=>!languageNames(a).includes(norm(v)));
 export function advanceFeatWeapons(feat,catalog){
  if(supportedFeats[featKey(feat?.name)]!=="weapon-master"||catalog?.edition!=="2014")return [];
  const unique=new Map();
@@ -48,12 +54,14 @@ function featEligible(a,key){
  if(key==="defensive-duelist"&&!(Number(a.des)>=13))return false;
  if(key==="medium-armor"&&!armor.light||["heavy-armor","medium-armor-master"].includes(key)&&!armor.medium||key==="heavy-armor-master"&&!armor.heavy)return false;
  if(key==="metamagic-adept"&&!classSpellcasting(a).some(c=>c.maxSpellLevel>0))return false;
+ if(key==="elemental-adept"&&!(classSpellcasting(a).length||a.trucchetti?.length||a.incantesimi?.length))return false;
+ if(key==="linguist"&&linguistLanguageOptions(a).length<3)return false;
  if(key==="war-caster"&&!classSpellcasting(a).length&&!a.trucchetti?.length&&!a.incantesimi?.length)return false;
  return true;
 }
 export function verifiedAdvanceFeats(a,catalog){
  if(catalog?.edition!=="2014")return [];
- return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])&&featEligible(a,supportedFeats[featKey(f.name)])&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4)&&(supportedFeats[featKey(f.name)]!=="skilled"||advanceFeatSkillChoices(a,f,catalog).length>=3));
+ return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&(!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])||supportedFeats[featKey(f.name)]==="elemental-adept"&&elementalAdeptChoices(a).length>0)&&featEligible(a,supportedFeats[featKey(f.name)])&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4)&&(supportedFeats[featKey(f.name)]!=="skilled"||advanceFeatSkillChoices(a,f,catalog).length>=3));
 }
 const mod=value=>Math.floor((Number(value)-10)/2);
 const numeric=value=>/^[-+]?\d+$/.test(String(value??"").trim())?Number(value):null;
@@ -83,6 +91,15 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
   const eligible=advanceFeatAbilities(item),ability=eligible.length===1?eligible[0]:choice.ability;
   if(eligible.length&&(!eligible.includes(ability)||!gameNumber(a[ability],19)))throw Error("Scegli una caratteristica valida per il talento (massimo 20).");
   result.talenti=[...talentList(a),{nome:item.name,reference_id:item.id,automazione:key,...(eligible.length?{caratteristica:ability}:{})}];
+  if(key==="elemental-adept"){
+   if(!elementalAdeptChoices(a).includes(choice.element))throw Error("Scegli un tipo di danno elementale non già scelto.");
+   result.talenti[result.talenti.length-1].elemento=choice.element;
+  }
+  if(key==="linguist"){
+   const options=linguistLanguageOptions(a),choices=choice.languages;
+   if(!Array.isArray(choices)||choices.length!==3||new Set(choices).size!==3||choices.some(v=>!options.includes(v)))throw Error("Scegli tre lingue distinte non già conosciute.");
+   result.linguaggi=[...languageList(a),...choices];result.talenti[result.talenti.length-1].lingue=choices;
+  }
   if(key==="weapon-master"){
    const choices=choice.weapons,options=advanceFeatWeapons(item,catalog);
    if(!Array.isArray(choices)||choices.length!==4||new Set(choices).size!==4||choices.some(id=>!options.some(w=>w.id===id)))throw Error("Scegli quattro armi semplici o da guerra distinte dal catalogo verificato.");

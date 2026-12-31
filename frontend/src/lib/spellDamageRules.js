@@ -1,3 +1,8 @@
+import {transmutableDamageTypes} from "./metamagicOptions";
+import {knownMetamagic} from "./advancedClassRules";
+import {elementalAdeptLearned} from "./abilityAdvance";
+import {gameRuleset} from "./turnActions";
+import {normalizeRuleName as norm} from "./transformationState";
 import {potentCantrip,empoweredEvocationPlan,overchannelPlan} from "./evocationRules";
 // Factual dice profiles are projected by the verified owner spell catalogue.
 // A DM provides a target's actual save/attack outcome; we calculate the dice,
@@ -13,10 +18,20 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const perCount=row.per==="beam"?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):row.per==="ray"?3+Number(slotLevel)-base:1;
  const potent=potentCantrip(a,card,row,input),empowered=empoweredEvocationPlan(a,card,row,perCount,input);
  const overchannel=overchannelPlan(a,card,Number(slotLevel),row,perCount,input);
+ const types=Array.isArray(card.attributes.tipi_danno)?[...new Set(card.attributes.tipi_danno.map(norm))]:[];
+ let damageType=types.length===1?types[0]:null;
+ // A mixed-type dice profile cannot attribute every die to the chosen type.
+ // Transmuted Spell requires the separate verified metamagic path; do not
+ // apply the original type when a different actual type is chosen.
+ if(input.metamagic==="transmuted"){
+  const to=norm(input.transmuteTo),from=norm(input.transmuteFrom||damageType);
+  damageType=damageType&&from===damageType&&to!==from&&transmutableDamageTypes.includes(from)&&transmutableDamageTypes.includes(to)&&knownMetamagic(a,input.sourceRefs).includes("transmuted")?to:null;
+ }
+ const element=gameRuleset(a,input.sourceRefs)==="2014"&&elementalAdeptLearned(a).includes(damageType)?damageType:null;
  const maximized=input.overchannel===true&&overchannel?.validCaster===true;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized};
+ return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
@@ -30,7 +45,10 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
  const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
  if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||!integer(rerolls[k],1,p.sides))||keys.length&&!empowered||empowered&&(!cha||keys.length===0||keys.length>cha))throw Error("Incantesimo Potenziato richiede da uno a "+(cha??"modificatore di Carisma (minimo uno)")+" dadi ritirati validi. Usa i nuovi risultati.");
- const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),sum=p.noDamage?0:final.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0);
- const total=p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum;
- return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half"};
+ const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v),sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0);
+ let total=p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum;
+ const defense=input.elementalTargetDefense??"";
+ if(defense&&!["normal","resistant","immune","vulnerable"].includes(defense)||defense&&!p.elementalAdept)throw Error("Difesa elementale non verificata per questo lancio.");
+ if(defense==="immune")total=0;else if(defense==="vulnerable")total*=2;
+ return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

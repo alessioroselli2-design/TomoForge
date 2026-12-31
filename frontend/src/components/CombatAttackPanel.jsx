@@ -1,3 +1,4 @@
+import {bladesinger} from "@/lib/bladesinger";
 import PortentPicker from "@/components/PortentPicker";
 import {diviner} from "@/lib/divinationRules";
 import {spendPortent} from "@/lib/portent";
@@ -67,7 +68,7 @@ export default function CombatAttackPanel({attributes,sourceRefs,catalog,dynamic
  // Detailed facts are necessary only for conditional class privileges. For
  // other classes, Attack is one action (including any Extra Attacks at the
  // table); no invented hit, damage, weapon properties or eligibility.
- if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)&&!champion&&!warPriest&&!samurai&&!dual&&!combatFeats&&!canLuck&&!canFavor&&!mobile&&!blade&&!styles.length&&!barbarian&&!battleMasterContext(attributes,sourceRefs)&&!divinerContext){
+ if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)&&!champion&&!warPriest&&!samurai&&!dual&&!combatFeats&&!canLuck&&!canFavor&&!mobile&&!blade&&!styles.length&&!barbarian&&!battleMasterContext(attributes,sourceRefs)&&!divinerContext&&!bladesinger(attributes,sourceRefs)){
   let turn,block="";try{turn=turnState(attributes);block=actionBlock(attributes,"action");}catch(err){block=err.message;}
   const unavailable=disabled||classIncapacitated(attributes)||Boolean(block);
   const attack=()=>{if(unavailable)return;try{onChange({...recordAttackAction(attributes),...(classState(attributes).active.rage?sustainRage(attributes):{})});}catch(err){toast.error(err.message);}};
