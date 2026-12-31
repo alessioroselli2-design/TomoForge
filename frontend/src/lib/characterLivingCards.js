@@ -1,3 +1,4 @@
+import {assassin,assassinAttackFacts,assassinateOutcome,deathStrikeEvent,deathStrikeMultiplier} from "./assassinRules";
 import {resolveDispelChecks,dispelSummary} from "./dispelChecks";
 import {abjurationCastPatch} from "./abjuration";
 import {beastSpellBlock} from "./beastSpellRules";
@@ -11,7 +12,7 @@ import {arcaneDeflectionBlocked,powerSurgeInfo,powerSurgeSpellEvent,powerSurgeSp
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
 import {isTomeCantrip,pactRitualAvailable} from "./warlockPacts";
-import {resolveSpellDamage} from "./spellDamageRules";
+import {resolveSpellDamage,spellDamagePlan} from "./spellDamageRules";
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains,wizardSignatureSpell,wizardCapstonePlan,consumeWizardFreeSpell} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
@@ -271,6 +272,39 @@ function verifiedSpellAttackCaster(attrs,card,options,classId,label){
  if(!caster)throw Error("Scegli la classe con cui hai lanciato l’incantesimo.");
  return caster;
 }
+// A verified damaging single spell attack can be resolved as part of the
+// actual cast. Multi-ray/beam spells need separate target/attack events.
+export function assassinSpellPlan(attrs,card,slotLevel,options={}){
+ if(!assassin(attrs,options.sourceRefs)||!card||options.ritual||options.invocation||options.arcanum)return null;
+ const mechanics=verifiedSpellMechanics(card,options.catalog),level=cardSpellLevel(card);
+ const key=v=>normalize(v).replace(/[^a-z0-9]+/g," ").trim();
+ const verified=options.catalog?.edition==="2014"&&["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)&&[...(options.catalog.baseSpells||[]),...(options.catalog.subclassSpells||[])].some(r=>key(r.name)===key(card.name)&&cardSpellLevel(r)===level&&r.attributes?.attacco_incantesimo===mechanics.attributes.attacco_incantesimo&&r.attributes?.tempo_lancio&&r.attributes?.durata);
+ const profile=spellDamagePlan(attrs,mechanics,slotLevel);
+ if(!verified||profile?.mode!=="attack"||profile.perCount!==1||spellDefaults(mechanics).mode!=="instant"&&!["arma spirituale","spiritual weapon","tocco del vampiro","vampiric touch"].includes(key(card.name)))return null;
+ const casters=spellClassCandidates(attrs,mechanics,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
+ return casters.length?{casters,profile,mechanics}:null;
+}
+export function assassinSpellAttack(attrs,card,slotLevel,options={},previewOnly=false){
+ if(options.assassinSpell==null)return null;
+ const plan=assassinSpellPlan(attrs,card,slotLevel,options),v=options.assassinSpell;
+ if(!plan||options.luckySpell||options.favoredSpell||options.duelistSpell||options.metamagic==="seeking"||options.seeking===true||options.metamagic==="twinned")throw Error("Assassinare richiede un singolo tiro per colpire verificato; registra separatamente correzioni o attacchi multipli.");
+ const caster=v.caster?plan.casters.find(c=>c.id===v.caster):plan.casters.length===1?plan.casters[0]:null;
+ const facts=assassinAttackFacts(attrs,{target:v.target,status:v.status},options.sourceRefs);
+ if(!caster||!facts||!["normal","advantage","disadvantage"].includes(v.externalMode??"normal"))throw Error("Indica classe incantatrice e circostanze effettive.");
+ if(options.mobileSpellTarget&&normalize(options.mobileSpellTarget)!==normalize(facts.target)||options.powerSurgeSpell&&(caster.id!=="wizard"||options.powerSurgeTarget&&normalize(options.powerSurgeTarget)!==normalize(facts.target))||options.periodicCaster&&options.periodicCaster!==caster.id)throw Error("Classe e bersaglio dell’attacco devono corrispondere al lancio di Assassinare.");
+ const external=v.externalMode??"normal",adv=facts.advantage||external==="advantage",dis=external==="disadvantage",mode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
+ const first=gameNumber(v.roll,20),second=gameNumber(v.second,20);
+ if(!first||mode!=="normal"&&!second)throw Error("Inserisci i d20 effettivi per Assassinare.");
+ const natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=natural+caster.attack;
+ const hasAC=String(v.ac??"").trim()!=="",ac=gameNumber(v.ac,99);
+ if(hasAC&&!ac)throw Error("CA effettiva non valida.");
+ const actual=natural===1?"miss":natural===20?"critical":hasAC?total>=ac?"hit":"miss":v.outcome;
+ const outcome=assassinateOutcome(facts,actual);
+ if(!["hit","miss","critical"].includes(actual)||actual==="critical"&&natural!==20&&!facts.surprised||v.outcome&&v.outcome!==actual&&v.outcome!==outcome)throw Error("Registra l’esito effettivo del tiro per colpire.");
+ let deathStrike=null,deathError="";try{deathStrike=deathStrikeEvent(attrs,facts,outcome,v.deathStrike,options.sourceRefs,options.dynamic);}catch(e){if(!previewOnly)throw e;deathError=e.message;}
+ if(options.damageOutcome&&options.damageOutcome!==outcome)throw Error("L’esito dei danni deve corrispondere al tiro di Assassinare.");
+ return {name:String(card.name).slice(0,200),caster:caster.name,natural,total,mode,outcome,assassinAttack:facts,...(deathStrike?{deathStrike}:{}),...(deathError?{deathError}:{})};
+}
 export function masterDuelistSpellAttack(attrs,card,options={}){
  const caster=verifiedSpellAttackCaster(attrs,card,options,options.duelistClass,"Maestro Duellante");
  const mechanics=verifiedSpellMechanics(card,options.catalog),key=normalize(card.name);
@@ -345,7 +379,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options);if(assassination)options={...options,damageOutcome:assassination.outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -435,7 +469,10 @@ export function activateSpell(attrs,card,options={}){
  if(blocked)throw Error(blocked);
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
  const normalTime=spellCastingTime(mechanics);
- const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:ritual||options.slot==='free'||options.arcanum||options.invocation?level:chosenSlot?.level??level});const time=meta.time;rules=meta.rules;
+ const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
+ const assassination=assassinSpellAttack(attrs,card,healingLevel,options);
+ if(assassination)options={...options,damageOutcome:assassination.outcome};
+ const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:healingLevel});const time=meta.time;rules=meta.rules;
  const elapsed=ritual?.rounds??(normalTime.kind==="long"?castingTimeRounds(normalTime):null);
  const patch=elapsed?elapsedActivityPatch(attrs,elapsed,{casting:true}):consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
  const rows=elapsed?patch.effetti_attivi:activeEffects(attrs);
@@ -457,7 +494,7 @@ export function activateSpell(attrs,card,options={}){
  if(options.luckySpell){const {feature,...attack}=luckySpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastLuckySpellAttack:attack};}
  if(options.favoredSpell){const {feature,...attack}=favoredSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastFavoredSpellAttack:attack};}
  if(options.duelistSpell){const {feature,...attack}=masterDuelistSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastDuelistSpellAttack:attack};}
- const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
+ if(assassination)patch.turno_gioco={...patch.turno_gioco,lastAssassinSpell:assassination};
  Object.assign(patch,abjurationCastPatch({...attrs,...patch},card,healingLevel,options.catalog,options.sourceRefs));
  const dispelResult=resolveDispelChecks(attrs,card,healingLevel,options);
  if(dispelResult)patch.turno_gioco={...patch.turno_gioco,lastDispel:dispelSummary(dispelResult)};
@@ -466,7 +503,7 @@ export function activateSpell(attrs,card,options={}){
  const meleeTarget=meleeSpellRetaliationTarget(attrs,card,mechanics,options,time);
  if(meleeTarget){const previous=patch.turno_gioco.mobileSpellTargets??[],names=[...new Map([...previous,meleeTarget].map(n=>[normalize(n),n])).values()];if(names.length>20)throw Error("Troppi bersagli di attacchi in mischia registrati.");patch.turno_gioco={...patch.turno_gioco,mobileSpellTargets:names};}
 
- if(options.damageOutcome){const result=resolveSpellDamage(attrs,mechanics,healingLevel,options);patch.turno_gioco={...patch.turno_gioco,lastSpellDamage:{name:card.name,total:result.total,outcome:result.outcome,per:result.per,rerolled:result.rerolled}};}
+ if(options.damageOutcome){const result=resolveSpellDamage(attrs,mechanics,healingLevel,options);patch.turno_gioco={...patch.turno_gioco,lastSpellDamage:{name:card.name,total:result.total*deathStrikeMultiplier(assassination),outcome:result.outcome,per:result.per,rerolled:result.rerolled}};}
  const chalice=starryChalicePlan(attrs,card,healingLevel,options);
  if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
  if(options.healTarget){

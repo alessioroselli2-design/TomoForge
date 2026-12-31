@@ -39,3 +39,11 @@ test("short rest restores recharge while active form survives, previously create
  let b=hit(shape());b=merge(b,restGame(b,"breve"));expect(wildWebPlan(b).ready).toBe(true);expect(actualWebs(b)).toHaveLength(1);
  expect(()=>hit(shape(),{distance:19})).toThrow(/18 m/);
 });
+test("Assassin advantage applies to no-damage spider web with surprise but creates no fake damage",()=>{
+ const {sandboxMultiCharacter}=require("./classSandbox");
+ let a=sandboxMultiCharacter([{classe:"Druido",livello:6,sottoclasse:"Circolo della Luna"},{classe:"Ladro",livello:3,sottoclasse:"Assassino"}]);
+ a=next(merge(a,applyClassFeature(a,"wild-shape",{catalog:book,recordId:spider.id})));
+ const b=hit(a,{assassinStatus:"surprised",roll:2,second:12});
+ const row=attackLedger(b)[0];expect(row).toMatchObject({roll:"advantage",outcome:"critical",formWeb:true,assassinAttack:{surprised:true}});
+ expect(row).not.toHaveProperty("resolvedWeaponDamage");expect(actualWebs(b)).toHaveLength(1);
+});

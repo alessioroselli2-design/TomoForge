@@ -67,3 +67,25 @@ test("wolf actual ally and distance activate pack tactics, require both d20 and 
   expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({formTarget:"Goblin",roll:"advantage",formRider:{prone:true,dc:11},formDistance:1.5});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("actual bear attack applies Assassinare and Colpo Mortale with retained rogue privileges",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox");
+ const p={id:"1",name:"Morso",mode:"melee",attackBonus:6,range:1.5,longRange:null,count:1,sides:8,fixed:4,damageType:"perforante",weapon:true,strengthBased:true,manualRider:false};
+ const bear={...catalog.records[3],scores:{for:19,des:10,cos:16,int:2,sag:13,car:7},combatTraits:{packTactics:false,acuteSenses:[]},attackProfiles:{attacks:[p],multiattack:null}};
+ let a=sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Ladro",livello:17,sottoclasse:"Assassino"}]);a={...a,...applyClassFeature(a,"wild-shape",{catalog:{...catalog,records:[bear]},recordId:bear.id})};a={...a,...nextRound(a)};
+ const onChange=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ const label=(prefix,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent===title);
+ try{
+  await act(async()=>root.render(<WildAttackPanel attrs={a} refs={[]} onChange={onChange}/>));
+  await set(host.querySelector('select[aria-label="Attacco forma 1"]'),"1");
+  await set(label("Bersaglio effettivo","input"),"Goblin");await set(label("Distanza effettiva","input"),"1.5");
+  await set(label("Assassinare · primo turno","select"),"surprised");await set(label("Primo d20","input"),"2");await set(label("Secondo d20","input"),"16");
+  await set(label("CA effettiva","input"),"15");expect(host.querySelector('[data-testid="wild-attack-preview"]').textContent).toContain("Critico");
+  expect(button("REGISTRA ATTACCHI DELLA FORMA").disabled).toBe(true);
+  await set(label("Totale effettivo TS","input"),"12");expect(button("REGISTRA ATTACCHI DELLA FORMA").disabled).toBe(false);
+  await act(async()=>button("REGISTRA ATTACCHI DELLA FORMA").click());
+  expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({outcome:"critical",roll:"advantage",deathStrike:{dc:14,multiplier:2}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

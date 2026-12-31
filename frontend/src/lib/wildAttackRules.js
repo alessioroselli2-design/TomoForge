@@ -1,3 +1,4 @@
+import {assassin,assassinAttackFacts,assassinateOutcome,deathStrikeEvent} from "./assassinRules";
 import {resolveDivineFury} from "./zealotMechanics";
 import {avoidMeleeRetaliation} from "./swashbuckler";
 import {sentinelStops} from "./combatFeats";
@@ -37,13 +38,16 @@ export function wildAttackRollMode(a,profile,input={},refs=[],traits={packTactic
  const reckless=Boolean(barbarian?.level>=2&&profile?.strengthBased&&input.channel!=="reaction"&&classState(a).marks.reckless===turnState(a).round);
  const distance=distanceValue(input.distance),pack=Boolean(traits.packTactics&&input.packAlly===true&&input.targetCreature===true);
  const long=Boolean(profile?.mode==="ranged"&&distance!==null&&distance>profile.range&&profile.longRange!==null&&distance<=profile.longRange),adjacent=Boolean(profile?.mode==="ranged"&&input.adjacentThreat===true);
- const advantage=external==="advantage"||reckless||pack,disadvantage=external==="disadvantage"||long||adjacent;
- return {mode:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",reckless,pack,long,adjacent};
+ const assassinAdvantage=Boolean(assassin(a,refs)&&input.targetCreature===true&&["before","surprised"].includes(input.assassinStatus));
+ const advantage=external==="advantage"||reckless||pack||assassinAdvantage,disadvantage=external==="disadvantage"||long||adjacent;
+ return {mode:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",reckless,pack,long,adjacent,assassinAdvantage};
 }
 export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={packTactics:false}){
  if(!profileOk(profile))throw Error("Attacco della forma non verificato.");
  const targetName=String(input.targetName??"").trim();
  if(!targetName||targetName.length>100||typeof input.targetCreature!=="boolean"||typeof input.hostileTarget!=="boolean"||!input.targetCreature&&input.hostileTarget||!["other","fiend","undead"].includes(input.targetType??"other")||!input.targetCreature&&input.targetType&&input.targetType!=="other")throw Error("Registra il bersaglio reale dell’attacco.");
+ const assassination=input.assassinStatus?assassinAttackFacts(a,{target:targetName,status:input.assassinStatus},refs):null;
+ if(assassination&&!input.targetCreature)throw Error("Assassinare richiede una creatura.");
  const distance=distanceValue(input.distance);
  if(distance===null||distance>(profile.mode==="ranged"?profile.longRange??profile.range:profile.range))throw Error("Bersaglio oltre la portata o gittata verificata.");
  if(input.packAlly===true&&(!traits.packTactics||input.targetCreature!==true))throw Error("Tattiche del branco richiede una creatura bersaglio e la capacità della forma.");
@@ -52,8 +56,9 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
  const first=Number(input.roll),second=Number(input.second),natural=rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attackBonus,crit=profile.weapon?criticalThreshold(a,refs):20;
  const hasAC=String(input.ac??"").trim()!=="";
  if(hasAC&&!integer(input.ac,1,99))throw Error("CA effettiva non valida.");
- const outcome=natural===1?"miss":natural>=crit?"critical":hasAC?total>=Number(input.ac)?"hit":"miss":input.outcome;
- if(!["miss","hit","critical"].includes(outcome)||outcome==="critical"&&natural<crit||input.outcome&&input.outcome!==outcome)throw Error("Registra l’esito reale del tiro per colpire.");
+ const actual=natural===1?"miss":natural>=crit?"critical":hasAC?total>=Number(input.ac)?"hit":"miss":input.outcome;
+ const outcome=assassinateOutcome(assassination,actual);
+ if(!["miss","hit","critical"].includes(actual)||actual==="critical"&&natural<crit&&!assassination?.surprised||input.outcome&&input.outcome!==actual&&input.outcome!==outcome)throw Error("Registra l’esito reale del tiro per colpire.");
  const barbarian=gameClassContexts(a,refs).find(c=>c.id==="barbarian"&&c.edition==="2014"),rage=Boolean(barbarian&&classState(a).active.rage);
  const rageBonus=rage&&profile.strengthBased?(barbarian.level>=16?4:barbarian.level>=9?3:2):0;
  const brutal=outcome==="critical"&&profile.weapon&&profile.mode==="melee"&&barbarian?.level>=9?(barbarian.level>=17?3:barbarian.level>=13?2:1):0;
@@ -78,7 +83,7 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
    else if(rolls.length){const total=Math.max(0,rolls.reduce((n,v)=>n+Number(v),0)+rider.fixed);rider.total=rider.save==="success"?Math.floor(total/2):total;}
   }
  }
- return {profile,targetName,targetCreature:input.targetCreature,hostileTarget:input.hostileTarget,targetType:input.targetType??"other",natural,total,outcome,roll:rollMode,distance,pack,long,adjacent,riderPlan,rider,diceCount,fixed,damage,rageBonus,brutal,savage,magicalAttack:primal&&profile.weapon,reckless,improved,improvedDamage:radiant.length?radiant.reduce((n,v)=>n+Number(v),0):null};
+ return {profile,assassination,targetName,targetCreature:input.targetCreature,hostileTarget:input.hostileTarget,targetType:input.targetType??"other",natural,total,outcome,roll:rollMode,distance,pack,long,adjacent,riderPlan,rider,diceCount,fixed,damage,rageBonus,brutal,savage,magicalAttack:primal&&profile.weapon,reckless,improved,improvedDamage:radiant.length?radiant.reduce((n,v)=>n+Number(v),0):null};
 }
 export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}={},refs=[]){
  const plan=wildAttackPlan(a,refs,wildCatalog,classCatalog);
@@ -91,14 +96,14 @@ export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}
   if(!profile||reaction&&(profile.mode!=="melee"||input.reactionTrigger!=="leave"||input.targetCreature!==true||input.hostileTarget!==true))throw Error("Attacco di opportunità: un singolo attacco in mischia quando il bersaglio provoca.");
   const r=wildAttackRoll(a,profile,{...input,channel},refs,plan.primal,plan.traits);
   if(r.riderPlan&&(!r.rider||r.rider.kind==="poison"&&r.rider.total===undefined))throw Error("Registra il tiro salvezza aggiuntivo e gli eventuali dadi di veleno effettivi.");
-  return r;
+  return {...r,deathStrike:deathStrikeEvent(a,r.assassination,r.outcome,input.deathStrike,refs)};
  });
  if(attackLedger(a).length+resolved.length>12)throw Error("Troppi attacchi del turno.");
  const entries=attackLedger(a),rows=[];let furyPatch={};
  for(const [i,r] of resolved.entries()){
  const fury=r.profile.weapon?resolveDivineFury({...a,...furyPatch},{...results[i],outcome:r.outcome,channel,reactionOutside:reaction,targetCreature:r.targetCreature},[...entries,...rows],refs):null;
  if(fury)Object.assign(furyPatch,fury.patch);
- rows.push({formAttack:true,formName:plan.form,formTarget:r.targetName,weapon:r.profile.name,mode:r.profile.mode,weaponReach:r.profile.range,roll:r.roll,outcome:r.outcome,target:r.targetType,targetCreature:r.targetCreature,hostileTarget:r.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:r.profile.weapon&&r.profile.mode==="melee",monkWeapon:false,smite:false,channel:kind==="multiattack"?"multiattack":channel,...(kind==="attack"?{attackActionIndex:group}:{}),...(reaction?{reactionOutside:true,reactionTrigger:"leave"}:{}),naturalRoll:r.natural,attackTotal:r.total,attackTotalModifier:r.profile.attackBonus,weaponDamageType:r.profile.damageType,magicalAttack:r.magicalAttack,damageFormula:r.outcome==="miss"?undefined:r.diceCount+"d"+r.profile.sides+(r.fixed? (r.fixed>0?"+":"")+r.fixed:""),...(r.damage!==null?{resolvedWeaponDamage:r.damage}:{}),...(r.rageBonus?{rageBonus:r.rageBonus}:{}),formManualRider:r.profile.manualRider,formDistance:r.distance,...(r.rider?{formRider:r.rider}:{}),
+ rows.push({...(r.assassination?{assassinAttack:r.assassination}:{}),...(r.deathStrike?{deathStrike:r.deathStrike}:{}),formAttack:true,formName:plan.form,formTarget:r.targetName,weapon:r.profile.name,mode:r.profile.mode,weaponReach:r.profile.range,roll:r.roll,outcome:r.outcome,target:r.targetType,targetCreature:r.targetCreature,hostileTarget:r.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:r.profile.weapon&&r.profile.mode==="melee",monkWeapon:false,smite:false,channel:kind==="multiattack"?"multiattack":channel,...(kind==="attack"?{attackActionIndex:group}:{}),...(reaction?{reactionOutside:true,reactionTrigger:"leave"}:{}),naturalRoll:r.natural,attackTotal:r.total,attackTotalModifier:r.profile.attackBonus,weaponDamageType:r.profile.damageType,magicalAttack:r.magicalAttack,damageFormula:r.outcome==="miss"?undefined:r.diceCount+"d"+r.profile.sides+(r.fixed? (r.fixed>0?"+":"")+r.fixed:""),...(r.damage!==null?{resolvedWeaponDamage:r.damage}:{}),...(r.rageBonus?{rageBonus:r.rageBonus}:{}),formManualRider:r.profile.manualRider,formDistance:r.distance,...(r.rider?{formRider:r.rider}:{}),
  ...(fury?{divineFury:fury.row}:{}),...(r.improved?{formImprovedSmite:{dice:r.improved,...(r.improvedDamage!==null?{total:r.improvedDamage}:{})}}:{}),
  ...(r.targetCreature&&r.profile.mode==="melee"&&!reaction&&avoidMeleeRetaliation(a,refs)?{mobileTarget:r.targetName}:{}),
  ...(reaction&&sentinelStops(a,"leave",r.outcome)?{targetSpeedZero:true}:{}),

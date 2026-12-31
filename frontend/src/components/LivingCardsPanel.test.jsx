@@ -310,3 +310,32 @@ test("actual grimoire resolves a Wizard 10 dispel with the proficiency bonus and
   expect(host.querySelector('[data-testid="last-dispel"]').textContent).toContain("Mago nemico");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("the actual grimoire converts surprise to critical and calculates doubled real spell damage after Death Strike",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"fire",name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged",danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack"}}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const attrs={...sandboxMultiCharacter([{classe:"Ladro",livello:17,sottoclasse:"Assassino"},{classe:"Mago",livello:1}]),int:16,des:18,incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:0}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} embedded catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Dardo di Fuoco").click());
+  await act(async()=>label("Risolvi il singolo attacco","input").click());
+  await set(label("Creatura bersaglio di Assassinare","input"),"Goblin");
+  await set(label("Primo turno del bersaglio","select"),"surprised");
+  await set(label("Primo d20 Assassinare","input"),"3");await set(label("Secondo d20 Assassinare","input"),"12");
+  await set(label("CA effettiva del bersaglio","input"),"15");
+  expect(host.querySelector('[data-testid="assassin-spell-preview"]').textContent).toContain("Critico");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  await set(label("Totale effettivo TS","input"),"10");
+  const dice=[...host.querySelectorAll("label")].filter(l=>l.textContent.trim().startsWith("d10 ·")).map(l=>l.querySelector("input"));
+  expect(dice).toHaveLength(8);for(const d of dice)await set(d,"5");
+  expect(host.querySelector('[data-testid="spell-damage-result"]').textContent).toContain("80");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0].turno_gioco).toMatchObject({lastSpellDamage:{total:80},lastAssassinSpell:{outcome:"critical",deathStrike:{multiplier:2}}});
+  expect(host.querySelector('[data-testid="last-assassin-spell"]').textContent).toContain("Goblin");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

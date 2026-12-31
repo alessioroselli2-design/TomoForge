@@ -1,3 +1,4 @@
+import {validAssassinAttack} from "./assassinRules";
 import {validZealousTargets} from "./zealotRules";
 // One personal turn ledger shared by spells, manual actions and class powers.
 // Legacy character cards without this field start with all three actions free.
@@ -11,6 +12,10 @@ export function turnState(attrs={}){
  if(row.lastDuelistSpellAttack!==undefined){
   const r=row.lastDuelistSpellAttack;
   if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["miss","hit","critical"].includes(r.outcome)||!["normal","advantage"].includes(r.roll))throw Error("Tiro di Maestro Duellante non riconosciuto.");
+ }
+ if(row.lastAssassinSpell!==undefined){
+  const r=row.lastAssassinSpell;
+  if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["normal","advantage","disadvantage"].includes(r.mode)||!["hit","miss","critical"].includes(r.outcome)||!validAssassinAttack(r))throw Error("Tiro di Assassinare con incantesimo non riconosciuto.");
  }
  if(row.lastDispel!==undefined){
   const r=row.lastDispel,validText=v=>typeof v==="string"&&v.trim()&&v.length<=100;

@@ -98,3 +98,11 @@ test("actual ranged form attack long range and close threat impose disadvantage,
  expect(attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,distance:5,adjacentThreat:true}]})))[0].roll).toBe("disadvantage");
  expect(attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,rollMode:"advantage",second:""}]})))[0].roll).toBe("normal");
 });
+test("Assassin retains Assassinare in actual wild form; surprise critically hits and Death Strike uses the form's Dexterity",()=>{
+ const a=next(use(sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Ladro",livello:17,sottoclasse:"Assassino"}])));
+ const input=result("1",{assassinStatus:"surprised",roll:3,second:12,damageRolls:[4,5],deathStrike:{total:13}});
+ const hit=attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[input]})))[0];
+ expect(hit).toMatchObject({roll:"advantage",outcome:"critical",naturalRoll:12,resolvedWeaponDamage:13,assassinAttack:{status:"surprised"},deathStrike:{dc:14,multiplier:2}});
+ expect(()=>recordWildAttackAction(a,{kind:"attack",results:[{...input,deathStrike:undefined}]})).toThrow(/TS Costituzione/);
+ const missed=attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,roll:2,second:3,damageRolls:[],deathStrike:undefined}]})))[0];expect(missed.outcome).toBe("miss");
+});
