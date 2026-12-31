@@ -1,3 +1,4 @@
+import {sunSoul,sunBoltFacts} from "./sunSoul";
 import {drunkenMonk,validateDrunkenTarget,cancelDrunkenDisadvantage} from "./drunkenMonk";
 import {shadowStepAdvantage,shadowCloakAdvantage,endShadowCloak,validateShadowOpportunist} from "./shadowMonk";
 import {kensei,kenseiWeapon,agileParryOnAttack,kenseiShotDamage,kenseiReroll} from "./kensei";
@@ -127,6 +128,7 @@ export function pairedWeapons(a,context,catalog){
 }
 export function bonusAttackOptions(a,context,catalog){
  const turn=turnState(a),all=gameClassContexts(a),entries=attackLedger(a).filter(r=>!r.channel||r.channel==="action");
+ if(turn.bonusAttack?.key==="sun-bolts")return [];
  if(turn.bonusAttack&&all.some(c=>c.id==="monk"&&c.edition==="2014"))return [{key:turn.bonusAttack.key,label:turn.bonusAttack.key==="flurry"?"Raffica di Colpi":"Arti Marziali",weaponIds:["unarmed"],remaining:turn.bonusAttack.remaining}];
  const opts=combatFeatBonusOptions(a,context,catalog,attackLedger(a),turn);
  if(!turn.bonus&&battleManeuverAvailable(a,catalog,"quick-toss")){const weaponIds=ownedWeapons(a,catalog,context).filter(w=>w.thrown).map(w=>w.id);if(weaponIds.length)opts.push({key:"quick-toss",label:"Lancio Rapido · 1 dado di superiorità",weaponIds,mode:"ranged"});}
@@ -397,4 +399,16 @@ export function recordBattleCommand(a,context,catalog,input,refs=[]){
  const bonus=consumeTurnAction({...a,...action},"bonus"),attackActions=continuing?group.taken:group.taken+1;
  const row={weapon:"Attacco ceduto",mode:"melee",roll:"normal",outcome:"miss",target:"other",nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,channel:"action",attackActionIndex:attackActions,foregone:true,maneuver:effect.row};
  return {...adjustClassPool({...a,...bonus},effect.feature,1),turno_gioco:{...bonus.turno_gioco,attackAction:true,attackActions,attacks:[...attackLedger(a),row]}};
+}
+
+export function recordSunBolt(a,context,catalog,input={},dynamic,refs=[]){
+ if(!sunSoul(a,refs)||classIncapacitated(a)||activePolymorph(a)||activeWildForm(a)||catalog?.edition!=="2014")throw Error("Dardo del Sole Radioso non disponibile.");
+ const t=turnState(a),channel=input.channel??"action",group=currentAttackGroup(a,context,catalog),continuing=channel==="action"&&group.left>0;
+ if(!["action","bonus"].includes(channel)||channel==="action"&&!attackRemaining(a,context,catalog)||channel==="bonus"&&t.bonusAttack?.key!=="sun-bolts"||continuing&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone))throw Error("Nessun attacco di Dardo disponibile.");
+ const fact=sunBoltFacts(a,input,refs,dynamic),p=channel==="bonus"||continuing?{turno_gioco:{...t}}:consumeTurnAction(a,"action"),taken=channel==="action"?(continuing?group.taken:group.taken+1):group.taken;
+ if(channel==="bonus"){const remaining=t.bonusAttack.remaining-1;if(remaining)p.turno_gioco.bonusAttack={key:"sun-bolts",remaining};else delete p.turno_gioco.bonusAttack;}
+ const row={weapon:"Dardo del Sole Radioso",mode:"ranged",roll:fact.mode,outcome:fact.outcome,target:"other",targetCreature:true,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,sunBolt:true,sunTarget:fact.target,sunDamage:fact.damage,weaponDamageType:"radioso",naturalRoll:fact.selected,attackTotal:fact.total,channel,...(channel==="action"?{attackActionIndex:taken}:{bonusFeature:"sun-bolts"})};
+ const state={...endTranquility(a,refs),...endShadowCloak(a,refs),...scoutAmbushHit(a,{target:fact.target,outcome:fact.outcome,creature:true},refs)};
+ if(classState(a).active.rage)Object.assign(state,sustainRage(a));
+ return {...state,...p,turno_gioco:{...p.turno_gioco,attackAction:channel==="action"||Boolean(t.attackAction),...(taken?{attackActions:taken}:{}),attacks:[...attackLedger(a),row]}};
 }
