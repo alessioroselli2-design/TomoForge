@@ -45,3 +45,19 @@ it('actual form acute sense selection gives a matching perception advantage and 
   expect(updates).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Portento in actual character check replaces both dice under disadvantage without consuming action",async()=>{
+ const React=require("react"),{act}=React,{createRoot}=require("react-dom/client"),{sandboxCharacter}=require("@/lib/classSandbox"),{recordPortentDice}=require("@/lib/portent");
+ const a=sandboxCharacter("Mago",6,"Scuola di Divinazione"),attrs={...a,...recordPortentDice(a,[18,3])},host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host),change=jest.fn();
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event("change",{bubbles:true}));});};
+ const label=title=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector("select");
+ try{
+  await act(async()=>root.render(<CheckRulesPanel attrs={attrs} refs={[]} onChange={change}/>));
+  await set(label("Circostanze esterne"),"disadvantage");await set(label("Portento · prima del tiro"),"0");
+  expect(host.textContent).toContain("Portento · d20 18");
+  expect([...host.querySelectorAll("label")].find(l=>l.textContent.startsWith("Secondo d20"))).toBeUndefined();
+  const button=[...host.querySelectorAll("button")].find(b=>b.textContent==="REGISTRA UTILIZZO E RISULTATO");
+  await act(async()=>button.click());expect(change.mock.calls[0][0]).toMatchObject({portento_gioco:{spent:[{value:18,kind:"ability"}]}});
+  expect(change.mock.calls[0][0]).not.toHaveProperty("turno_gioco");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

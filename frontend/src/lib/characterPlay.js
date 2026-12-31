@@ -1,3 +1,4 @@
+import {resetPortent} from "./portent";
 import {resetThirdEye} from "./divinationState";
 import {restDivineIntervention,interventionResource,interventionCleric} from "./divineIntervention";
 import {absorbArcaneWard,resetArcaneWard} from "./abjuration";
@@ -169,7 +170,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
- Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs));
+ Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }

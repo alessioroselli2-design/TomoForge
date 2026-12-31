@@ -1,3 +1,4 @@
+import {spendPortent} from "./portent";
 import {impostorAdvantage} from "./assassinPersonas";
 import {spellResistance,abjurer} from "./abjuration";
 import {activeWildForm,wildCombatTraits} from "./wildShapeRules";
@@ -136,14 +137,16 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",shroudTargets=[]},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",shroudTargets=[],portent=null},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
  if(!["skill","save","ability","initiative","tool"].includes(kind))throw Error("Tipo di tiro non valido.");
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!Object.hasOwn(aliases,key))throw Error("Scegli una caratteristica.");
- const d20=gameNumber(roll,20),s=gameNumber(liveCheckScore(a,key,dynamic),30);
+ if(portent&&(String(roll??"").trim()||String(second??"").trim()||luckyRoll!==""||checkFeature))throw Error("Scegli Portento prima di tirare, senza altri ritiri o correzioni del d20.");
+ const replacement=portent?spendPortent(a,{...portent,self:true,kind:kind==="save"?"save":"ability"},refs):null;
+ const d20=replacement?replacement.value:gameNumber(roll,20),s=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!d20||!s)throw Error("Inserisci il d20 e verifica la caratteristica in scheda.");
  const level=gameNumber(a.livello,20);if(!level)throw Error("Livello non valido.");
  const prof=2+Math.floor((level-1)/4),parts=[{label:aliases[key],value:mod(s)}];
@@ -185,8 +188,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  }
  const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense},refs,dynamic);
  if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
- let patch={},selected=d20;
- if(rollRule.mode!=="normal"){
+ let patch=replacement?.patch??{},selected=d20;
+ if(!replacement&&rollRule.mode!=="normal"){
   const extra=gameNumber(second,20);if(!extra)throw Error("Inserisci entrambi i d20: "+(rollRule.mode==="advantage"?"vantaggio":"svantaggio")+".");
   selected=rollRule.mode==="advantage"?Math.max(d20,extra):Math.min(d20,extra);
  }
@@ -217,13 +220,13 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="initiative")patch={...patch,...initiativeRecovery({...a,...patch},catalog,refs)};
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
  if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});
- return {die,rolled:d20,selected,rollRule,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
+ return {die,rolled:d20,selected,rollRule,portent:Boolean(replacement),total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
 }
 
-export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[]},refs=[],dynamic){
+export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
- const first=gameNumber(roll,20);if(!first)throw Error("Indica il risultato del d20.");
- const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets},refs,dynamic);
+ const first=portent?roll:gameNumber(roll,20);if(!portent&&!first)throw Error("Indica il risultato del d20.");
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent},refs,dynamic);
  const success=result.total>=event.dc;
  return {...result,dc:event.dc,success,patch:{...result.patch,prove_concentrazione:success?rows.slice(1):[],...(!success?{effetti_attivi:a.effetti_attivi.filter(r=>r.id!==event.effect)}:{})}};
 }
