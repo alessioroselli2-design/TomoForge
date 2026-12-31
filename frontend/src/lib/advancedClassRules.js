@@ -1,3 +1,4 @@
+import {isZealotContext} from "./zealotRules";
 import {swashbuckler} from "./swashbuckler";
 import {warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus,powerSurgeInfo} from "./warMagic";
 import {resolveSpellDamage} from "./spellDamageRules";
@@ -135,6 +136,7 @@ export function passiveClassRules(a,refs=[]){
    if(l>=5)put(id,5,"Movimento Veloce","+3 m quando non indossa armatura pesante");
    if(l>=9)put(id,9,"Critico Brutale","+"+(l>=17?3:l>=13?2:1)+" dadi dell’arma in mischia");
    if(l>=7)put(id,7,"Istinto Ferino","Vantaggio all’iniziativa");
+   if(isZealotContext(c)&&l>=14)put(id,14,"Ira Imperitura","A 0 PF resti cosciente mentre sei in ira; tre fallimenti rinviano la morte fino al termine dell’ira.");
   }
   if(id==="bard"&&l>=2)put(id,2,"Factotum","+"+Math.floor((2+Math.floor((Number(a.livello)-1)/4))/2)+" alle prove senza competenza");
   if(id==="cleric"&&l>=5)put(id,5,"Distruggere Non Morti","GS ≤ "+(l>=17?"4":l>=14?"3":l>=11?"2":l>=8?"1":"1/2"));

@@ -5,7 +5,7 @@ import {rangerFavoredEnemy,rangerTerrainExpertise} from "./rangerExploration";
 import {luckyDie} from "./luckyRules";
 import {beginBattleInitiative,battleCombatActive,battleCheckOptions} from "./battleMaster";
 import {talismanWearer} from "./warlockPacts";
-import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState} from "./classFeatures";
+import {gameClassContexts,classFeatures,featurePool,applyClassFeature,classIncapacitated,adjustClassPool,classState,fanaticalFocusAvailable,spendFanaticalFocus,rageBeyondDeathActive} from "./classFeatures";
 import {gameNumber,pendingConcentration} from "./characterPlay";
 import {readStarryState,normalizeRuleName as norm} from "./transformationState";
 import {classLevel} from "./advancedClassRules";
@@ -89,6 +89,7 @@ export function checkFeatureOptions(a,kind,refs=[],catalog,skill){
  if(classIncapacitated(a))return [];
  const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save"||f.id==="talisman"&&["ability","skill","tool"].includes(kind)&&talismanWearer(a,refs)==="self");
  const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:f.id==="talisman"?4:0,needsFailure:f.id!=="dark-luck"}));
+ if(kind==="save"&&fanaticalFocusAvailable(a,refs))result.push({id:"fanatical-focus",label:"Concentrazione Fanatica",die:20,needsFailure:true});
  if(kind==="save"&&arcaneDeflectionAvailable(a,refs))result.push({id:"arcane-deflection",label:"Deviazione Arcana",die:0,needsFailure:true});
  const lore=loreBard(a,refs),inspiration=classFeatures(a,refs).find(f=>f.id==="inspiration");
  if(lore?.level>=14&&["skill","ability","tool","initiative"].includes(kind)&&inspiration){try{if(featurePool(a,inspiration).available>0)result.push({id:"peerless-skill",label:"Abilità Impareggiabile",resourceId:"inspiration",die:inspirationDie(lore.level),needsFailure:false});}catch{}}
@@ -151,7 +152,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   const bard=classLevel(a,"bard",refs)>=2,champion=contexts.find(c=>c.id==="fighter"&&c.level>=7&&["campione","champion"].includes(c.sub))&&["for","des","cos"].includes(key);
   if(bard||champion)parts.push({label:champion?"Atleta Straordinario":"Factotum",value:champion?Math.ceil(prof/2):Math.floor(prof/2)});
  }
- if(kind==="save"&&classLevel(a,"paladin",refs)>=6&&!a.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name)))&&String(a.pf_attuali)!=="0"){
+ if(kind==="save"&&classLevel(a,"paladin",refs)>=6&&!a.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name)))&&(String(a.pf_attuali)!=="0"||rageBeyondDeathActive(a,refs))){
   const car=gameNumber(dynamic?.status==="ready"?dynamic.scores?.car??a.car:a.car,30);
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
@@ -182,8 +183,9 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   if(f.needsFailure){const target=gameNumber(dc,99);if(!target||totalFor(die)>=target)throw Error("Indica la CD della prova o del tiro fallito.");}
   if(f.id==="arcane-deflection"){parts.push({label:f.label,value:4});patch={...patch,...arcaneDeflectionPatch(working,refs,shroudTargets)};}
   else if(f.id==="stroke-luck")die=20;
-  else {const added=gameNumber(featureRoll,f.die);if(!added||f.id==="favored-gods"&&added<2)throw Error("Inserisci il risultato valido del dado.");if(["indomitable","diamond-soul"].includes(f.id))die=floorDie(added);else parts.push({label:f.label,value:added});}
-  if(f.id!=="arcane-deflection")patch={...patch,...adjustClassPool(working,f.resourceId?classFeatures(working,refs).find(r=>r.id===f.resourceId):f,1)};
+  else {const added=gameNumber(featureRoll,f.die);if(!added||f.id==="favored-gods"&&added<2)throw Error("Inserisci il risultato valido del dado.");if(["indomitable","diamond-soul","fanatical-focus"].includes(f.id))die=floorDie(added);else parts.push({label:f.label,value:added});}
+  if(f.id==="fanatical-focus")patch={...patch,...spendFanaticalFocus(working,refs)};
+  else if(f.id!=="arcane-deflection")patch={...patch,...adjustClassPool(working,f.resourceId?classFeatures(working,refs).find(r=>r.id===f.resourceId):f,1)};
  }
  if(flash){
   if(!flashAvailable(a,refs))throw Error("Lampo di Genio non disponibile.");

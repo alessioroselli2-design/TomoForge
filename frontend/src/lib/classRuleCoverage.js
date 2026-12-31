@@ -1,3 +1,4 @@
+import {isZealotContext} from "./zealotRules";
 import {fightingStyleGrants} from "./fightingStyles";
 import {advanceFeatKey} from "./abilityAdvance";
 import {gameClassContexts,classFeatures} from "./classFeatures";
@@ -26,11 +27,13 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const rogueSwash=c.id==="rogue"&&c.edition==="2014"&&["spadaccino","swashbuckler"].includes(c.sub);
    const swashLinked=rogueSwash&&(c.level>=3&&["audacia del fanfarone","rakish audacity"].includes(n)||c.level>=13&&["manovra elegante","elegant maneuver"].includes(n));
    const swashPartial=rogueSwash&&["gioco di gambe","fancy footwork","spavalderia","panache"].includes(n);
-   const linked=swashLinked||reviewedEvent||styleLinked||bardLinked||wizardLinked||matched&&matched.id!=="power-surge"&&!matched.partial&&!["choice","oath-channel","items","martial","check-event","battle-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
+   const zealotLinked=isZealotContext(c)&&c.level>=6&&["concentrazione fanatica","focus fanatico","fanatical focus"].includes(n);
+   const zealotPartial=isZealotContext(c)&&c.level>=14&&["ira imperitura","ira oltre la morte","ira al di la della morte","ira oltre morte","rage beyond death"].includes(n);
+   const linked=zealotLinked||swashLinked||reviewedEvent||styleLinked||bardLinked||wizardLinked||matched&&matched.id!=="power-surge"&&!matched.partial&&!["choice","oath-channel","items","martial","check-event","battle-event"].includes(matched.mode)||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a)))&&f.mode!=="external")||n.includes("aumento di caratteristica")||n.includes("aumento dei punteggi di caratteristica");
    const spellTable=(catalog?.spellAccess||[]).some(a=>a.id===r.id&&a.source?.edition===c.edition&&a.classLevel<=c.level);
    const battlePartial=c.id==="fighter"&&c.sub==="maestro di battaglia"&&(n.includes("superiorit")&&n.includes("in combattimento")||["scambio","colpo afferrante"].includes(n));
    const rangerPartial=c.id==="ranger"&&c.edition==="2014"&&["nemico prescelto","nemico favorito","favored enemy","esploratore nato","esploratore naturale","natural explorer","andatura sul territorio","land s stride"].some(k=>n===k||n.startsWith(k+":"));
-   const partial=swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
+   const partial=zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
    return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};
   });

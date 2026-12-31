@@ -1,3 +1,4 @@
+import {isZealotContext,zealotConsciousAtZero} from "./zealotRules";
 // Explicit 2014 rules, checked against the imported player manuals. Class
 // level (not total level), roll values, and action/resource costs are distinct.
 import {normalizeRuleName as norm,readStarryState} from "./transformationState";
@@ -11,6 +12,7 @@ export const stillnessConditions=a=>(Array.isArray(a.effetti_attivi)?a.effetti_a
 export function extendedClassFeatures(a,c){
  if(c.edition!=="2014")return [];
  const l=c.level,ch=minimumMod(a,"car"),wi=minimumMod(a,"sag"),out=[];
+ if(isZealotContext(c))out.push(atWill("fanatical-focus","Concentrazione Fanatica",6,"Una volta per ira, ripeti un tiro salvezza fallito e usa il nuovo risultato.",{mode:"check-event",aliases:["Fanatical Focus","Focus Fanatico"]}));
  if(c.id==="bard")out.push(atWill("countercharm","Controfascino",6,"Fino alla fine del tuo prossimo turno, vantaggio ai TS contro l'essere affascinato o spaventato per chi ti sente.",{action:"action",input:"none",activeId:"countercharm",activeRounds:2}));
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
@@ -73,8 +75,8 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
  if(has("druid",14,"Circolo delle Stelle","Circle of Stars","Circle of the Stars")){try{if(readStarryState(attrs))physical.forEach(x=>resistance.add(x));}catch{/* invalid transformation is not a resistance */}}
  if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
- if(has("paladin",10)&&String(attrs.pf_attuali)!=="0"&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
- if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&String(attrs.pf_attuali)!=="0")conditions.add("affascinato");
+ if(has("paladin",10)&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts))&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
+ if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts)))conditions.add("affascinato");
  if(has("warlock",6,"Il Celestiale","Celestial"))resistance.add("radioso");
  if(has("warlock",10,"Il Grande Antico","Great Old One"))resistance.add("psichico");
  if(has("wizard",10,"Scuola di Necromanzia","School of Necromancy"))resistance.add("necrotico");

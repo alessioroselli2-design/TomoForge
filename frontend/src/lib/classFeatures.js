@@ -1,3 +1,4 @@
+import {zealotContext,rageBeyondDeathFromContexts,rageEndsAtZero} from "./zealotRules";
 import {rangerAwarenessRange} from "./rangerExploration";
 import {isTomeCantrip,warlockPact} from "./warlockPacts";
 import {isMagicalSecret} from "./magicalSecrets";
@@ -271,7 +272,10 @@ export function classState(a){
  return s;
 }
 const statePatch=s=>({privilegi_classe_gioco:s});
-export function classIncapacitated(a){return integer(a.pf_attuali,0,9999)===0||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
+export function rageBeyondDeathActive(a,refs=[]){try{classState(a);return rageBeyondDeathFromContexts(a,gameClassContexts(a,refs));}catch{return false;}}
+export function fanaticalFocusAvailable(a,refs=[]){try{const c=zealotContext(gameClassContexts(a,refs)),s=classState(a);return Boolean(c?.level>=6&&s.active.rage&&(s.active.rage.edition==="2014"||s.active.rage.edition===undefined)&&!s.marks["fanatical-focus"]&&!classIncapacitated(a));}catch{return false;}}
+export function spendFanaticalFocus(a,refs=[]){if(!fanaticalFocusAvailable(a,refs))throw Error("Concentrazione Fanatica già utilizzata in questa ira o non disponibile.");const s=classState(a);return statePatch({...s,marks:{...s.marks,"fanatical-focus":turnState(a).round}});}
+export function classIncapacitated(a){return integer(a.pf_attuali,0,9999)===0&&!rageBeyondDeathActive(a)||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
 export function classSpellBlock(a){
  const s=classState(a),contexts=gameClassContexts(a);
  if(contexts.some(c=>c.id==="barbarian")&&s.active.rage)return "Non puoi lanciare incantesimi durante l'Ira.";
@@ -280,7 +284,7 @@ export function classSpellBlock(a){
 }
 export function classEndActive(a,key){
  const s=classState(a),active={...s.active};if(!active[key])return {};
- const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];return {...patch,...statePatch({...s,active})};
+ const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
  if(a.privilegi_classe_gioco==null)return {};
@@ -288,7 +292,7 @@ export function classIncapacityPatch(a,condition){
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));
  // An incapacitating condition stops the performance, but rage and a
  // beast transformation end early specifically when unconscious.
- return statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}});
+ return {...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classDamagePatch(a,n){
  if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};
@@ -301,7 +305,8 @@ export function classRoundPatch(a){
   if(r.rounds<=1||k==="rage"&&(gameClassContexts(a).find(c=>c.id==="barbarian")?.level??0)<15&&!r.sustained)continue;
   active[k]={...r,rounds:r.rounds-1,...(k==="rage"?{sustained:false}:{})};
  }
- return statePatch({...s,active,short:false,long:false});
+ const zero=Boolean(s.active.rage&&!active.rage&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a));
+ return {...statePatch({...s,active:zero?{}:active,short:false,long:false}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classRestPatch(a,rest,refs=[]){
  const contexts=gameClassContexts(a,refs);
@@ -337,7 +342,7 @@ function alterSlot(a,index,delta){
  if(!r||r.used+delta<0||r.used+delta>r.total)throw Error("Slot non disponibile.");
  return {slot_incantesimi:a.slot_incantesimi.map((v,i)=>i===r.i?{...v,usati:r.used+delta}:v)};
 }
-const heal=(a,n)=>{const wild=activeWildForm(a);if(wild){if(wild.hp>=wild.form.hp)throw Error("I PF sono già al massimo.");const s=classState(a);return statePatch({...s,active:{...s.active,wild:{...wild,hp:Math.min(wild.form.hp,wild.hp+n)}}});}const max=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??max;if(!max||current===null)throw Error("Imposta prima i PF massimi.");if(current>=max)throw Error("I PF sono già al massimo.");return {pf_attuali:String(Math.min(max,current+n))};};
+const heal=(a,n)=>{const wild=activeWildForm(a);if(wild){if(wild.hp>=wild.form.hp)throw Error("I PF sono già al massimo.");const s=classState(a);return statePatch({...s,active:{...s.active,wild:{...wild,hp:Math.min(wild.form.hp,wild.hp+n)}}});}const max=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??max;if(!max||current===null)throw Error("Imposta prima i PF massimi.");if(current>=max)throw Error("I PF sono già al massimo.");return {pf_attuali:String(Math.min(max,current+n)),...(a.tiri_salvezza_morte!=null?{tiri_salvezza_morte:null}:{})};};
 const shortText=v=>String(v??"").trim().slice(0,100);
 export function featureBlock(a,f,refs=[],catalog=null){
  try{
@@ -347,7 +352,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
   if(f.mode==="battle-event")return "Scegli una manovra nel suo pannello, collegata a un evento di combattimento.";
-  if(f.mode==="check-event")return f.id==="favored-gods"?"Disponibile negli attacchi, nel grimorio e nei tiri salvezza falliti.":f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
+  if(f.mode==="check-event")return f.id==="fanatical-focus"?"Una volta per ira, nel pannello dei tiri salvezza falliti, anche contro morte.":f.id==="favored-gods"?"Disponibile negli attacchi, nel grimorio e nei tiri salvezza falliti.":f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="spell-event")return "Disponibile nel grimorio.";
   if(f.mode==="omen-event")return "Disponibile nel pannello Presagio Cosmico.";
   if(f.mode==="items")return "Automazione in attesa dei dati verificati di equipaggiamento e infusioni.";
@@ -381,6 +386,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  if(f.action)Object.assign(patch,consumeTurnAction(a,f.action,mode==="hunter-mark"?{spell:true,ruleset:c.edition}:{}));
  if(mode==="rage"){
   next.active={...s.active,rage:{name:f.label,rounds:c.edition==="2024"?100:10,sustained:c.edition==="2024",edition:c.edition}};
+  if(zealotContext([c])){next.marks={...s.marks};delete next.marks["fanatical-focus"];}
   if(Array.isArray(a.effetti_attivi))patch.effetti_attivi=a.effetti_attivi.filter(r=>!r.concentration);
  }else if(mode==="wild"){
   next.active={...s.active,wild:resolveWildForm(c,input.catalog,input.recordId)};

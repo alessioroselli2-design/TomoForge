@@ -21,6 +21,8 @@ export function gameRuleset(attrs={},sourceRefs=[]){
 export function actionBlock(attrs,kind,{spell=false,cantrip=false,spendsSlot=false,reactionOutside=false,ruleset="2014"}={}){
  if(!kinds.includes(kind))return "Tempo di lancio non riconosciuto.";
  const turn=turnState(attrs);
+ const death=attrs.tiri_salvezza_morte;
+ if(kind!=="reaction"&&String(attrs.pf_attuali)==="0"&&attrs.privilegi_classe_gioco?.active?.rage&&(!death||death.status==="rolling")&&(death?.lastRound??0)<turn.round)return "Registra prima il tiro salvezza contro morte all’inizio del turno.";
  if(turn[kind]&&!(kind==="action"&&turn.extraAction))return ACTION_LABELS[kind]+" già utilizzata in questo turno.";
  if(kind==="action"&&turn.action&&turn.extraActionNoMagic&&spell)return "L’azione aggiuntiva non può essere un’azione Magica (2024).";
  if(!spell||(kind==="reaction"&&reactionOutside))return "";

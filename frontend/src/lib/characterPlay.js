@@ -1,6 +1,6 @@
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
 import {recoverHitDice} from "./hitDice";
-import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources} from "./classFeatures";
+import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources,rageBeyondDeathActive} from "./classFeatures";
 import {resetTurnAfterRest} from "./turnActions";
 import {activeWildForm} from "./wildShapeRules";
 import {validTransformation} from "./transformationState";
@@ -56,10 +56,11 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
  const death=deathSaveState(attrs,sourceRefs);
  if(death?.status==="dead"&&kind!=="current")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
- const withVitals=patch=>{
+ const withVitals=(patch,deathUpdate={})=>{
   if(patch.pf_attuali!=="0"&&attrs.tiri_salvezza_morte!=null)patch.tiri_salvezza_morte=null;
   if(kind==="current"&&patch.pf_attuali==="0"&&hp.current>0&&deathRulesSupported(attrs,sourceRefs))patch.tiri_salvezza_morte=null;
   if(patch.pf_attuali!=="0"&&hp.current!==0)return patch;
+  if(rageBeyondDeathActive(attrs,sourceRefs)&&deathUpdate.tiri_salvezza_morte?.status!=="dead")return patch;
   if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
   Object.assign(patch,classIncapacityPatch(attrs));
   const rows=attrs.effetti_attivi;
@@ -69,7 +70,8 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
   const next=Math.max(preserveOne&&hp.current>0?1:0,hp.current-(n-absorbed));
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)}),...deathDamagePatch(attrs,hp,n,next,critical,sourceRefs)};
+  const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});

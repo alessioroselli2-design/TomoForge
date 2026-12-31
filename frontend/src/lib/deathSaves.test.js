@@ -45,3 +45,12 @@ test("Fortunato can be spent on a death save and uses the same long-rest pool, n
 test("a non-attack cannot be recorded as a critical hit",()=>{
  expect(()=>resolveDamageEvent(down(),{kind:"fall",amount:1,critical:true})).toThrow(/non validi/);
 });
+
+test("Indomito, Prescelto dagli Dèi and Fortuna dell’Oscuro use actual rolls with the same class pools",()=>{
+ const fighter={...sandboxMultiCharacter([{classe:"Guerriero",livello:9},{classe:"Ladro",livello:2}]),pf_attuali:0};
+ const r=resolveDeathSave(fighter,{roll:1,feature:"indomitable",featureRoll:20});expect(r.result).toBe("revived");expect(r.patch.risorse_gioco.find(r=>r.id==="tf:indomitable").usati).toBe(1);
+ const divine={...sandboxMultiCharacter([{classe:"Stregone",livello:1,sottoclasse:"Anima Divina"},{classe:"Guerriero",livello:2}]),pf_attuali:0};
+ const f=resolveDeathSave(divine,{roll:5,feature:"favored-gods",featureRoll:3,extraRoll:2});expect(f.result).toBe("success");expect(f.total).toBe(10);expect(f.patch.risorse_gioco.find(r=>r.id==="tf:favored-gods").usati).toBe(1);
+ const w={...sandboxMultiCharacter([{classe:"Warlock",livello:6,sottoclasse:"L'Immondo"},{classe:"Guerriero",livello:1}]),pf_attuali:0};
+ const d=resolveDeathSave(w,{roll:4,feature:"dark-luck",featureRoll:6});expect(d.result).toBe("success");expect(d.patch.risorse_gioco.find(r=>r.id==="tf:dark-luck").usati).toBe(1);
+});

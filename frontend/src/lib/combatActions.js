@@ -13,7 +13,7 @@ import {criticalThreshold} from "./advancedClassRules";
 // come from the user's verified equipment table; physical roll/target facts
 // are recorded once, not as player attestations of rule eligibility.
 import {turnState,consumeTurnAction,actionBlock} from "./turnActions";
-import {isIncapacitating,normalizeRuleName as norm} from "./transformationState";
+import {normalizeRuleName as norm} from "./transformationState";
 import {gameClassContexts,classState,sustainRage,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {ownedWeapons,importedFeature,catalogClass,canonicalClassName,canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
 const extraAttackClasses=["fighter","barbarian","paladin","ranger","monk"];
@@ -94,7 +94,7 @@ export function mobileTargets(a){
  return [...byName.values()];
 }
 export function recordClassAttack(a,context,catalog,input,dynamic){
- if(String(a.pf_attuali)==="0"||a.effetti_attivi?.some?.(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Personaggio incapacitato o a 0 PF.");
+ if(classIncapacitated(a))throw Error("Personaggio incapacitato o a 0 PF.");
  const channel=input.channel??"action",bonus=input.bonusFeature??"";
  const mobileTarget=String(input.mobileTarget??"").trim();
  if(mobileTarget&&(!avoidMeleeRetaliation(a)||input.mode!=="melee"||channel==="reaction"&&input.reactionOutside===true||mobileTarget.length>100))throw Error("Mobilità o Gioco di Gambe richiede un bersaglio dell’attacco in mischia nel tuo turno.");

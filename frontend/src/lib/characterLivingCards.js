@@ -11,7 +11,7 @@ import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContain
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
 import {invocationSpell,invocationEffect} from "./warlockInvocations";
 import {metamagicSpellModifier,championTurnStart} from "./advancedClassRules";
-import {classSpellBlock,gameClassContexts,classSpellcasting,spellClassCandidates,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,arcanumBlock,castArcanum} from "./classFeatures";
+import {classSpellBlock,gameClassContexts,classSpellcasting,spellClassCandidates,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,rageBeyondDeathActive,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,turnState,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
@@ -299,7 +299,7 @@ export function meleeSpellRetaliationTarget(attrs,card,mechanics,options={},time
 }
 export function spellCastBlock(attrs,card=null,options={}){
  const hp=gameVitals(attrs);
- if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0))return "Il personaggio è a 0 PF.";
+ if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0)&&!rageBeyondDeathActive(attrs,options.sourceRefs))return "Il personaggio è a 0 PF.";
  const rows=activeEffects(attrs);
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
@@ -472,7 +472,7 @@ export function nextRound(attrs,refs=[],dynamic){
  if(deathSaveOptions(attrs,refs)?.ready)throw Error("Registra il tiro salvezza contro morte di questo turno prima di avanzare.");
  const patch={...advanceTurn(attrs),...classRoundPatch(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
  const starry=readStarryState(attrs);
- if(starry)patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
+ if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return {...patch,...championTurnStart({...attrs,...patch},refs,dynamic)};
 }
 
