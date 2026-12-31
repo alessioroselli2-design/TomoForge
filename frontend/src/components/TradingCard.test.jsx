@@ -5,7 +5,7 @@ import { CardFront } from "./TradingCard";
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock("qrcode.react", () => ({
-  QRCodeCanvas: () => null,
+  QRCodeSVG: () => null,
 }));
 
 jest.mock("lucide-react", () => ({

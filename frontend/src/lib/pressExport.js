@@ -1,5 +1,6 @@
 import { PRESS_SPEC, getPressLayout, setPressPageBoxes } from "./pressGeometry";
 import { renderCardCanvas, renderCardBackCanvas } from "./cardExport";
+import { addVectorCardQR } from "./printQR";
 
 export { PRESS_SPEC };
 
@@ -28,6 +29,7 @@ export function addPressFace(pdf, canvas) {
  const bleed=makePressBleed(canvas);
  pdf.addImage(bleed.toDataURL("image/png"),"PNG",0,0,pageWidth,pageHeight);
  pdf.addImage(canvas.toDataURL("image/png"),"PNG",x,y,w,h);
+ addVectorCardQR(pdf,canvas,{x,y,w,h});
 }
 
 // Ordered pages: front, corresponding upright back, then the next card.

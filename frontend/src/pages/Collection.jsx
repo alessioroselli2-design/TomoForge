@@ -130,6 +130,19 @@ export default function Collection() {
     finally { setExporting(false); setExportingPress(false); setProgress(0); }
   };
 
+  const exportOnlyQR = async () => {
+    if (!readyToPrint || exporting || !chosenCards.length) return;
+    setExporting(true);
+    try {
+      const [{default:jsPDF},{printQRStickers}]=await Promise.all([import("jspdf"),import("@/lib/qrStickerExport")]);
+      const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
+      const count=printQRStickers(pdf,chosenCards);
+      pdf.save("tomeforge-qr-6-5mm.pdf");
+      toast.success(`QR pronti: ${count}`);
+    } catch (e) { toast.error(e?.message||"Generazione QR non riuscita"); }
+    finally {setExporting(false);}
+  };
+
   const exportPrintSheet = async () => {
     if (!readyToPrint || exporting) return;
     if (!chosenCards.length) {
@@ -317,6 +330,10 @@ export default function Collection() {
               </Button>
               <p className="font-body text-xs text-muted-foreground">PDF RGB, una pagina per faccia, fronte/retro in coppia. Taglio Standard 63,5 × 88,9 mm, abbondanza 3 mm; indipendente dalle impostazioni A4. Confermare profilo colore, raggio angoli e specifiche con la tipografia.</p>
             </div>
+            <Button data-testid="export-qr-only-btn" onClick={exportOnlyQR} disabled={exporting || !chosenCards.length || !readyToPrint} variant="outline"
+              className="w-full justify-start rounded-none border-gold-deep/50 text-gold font-label text-[11px]">
+              <Printer className="w-4 h-4 mr-2" /> STAMPA SOLO QR CODE (6,5 MM)
+            </Button>
             <p className="font-body text-xs text-muted-foreground/80 border-t border-border/40 pt-2">
               Il PDF mantiene le dimensioni fisiche selezionate: {PRINT_FORMATS[format].cols}×{PRINT_FORMATS[format].rows} carte per A4.
               {chosenCards.length < perPage && " Le posizioni non selezionate restano bianche: seleziona altre carte per riempire la griglia."}

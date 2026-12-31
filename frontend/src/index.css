@@ -1226,8 +1226,16 @@ body {
 }
 
 /* Optional QR only when the printed card omits meaningful content. Reserve its corner. */
-.tf-dynamic-qr{position:absolute;left:87%;top:87.8%;width:7.4%;aspect-ratio:1;display:block;background:#fff;padding:1px;z-index:15;}
-.tf-dynamic-qr canvas{display:block;width:100%!important;height:100%!important;}
-.tf-category-master:has(.tf-dynamic-qr) .tf-category-footer,
+/* Uniform QR in the original bottom-right corner: only reserve the footer. */
+.tf-dynamic-qr{position:absolute;right:5%;bottom:6.3%;width:var(--tf-qr-width);aspect-ratio:1;display:block;background:#fff;padding:0;box-sizing:border-box;z-index:15;}
+.tf-dynamic-qr svg{display:block;width:100%;height:100%;}
+.tf-category-master:has(.tf-dynamic-qr) .tf-category-footer{width:75%;}
 .tf-race-master:has(.tf-dynamic-qr) .tf-race-lineages,
-.tf-feature-master:has(.tf-dynamic-qr) .tf-feature-progression{width:76%;}
+.tf-feature-master:has(.tf-dynamic-qr) .tf-feature-progression{width:74%;}
+/* Legacy parchment slots use the same card-relative QR width. */
+.tf-front-master-v7 .tf-v3-qr{
+ top:auto;right:.5%;bottom:.5%;width:var(--tf-qr-width);height:auto;aspect-ratio:1;
+ padding:0;border:0;border-radius:0;box-shadow:none;background:#fff;z-index:15;
+}
+.tf-front-master-v7 .tf-v3-qr svg{display:block;width:100%;height:100%;}
+.tf-front-master-v7 .tf-v3-parchment:has(.tf-v3-qr) .tf-v3-desc{padding-right:max(55px,12cqw);}
