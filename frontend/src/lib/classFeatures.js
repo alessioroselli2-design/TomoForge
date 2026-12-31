@@ -1,3 +1,4 @@
+import {grantBardInspiration} from "./bardInspiration";
 import {endTotem} from "./shepherd";
 import {activePolymorph} from "./shapechanger";
 import {illusionBonusCantrip} from "./illusionistRules";
@@ -198,7 +199,7 @@ function featuresFor(a,c){
   resource("rage","Ira",1,old&&l===20?Infinity:l>=17?6:l>=12?5:l>=6?4:l>=3?3:2,"lungo",(old?"10 round":"100 round")+" al massimo; resistenza ai danni fisici, bonus ai danni +"+(l>=16?4:l>=9?3:2)+". Non puoi lanciare incantesimi né concentrarti.",{action:"bonus",mode:"rage",partial:!old}),
   feature("reckless","Attacco Irruento",2,(old?"Vantaggio agli attacchi in mischia basati su Forza":"Vantaggio agli attacchi basati su Forza")+"; gli attacchi contro di te hanno vantaggio fino al prossimo turno.",{mode:"once"})
  ];break;
- case "bard":rows=[resource("inspiration","Ispirazione Bardica",1,modifier(a,"car"),l>=5?"breve":"lungo","Assegna un d"+(l>=15?12:l>=10?10:l>=5?8:6)+" a un alleato.",{action:"bonus",aliases:["ispirazione bardica","bardic inspiration"]})];break;
+ case "bard":rows=[resource("inspiration","Ispirazione Bardica",1,modifier(a,"car"),l>=5?"breve":"lungo","Assegna un d"+(l>=15?12:l>=10?10:l>=5?8:6)+" a un alleato.",{action:"bonus",...(old?{mode:"attack-event"}:{}),aliases:["ispirazione bardica","bardic inspiration"]})];break;
  case "cleric":rows=[resource("channel","Incanalare Divinità",2,old?(l>=18?3:l>=6?2:1):(l>=18?4:l>=6?3:2),old?"breve":"lungo",(old?"Scacciare Non Morti":"Scacciare Non Morti o Scintilla Divina")+"; le opzioni del dominio con tempi diversi restano gestite al tavolo.",{action:"action",partial:!old,aliases:["incanalare divinita","channel divinity"],mode:"choice",choices:old?["Scacciare Non Morti"]:["Scacciare Non Morti","Scintilla Divina"]})];break;
  case "druid":rows=[resource("wild-shape","Forma Selvatica",2,old?(l===20?Infinity:2):(l>=17?4:l>=6?3:2),old?"breve":"lungo",(old?"Condivisa con Forma Siderale. ":"")+"Durata massima "+Math.floor(l/2)+" ore; scegli una bestia consentita dal livello e dal circolo.",{action:!old||["circolo della luna","circle of the moon","circle of moon"].includes(sub)?"bonus":"action",mode:"wild",partial:!old}),...(old&&sub==="circolo delle stelle"?[resource("star-bolt","Carta Celeste · Dardo Tracciante",2,2+Math.floor((Number(a.livello)-1)/4),"lungo","Lancia Dardo Tracciante senza slot dal grimorio quando hai la Carta Celeste.",{mode:"spell-event",aliases:["carta celeste"]}),resource("cosmic-omen","Presagio Cosmico",6,2+Math.floor((Number(a.livello)-1)/4),"lungo","Registra il presagio dopo il riposo lungo; applica il d6 con una reazione.",{mode:"omen-event",aliases:["cosmic omen"]})]:[])];break;
  case "fighter":rows=[
@@ -393,6 +394,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  if(activePolymorph(a))throw Error("I privilegi della forma normale non sono disponibili durante Metamorfosi.");
  const f=classFeatures(a,refs).find(r=>r.id===id),c=gameClassContexts(a,refs).find(r=>r.id===f?.classId);
  if(!c||!f)throw Error("Privilegio non disponibile.");
+ if(f.id==="inspiration"&&c.edition==="2014")return grantBardInspiration(a,input,refs);
  const s=classState(a),t=turnState(a),l=c.level,mode=f.mode;
  const blocked=featureBlock(a,f,refs,input.catalog);if(blocked)throw Error(blocked);
  let patch={},next={...s},cost=1;

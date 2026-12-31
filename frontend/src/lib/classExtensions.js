@@ -49,6 +49,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(f.id==="inspiration"&&c.edition==="2014")return "Disponibile nel pannello Ispirazione Bardica.";
  if(["hunter-sense","magic-nemesis"].includes(f.id))return "Disponibile nel pannello Uccisore di Mostri.";
  if(f.id==="detect-portal")return "Disponibile nel pannello Viandante dell’Orizzonte.";
  if(f.id==="hidden-paths")return "Disponibile nel pannello Circolo dei Sogni.";

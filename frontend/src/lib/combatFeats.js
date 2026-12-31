@@ -29,7 +29,7 @@ export function weaponProficient(a,w,refs=[]){
  const contexts=gameClassContexts(a,refs),first=contexts[0]?.id;
  // A later class grants its multiclass proficiencies, not its starting list.
  // PHB 2014 multiclass table and the Artificer multiclass rule in Tasha.
- if(contexts.some(c=>["barbarian","fighter","paladin","ranger"].includes(c.id)||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="cleric"&&["dominio della guerra","dominio della tempesta"].includes(c.sub)))return true;
+ if(contexts.some(c=>["barbarian","fighter","paladin","ranger"].includes(c.id)||c.id==="bard"&&c.edition==="2014"&&c.level>=3&&c.sub==="collegio del valore"||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="cleric"&&["dominio della guerra","dominio della tempesta"].includes(c.sub)))return true;
  if(simple&&(contexts.some(c=>["monk","warlock"].includes(c.id))||first==="artificer"))return true;
  if(first==="cleric"&&simple)return true;
  if(["bard","rogue"].includes(first)&&(simple||["balestra a mano","spada lunga","stocco","spada corta"].includes(n)))return true;

@@ -1,3 +1,4 @@
+import {valorMagicPending} from "./bardInspiration";
 import {hunterContext,hunterChoice,hunterColossusDamage,validateHorde,hunterGiantTarget,validateHunterMulti} from "./hunterRules";
 import {scoutRogue,scoutFirstRound,scoutAmbush,scoutAmbushAdvantage,scoutAmbushHit} from "./scoutRogue";
 import {pendingConcentration} from "./characterPlay";
@@ -124,6 +125,7 @@ export function bonusAttackOptions(a,context,catalog){
  if(turn.bonusAttack&&all.some(c=>c.id==="monk"&&c.edition==="2014"))return [{key:turn.bonusAttack.key,label:turn.bonusAttack.key==="flurry"?"Raffica di Colpi":"Arti Marziali",weaponIds:["unarmed"],remaining:turn.bonusAttack.remaining}];
  const opts=combatFeatBonusOptions(a,context,catalog,attackLedger(a),turn);
  if(!turn.bonus&&battleManeuverAvailable(a,catalog,"quick-toss")){const weaponIds=ownedWeapons(a,catalog,context).filter(w=>w.thrown).map(w=>w.id);if(weaponIds.length)opts.push({key:"quick-toss",label:"Lancio Rapido · 1 dado di superiorità",weaponIds,mode:"ranged"});}
+ if(valorMagicPending(a)){const weaponIds=ownedWeapons(a,catalog,context).map(w=>w.id);if(weaponIds.length)opts.push({key:"battle-magic",label:"Magia da Battaglia",weaponIds});}
  if(!turn.attackAction||turn.bonus||!entries.length)return opts;
  if(scoutRogue(a)?.level>=17){const weaponIds=ownedWeapons(a,catalog,context).map(w=>w.id);opts.push({key:"sudden-strike",label:"Colpo Improvviso",weaponIds:[...weaponIds,"unarmed"]});}
  const war=classFeatures(a).find(f=>f.id==="war-priest");

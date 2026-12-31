@@ -46,7 +46,7 @@ test("fighter heals using real die and level, then action surge allows exactly o
 test("bard pool derives charisma and recovery; imported counter does not duplicate or refund spent uses",()=>{
  let a=character("Bardo",5,{risorse_gioco:[{id:"old",nome:"Ispirazione Bardica",totale:4,usati:1,recupero:"breve"}]});
  expect(managedClassResource(a,{name:"Ispirazione Bardica"})).toBe(true);
- a=use(a,"inspiration");expect(a.risorse_gioco).toHaveLength(1);expect(pool(a,"inspiration").available).toBe(2);
+ a=use(a,"inspiration",{target:"A",distance:18,hears:true,otherCreature:true,noExistingDie:true});expect(a.risorse_gioco).toHaveLength(1);expect(pool(a,"inspiration").available).toBe(2);
  expect(pool(rest(a,"breve"),"inspiration").available).toBe(4);
  expect(pool(character("Bardo",1),"inspiration").available).toBe(4);
  const conflict=character("Bardo",5,{risorse_gioco:[{nome:"Ispirazione Bardica",totale:9,usati:1,recupero:"breve"}]});

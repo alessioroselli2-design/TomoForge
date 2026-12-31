@@ -46,7 +46,7 @@ test("Peerless Skill at Bard 14 uses real Inspiration die on one's own ability c
  expect(()=>resolveCheck(a,{kind:"initiative",roll:5,checkFeature:"peerless-skill",featureRoll:11})).toThrow(/dado/);
  const p=merge(a,result.patch),q=merge(p,cuttingWords(p,event).patch);
  expect(pool(q).available).toBe(1);
- const r=merge(q,applyClassFeature(q,"inspiration"));
+ const r=merge(q,applyClassFeature(q,"inspiration",{target:"A",distance:18,hears:true,otherCreature:true,noExistingDie:true}));
  expect(pool(r).available).toBe(0);
  expect(checkFeatureOptions(r,"skill").some(f=>f.id==="peerless-skill")).toBe(false);
  expect(cuttingWordsInfo(multi(15)).die).toBe(12);
