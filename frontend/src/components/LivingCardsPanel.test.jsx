@@ -268,3 +268,21 @@ test("Maestro Duellante records a missed spell attack reroll with one shared use
   expect(host.textContent).toContain("Maestro Duellante: d20 20");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Beast Spells grimoire blocks material components at Druid 18 while permitting verified ordinary healing",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox"),{catalog:wildCatalog}=require("@/lib/wildShapeFixtures"),{applyClassFeature}=require("@/lib/classFeatures"),{nextRound}=require("@/lib/characterLivingCards");
+ const cure={id:"c",type:"spell",name:"Cura Ferite",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",classi:"Druido",casting_components_verified:{verbal:true,somatic:true,material:false,materialExempt:true}}};
+ const moon={id:"m",type:"spell",name:"Bagliore Lunare",attributes:{...cure.attributes,livello:2,durata:"1 minuto",concentrazione:"Sì",casting_components_verified:{verbal:true,somatic:true,material:true,materialExempt:true}}};
+ const catalog={edition:"2014",baseSpells:[cure,moon],baseSpellAccess:[{name:cure.name,spellLevel:1,classes:["druid"],coreIndexed:true},{name:moon.name,spellLevel:2,classes:["druid"],coreIndexed:true}]};
+ let attrs={...sandboxMultiCharacter([{classe:"Druido",livello:18,sottoclasse:"Circolo della Luna"},{classe:"Guerriero",livello:2}]),incantesimi:[cure,moon].map(c=>({nome:c.name,classe_incantatrice:"druid",livello_incantesimo:c.attributes.livello}))};
+ attrs={...attrs,...applyClassFeature(attrs,"wild-shape",{catalog:wildCatalog,recordId:"Lupo"})};attrs={...attrs,...nextRound(attrs)};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[cure,moon]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(moon.name).click());
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);expect(host.textContent).toContain("non puoi fornire componenti materiali");
+  expect(updates).not.toHaveBeenCalled();await act(async()=>button("TORNA AL GRIMORIO").click());await act(async()=>button(cure.name).click());expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0].slot_incantesimi.find(r=>r.livello===1).usati).toBe(1);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

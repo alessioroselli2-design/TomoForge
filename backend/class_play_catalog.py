@@ -332,6 +332,9 @@ def class_play_catalog(records, edition):
             raw_level = str(fields["livello"])
             if edition == "2014" and raw_level.isdigit():
                 fields.update(phb_spell_mechanics(normalize_reference_name(name), int(raw_level)))
+                profile = _verified_cast_components(attrs.get("componenti"))
+                if profile is not None and any(ref.get("logical_source_id") == "phb_2014_it" and ref.get("source_status") == "active" and ref.get("source_text_scope") != "heading_only" for ref in row.get("source_refs") or [] if isinstance(ref, dict)):
+                    fields["casting_components_verified"] = profile
             spells.append({"id": "demo:" + rid, "type": "spell", "name": name, "attributes": fields, "source": source})
         elif _infusion_record(row):
             key = normalize_reference_name(name).replace("’", "'")
@@ -380,6 +383,28 @@ def class_play_catalog(records, edition):
             "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}
 
 
+def _verified_cast_components(value):
+    """Project only component facts, not private spell wording."""
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"\s*([VSM](?:\s*,\s*[VSM])*)\s*(?:\((.*)\))?\s*", value, re.I | re.S)
+    if not match:
+        return None
+    flags = [part.strip().upper() for part in match.group(1).split(",")]
+    if len(set(flags)) != len(flags):
+        return None
+    material = "M" in flags
+    details = (match.group(2) or "").strip().lower()
+    if details and not material:
+        return None
+    # Archdruid ignores only components with neither a price nor consumption.
+    # An M without details does not establish that exemption.
+    exempt = None if material and not details else not bool(
+        re.search(r"\b(?:mo|ma|mr|mp|me|gp|sp|cp|pp|ep|valore|costo|worth|cost|gold|monete)\b|consum|distrutt|destroy", details, re.I)
+    )
+    return {"verbal": "V" in flags, "somatic": "S" in flags, "material": material, "materialExempt": exempt}
+
+
 def subclass_spell_cards(records, access, edition):
     """Read-only spell mechanics for granted subclass spells.
 
@@ -395,6 +420,7 @@ def subclass_spell_cards(records, access, edition):
     selected = {}
     conflicts = set()
     ritual_conflicts = set()
+    component_conflicts = set()
     for row in records:
         source = _source(row, edition)
         if not source or row.get("reference_type") != "spell" or not isinstance(row.get("id"), str):
@@ -416,6 +442,12 @@ def subclass_spell_cards(records, access, edition):
         primary = any(isinstance(r, dict) and r.get("logical_source_id") == "phb_2014_it" and r.get("source_status") == "active" for r in row.get("source_refs") or [])
         if primary:
             data.update(phb_spell_mechanics(key[0], level))
+        # Reviewed active 2014 source, not a heading-only association.
+        if any(isinstance(r, dict) and r.get("ruleset") == "2014" and r.get("source_status") == "active"
+               and r.get("source_text_scope") != "heading_only" for r in row.get("source_refs") or []):
+            profile = _verified_cast_components(attrs.get("componenti"))
+            if profile is not None:
+                data["casting_components_verified"] = profile
         card = {"id": "reference:" + row["id"], "reference_ids": [row["id"]], "name": name, "type": "spell",
                 "attributes": data, "source": source, "referenceOnly": True}
         old = selected.get(key)
@@ -423,6 +455,7 @@ def subclass_spell_cards(records, access, edition):
             selected[key] = (primary, card)
             conflicts.discard(key)
             ritual_conflicts.discard(key)
+            component_conflicts.discard(key)
         elif primary == old[0]:
             # Do not silently pick between inconsistent reviewed mechanics.
             # Ignore absent ritual metadata; conflicting explicit values are not trusted.
@@ -433,6 +466,14 @@ def subclass_spell_cards(records, access, edition):
                 old[1]["attributes"]["rituale"] = data["rituale"]
             if key in ritual_conflicts:
                 old[1]["attributes"]["rituale"] = None
+            previous_components = old[1]["attributes"].get("casting_components_verified")
+            new_components = data.get("casting_components_verified")
+            if previous_components is not None and new_components is not None and previous_components != new_components:
+                component_conflicts.add(key)
+            elif previous_components is None and new_components is not None and key not in component_conflicts:
+                old[1]["attributes"]["casting_components_verified"] = new_components
+            if key in component_conflicts:
+                old[1]["attributes"].pop("casting_components_verified", None)
             core = ("durata", "tempo_lancio", "concentrazione")
             if any(normalize_reference_name(str(data.get(k) or "")) != normalize_reference_name(str(old[1]["attributes"].get(k) or "")) for k in core):
                 conflicts.add(key)

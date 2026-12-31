@@ -1,3 +1,4 @@
+import {beastSpellBlock} from "./beastSpellRules";
 import {wildDefenseTraits} from "./wildShapeRules";
 import {masterDuelistAttack} from "./masterDuelist";
 import {wardCastProvenance,validWardProvenance} from "./deathWard";
@@ -325,6 +326,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  const mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);
  let rules=spellDefaults(mechanics),time=spellCastingTime(mechanics);
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
+ const beastBlock=beastSpellBlock(attrs,card,level,{...options,...(ritual?{ritualClass:options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")}: {})});if(beastBlock)return beastBlock;
  const invocation=options.invocation===true?invocationSpell(attrs,card,options.sourceRefs):null;
  if(options.invocation===true&&!invocation)return "Supplica non conosciuta o incantesimo non compatibile.";
  const freeBlock=freeCastBlock(attrs,card,options);if(freeBlock)return freeBlock;

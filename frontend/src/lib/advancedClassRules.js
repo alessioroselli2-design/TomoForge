@@ -153,7 +153,8 @@ export function passiveClassRules(a,refs=[]){
   }
   if(id==="bard"&&l>=2)put(id,2,"Factotum","+"+Math.floor((2+Math.floor((Number(a.livello)-1)/4))/2)+" alle prove senza competenza");
   if(id==="cleric"&&l>=5)put(id,5,"Distruggere Non Morti","GS ≤ "+(l>=17?"4":l>=14?"3":l>=11?"2":l>=8?"1":"1/2"));
-  if(id==="druid"&&l>=18)put(id,18,"Incantesimi Bestiali","Componenti verbali e somatiche in Forma Selvatica; materiali esclusi");
+  if(id==="druid"&&l>=18)put(id,18,"Incantesimi Bestiali","Incantesimi da Druido con componenti verbali e somatiche in Forma Selvatica");
+  if(id==="druid"&&l===20)put(id,20,"Arcidruido","Forma Selvatica illimitata; in forma ignora solo i materiali senza costo e non consumati");
   if(id==="fighter"&&l>=3&&["campione","champion"].includes(sub))put(id,3,"Intervallo critico",""+(l>=15?18:19)+"–20 con attacchi con arma");
   if(id==="monk"){
    const movement=l>=18?9:l>=14?7.5:l>=10?6:l>=6?4.5:3;

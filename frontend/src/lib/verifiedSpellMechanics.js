@@ -10,7 +10,7 @@ const levelOf=c=>{
  return m?Number(m[1]):null;
 };
 const complete=c=>typeof c?.attributes?.tempo_lancio==="string"&&c.attributes.tempo_lancio.trim()&&typeof c.attributes.durata==="string"&&c.attributes.durata.trim();
-const withoutDamageProfile=card=>{if(!card?.attributes?.danno_dadi_verificati&&!card?.attributes?.danno_periodico_verificato&&!Object.hasOwn(card?.attributes??{},"death_ward_verified"))return card;const {danno_dadi_verificati,danno_periodico_verificato,death_ward_verified,...attributes}=card.attributes;return {...card,attributes};};
+const withoutDamageProfile=card=>{if(!card?.attributes?.danno_dadi_verificati&&!card?.attributes?.danno_periodico_verificato&&!Object.hasOwn(card?.attributes??{},"death_ward_verified")&&!Object.hasOwn(card?.attributes??{},"casting_components_verified"))return card;const {danno_dadi_verificati,danno_periodico_verificato,death_ward_verified,casting_components_verified,...attributes}=card.attributes;return {...card,attributes};};
 export function verifiedSpellMechanics(card,catalog){
  if(!card||catalog?.edition!=="2014")return withoutDamageProfile(card);
  const level=levelOf(card);
@@ -20,7 +20,7 @@ export function verifiedSpellMechanics(card,catalog){
  // Both projections are drawn from the same reviewed source. If that
  // invariant fails, do not silently substitute conflicting mechanics.
  const reference=candidates[0];
- const fields=["tempo_lancio","durata","concentrazione","scuola","gittata","danno","tiro_salvezza","bersagli_massimi","bersagli_solo_creature","bersagli_aumento_slot","infligge_danno","tipi_danno","richiede_tiro_salvezza","attacco_incantesimo","danno_dadi_verificati","danno_periodico_verificato","death_ward_verified"];
- if(candidates.some(r=>fields.some(k=>["danno_dadi_verificati","danno_periodico_verificato","death_ward_verified"].includes(k)?JSON.stringify(r.attributes[k]??null)!==JSON.stringify(reference.attributes[k]??null):norm(String(r.attributes[k]??""))!==norm(String(reference.attributes[k]??"")))))return {...card,attributes:{livello:level},description:undefined};
+ const fields=["tempo_lancio","durata","concentrazione","scuola","gittata","danno","tiro_salvezza","bersagli_massimi","bersagli_solo_creature","bersagli_aumento_slot","infligge_danno","tipi_danno","richiede_tiro_salvezza","attacco_incantesimo","danno_dadi_verificati","danno_periodico_verificato","death_ward_verified","casting_components_verified"];
+ if(candidates.some(r=>fields.some(k=>["danno_dadi_verificati","danno_periodico_verificato","death_ward_verified","casting_components_verified"].includes(k)?JSON.stringify(r.attributes[k]??null)!==JSON.stringify(reference.attributes[k]??null):norm(String(r.attributes[k]??""))!==norm(String(reference.attributes[k]??"")))))return {...card,attributes:{livello:level},description:undefined};
  return {...card,attributes:{...reference.attributes},description:undefined};
 }

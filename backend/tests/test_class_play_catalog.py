@@ -331,3 +331,24 @@ def test_death_ward_is_verified_only_for_canonical_2014_source_and_level():
     assert "death_ward_verified" not in subclass_spell_cards([base(row["name"], "spell", attrs)], access, "2014")[0]["attributes"]
     from phb_2014_spell_mechanics import phb_spell_mechanics
     assert phb_spell_mechanics("interdizione alla morte", 3) == {}
+
+
+def test_component_profiles_use_verified_complete_rows_without_exposing_material_prose():
+    from class_play_catalog import _verified_cast_components
+    assert _verified_cast_components("V, S") == {"verbal": True, "somatic": True, "material": False, "materialExempt": True}
+    assert _verified_cast_components("V, S, M (semi e un frammento di pietra)")["materialExempt"] is True
+    assert _verified_cast_components("V, S, M (diamanti del valore di almeno 300 mo)")["materialExempt"] is False
+    assert _verified_cast_components("V, S, M (un ramo che l’incantesimo consuma)")["materialExempt"] is False
+    assert _verified_cast_components("V, S, M")["materialExempt"] is None
+    assert _verified_cast_components("dati incompleti") is None
+    refs = [{"ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it"}]
+    attrs = {"livello": 1, "durata": "Istantanea", "tempo_lancio": "1 azione", "componenti": "V, S"}
+    row = base("Cura Ferite", "spell", attrs, refs)
+    access = [{"name": row["name"], "spellLevel": 1}]
+    profile = subclass_spell_cards([row], access, "2014")[0]["attributes"]
+    assert profile["casting_components_verified"]["material"] is False
+    assert "componenti" not in profile
+    conflicting = {**row, "id": "other", "attributes": {**attrs, "componenti": "V, S, M (polvere)"}}
+    assert "casting_components_verified" not in subclass_spell_cards([row, conflicting], access, "2014")[0]["attributes"]
+    headings = [{**refs[0], "source_text_scope": "heading_only"}]
+    assert "casting_components_verified" not in subclass_spell_cards([base(row["name"], "spell", attrs, headings)], access, "2014")[0]["attributes"]
