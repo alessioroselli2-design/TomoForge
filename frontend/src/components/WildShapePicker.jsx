@@ -5,6 +5,7 @@ import {wildLimits,wildOptions} from "@/lib/wildShapeRules";
 
 const field="w-full border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const crLabel=n=>({0.125:"1/8",0.25:"1/4",0.5:"1/2"}[n]??String(n));
+const bonusText=v=>typeof v==="string"?v:Array.isArray(v)?v.filter(x=>typeof x==="string").join(", "):v&&typeof v==="object"?Object.entries(v).map(([k,n])=>k+" "+String(n)).join(", "):"";
 function ManualEntries({title,entries}){
  if(!Array.isArray(entries)||!entries.length)return null;
  return <details className="border-t border-gold-deep/30 pt-2"><summary className="text-gold">{title}</summary><div className="mt-2 space-y-2">{entries.map((entry,i)=>{
@@ -23,6 +24,7 @@ export function FormStats({record,hp,attrs={}}){
   </div>
   <p>Velocità: {record.speed}{typeof record.size==="string"?" · Taglia: "+record.size:""}</p>
   {record.defenses&&<div className="text-xs space-y-1"><p>Resistenze: {[...record.defenses.resistance,...(record.defenses.nonmagicalPhysicalResistance?["danni fisici da attacchi non magici"]:[])].join(", ")||"—"}</p><p>Immunità ai danni: {record.defenses.immunity.join(", ")||"—"}</p>{record.defenses.vulnerability.length>0&&<p>Vulnerabilità: {record.defenses.vulnerability.join(", ")}</p>}<p>Immunità alle condizioni: {record.defenses.conditions.join(", ")||"—"}</p></div>}
+  {bonusText(record.skills)&&<p className="text-xs">Abilità della forma: {bonusText(record.skills)}</p>}{bonusText(record.saves)&&<p className="text-xs">Tiri salvezza della forma: {bonusText(record.saves)}</p>}
   {typeof record.senses==="string"&&<p>Sensi: {record.senses}</p>}
   <div className="grid grid-cols-3 gap-1 text-center">{["for","des","cos","int","sag","car"].map(k=><div key={k} className="border border-gold-deep/30 p-1"><span className="text-xs text-gold">{k.toUpperCase()}</span><strong className="block">{["int","sag","car"].includes(k)?attrs[k]??"—":record.scores[k]}</strong></div>)}</div>
   {hp!==undefined&&<><ManualEntries title="Azioni della forma" entries={record.actions}/><ManualEntries title="Tratti della forma" entries={record.traits}/></>}

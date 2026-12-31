@@ -124,6 +124,21 @@ describe("CharacterSheet printable layout", () => {
     expect(container.querySelector('[data-testid="print-character-sheet"]')).not.toBeNull();
   });
 
+  it("shows a verified active wild form in the actual printable sheet without overwriting base character attributes", async () => {
+    const {catalog}=require("@/lib/wildShapeFixtures"),{applyClassFeature}=require("@/lib/classFeatures");
+    const attrs={...typicalCharacter.attributes,classe:"Druido",livello:6,sottoclasse:"Circolo delle Stelle",regolamento:"2014",for:8,des:10,cos:16,int:14,sag:18,car:10,pf_attuali:25};
+    const patch=applyClassFeature(attrs,"wild-shape",{catalog,recordId:"Lupo"});
+    await renderSheet({...typicalCharacter,attributes:{...attrs,...patch}});
+    const face=container.querySelector(".tf-sheet-a4"),scores=face.querySelector(".tf-print-abilities");
+    expect(face.textContent).toContain("Forma Selvatica attiva: Lupo");
+    expect(scores.children[0].textContent).toContain("12");
+    expect(scores.children[0].textContent).toContain("Base 8");
+    expect(scores.children[4].textContent).toContain("18");
+    expect(face.textContent).toContain("Della forma");
+    expect(face.textContent).toContain("12 m");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it("keeps the last rich spell and equipment entry in the document instead of clipping the lists", async () => {
     await renderSheet(richCharacter);
 

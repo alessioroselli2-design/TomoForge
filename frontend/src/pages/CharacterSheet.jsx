@@ -1,3 +1,5 @@
+import {activeWildForm} from "@/lib/wildShapeRules";
+import {liveCheckScore} from "@/lib/wildChecks";
 import {zealotChoiceEntries} from "@/lib/zealotMechanics";
 import {combatArmorClass} from "@/lib/warMagic";
 import {trainingGroups} from "@/lib/proficiencyRules";
@@ -137,7 +139,7 @@ export default function CharacterSheet() {
   const attributes = card?.attributes || {};
   const gameAttributes=withClassSlots({...attributes,...(gameDraft||{})},card?.source_refs);
   const dynamic=useDynamicEquipment(gameAttributes,card?.id);
-  const dynamicReady=dynamic.enabled&&dynamic.status==="ready";
+  const dynamicReady=dynamic.enabled&&dynamic.status==="ready",wild=activeWildForm(gameAttributes);
   const gameDirty=gameDraft!==null;
   const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded||levelUpOpen||levelUpSaving;
   const savedCardId=card?.id;
@@ -380,24 +382,25 @@ export default function CharacterSheet() {
             <div>
                <h1 className="tf-wrap-anywhere font-display text-4xl tf-gold-text sm:text-6xl">{card.name || "Personaggio senza nome"}</h1>
                <p className="tf-wrap-anywhere mt-2 font-body text-base text-foreground/80">{identity || "Aggiungi razza e classe per completare l’identità."}</p>
+               {wild&&<p className="tf-wrap-anywhere mt-1 font-body text-sm text-gold">Forma Selvatica attiva: {wild.name} · PF normali {attributes.pf_attuali??attributes.punti_ferita}/{attributes.punti_ferita}</p>}
                <p className="tf-wrap-anywhere mt-1 font-body text-sm text-muted-foreground">Background: {attributes.background || "—"} · Allineamento: {attributes.allineamento || "—"}</p>
             </div>
             <div className="grid grid-cols-3 divide-x divide-gold-deep/50 border border-gold-deep/50 bg-obsidian/55 text-center">
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">LIVELLO</p><p className="mt-1 font-heading text-2xl text-foreground">{level}</p></div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{combatArmorClass(gameAttributes,card.source_refs,dynamic)??"—"}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{attributes.punti_ferita || "—"}</p></div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{combatArmorClass(gameAttributes,card.source_refs,dynamic)??"—"}</p>{(dynamic.enabled||wild)&&<p className="text-[9px] text-gold">In gioco</p>}</div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{wild?wild.form.hp:attributes.punti_ferita || "—"}</p>{wild&&<p className="text-[9px] text-gold">Della forma</p>}</div>
             </div>
           </div>
         </header>
 
         <div className="tf-print-abilities mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {ABILITIES.map(([key, short, label]) => (
+          {ABILITIES.map(([key, short, label]) => {const score=wild?liveCheckScore(gameAttributes,key,dynamic):dynamicReady?(dynamic.scores[key]??attributes[key]):attributes[key];return (
             <div key={key} className="border border-gold-deep/55 bg-card p-4 text-center">
               <p className="font-label text-[10px] tracking-[0.22em] text-gold">{short}</p>
-              <p className="mt-1 font-heading text-3xl text-foreground">{dynamicReady?(dynamic.scores[key]??attributes[key]??"—"):(attributes[key] || "—")}</p>
-              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(dynamicReady?(dynamic.scores[key]??attributes[key]):attributes[key])} · {label}</p>{dynamicReady&&dynamic.scores[key]!==null&&dynamic.scores[key]!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
+              <p className="mt-1 font-heading text-3xl text-foreground">{score||"—"}</p>
+              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(score)} · {label}</p>{(wild||dynamicReady)&&asScore(score)!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
             </div>
-          ))}
+          );})}
         </div>
 
         <div className="tf-print-columns tf-print-front-columns mt-6 grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
@@ -408,9 +411,9 @@ export default function CharacterSheet() {
                 {[
                   ["Bonus competenza", proficiency],
                   ["Dadi vita", attributes.dadi_vita || "—"],
-                  ["PF attuali", attributes.pf_attuali || "—"],
+                  ["PF attuali", wild?wild.hp:attributes.pf_attuali || "—"],
                   ["PF temporanei", attributes.pf_temporanei || "—"],
-                  ["Velocità", attributes.velocita || "—"],
+                  ["Velocità", wild?wild.form.speed:attributes.velocita || "—"],
                   ["CD incantesimi", castingDC],
                 ].map(([label, value]) => (
                   <div key={label} className="border border-border/80 bg-obsidian/45 px-3 py-3">

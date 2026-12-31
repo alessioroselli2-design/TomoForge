@@ -1,3 +1,5 @@
+import {activeWildForm} from "./wildShapeRules";
+import {liveCheckScore,mergedWildCheckBonus} from "./wildChecks";
 import {swashbuckler,elegantManeuverPending,consumeElegantManeuver} from "./swashbuckler";
 import {arcaneDeflectionAvailable,arcaneDeflectionPatch,durableMagicBonus,warMage} from "./warMagic";
 import {loreBard,inspirationDie} from "./bardLore";
@@ -66,7 +68,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
  if(externalMode==="advantage")advantage.push("Circostanze al tavolo");
  if(externalMode==="disadvantage")disadvantage.push("Circostanze al tavolo");
- const heavy=dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
+ const heavy=!activeWildForm(a)&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
  const barb=classLevel(a,"barbarian",refs),active=classState(a).active;
  if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
@@ -102,18 +104,19 @@ export function checkFeatureOptions(a,kind,refs=[],catalog,skill){
 // the two named passive checks, not their rolled equivalents.
 export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs),key=skillAbilities[skill];
- const level=gameNumber(a.livello,20),score=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key],30);
+ const level=gameNumber(a.livello,20),score=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!key||!level||!score||!contexts.length||contexts.some(c=>c.edition!=="2014"))return null;
- const prof=2+Math.floor((level-1)/4),proficient=has(checkProfs(a),skill),expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));
- const terrain=proficient&&rangerTerrainExpertise(a,{kind:"skill",key,rangerTerrain:options.rangerTerrain},refs);
+ const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a),skill),expert=own&&learnedExpertise(a,refs).includes(norm(skill));
+ const terrain=own&&rangerTerrainExpertise(a,{kind:"skill",key,rangerTerrain:options.rangerTerrain},refs);
  const parts=[{label:aliases[key],value:mod(score)}];
- if(proficient)parts.push({label:expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:prof*(expert||terrain?2:1)});
+ const merged=mergedWildCheckBonus(a,"skill",key,skill,{own,ownBonus:own?prof*(expert||terrain?2:1):0,abilityModifier:mod(score)});
+ if(merged.proficient)parts.push({label:merged.form?"Competenza della forma":expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:merged.bonus});
  else {
   const champion=contexts.some(c=>c.id==="fighter"&&c.level>=7&&["campione","champion"].includes(c.sub))&&["for","des","cos"].includes(key);
   if(champion||classLevel(a,"bard",refs)>=2)parts.push({label:champion?"Atleta Straordinario":"Factotum",value:champion?Math.ceil(prof/2):Math.floor(prof/2)});
  }
  if(norm(skill)==="persuasione"&&samurai(a,refs)){
-  const wis=gameNumber(dynamic?.status==="ready"?dynamic.scores?.sag??a.sag:a.sag,30);
+  const wis=gameNumber(liveCheckScore(a,"sag",dynamic),30);
   if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});
  }
  if(hasAdvanceFeat(a,"observant")&&["percezione","indagare"].includes(norm(skill)))parts.push({label:"Osservatore",value:5});
@@ -128,7 +131,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(!["skill","save","ability","initiative","tool"].includes(kind))throw Error("Tipo di tiro non valido.");
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!Object.hasOwn(aliases,key))throw Error("Scegli una caratteristica.");
- const d20=gameNumber(roll,20),s=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key],30);
+ const d20=gameNumber(roll,20),s=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!d20||!s)throw Error("Inserisci il d20 e verifica la caratteristica in scheda.");
  const level=gameNumber(a.livello,20);if(!level)throw Error("Livello non valido.");
  const prof=2+Math.floor((level-1)/4),parts=[{label:aliases[key],value:mod(s)}];
@@ -147,22 +150,24 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   expert=proficient&&(classLevel(a,"artificer",refs)>=6||toolName==="arnesi da scasso"&&learnedExpertise(a,refs).includes(toolName));
  }
  const terrain=proficient&&rangerTerrainExpertise(a,{kind,key,rangerTerrain},refs);
- if(proficient)parts.push({label:expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:prof*(expert||terrain?2:1)});
+ const merged=mergedWildCheckBonus(a,kind,key,skill,{own:proficient,ownBonus:proficient?prof*(expert||terrain?2:1):0,abilityModifier:mod(s)});
+ proficient=merged.proficient;
+ if(proficient)parts.push({label:merged.form?"Competenza della forma":expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:merged.bonus});
  if(!proficient&&kind!=="save"){
   const bard=classLevel(a,"bard",refs)>=2,champion=contexts.find(c=>c.id==="fighter"&&c.level>=7&&["campione","champion"].includes(c.sub))&&["for","des","cos"].includes(key);
   if(bard||champion)parts.push({label:champion?"Atleta Straordinario":"Factotum",value:champion?Math.ceil(prof/2):Math.floor(prof/2)});
  }
  if(kind==="save"&&classLevel(a,"paladin",refs)>=6&&!a.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name)))&&(String(a.pf_attuali)!=="0"||rageBeyondDeathActive(a,refs))){
-  const car=gameNumber(dynamic?.status==="ready"?dynamic.scores?.car??a.car:a.car,30);
+  const car=gameNumber(liveCheckScore(a,"car",dynamic),30);
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
  if(kind==="save"&&durableMagicBonus(a,refs))parts.push({label:"Magia Durevole",value:2});
- const shield=kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
+ const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
- if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(dynamic?.status==="ready"?dynamic.scores?.sag??a.sag:a.sag,30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
+ if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(liveCheckScore(a,"sag",dynamic),30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
  if(kind==="initiative"){
-  for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[ability]??a[ability]:a[ability],30);if(value)parts.push({label,value:mod(value)});}
+  for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
  }
  const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants},refs,dynamic);
  let patch={},selected=d20;
