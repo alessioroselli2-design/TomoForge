@@ -1,0 +1,101 @@
+import {feyRanger,swarmRanger,learnFeySkill,rangerAttackRider,swarmFlight,startSwarmFlight,swarmCover,beguilingTwist,repeatTwistSave,feySpirits,spiritAttack,spiritStep,spiritVitals} from "./tashaRanger";
+import {classContext,classFeatures,featurePool,subclassSpellAccess,multiclassComposition} from "./classFeatures";
+import {recordClassAttack,attackLedger} from "./combatActions";
+import {resolveCheck,passiveSkillCheck,checkRollMode} from "./checkRules";
+import {resolveDamageEvent} from "./advancedClassRules";
+import {combatArmorClass} from "./warMagic";
+import {activateSpell,nextRound,knownSpell,grantedFreeSpell,addCondition} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+const base={classe:"Ranger",livello:15,regolamento:"2014",for:13,des:16,cos:14,int:10,sag:16,car:12,punti_ferita:80,pf_attuali:50,classe_armatura:15,equipaggiamento:["Spada Corta"],slot_incantesimi:[{livello:3,totale:3,usati:0,recupero:"lungo"},{livello:4,totale:1,usati:0,recupero:"lungo"}]};
+const f={...base,sottoclasse:"Viandante Fatato"},s={...base,sottoclasse:"Custode degli Sciami"},source={edition:"2014"};
+const folletto={id:"fey",type:"spell",name:"Evoca Folletto",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 ora",concentrazione:"Sì"}};
+const misty={id:"misty",name:"Passo Velato",type:"spell",attributes:{livello:2,tempo_lancio:"1 azione bonus",durata:"Istantanea",concentrazione:"No"}};
+const catalog={edition:"2014",classes:[{name:"Ranger",source,progression:[{level:5,label:"Attacco Extra"}]}],weapons:[{name:"Spada Corta",id:"s",source,category:"guerra_mischia",finesse:true,damageDice:"1d6",damageType:"perforante"}],subclassSpells:[folletto,misty],spellAccess:[{name:folletto.name,parent:"Esploratore",subclass:"Viandante Fatato",classLevel:11,spellLevel:3,mode:"prepared",source},{name:misty.name,parent:"Esploratore",subclass:"Viandante Fatato",classLevel:5,spellLevel:2,mode:"prepared",source}]};
+const merge=(a,p)=>({...a,...p}),round=a=>merge(a,nextRound(a));
+const hit={weaponId:"s",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false};
+const atk=(a,input)=>merge(a,recordClassAttack(a,classContext(a),catalog,{...hit,...input}));
+const pool=(a,id)=>featurePool(a,classFeatures(a).find(r=>r.id===id)).available;
+test("Fey strikes use weapon hits and target/turn identity, critical dice, no duplicate",()=>{
+ let b=atk(f,{rangerRider:{target:"Orco",feyRolls:[5]}});
+ expect(attackLedger(b)[0].feyStrike).toMatchObject({total:5,size:6,target:"Orco"});
+ expect(()=>atk(b,{rangerRider:{target:"orco",feyRolls:[4]}})).toThrow(/Colpi Terribili/);
+ b=atk(b,{outcome:"critical",rangerRider:{target:"Gnoll",feyRolls:[3,4]}});
+ expect(attackLedger(b)[1].feyStrike.total).toBe(7);
+ expect(rangerAttackRider(b,{weapon:true,outcome:"hit",target:"orco",external:true,owner:"Orco",feyRolls:[5]}).fey.total).toBe(5);
+ expect(rangerAttackRider(round(b),{weapon:true,outcome:"hit",target:"orco",feyRolls:[1]}).fey.total).toBe(1);
+ expect(()=>rangerAttackRider(f,{weapon:null,outcome:"hit",target:"Orco",feyRolls:[4]})).toThrow();
+});
+test("Fey otherworldly charisma and competence, advantage on actual saves",()=>{
+ const b=merge(f,learnFeySkill(f,"persuasione"));
+ expect(passiveSkillCheck(b,"Persuasione").total).toBe(19);
+ const result=resolveCheck(b,{kind:"skill",skill:"Persuasione",roll:10});
+ expect(result.total).toBe(19);
+ expect(checkRollMode(b,{kind:"save",ability:"sag",against:"charm"}).mode).toBe("advantage");
+ expect(()=>learnFeySkill(b,"inganno")).toThrow();
+});
+test("Beguiling twist actual source success and independent target, repeat cannot retry same turn",()=>{
+ const v={source:"Alleato",sourceDistance:20,sourceVisible:true,sourceSucceeded:true,trigger:"fear",target:"Orco",distance:30,visible:true,effect:"charm",d1:1,modifier:1};
+ expect(()=>beguilingTwist(f,{...v,sourceSucceeded:false})).toThrow();
+ let b=merge(f,beguilingTwist(f,v));expect(b.turno_gioco.reaction).toBe(true);
+ expect(b.ranger_tasha_gioco.twists[0]).toMatchObject({target:"Orco",remaining:10});
+ b=merge(b,repeatTwistSave(b,{target:"Orco",endTurn:true,d1:1,modifier:1}));
+ expect(()=>repeatTwistSave(b,{target:"Orco",endTurn:true,d1:20,modifier:1})).toThrow();
+ b=round(b);b=merge(b,repeatTwistSave(b,{target:"Orco",endTurn:true,d1:20,modifier:1}));expect(b.ranger_tasha_gioco.twists).toEqual([]);
+});
+test("Gathered swarm once own turn, no extra crit dice, real push save and cover",()=>{
+ let b=atk(s,{outcome:"critical",rangerRider:{target:"Orco",swarm:{kind:"damage",rolls:[7]}}});
+ expect(attackLedger(b)[0].gatheredSwarm.total).toBe(7);
+ expect(()=>atk(b,{rangerRider:{target:"Gnoll",swarm:{kind:"damage",rolls:[5]}}})).toThrow(/Sciame Riunito/);
+ b=round(b);b=atk(b,{rangerRider:{target:"Gnoll",swarm:{kind:"push",distance:4.5,prone:true,d1:2,modifier:1}}});
+ expect(attackLedger(b)[0].gatheredSwarm).toMatchObject({distance:4.5,prone:true,success:false});
+ b=round(b);b=atk(b,{rangerRider:{target:"Gnoll",swarm:{kind:"self",destination:"Est"}}});
+ expect(swarmCover(b)).toBe(2);expect(combatArmorClass(b)).toBe(17);
+ expect(resolveCheck(b,{kind:"save",ability:"des",roll:10}).parts.some(x=>x.label==="Sciame Possente"&&x.value===2)).toBe(true);
+ expect(swarmCover(round(b))).toBe(0);
+});
+test("Swarm flight and damage resistance use class feature pools, expire and recharge",()=>{
+ let b=merge(s,startSwarmFlight(s));expect(swarmFlight(b)).toMatchObject({speed:3,rounds:10,hover:true});
+ expect(pool(b,"swarm-flight")).toBe(4);
+ b=merge(b,addCondition(b,{id:"incap",name:"Incapacitato",mode:"manual",note:""}));expect(swarmFlight(b)).toBeNull();
+ const v={amount:21,kind:"other",type:"Fuoco",reaction:"swarm-disperse",swarmDisperse:{destination:"Ponte",distance:9,visible:true,unoccupied:true}};
+ const result=resolveDamageEvent(s,v);expect(result.damage).toBe(10);expect(result.patch.pf_attuali).toBe("40");expect(result.patch.turno_gioco.reaction).toBe(true);
+ expect(pool(merge(s,result.patch),"swarm-disperse")).toBe(4);
+ expect(()=>resolveDamageEvent(s,{...v,swarmDisperse:{...v.swarmDisperse,distance:10}})).toThrow();
+ const c=merge(s,result.patch);expect(pool(merge(c,restGame(c,"lungo")),"swarm-disperse")).toBe(5);
+});
+test("Ranger alias matches actual imported Esploratore, multiclass unlock uses Ranger level",()=>{
+ expect(knownSpell(f,folletto,{catalog})).toBe(true);expect(subclassSpellAccess(f,folletto,3,{catalog})).toHaveLength(1);
+ const m={...base,...multiclassComposition([{classe:"Guerriero",livello:5},{classe:"Ranger",livello:10,sottoclasse:"Viandante Fatato"}])};
+ expect(feyRanger(m).level).toBe(10);expect(swarmRanger(m)).toBeNull();
+ expect(subclassSpellAccess(m,folletto,3,{catalog})).toHaveLength(0);
+});
+test("Fey free cast creates actual spirit without concentration, spirit events use spell level",()=>{
+ const summon={mood:"angry",position:"Ponte",distance:15,visible:true,free:true};
+ const opts={catalog,id:"fey-cast",slot:"free",specialCast:true,freeFeature:"fey-reinforcements",feyNoConcentration:true,feySummon:summon};
+ expect(grantedFreeSpell(f,folletto,{catalog}).available).toBe(1);
+ expect(()=>activateSpell(f,folletto,{...opts,feySummon:{...summon,distance:28}})).toThrow();
+ let b=merge(f,activateSpell(f,folletto,opts));
+ expect(b.effetti_attivi[0]).toMatchObject({remaining_rounds:10,concentration:false});
+ expect(feySpirits(b)[0]).toMatchObject({maxHp:30,ac:15,attackCount:1,fey_summon:{hp:30,attack:8,dc:16}});
+ expect(pool(b,"fey-reinforcements")).toBe(0);expect(b.slot_incantesimi[0].usati).toBe(0);
+ b=merge(b,spiritStep(b,{id:"fey-cast",commanded:true,destination:"Porta",distance:9,visible:true,free:true}));
+ b=merge(b,spiritAttack(b,{id:"fey-cast",target:"Orco",commanded:true,distance:1.5,ac:14,d1:4,d2:20,piercing:[3,5],force:[2,4]}));
+ expect(feySpirits(b)[0].fey_summon.last).toMatchObject({outcome:"critical",piercing:14,force:6});
+ expect(()=>spiritAttack(b,{id:"fey-cast",target:"Orco",commanded:true,distance:1.5,ac:14,d1:10,piercing:[3],force:[2]})).toThrow();
+ b=merge(b,spiritVitals(b,{id:"fey-cast",kind:"damage",amount:30}));expect(feySpirits(b)).toEqual([]);
+});
+test("Misty wanderer consumes correct free pool and validates willing companion",()=>{
+ const v={target:"Ally",distance:1.5,willing:true,visible:true,destination:"Ponte",destinationDistance:1.5,destinationFree:true};
+ const o={catalog,id:"misty",slot:"free",specialCast:true,freeFeature:"misty-wanderer",feyCompanion:v};
+ expect(()=>activateSpell(f,misty,{...o,feyCompanion:{...v,willing:false}})).toThrow();
+ const b=merge(f,activateSpell(f,misty,o));expect(pool(b,"misty-wanderer")).toBe(2);expect(b.turno_gioco.bonus).toBe(true);expect(b.ranger_tasha_gioco.last.feyCast.companion.target).toBe("Ally");
+});
+test("A swarmkeeper multiclass single spell attack triggers the same once-per-turn swarm",()=>{
+ const bolt={id:"bolt",type:"spell",name:"Dardo Tracciante",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",attacco_incantesimo:"ranged",tipi_danno:["radioso"],danno_dadi_verificati:{count:4,sides:6,up:1,fixed:0,mode:"attack"}}};
+ const c={edition:"2014",baseSpells:[bolt],baseSpellAccess:[{name:bolt.name,spellLevel:1,classes:["cleric"]}]};
+ const a={...base,...multiclassComposition([{classe:"Ranger",livello:11,sottoclasse:"Custode degli Sciami"},{classe:"Chierico",livello:4}]),incantesimi:[bolt.name],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
+ const o={id:"bolt",catalog:c,slot:"0",damageOutcome:"hit",damageRolls:[1,2,3,4],swarmSpell:{target:"Orco",swarm:{kind:"damage",rolls:[7]}}};
+ const b=merge(a,activateSpell(a,bolt,o));expect(b.ranger_tasha_gioco.last.swarm).toMatchObject({total:7,target:"Orco"});
+ expect(b.turno_gioco.lastSpellDamage.total).toBe(10);expect(b.slot_incantesimi[0].usati).toBe(1);
+ expect(()=>activateSpell(a,bolt,{...o,damageOutcome:"miss"})).toThrow();
+});

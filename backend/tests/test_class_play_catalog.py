@@ -480,6 +480,7 @@ def test_tasha_origin_spell_cards_restore_exact_owner_spell_sources():
     from class_play_catalog import subclass_spell_cards
     names = [("Evoca Aberrazione", 4, 107, 108, "original_pdf_full_spell_visual_verified"),
              ("Evoca Costrutto", 4, 110, 110, "original_pdf_full_spell_visual_verified"),
+             ("Evoca Folletto", 3, 111, 111, "original_pdf_full_spell_visual_verified"),
              ("Scheggia della Mente", 0, 115, 115, "original_pdf_full_spell_checked")]
     rows = []
     for name, level, start, end, role in names:
@@ -492,13 +493,13 @@ def test_tasha_origin_spell_cards_restore_exact_owner_spell_sources():
                                       "logical_source_id": "tce_2020_it", "physical_page_start": start, "physical_page_end": end}]})
     access = [{"name": n, "spellLevel": l} for n, l, *_ in names]
     cards = subclass_spell_cards(rows, access, "2014")
-    assert len(cards) == 3
+    assert len(cards) == 4
     mind = next(r for r in cards if r["name"] == "Scheggia della Mente")
     assert mind["attributes"]["danno_dadi_verificati"]["sides"] == 6 and mind["attributes"]["casting_components_verified"]["verbal"] is True
     aberration = next(r for r in cards if r["name"] == "Evoca Aberrazione")
     assert aberration["attributes"]["casting_components_verified"]["materialConsumed"] is False
     rows[0]["source_refs"][0]["physical_sha256"] = "wrong"
-    assert len(subclass_spell_cards(rows, access, "2014")) == 2
+    assert len(subclass_spell_cards(rows, access, "2014")) == 3
     assert subclass_spell_cards(rows, access, "2024") == []
 
 
@@ -520,3 +521,24 @@ def test_tasha_druid_circle_table_exact_original_source():
     spore["source_refs"][0]["physical_page_end"] = 39
     assert len(class_play_catalog([spore, fire], "2014")["spellAccess"]) == 10
     assert class_play_catalog([spore, fire], "2024")["spellAccess"] == []
+
+def test_tasha_ranger_source_exact_spell_tables():
+    def row(name, sub, level, page):
+        return {"id": "test-" + name, "name": name, "reference_type": "class_feature", "review_status": "verified",
+                "parent_class": "Esploratore", "parent_subclass": sub, "level": level,
+                "attributes": {"classe": "Esploratore", "sottoclasse": sub, "livello": level},
+                "source_refs": [{"sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                                 "filename": "Calderone-Omnicomprensivo-di-TASHA.pdf",
+                                 "source_role": "original_owner_Italian_PDF_image_review",
+                                 "physical_page_start": page, "physical_page_end": page}]}
+    rows = [row("Magia del Custode degli Sciami", "Custode degli Sciami", 3, 67),
+            row("Magia del Viandante Fatato", "Viandante Fatato", 3, 68),
+            row("Rinforzi Fatati", "Viandante Fatato", 11, 69)]
+    access = class_play_catalog(rows, "2014")["spellAccess"]
+    assert len(access) == 12
+    assert any(r["name"] == "Mano Magica" and r["spellLevel"] == 0 and r["classLevel"] == 3 for r in access)
+    assert any(r["name"] == "Evoca Folletto" and r["spellLevel"] == 3 and r["classLevel"] == 11 for r in access)
+    assert any(r["name"] == "Fuorviare" and r["spellLevel"] == 5 and r["classLevel"] == 17 for r in access)
+    assert class_play_catalog(rows, "2024")["spellAccess"] == []
+    rows[0]["source_refs"][0]["physical_page_start"] = 68
+    assert len(class_play_catalog(rows, "2014")["spellAccess"]) == 6

@@ -197,3 +197,40 @@ it("records a Redemption capstone miss against the actual creature and not just 
   expect(onChange.mock.calls[0][0]).toMatchObject({redenzione_gioco:{excluded:["Orco"]},turno_gioco:{attacks:[{outcome:"miss"}]}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+it('records Gathered Swarm through the actual attack panel, once per own turn',async()=>{
+ const attrs={classe:"Ranger",sottoclasse:"Custode degli Sciami",livello:11,regolamento:"2014",for:13,des:16,cos:14,int:10,sag:16,car:10,punti_ferita:75,pf_attuali:50,classe_armatura:15,equipaggiamento:["Stocco"]},onChange=jest.fn();
+ const rangerCatalog={...catalog,classes:[{name:"Ranger",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,String(value));el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent===title);
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={rangerCatalog} onChange={onChange}/>));
+  await act(async()=>host.querySelector('[data-testid="play-attack"]').click());
+  await set(label("Arma","select"),"stocco");await set(label("Esito del tiro","select"),"hit");
+  await set(label("Creatura effettivamente colpita","input"),"Orco");
+  await set(label("Sciame","select"),"damage");
+  expect(button("REGISTRA ESITO").disabled).toBe(true);
+  await set(label("d8 effettivo","input"),7);
+  expect(button("REGISTRA ESITO").disabled).toBe(false);await act(async()=>button("REGISTRA ESITO").click());
+  expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{gatheredSwarm:{target:"Orco",total:7}}]},ranger_tasha_gioco:{swarmRound:1}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+it('opens detailed attack for a pure Druid with active Symbiotic Entity',async()=>{
+ const {activateSymbiotic}=require("@/lib/sporeDruid");
+ let attrs={classe:"Druido",sottoclasse:"Circolo delle Spore",livello:6,regolamento:"2014",for:13,des:16,cos:14,int:10,sag:16,car:10,punti_ferita:50,pf_attuali:50,classe_armatura:13,equipaggiamento:["Stocco"]};
+ const {nextRound}=require("@/lib/characterLivingCards");attrs={...attrs,...activateSymbiotic(attrs)};attrs={...attrs,...nextRound(attrs)};
+ const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host),change=jest.fn();
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,String(value));el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={{...catalog,classes:[{name:"Druido",source,progression:[]}]}} onChange={change}/>));
+  await act(async()=>host.querySelector('[data-testid="play-attack"]').click());
+  await set(label("Arma","select"),"stocco");await set(label("Esito del tiro","select"),"hit");
+  expect(host.textContent).toContain("Entità Simbiotica · 1d6 necrotico");await set(label("d6 effettivo 1","input"),4);
+  const b=[...host.querySelectorAll("button")].find(b=>b.textContent==="REGISTRA ESITO");expect(b.disabled).toBe(false);await act(async()=>b.click());
+  expect(change.mock.calls[0][0].turno_gioco.attacks[0].sporeDamage.total).toBe(4);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

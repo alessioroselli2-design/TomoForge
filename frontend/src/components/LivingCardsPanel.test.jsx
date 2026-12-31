@@ -667,3 +667,24 @@ test("Wildfire grimoire requires actual Enhanced Bond d8 and uses spirit origin 
   expect(updates.mock.calls[0][0].circolo_fiamma_gioco.last).toMatchObject({kind:"bond",bonus:6,origin:"spirit"});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Fey reinforcement from the visible grimoire summons level-three spirit without concentration or slot",async()=>{
+ const card={type:"spell",id:"fey",name:"Evoca Folletto",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 ora",concentrazione:"Sì"}};
+ const catalog={edition:"2014",subclassSpells:[card],spellAccess:[{name:card.name,parent:"Esploratore",subclass:"Viandante Fatato",classLevel:11,spellLevel:3,mode:"prepared",source:{edition:"2014"}}]};
+ const attrs={classe:"Ranger",sottoclasse:"Viandante Fatato",livello:15,regolamento:"2014",sag:16,punti_ferita:80,pf_attuali:50,slot_incantesimi:[{livello:3,totale:3,usati:0,recupero:"lungo"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,String(value));el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<LivingCardsPanel embedded attributes={attrs} catalog={catalog} demoCards={[card]} onChange={updates}/>));
+  await act(async()=>button(card.name).click());
+  expect(button("LANCIA SENZA SLOT ·").disabled).toBe(true);
+  await set(label("Umore","select"),"angry");await set(label("Posizione d’apparizione","input"),"Ponte");await set(label("Distanza (m)","input"),15);
+  await act(async()=>label("Spazio visibile","input").click());await act(async()=>label("Spazio libero","input").click());
+  await act(async()=>label("Rinforzi Fatati: senza concentrazione","input").click());
+  expect(button("LANCIA SENZA SLOT ·").disabled).toBe(false);await act(async()=>button("LANCIA SENZA SLOT ·").click());
+  expect(updates.mock.calls[0][0].effetti_attivi[0]).toMatchObject({remaining_rounds:10,concentration:false,fey_summon:{hp:30,mood:"angry"}});
+  expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

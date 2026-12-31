@@ -172,12 +172,13 @@ def _reviewed_sorcerer_table_source(record, edition):
             "edition": "2014", "verification": "owner_table_visual_20261231"}
 
 
-# Three spell cards linked by the origin tables lacked the newer active flag
+# Spell cards linked by reviewed subclass tables lacked the newer active flag
 # despite a full original review. Re-read the same owner scan on physical
-# pages 107, 110 and 115; accept only exact names, levels and source identity.
+# pages 107, 110, 111 and 115; accept only exact names, levels and source identity.
 _TASHA_ORIGIN_SPELLS = {
     "evoca aberrazione": (4, 107, 108, "original_pdf_full_spell_visual_verified"),
     "evoca costrutto": (4, 110, 110, "original_pdf_full_spell_visual_verified"),
+    "evoca folletto": (3, 111, 111, "original_pdf_full_spell_visual_verified"),
     "scheggia della mente": (0, 115, 115, "original_pdf_full_spell_checked"),
 }
 
@@ -248,6 +249,56 @@ def _reviewed_druid_circle_table_source(record, edition):
             "edition": "2014", "verification": "owner_table_visual_20261231"}
 
 
+
+# Original owner scan, physical pages 66–69, independently read. Scope is
+# this subclass identity and the three explicit spell-grant rows only.
+_TASHA_RANGER_TABLES = {
+    "magia del custode degli sciami": ("custode degli sciami", 3, 67, {3: ["Luminescenza", "Mano Magica"], 5: ["Ragnatela"], 9: ["Forma Gassosa"], 13: ["Occhio Arcano"], 17: ["Piaga degli Insetti"]}),
+    "magia del viandante fatato": ("viandante fatato", 3, 68, {3: ["Charme su Persone"], 5: ["Passo Velato"], 9: ["Dissolvi Magie"], 13: ["Porta Dimensionale"], 17: ["Fuorviare"]}),
+    "rinforzi fatati": ("viandante fatato", 11, 69, {11: ["Evoca Folletto"]}),
+}
+
+
+def _reviewed_ranger_source(record, edition):
+    if edition != "2014" or record.get("reference_type") not in ("subclass", "class_feature"):
+        return None
+    attrs = record.get("attributes") or {}
+    parent = normalize_reference_name(str(record.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe") or ""))
+    name = normalize_reference_name(str(record.get("name", "")))
+    sub = normalize_reference_name(str(record.get("parent_subclass") or attrs.get("sottoclasse") or attrs.get("sottoclasse_genitore") or ""))
+    if parent not in ("ranger", "esploratore"):
+        return None
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014") for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+    def exact(r, role, start, end):
+        return (r.get("sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+                and r.get("filename") == "Calderone-Omnicomprensivo-di-TASHA.pdf" and r.get("source_role") == role
+                and r.get("physical_page_start") == start and r.get("physical_page_end") == end)
+    if record.get("reference_type") == "subclass":
+        if name == "custode degli sciami" and any(exact(r, "owner_scan_original_visual_rules_audit", 66, 68) for r in refs):
+            return {"title": "Calderone Omnicomprensivo di Tasha", "page": 66, "printedPage": 65, "edition": "2014", "verification": "heading_only"}
+        return None
+    table = _TASHA_RANGER_TABLES.get(name)
+    mechanics = {
+        "colpi terribili": ("viandante fatato", 3, 68),
+        "fascino ultraterreno": ("viandante fatato", 3, 68),
+        "schiusa seducente": ("viandante fatato", 7, 68),  # imported typo; printed heading Scambio Seducente
+        "scambio seducente": ("viandante fatato", 7, 68),
+        "viandante velato": ("viandante fatato", 15, 69),
+        "sciame riunito": ("custode degli sciami", 3, 67),
+        "dispersione brulicante": ("custode degli sciami", 15, 67),
+    }
+    entry = table or mechanics.get(name)
+    if not entry or sub != entry[0] or str(record.get("level") or attrs.get("livello")) != str(entry[1]):
+        return None
+    if not any(exact(r, "original_owner_Italian_PDF_image_review", entry[2], entry[2]) for r in refs):
+        return None
+    return {"title": "Calderone Omnicomprensivo di Tasha", "page": entry[2], "printedPage": entry[2] - 1,
+            "edition": "2014", "verification": "owner_table_visual_20261231" if table else "owner_rule_visual_20261231"}
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -308,7 +359,7 @@ def _source(record, edition):
     for ref in record.get("source_refs") or []:
         if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
             return legacy
-    return (_reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
+    return (_reviewed_ranger_source(record, edition) or _reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
             or _patron_heading_identity_source(record, edition))
 
 
@@ -427,6 +478,14 @@ def _spell_access(row, source):
         if s == "circolo delle spore":
             grant("Tocco Gelido", 0, 2)
             tiers[-1]["source"] = druid_source
+    ranger_table = _TASHA_RANGER_TABLES.get(name_key)
+    ranger_source = _reviewed_ranger_source(row, "2014")
+    if ranger_table and ranger_source and p in ("ranger", "esploratore") and s == ranger_table[0]:
+        for class_level, names in ranger_table[3].items():
+            for name in names:
+                level = 0 if name == "Mano Magica" else 3 if name == "Evoca Folletto" else (class_level + 3) // 4
+                grant(name, level, class_level)
+                tiers[-1]["source"] = ranger_source
     if p == "druido" and s == "circolo delle stelle" and row.get("reference_type") == "subclass":
         grant("Guida", 0, 2, requires="star-map")
         grant("Dardo Tracciante", 1, 2, requires="star-map", freeFeature="star-bolt")

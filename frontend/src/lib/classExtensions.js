@@ -47,6 +47,8 @@ export function extendedClassFeatures(a,c){
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
  if(c.id==="ranger"&&named(c,"Uccisore di Mostri","Monster Slayer"))out.push(row("hunter-sense","Percezione del Cacciatore",3,wi,"lungo","Azione: scopri le difese ai danni della creatura visibile entro 18 m.",{mode:"attack-event",aliases:["Hunter’s Sense"]}),row("magic-nemesis","Nemesi degli Incantatori",11,1,"breve","Reazione: TS Saggezza contro lancio o teletrasporto effettivo entro 18 m.",{mode:"attack-event",aliases:["Magic-User’s Nemesis"]}));
  if(c.id==="ranger"&&named(c,"Viandante dell'Orizzonte","Viandante dell’Orizzonte","Horizon Walker"))out.push(row("detect-portal","Individuazione dei Portali",3,1,"breve","Azione: direzione e distanza del portale più vicino entro 1,5 km.",{mode:"attack-event",aliases:["Detect Portal"]}),row("ethereal-step","Passo Etereo",7,1,"breve","Azione bonus: Forma Eterea senza slot fino alla fine del turno.",{mode:"spell-event",aliases:["Ethereal Step"]}));
+ if(c.id==="ranger"&&named(c,"Custode degli Sciami","Swarmkeeper"))out.push(row("swarm-flight","Marea Avvolgente",7,2+Math.floor((Number(a.livello)-1)/4),"lungo","Azione bonus: volo 3 m e fluttuare per un minuto.",{mode:"attack-event"}),row("swarm-disperse","Dispersione Brulicante",15,2+Math.floor((Number(a.livello)-1)/4),"lungo","Reazione al danno: resistenza e teletrasporto entro 9 m.",{mode:"damage-event"}));
+ if(c.id==="ranger"&&named(c,"Viandante Fatato","Fey Wanderer"))out.push(row("fey-reinforcements","Rinforzi Fatati",11,1,"lungo","Evoca Folletto senza slot una volta, senza componenti materiali.",{mode:"spell-event"}),row("misty-wanderer","Viandante Velato",15,wi,"lungo","Passo Velato senza slot.",{mode:"spell-event"}));
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("faithful-summons","Evocazioni Fedeli",14,1,"lungo","Se scendi a 0 PF o diventi incapacitato contro la tua volontà, quattro bestie GS ≤2 protettrici per un’ora senza concentrazione.",{mode:"damage-event",aliases:["Faithful Summons"]}));
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("spirit-totem","Totem Spirituale",2,1,"breve","Spirito Orso, Falco o Unicorno; aura 9 m, un minuto, azione bonus.",{mode:"attack-event",action:"bonus",aliases:["Spirit Totem"]}));
@@ -87,6 +89,7 @@ export function extensionBlock(a,c,f,t,s){
  if(["words-terror","mantle-whispers","shadow-lore"].includes(f.id))return "Disponibile nel pannello Collegio dei Sussurri.";
  if(f.id==="inspiration"&&c.edition==="2014")return "Disponibile nel pannello Ispirazione Bardica.";
  if(["hunter-sense","magic-nemesis"].includes(f.id))return "Disponibile nel pannello Uccisore di Mostri.";
+ if(f.id==="swarm-flight")return "Disponibile nel pannello Custode degli Sciami.";
  if(f.id==="detect-portal")return "Disponibile nel pannello Viandante dell’Orizzonte.";
  if(f.id==="hidden-paths")return "Disponibile nel pannello Circolo dei Sogni.";
  if(f.id==="spirit-totem")return "Disponibile nel pannello Circolo del Pastore.";

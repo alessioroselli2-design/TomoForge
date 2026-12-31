@@ -1,3 +1,4 @@
+import {otherworldlyBonus,feySkill,beguilingAdvantage,swarmCover} from "./tashaRanger";
 import {tidesAvailable,spendTides,wildSurgeActive,wildPoisoned} from "./wildSorcery";
 import {psychicDefense,tranceDie,restoreBalance} from "./tashaSorcery";
 import {sorcererOrigin} from "./sorcererOrigins";
@@ -79,7 +80,7 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=(a,refs=[])=>[...(samuraiTraining(a,refs)?.kind==="skill"?[norm(samuraiTraining(a,refs).name)]:[]),...(cavalierSkill(a,refs)?[norm(cavalierSkill(a,refs))]:[]),...(archerSkill(a,refs)?[norm(archerSkill(a,refs))]:[]),...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=(a,refs=[])=>[...(feySkill(a,refs)?[feySkill(a,refs)]:[]),...(samuraiTraining(a,refs)?.kind==="skill"?[norm(samuraiTraining(a,refs).name)]:[]),...(cavalierSkill(a,refs)?[norm(cavalierSkill(a,refs))]:[]),...(archerSkill(a,refs)?[norm(archerSkill(a,refs))]:[]),...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
@@ -124,6 +125,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  const spiritAdvantage=spiritCheckAdvantage(a,{kind,ability:key,skill,detectCreature},refs);if(spiritAdvantage)advantage.push(spiritAdvantage);
  if(wildSight===true&&kind==="skill"&&norm(skill)==="percezione"&&wildSurgeActive(a,"thirdEye",refs))advantage.push("Terzo occhio dell’impulso");
  if(!passive&&tides===true){if(!tidesAvailable(a,refs))throw Error("Onde di Caos non disponibile.");advantage.push("Onde di Caos");}
+ if(kind==="save"&&["charm","fear"].includes(against)&&beguilingAdvantage(a,refs))advantage.push("Scambio Seducente");
  if(kind==="save"&&["charm","fear"].includes(against)&&psychicDefense(a,refs))advantage.push("Difese Psichiche");
  if(externalMode==="advantage")advantage.push("Circostanze al tavolo");
  if(externalMode==="disadvantage")disadvantage.push("Circostanze al tavolo");
@@ -184,6 +186,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a,refs),skill),expert=own&&(scoutExpertise(a,skill,refs)||clericSkillTraining(a,refs).expertise.some(s=>norm(s)===norm(skill))||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
  const terrain=own&&rangerTerrainExpertise(a,{kind:"skill",key,rangerTerrain:options.rangerTerrain},refs);
  const parts=[{label:aliases[key],value:mod(score)}];
+ if(key==="car"&&otherworldlyBonus(a,refs))parts.push({label:"Fascino Ultraterreno",value:otherworldlyBonus(a,refs)});
  const merged=mergedWildCheckBonus(a,"skill",key,skill,{own,ownBonus:own?prof*(expert||terrain?2:1):0,abilityModifier:mod(score)});
  if(merged.proficient)parts.push({label:merged.form?"Competenza della forma":expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:merged.bonus});
  else {
@@ -250,7 +253,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  }
  if(kind==="save"&&key==="cos"&&concentration&&bladesongBonus(a,refs,dynamic))parts.push({label:"Melodia della Lama",value:bladesongBonus(a,refs,dynamic)});
  if(kind!=="initiative"&&["for","cos"].includes(key)&&runeFrostBonus(a,refs))parts.push({label:"Runa del Gelo",value:2});
- if(kind==="save"&&key==="des"&&Math.max(twilightCover(a,refs),psiWarriorCover(a,refs)))parts.push({label:twilightCover(a,refs)?"Sudario Crepuscolare":"Baluardo della Forza",value:2});
+ if(kind==="save"&&key==="des"&&Math.max(twilightCover(a,refs),psiWarriorCover(a,refs),swarmCover(a,refs)))parts.push({label:twilightCover(a,refs)?"Sudario Crepuscolare":psiWarriorCover(a,refs)?"Baluardo della Forza":"Sciame Possente",value:2});
+ if(kind!=="save"&&key==="car"&&otherworldlyBonus(a,refs))parts.push({label:"Fascino Ultraterreno",value:otherworldlyBonus(a,refs)});
  if(kind==="save"&&durableMagicBonus(a,refs))parts.push({label:"Magia Durevole",value:2});
  const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});

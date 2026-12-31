@@ -1,3 +1,4 @@
+import {endSwarmFlight} from "./tashaRanger";
 import {endSymbiotic} from "./sporeDruid";
 import {wildPlant} from "./wildSorcery";
 import {tashaDefaultActive,tashaOriginKnown,endTelepathyOnIncapacity,psionicGrant} from "./tashaSorcery";
@@ -143,12 +144,13 @@ export function mixedCasterValues(a,refs=[]){
 // Match only the verified access for this exact subclass and class level.
 // A patron's expanded list is a choice, not a prepared spell.
 const accessNorm=v=>norm(v).replace(/[’']/g," ").replace(/\s+/g," ").trim();
+const accessClass=(parent,c)=>names[c.id]?.some(n=>accessNorm(n)===accessNorm(parent));
 export function subclassSpellAccess(a,card,level,options={}){
  const catalog=options.catalog;
  if(catalog?.edition!=="2014"||!Number.isInteger(level)||!card?.name)return [];
  const casters=classSpellcasting(a,options.sourceRefs);
  return (catalog.spellAccess||[]).filter(r=>r.source?.edition==="2014"&&r.spellLevel===level&&accessNorm(r.name)===accessNorm(card.name)&&tashaDefaultActive(a,r,{...options,originCard:card})&&
-  (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&(!r.requires||r.requires==="star-map"&&a.carta_celeste_smarrita!==true)&&casters.some(c=>accessNorm(c.name)===accessNorm(r.parent)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
+  (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&(!r.requires||r.requires==="star-map"&&a.carta_celeste_smarrita!==true)&&casters.some(c=>accessClass(r.parent,c)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
 }
 // The optional expansion is a campaign choice, not a per-cast rule check.
 export function optionalSpellListsEnabled(a){
@@ -174,7 +176,7 @@ export function spellClassCandidates(a,card,level,options={}){
   if(c.id==="sorcerer"&&(divineAffinityKnown(a,card,options)||shadowDarknessKnown(a,card,options)||tashaOriginKnown(a,card,options)))return true;
   if(c.id==="warlock"&&(fathomlessEvard(a,card,options)||undyingSpareKnown(a,card,options)))return true;
   if(c.id==="rogue"&&!options.learning&&(stolenSpell(a,card,level,options)||arcaneMageHand(a,card,options)))return true;
-  const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
+  const granted=access.filter(r=>accessClass(r.parent,c)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(c.id==="warlock"&&isTomeCantrip(a,card,options))return true;
   if(level===0&&clericGrantedCantrip(a,card,options)){if(c.id==="cleric")return true;if(!options.learning&&!assigned.includes(c.id)&&!granted.length)return false;}
   if(!options.learning&&level===0&&illusionBonusCantrip(a,card,options)){if(c.id==="wizard")return true;if(!assigned.includes(c.id)&&!granted.length)return false;}
@@ -203,7 +205,7 @@ export function spellClassCandidates(a,card,level,options={}){
  const named=v=>key(typeof v==="string"?v:v?.nome??v?.name)===key(card?.name);
  const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/).filter(Boolean):[];
  const explicit=[...list(a.incantesimi),...list(a.incantesimi_preparati),...list(a.trucchetti)].filter(v=>named(v)&&(!v||typeof v!=="object"||v.preparato!==false&&v.prepared!==false));
- const classKnown=ordinary.filter(c=>c.maxKnownLevel>=level&&(explicit.some(v=>typeof v!=="object"||!v.classe_incantatrice||v.classe_incantatrice===c.id)||access.some(r=>r.mode==="prepared"&&accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub))||c.id==="bard"&&isMagicalSecret(a,card,level,options)||c.id==="warlock"&&isTomeCantrip(a,card,options)||c.id==="cleric"&&level===0&&clericGrantedCantrip(a,card,options)));
+ const classKnown=ordinary.filter(c=>c.maxKnownLevel>=level&&(explicit.some(v=>typeof v!=="object"||!v.classe_incantatrice||v.classe_incantatrice===c.id)||access.some(r=>r.mode==="prepared"&&accessClass(r.parent,c)&&accessNorm(r.subclass)===accessNorm(c.sub))||c.id==="bard"&&isMagicalSecret(a,card,level,options)||c.id==="warlock"&&isTomeCantrip(a,card,options)||c.id==="cleric"&&level===0&&clericGrantedCantrip(a,card,options)));
  if(options.specialCast&&options.freeFeature===mental.feature?.id)return [featCaster];
  if(options.specialCast)return ordinary;
  const initiate=mental.row.key==="magic-initiate";
@@ -348,7 +350,7 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- const eye={...endTelepathyOnIncapacity(a),...endUmbralOnIncapacity(a),...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
+ const eye={...endSwarmFlight(a),...endTelepathyOnIncapacity(a),...endUmbralOnIncapacity(a),...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
  if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));

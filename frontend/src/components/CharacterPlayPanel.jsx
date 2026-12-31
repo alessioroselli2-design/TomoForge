@@ -1,3 +1,5 @@
+import FeySpiritPanel from "./FeySpiritPanel";
+import TashaRangerPanel from "./TashaRangerPanel";
 import WildfireDruidPanel from "@/components/WildfireDruidPanel";
 import {reconcileWildfirePatch} from "@/lib/wildfireDruid";
 import SporeDruidPanel from "@/components/SporeDruidPanel";
@@ -234,6 +236,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <ShadowSorceryPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TashaSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <FeySpiritPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <TashaRangerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <SporeDruidPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildfireDruidPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadPatronsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
