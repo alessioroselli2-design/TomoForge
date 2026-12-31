@@ -299,6 +299,44 @@ def _reviewed_ranger_source(record, edition):
     return {"title": "Calderone Omnicomprensivo di Tasha", "page": entry[2], "printedPage": entry[2] - 1,
             "edition": "2014", "verification": "owner_table_visual_20261231" if table else "owner_rule_visual_20261231"}
 
+
+# Independent review of the owner's Fizban scan, physical pages 16–17.
+# Restrict projection to the exact source identity and named rule rows.
+def _reviewed_drake_source(record, edition):
+    if edition != "2014" or record.get("reference_type") not in ("subclass", "class_feature"):
+        return None
+    attrs = record.get("attributes") or {}
+    parent = normalize_reference_name(str(record.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe") or ""))
+    name = normalize_reference_name(str(record.get("name", "")))
+    sub = normalize_reference_name(str(record.get("parent_subclass") or attrs.get("sottoclasse") or attrs.get("sottoclasse_genitore") or ""))
+    if parent not in ("ranger", "esploratore"):
+        return None
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014") for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+
+    def exact(r, role, start, end):
+        return (r.get("sha256") == "f844e50d4c69ba2989bd7e221bbe70038e0a56f25cc3eada1825933ce0d4547a"
+                and r.get("filename") == "950799222-D-D-5e-Il-Tesoro-dei-Draghi-di-Fizban.pdf"
+                and r.get("source_role") == role
+                and r.get("physical_page_start") == start and r.get("physical_page_end") == end)
+    if record.get("reference_type") == "subclass":
+        if name == "guardiano dei draghi" and any(exact(r, "owner_original_italian_scanned_manual", 16, 17) for r in refs):
+            return {"title": "Il Tesoro dei Draghi di Fizban", "page": 16, "edition": "2014", "verification": "heading_only"}
+        return None
+    features = {"dono draconico": (3, 16), "compagno drago": (3, 16),
+                "legame di zanna e scaglia": (7, 17), "soffio del drago (guardiano)": (11, 17),
+                "soffio del drago guardiano": (11, 17), "legame perfezionato": (15, 17)}
+    entry = features.get(name)
+    if sub != "guardiano dei draghi" or not entry or str(record.get("level") or attrs.get("livello")) != str(entry[0]):
+        return None
+    if not any(exact(r, "Italian_owner_original_manual_visual_check", entry[1], entry[1]) for r in refs):
+        return None
+    return {"title": "Il Tesoro dei Draghi di Fizban", "page": entry[1],
+            "edition": "2014", "verification": "owner_rule_visual_20261231"}
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -359,7 +397,7 @@ def _source(record, edition):
     for ref in record.get("source_refs") or []:
         if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
             return legacy
-    return (_reviewed_ranger_source(record, edition) or _reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
+    return (_reviewed_drake_source(record, edition) or _reviewed_ranger_source(record, edition) or _reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
             or _patron_heading_identity_source(record, edition))
 
 
@@ -478,6 +516,10 @@ def _spell_access(row, source):
         if s == "circolo delle spore":
             grant("Tocco Gelido", 0, 2)
             tiers[-1]["source"] = druid_source
+    drake_source = _reviewed_drake_source(row, "2014")
+    if drake_source and p in ("esploratore", "ranger") and s == "guardiano dei draghi" and name_key == "dono draconico":
+        grant("Taumaturgia", 0, 3)
+        tiers[-1]["source"] = drake_source
     ranger_table = _TASHA_RANGER_TABLES.get(name_key)
     ranger_source = _reviewed_ranger_source(row, "2014")
     if ranger_table and ranger_source and p in ("ranger", "esploratore") and s == ranger_table[0]:

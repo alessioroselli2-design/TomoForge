@@ -19,6 +19,7 @@ from reference_library import (
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES, FEATURE_NAMES, ELEMENTAL_NAMES
 from summon_catalog import summon_catalog, SUMMON_TYPES
+from ranger_companion_catalog import ranger_companion_catalog
 from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, ARTIFICER_TIER_NAMES
 from srd_2014_spell_classes import SRD_ATTRIBUTION
 from core.auth import get_current_user, require_premium
@@ -304,6 +305,7 @@ async def read_only_class_play_catalog(
     demo: bool = False,
     artificer: bool = False,
     summons: bool = False,
+    companions: bool = False,
     user: User = Depends(get_current_user),
     db: SupabaseDatabase = Depends(get_db),
 ):
@@ -333,11 +335,15 @@ async def read_only_class_play_catalog(
     catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables, [*mechanics, *optional_tables])
     catalog["baseSpells"] = subclass_spell_cards(spell_rows, catalog["baseSpellAccess"], edition)
     catalog["subclassSpells"] = subclass_spell_cards(spell_rows, catalog["spellAccess"], edition)
-    if edition == "2014" and summons:
+    if edition == "2014" and (summons or companions):
         groups = await asyncio.gather(*(private_reference_records(
             user.user_id, db=db, reference_types={"monster"}, attribute_equals=("tipo_creatura", typ), play_metadata_only=True,
-        ) for typ in SUMMON_TYPES))
-        catalog["summonCreatures"] = summon_catalog((row for group in groups for row in group), edition)
+        ) for typ in (SUMMON_TYPES if summons else BEAST_TYPES)))
+        creatures = [row for group in groups for row in group]
+        if summons:
+            catalog["summonCreatures"] = summon_catalog(creatures, edition)
+        if companions:
+            catalog["beastCompanions"] = ranger_companion_catalog(creatures, edition)
     if edition == "2014":
         catalog["spellRulesSource"] = {"title": "SRD 5.1", "url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1_IT.pdf", "attribution": SRD_ATTRIBUTION}
     return catalog

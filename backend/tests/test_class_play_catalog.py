@@ -542,3 +542,26 @@ def test_tasha_ranger_source_exact_spell_tables():
     assert class_play_catalog(rows, "2024")["spellAccess"] == []
     rows[0]["source_refs"][0]["physical_page_start"] = 68
     assert len(class_play_catalog(rows, "2014")["spellAccess"]) == 6
+
+
+def test_exact_owner_drakewarden_identity_and_draconic_gift():
+    sha = "f844e50d4c69ba2989bd7e221bbe70038e0a56f25cc3eada1825933ce0d4547a"
+    filename = "950799222-D-D-5e-Il-Tesoro-dei-Draghi-di-Fizban.pdf"
+    sub = {"id": "drake", "name": "Guardiano dei Draghi", "reference_type": "subclass",
+           "review_status": "verified", "parent_class": "Esploratore",
+           "attributes": {"classe_genitore": "Esploratore", "privilegi_per_livello": {"3": ["Compagno Drago", "Dono Draconico"]}},
+           "source_refs": [{"sha256": sha, "filename": filename, "source_role": "owner_original_italian_scanned_manual",
+                            "physical_page_start": 16, "physical_page_end": 17}]}
+    gift = {"id": "gift", "name": "Dono Draconico", "reference_type": "class_feature",
+            "review_status": "verified", "parent_class": "Esploratore", "parent_subclass": "Guardiano dei Draghi",
+            "level": "3", "attributes": {"classe": "Esploratore", "sottoclasse": "Guardiano dei Draghi", "livello": 3},
+            "source_refs": [{"sha256": sha, "filename": filename, "source_role": "Italian_owner_original_manual_visual_check",
+                             "physical_page_start": 16, "physical_page_end": 16}]}
+    catalog = class_play_catalog([sub, gift], "2014")
+    assert len(catalog["subclasses"]) == 1
+    assert catalog["subclasses"][0]["source"]["verification"] == "heading_only"
+    access = catalog["spellAccess"]
+    assert len(access) == 1 and access[0]["name"] == "Taumaturgia" and access[0]["classLevel"] == 3 and access[0]["spellLevel"] == 0
+    assert class_play_catalog([sub, gift], "2024")["spellAccess"] == []
+    gift["source_refs"][0]["sha256"] = "wrong"
+    assert class_play_catalog([sub, gift], "2014")["spellAccess"] == []

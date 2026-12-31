@@ -1,3 +1,4 @@
+import {activeDrakeMount} from "./rangerCompanions";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {classIncapacitated} from "./classFeatures";
@@ -61,11 +62,12 @@ export function releaseGrapple(a,target){
  return {prese_gioco:{...s,targets:s.targets.filter(r=>r!==row)},...(row.pinned?{effetti_attivi:activeEffects(a).filter(r=>r.id!==PIN_ID)}:{})};
 }
 export function mountState(a){
- const s=a.cavalcatura_talento_gioco;if(s==null)return {version:1,mount:null,last:null};
+ const s=a.cavalcatura_talento_gioco;if(s==null)return {version:1,mount:activeDrakeMount(a),last:null};
  if(s.version!==1||s.mount!==null&&(!text(s.mount.name)||!sizes.includes(s.mount.size)))throw Error("Registro Combattente in Sella non riconosciuto.");
- return s;
+ const drake=activeDrakeMount(a);return drake?{...s,mount:drake}:s;
 }
 export function mountedChoice(a,{name,size,mounted}={},refs=[]){
+ if(activeDrakeMount(a,refs))throw Error("Gestisci la cavalcatura effettiva nel pannello Guardiano dei Draghi.");
  if(!grappleTalent(a,"mounted-combatant",refs)||typeof mounted!=="boolean"||mounted&&(!text(name)||!sizes.includes(size)))throw Error("Registra la cavalcatura effettiva e la taglia quando sei in sella.");
  return {cavalcatura_talento_gioco:{...mountState(a),mount:mounted?{name:name.trim(),size}:null}};
 }

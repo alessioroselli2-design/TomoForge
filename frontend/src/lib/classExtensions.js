@@ -1,3 +1,4 @@
+import {drakeResistance} from "./rangerCompanions";
 import {fungalBody} from "./sporeDruid";
 import {wildSurgeActive} from "./wildSorcery";
 import {psychicDefense} from "./tashaSorcery";
@@ -47,6 +48,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
  if(c.id==="ranger"&&named(c,"Uccisore di Mostri","Monster Slayer"))out.push(row("hunter-sense","Percezione del Cacciatore",3,wi,"lungo","Azione: scopri le difese ai danni della creatura visibile entro 18 m.",{mode:"attack-event",aliases:["Hunter’s Sense"]}),row("magic-nemesis","Nemesi degli Incantatori",11,1,"breve","Reazione: TS Saggezza contro lancio o teletrasporto effettivo entro 18 m.",{mode:"attack-event",aliases:["Magic-User’s Nemesis"]}));
  if(c.id==="ranger"&&named(c,"Viandante dell'Orizzonte","Viandante dell’Orizzonte","Horizon Walker"))out.push(row("detect-portal","Individuazione dei Portali",3,1,"breve","Azione: direzione e distanza del portale più vicino entro 1,5 km.",{mode:"attack-event",aliases:["Detect Portal"]}),row("ethereal-step","Passo Etereo",7,1,"breve","Azione bonus: Forma Eterea senza slot fino alla fine del turno.",{mode:"spell-event",aliases:["Ethereal Step"]}));
+ if(c.id==="ranger"&&named(c,"Guardiano dei Draghi","Drakewarden"))out.push(row("drake-summon","Compagno Drago",3,1,"lungo","Azione: evoca il drago entro 9 m; dopo l’uso gratuito, slot di 1° o superiore.",{mode:"attack-event"}),row("drake-breath","Soffio del Drago",11,1,"lungo","Azione: cono di 9 m, TS Destrezza, "+(l>=15?10:8)+"d6; ulteriori utilizzi con slot almeno di 3°.",{mode:"attack-event"}),row("drake-reflex","Resistenza Riflessiva",15,2+Math.floor((Number(a.livello)-1)/4),"lungo","Reazione: drago entro 9 m, resistenza per un singolo danno subito.",{mode:"damage-event"}));
  if(c.id==="ranger"&&named(c,"Custode degli Sciami","Swarmkeeper"))out.push(row("swarm-flight","Marea Avvolgente",7,2+Math.floor((Number(a.livello)-1)/4),"lungo","Azione bonus: volo 3 m e fluttuare per un minuto.",{mode:"attack-event"}),row("swarm-disperse","Dispersione Brulicante",15,2+Math.floor((Number(a.livello)-1)/4),"lungo","Reazione al danno: resistenza e teletrasporto entro 9 m.",{mode:"damage-event"}));
  if(c.id==="ranger"&&named(c,"Viandante Fatato","Fey Wanderer"))out.push(row("fey-reinforcements","Rinforzi Fatati",11,1,"lungo","Evoca Folletto senza slot una volta, senza componenti materiali.",{mode:"spell-event"}),row("misty-wanderer","Viandante Velato",15,wi,"lungo","Passo Velato senza slot.",{mode:"spell-event"}));
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
@@ -89,6 +91,7 @@ export function extensionBlock(a,c,f,t,s){
  if(["words-terror","mantle-whispers","shadow-lore"].includes(f.id))return "Disponibile nel pannello Collegio dei Sussurri.";
  if(f.id==="inspiration"&&c.edition==="2014")return "Disponibile nel pannello Ispirazione Bardica.";
  if(["hunter-sense","magic-nemesis"].includes(f.id))return "Disponibile nel pannello Uccisore di Mostri.";
+ if(["drake-summon","drake-breath"].includes(f.id))return "Disponibile nel pannello Guardiano dei Draghi.";
  if(f.id==="swarm-flight")return "Disponibile nel pannello Custode degli Sciami.";
  if(f.id==="detect-portal")return "Disponibile nel pannello Viandante dell’Orizzonte.";
  if(f.id==="hidden-paths")return "Disponibile nel pannello Circolo dei Sogni.";
@@ -142,7 +145,7 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  if(fungalBody(attrs))["accecato","accecata","blinded","assordato","assordata","deafened","spaventato","spaventata","frightened","avvelenato","avvelenata","poisoned"].forEach(x=>conditions.add(x));
  if(wildSurgeActive(attrs,"resist"))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","forza","necrotico","veleno","psichico","radioso","tuono"].forEach(x=>resistance.add(x));
  if(umbralActive(attrs))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","necrotico","veleno","psichico","tuono"].forEach(x=>resistance.add(x));
- const genie=genieResistance(attrs);if(genie)resistance.add(genie);const dragon=draconicResistance(attrs);if(dragon)resistance.add(dragon);
+ const genie=genieResistance(attrs);if(genie)resistance.add(genie);const dragon=draconicResistance(attrs);if(dragon)resistance.add(dragon);const drake=drakeResistance(attrs);if(drake)resistance.add(drake);
  const undead=undeadPatron(attrs);if(undead){if(dreadActive(attrs))["spaventato","spaventata","frightened"].forEach(x=>conditions.add(x));if(undead.level>=10)(dreadActive(attrs)?immunity:resistance).add("necrotico");if(projectionActive(attrs))physical.forEach(x=>resistance.add(x));}
  if(psiWarrior(attrs)?.level>=10||psychicDefense(attrs))resistance.add("psichico");
  if(runeCarried(attrs,"hill"))resistance.add("veleno");if(runeHillResistance(attrs))physical.forEach(x=>resistance.add(x));

@@ -77,6 +77,7 @@ const targetKinds=["other","fiend","undead"];
 export function attackLedger(a){
  const entries=turnState(a).attacks??[];
  if(!Array.isArray(entries)||entries.length>100||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.pactWeapon!==undefined&&typeof r.pactWeapon!=="boolean")||(r.magicalAttack!==undefined&&typeof r.magicalAttack!=="boolean")||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetCreature!==undefined&&typeof r.targetCreature!=="boolean")||(r.hostileTarget!==undefined&&typeof r.hostileTarget!=="boolean")||(r.targetCreature===false&&r.hostileTarget===true)||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.formAttack!==undefined&&(r.formAttack!==true||typeof r.formName!=="string"||!r.formName||r.formName.length>100||typeof r.formTarget!=="string"||!r.formTarget||r.formTarget.length>100||typeof r.formManualRider!=="boolean"))||(r.formDistance!==undefined&&(!Number.isFinite(r.formDistance)||r.formDistance<0||r.formDistance>600))||(r.formRider!==undefined&&(!["prone","poison"].includes(r.formRider?.kind)||!["for","des","cos"].includes(r.formRider.ability)||!Number.isInteger(r.formRider.dc)||r.formRider.dc<1||r.formRider.dc>30||!["success","failure","immune"].includes(r.formRider.save)||r.formRider.kind==="prone"&&typeof r.formRider.prone!=="boolean"||r.formRider.kind==="poison"&&(!Number.isInteger(r.formRider.total)||r.formRider.total<0||r.formRider.total>420)))||(r.formImprovedSmite!==undefined&&(![1,2].includes(r.formImprovedSmite?.dice)||r.formImprovedSmite.total!==undefined&&(!Number.isInteger(r.formImprovedSmite.total)||r.formImprovedSmite.total<r.formImprovedSmite.dice||r.formImprovedSmite.total>r.formImprovedSmite.dice*8)))||(r.masterDuelist!==undefined&&r.masterDuelist!==true)||(r.luckyUsed!==undefined&&typeof r.luckyUsed!=="boolean")||(r.favoredBonus!==undefined&&(!Number.isInteger(r.favoredBonus)||r.favoredBonus<2||r.favoredBonus>8))||(r.rakishDuel!==undefined&&typeof r.rakishDuel!=="boolean")||(r.mobileTarget!==undefined&&(typeof r.mobileTarget!=="string"||!r.mobileTarget.trim()||r.mobileTarget.length>100||r.mode!=="melee"||r.channel==="reaction"&&r.reactionOutside===true))||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||((r.rapidStrike===true||r.rapidExtra===true)&&(r.channel!=="action"||typeof r.rapidTarget!=="string"||!r.rapidTarget||r.rapidTarget.length>100||r.rapidStrike&&r.rapidExtra))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked","riposte","mage-slayer","brace","slayer-counter","giant-slayer","shadow-opportunist","retaliation","soul-vengeance","cavalier-move"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.mageSlayerConcentration!==undefined&&(!Number.isInteger(r.mageSlayerConcentration?.dc)||r.mageSlayerConcentration.dc<10||r.mageSlayerConcentration.dc>4999||r.mageSlayerConcentration.mode!=="disadvantage"||r.outcome==="miss"))||(r.divineFury!==undefined&&!validDivineFuryEvent(r))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
+ if(entries.some(r=>r.companionAttack!==undefined&&(!["classic","primal"].includes(r.companionAttack)||r.channel!=="action"||r.foregone!==true||r.outcome!=="miss"||r.targetCreature!==false)))throw Error("Registro attacco ceduto al compagno non riconosciuto.");
  if(entries.some(r=>r.feyStrike!==undefined&&(!r.feyStrike.target||!r.feyStrike.owner||![4,6].includes(r.feyStrike.size)||r.feyStrike.dice!==(r.outcome==="critical"?2:1)||!Number.isInteger(r.feyStrike.total)||r.feyStrike.total<r.feyStrike.dice||r.feyStrike.total>r.feyStrike.size*r.feyStrike.dice||r.feyStrike.type!=="psichico"||r.outcome==="miss")||r.gatheredSwarm!==undefined&&(!r.gatheredSwarm.target||!["damage","push","self"].includes(r.gatheredSwarm.kind)||r.outcome==="miss"||r.reactionOutside===true)))throw Error("Registro Ranger di Tasha non riconosciuto.");
  if(entries.some(r=>r.sporeDamage!==undefined&&(![1,2].includes(r.sporeDamage?.dice)||!Number.isInteger(r.sporeDamage.total)||r.sporeDamage.total<r.sporeDamage.dice||r.sporeDamage.total>6*r.sporeDamage.dice||r.sporeDamage.type!=="necrotico"||r.mode!=="melee"||r.outcome==="miss")))throw Error("Registro Entità Simbiotica non riconosciuto.");
  if(entries.some(r=>r.clericDivineStrike!==undefined&&(!Number.isInteger(r.clericDivineStrike.damage)||!Number.isInteger(r.clericDivineStrike.dice)||![1,2,4].includes(r.clericDivineStrike.dice)||r.clericDivineStrike.damage<r.clericDivineStrike.dice||r.clericDivineStrike.damage>8*r.clericDivineStrike.dice||typeof r.clericDivineStrike.type!=="string")))throw Error("Registro Colpo Divino non riconosciuto.");
@@ -146,7 +147,7 @@ export function bladesingerCantripAttack(a,card,options={}){
  if(!verified)throw Error("Serve un trucchetto verificato del grimorio.");
  if(ordinaryAttackCapacity(a,context,catalog)<2)throw Error("Progressione Attacco Extra del Canto della Lama non disponibile.");
  const group=currentAttackGroup(a,context,catalog),turn=turnState(a),continuing=group.left>0;
- if(continuing&&(group.entries.length>=2||group.entries.some(r=>r.bladesongCantrip)))throw Error("Puoi sostituire un solo attacco su due con un trucchetto per azione Attacco.");
+ if(continuing&&(group.entries.length>=2||group.entries.some(r=>r.bladesongCantrip||r.companionAttack==="classic")))throw Error("Puoi sostituire un solo attacco su due con un trucchetto per azione Attacco.");
  const action=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,"action",{spell:true,cantrip:true,ruleset:"2014"});
  const taken=continuing?group.taken:group.taken+1;
  const row={weapon:String(card.name).slice(0,200),mode:"ranged",roll:"normal",outcome:"miss",target:"other",targetCreature:false,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,channel:"action",attackActionIndex:taken,foregone:true,bladesongCantrip:true};
@@ -225,6 +226,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(catalog?.edition!==context.edition)throw Error("Biblioteca delle armi non disponibile.");
  const weapon=input.weaponId==="unarmed"?null:ownedWeapons(a,catalog,context).find(w=>w.id===input.weaponId);
  if(input.weaponId!=="unarmed"&&!weapon)throw Error("Arma non presente nell’equipaggiamento e nel manuale.");
+ if(channel==="action"&&!weapon&&currentAttackGroup(a,context,catalog).left>0&&currentAttackGroup(a,context,catalog).entries.some(r=>r.companionAttack==="classic"))throw Error("Compagno del Ranger: l’attacco rimanente deve essere con arma.");
  const archerTarget=String(input.archerTarget??"").trim();if(arcaneArcher(a)&&archerBow(weapon)&&input.targetCreature!==false&&(!archerTarget||archerTarget.length>100))throw Error("Arciere Arcano: identifica il bersaglio effettivo della freccia.");
  const hunter=hunterContext(a),hunterTarget=String(input.hunterTarget??"").trim();
  if(hunterTarget&&(!hunter||hunterTarget.length>100||input.targetCreature===false)||hunter&&hunterChoice(a,"horde")&&weapon&&input.targetCreature!==false&&!hunterTarget)throw Error("Indica la creatura effettivamente attaccata per il privilegio Cacciatore.");
@@ -518,10 +520,26 @@ export function reserveArcaneArrow(a,context,catalog,weapon,event){
  const row={weapon:weapon.name,mode:"ranged",roll:"normal",outcome:"miss",target:"other",targetCreature:false,finesse:false,rangedWeapon:true,meleeWeapon:false,monkWeapon:false,nearbyEnemy:false,smite:false,channel:"action",attackActionIndex:taken,foregone:true,arcaneSaveArrow:event};
  return {turno_gioco:{...action.turno_gioco,attackAction:true,attackActions:taken,arcaneShotUsed:true,attacks:[...attackLedger(a),row]}};
 }
+// A Beast Master trades attacks, not a second independent action. The
+// original PHB command leaves at most one weapon attack; the optional
+// Primal Companion trades exactly one available attack.
+export function reserveCompanionAttack(a,context,catalog,classic=false){
+ if(!context||context.edition!=="2014"||classIncapacitated(a)||activeWildForm(a)||activePolymorph(a)||catalog?.edition!=="2014")throw Error("Attacco del compagno non disponibile.");
+ const group=currentAttackGroup(a,context,catalog),t=turnState(a),remaining=attackRemaining(a,context,catalog),continuing=group.left>0;
+ if(!remaining||classic&&ordinaryAttackCapacity(a,context,catalog)<2)throw Error("Serve un attacco da cedere; per la bestia classica è necessario Attacco Extra.");
+ const used=continuing?group.normalEntries:[],real=used.filter(r=>!r.foregone);
+ if(classic&&(used.some(r=>r.foregone||!r.meleeWeapon&&!r.rangedWeapon)||real.length>1))throw Error("Compagno del Ranger: puoi effettuare al massimo un attacco con arma mentre ordini Attacco.");
+ const count=classic?Math.max(1,remaining-(real.length===0?1:0)):1;
+ if(count>remaining)throw Error("Non rimangono attacchi da cedere.");
+ const action=continuing?{turno_gioco:{...t}}:consumeTurnAction(a,"action"),taken=continuing?group.taken:group.taken+1;
+ const rows=Array.from({length:count},()=>({weapon:"Attacco ceduto al compagno",mode:"melee",roll:"normal",outcome:"miss",target:"other",targetCreature:false,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,channel:"action",attackActionIndex:taken,foregone:true,companionAttack:classic?"classic":"primal"}));
+ return {turno_gioco:{...action.turno_gioco,attackAction:true,attackActions:taken,attacks:[...attackLedger(a),...rows]}};
+}
 export function battleCommandAvailable(a,context,catalog,refs=[]){
  return battleManeuverAvailable(a,catalog,"command",refs)&&!actionBlock(a,"bonus")&&attackRemaining(a,context,catalog)>0;
 }
 export function recordBattleCommand(a,context,catalog,input,refs=[]){
+ if(currentAttackGroup(a,context,catalog).left>0&&currentAttackGroup(a,context,catalog).entries.some(r=>r.companionAttack==="classic"))throw Error("L’attacco rimanente è riservato a un’arma.");
  if(!battleCommandAvailable(a,context,catalog,refs))throw Error("Serve almeno un attacco da cedere e un’azione bonus disponibile.");
  const effect=battleCommanderEffect(a,catalog,input,refs),turn=turnState(a),group=currentAttackGroup(a,context,catalog),continuing=group.left>0;
  const action=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,"action");
@@ -531,6 +549,7 @@ export function recordBattleCommand(a,context,catalog,input,refs=[]){
 }
 
 export function recordSunBolt(a,context,catalog,input={},dynamic,refs=[]){
+ if((input.channel??"action")==="action"&&currentAttackGroup(a,context,catalog).left>0&&currentAttackGroup(a,context,catalog).entries.some(r=>r.companionAttack==="classic"))throw Error("L’attacco rimanente è riservato a un’arma.");
  if(!sunSoul(a,refs)||classIncapacitated(a)||activePolymorph(a)||activeWildForm(a)||catalog?.edition!=="2014")throw Error("Dardo del Sole Radioso non disponibile.");
  const t=turnState(a),channel=input.channel??"action",group=currentAttackGroup(a,context,catalog),continuing=channel==="action"&&group.left>0;
  if(!["action","bonus"].includes(channel)||channel==="action"&&!attackRemaining(a,context,catalog)||channel==="bonus"&&t.bonusAttack?.key!=="sun-bolts"||continuing&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone))throw Error("Nessun attacco di Dardo disponibile.");
@@ -543,6 +562,7 @@ export function recordSunBolt(a,context,catalog,input={},dynamic,refs=[]){
 }
 
 export function recordGrappleAttack(a,context,catalog,input,refs=[],dynamic){
+ if(currentAttackGroup(a,context,catalog).left>0&&currentAttackGroup(a,context,catalog).entries.some(r=>r.companionAttack==="classic"))throw Error("L’attacco rimanente è riservato a un’arma.");
  if(!grappleTalent(a,"grappler",refs)||classIncapacitated(a)||!attackRemaining(a,context,catalog))throw Error("Presa: attacco disponibile nell’azione Attaccare.");
  const group=currentAttackGroup(a,context,catalog),continuing=group.left>0;
  if(continuing&&group.normalEntries.length>=group.ordinaryCapacity)throw Error("L’attacco aggiuntivo specifico del privilegio non può essere sostituito con una presa.");
