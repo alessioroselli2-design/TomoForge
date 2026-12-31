@@ -1,3 +1,4 @@
+import DeathWardPanel from "@/components/DeathWardPanel";
 import DeathSavesPanel from "@/components/DeathSavesPanel";
 import {deathSaveState} from "@/lib/deathSaves";
 import {turnState} from "@/lib/turnActions";
@@ -89,6 +90,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="mt-1">I PF temporanei vengono sostituiti, non sommati.</p>
   </details>
+  <DeathWardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
   <DeathSavesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.level} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.available}/{row.total}</strong>{row.pactTotal>0&&<small className="ml-1 text-muted-foreground">({row.pactAvailable}/{row.pactTotal} patto)</small>}{row.createdTotal>0&&<small className="ml-1 text-muted-foreground" title="Slot creati fino al riposo lungo">(+{row.createdTotal} {row.createdTotal===1?"creato":"creati"})</small>}</span>)}</div>}
   <nav aria-label="Sezioni modalità gioco" className="grid grid-cols-4 gap-1 border-y border-gold-deep/40 py-1.5">

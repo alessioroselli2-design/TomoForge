@@ -320,3 +320,14 @@ def test_periodic_damage_profiles_are_separate_from_immediate_damage_and_edition
     assert guardians["damageTypes"] == ["radioso", "necrotico"] and guardians["designations"] is True
     assert phb_spell_mechanics("bagliore lunare", 3) == {}
     assert "danno_periodico_verificato" not in phb_spell_mechanics("palla di fuoco", 3)
+
+
+def test_death_ward_is_verified_only_for_canonical_2014_source_and_level():
+    refs = [{"ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it"}]
+    attrs = {"livello": 4, "durata": "8 ore", "tempo_lancio": "1 azione", "gittata": "Contatto"}
+    row = base("Interdizione alla morte", "spell", attrs, refs)
+    access = [{"name": row["name"], "spellLevel": 4}]
+    assert subclass_spell_cards([row], access, "2014")[0]["attributes"]["death_ward_verified"] is True
+    assert "death_ward_verified" not in subclass_spell_cards([base(row["name"], "spell", attrs)], access, "2014")[0]["attributes"]
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    assert phb_spell_mechanics("interdizione alla morte", 3) == {}

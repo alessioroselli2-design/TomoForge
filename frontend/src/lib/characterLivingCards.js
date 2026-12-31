@@ -1,3 +1,4 @@
+import {wardCastProvenance,validWardProvenance} from "./deathWard";
 import {deathSaveOptions} from "./deathSaves";
 import {periodicCastProvenance,validPeriodicProvenance} from "./periodicSpells";
 import {avoidMeleeRetaliation} from "./swashbuckler";
@@ -118,7 +119,7 @@ export function activeEffects(attrs={}){
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
    ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
-   ||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
+   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
@@ -448,6 +449,7 @@ export function activateSpell(attrs,card,options={}){
  if(rules.mode!=="instant"){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,ritual?"Rituale":null,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   const periodic=periodicCastProvenance(attrs,card,healingLevel,options);if(periodic){if(!row.concentration)throw Error("La concentrazione dell’incantesimo persistente non è verificata.");row.periodic_spell=periodic;activeEffects({effetti_attivi:[row]});}
+  const ward=wardCastProvenance(card,options.catalog,options,rules);if(ward){row.death_ward=ward;activeEffects({effetti_attivi:[row]});}
   // The new concentration replaces the previous one only after the cast is valid.
   patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
   if(rules.concentration&&Array.isArray(attrs.prove_concentrazione))patch.prove_concentrazione=[];

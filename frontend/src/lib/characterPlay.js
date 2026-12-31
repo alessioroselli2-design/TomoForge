@@ -1,3 +1,4 @@
+import {selfWard,consumeSelfWard,elapseWards} from "./deathWard";
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
 import {recoverHitDice} from "./hitDice";
 import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources,rageBeyondDeathActive} from "./classFeatures";
@@ -69,9 +70,10 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  const next=Math.max(preserveOne&&hp.current>0?1:0,hp.current-(n-absorbed));
+  const ward=!preserveOne&&hp.current>0&&n-absorbed>=hp.current&&selfWard(attrs);
+  const next=Math.max((preserveOne||ward)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate};
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...(ward?consumeSelfWard(attrs):{})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -139,10 +141,12 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(slots.length)patch.slot_incantesimi=attrs.slot_incantesimi.map((s,i)=>slots.some(row=>row.index===i&&restores(row.recovery))?{...s,usati:0}:s);
  const resources=gameResources(attrs);
  if(resources.length)patch.risorse_gioco=attrs.risorse_gioco.map((r,i)=>resources.some(row=>row.index===i&&restores(row.recovery))?{...r,usati:0}:r);
- // Either rest outlasts the ten-minute transformation. No other effects are
- // ended automatically: their durations and rest rules can be different.
+ // Either rest outlasts the ten-minute transformation. Only independently
+ // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
  Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
+ const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
+ if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }

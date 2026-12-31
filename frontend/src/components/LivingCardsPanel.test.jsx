@@ -229,3 +229,22 @@ test("Moonbeam cast opens its active-effect damage calculator, uses saved slot d
   expect(updates.mock.calls[1][0]).not.toHaveProperty("slot_incantesimi");expect(updates.mock.calls[1][0].turno_gioco.periodicDamage[0].total).toBe(5);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Death Ward requires a real recipient and shows who is protected",async()=>{
+ const ward={id:"ward",type:"spell",name:"Interdizione alla morte",attributes:{livello:4,tempo_lancio:"1 azione",durata:"8 ore",concentrazione:"No",gittata:"Contatto",classi:"Chierico",death_ward_verified:true}};
+ const catalog={edition:"2014",baseSpells:[ward]},attrs={classe:"Chierico",livello:7,regolamento:"2014",pf_attuali:18,incantesimi:[ward.name],slot_incantesimi:[{livello:4,totale:1,usati:0}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[ward]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));
+  await act(async()=>button(ward.name).click());
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  const target=host.querySelector('select[aria-label="Bersaglio Interdizione alla morte"]');
+  await act(async()=>{target.value="self";target.dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0].effetti_attivi[0].death_ward).toEqual({version:1,self:true,others:[]});
+  expect(host.textContent).toContain("Bersagli: Tu");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

@@ -244,6 +244,8 @@ def phb_spell_mechanics(name_key, level):
         return {}
     _, types, saves, attack, single, upcast = row
     facts = {}
+    if name_key == "interdizione alla morte":
+        facts["death_ward_verified"] = True
     if types:
         facts.update(infligge_danno=True, tipi_danno=list(types))
     # These use the actual ammunition/weapon damage type, not a fixed type.
