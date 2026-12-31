@@ -1,3 +1,9 @@
+import SamuraiTrainingPanel from "./SamuraiTrainingPanel";
+import CavalierPanel from "./CavalierPanel";
+import PsiWarriorPanel from "./PsiWarriorPanel";
+import RuneKnightPanel from "./RuneKnightPanel";
+import ArcaneArcherPanel from "./ArcaneArcherPanel";
+import EldritchKnightPanel from "./EldritchKnightPanel";
 import ClericDomainPanel from "@/components/ClericDomainPanel";
 import SoulknifePanel from "@/components/SoulknifePanel";
 import PhantomPanel from "@/components/PhantomPanel";
@@ -205,6 +211,12 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <BerserkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <PaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <SamuraiTrainingPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <CavalierPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <RuneKnightPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <ArcaneArcherPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <EldritchKnightPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ClericDomainPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic} catalog={catalog}/>
    <SoulknifePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <PhantomPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

@@ -1,3 +1,4 @@
+import {cavalier,holdLine} from "./cavalier";
 import {clericDomainTraining} from "./clericDomainRules";
 import {soulVengeanceAvailable} from "./paladinOathRules";
 import {grappleTalent} from "./grappleMountFeats";
@@ -67,6 +68,7 @@ export function powerAttackOptions(a,w,mode){
 export function combatFeatReactionOptions(a,context,catalog){
  const held=heldWeapons(a,context,catalog).map(r=>r.w);
  const opts=[{key:"leave",label:"Un nemico visibile esce dalla portata"}];
+ if(cavalier(a)?.level>=10)opts.push({key:"cavalier-move",label:"Mantenere la Posizione · creatura si muove di almeno 1,5 m entro portata",weaponRequired:true});
  if(soulVengeanceAvailable(a))opts.push({key:"soul-vengeance",label:"Anima di Vendetta · bersaglio del voto effettua un attacco",weaponRequired:true});
  if(retaliationAvailable(a))opts.push({key:"retaliation",label:"Ritorsione · creatura entro 1,5 m ti ha danneggiato"});
  if(opportunistAvailable(a))opts.push({key:"shadow-opportunist",label:"Opportunista · creatura entro 1,5 m colpita da un altro"});
@@ -131,7 +133,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const facts={oneHanded,roll:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
  return facts;
 }
-export function sentinelStops(a,trigger,outcome){return has(a,"sentinel")&&["leave","enter","disengage"].includes(trigger)&&outcome!=="miss";}
+export function sentinelStops(a,trigger,outcome){return holdLine(a,trigger,outcome)||has(a,"sentinel")&&["leave","enter","disengage"].includes(trigger)&&outcome!=="miss";}
 
 export function shieldMasterBonus(a,dynamic){
  if(!has(a,"shield-master")||classIncapacitated(a)||dynamic?.status!=="ready")return null;

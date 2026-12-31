@@ -1,3 +1,8 @@
+import {samuraiTraining} from "./samuraiDeath";
+import {cavalier,cavalierSkill} from "./cavalier";
+import {psiWarriorCover} from "./psiWarrior";
+import {runeSkillAdvantage,runeToolExpertise,runeFrostBonus,runeCarried,runeGiantActive} from "./runeKnight";
+import {archerSkill,archerInitiative} from "./arcaneArcher";
 import {clericSkillTraining} from "./clericDomainRules";
 import {peaceSelfRoll} from "./peaceCleric";
 import {vigilAdvantage,consumeVigil,twilightCover} from "./twilightCleric";
@@ -67,7 +72,7 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=(a,refs=[])=>[...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=(a,refs=[])=>[...(samuraiTraining(a,refs)?.kind==="skill"?[norm(samuraiTraining(a,refs).name)]:[]),...(cavalierSkill(a,refs)?[norm(cavalierSkill(a,refs))]:[]),...(archerSkill(a,refs)?[norm(archerSkill(a,refs))]:[]),...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
@@ -116,6 +121,10 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  const barb=classLevel(a,"barbarian",refs),active=classState(a).active;
  if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
+ if(kind==="save"&&against==="fall-from-mount"&&cavalier(a,refs))advantage.push("Nato in Sella");
+ if(kind==="skill"&&runeSkillAdvantage(a,skill,refs))advantage.push("Runa del Gigante");
+ if(kind==="save"&&against==="poison"&&runeCarried(a,"hill",refs))advantage.push("Runa della Collina");
+ if(kind!=="initiative"&&key==="for"&&runeGiantActive(a,refs))advantage.push("Potenza del Gigante");
  if(kind==="initiative"&&vigilAdvantage(a,refs))advantage.push("Benedizione Vigile");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
  if(kind==="initiative"&&scoutRogue(a,refs)?.level>=13)advantage.push("Maestro di Imboscate");
@@ -208,7 +217,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   if(!row)throw Error("Scegli uno strumento verificato.");
   const toolName=row.key??norm(row.name);
   proficient=knownToolKeys(a,refs).includes(toolName);
-  expert=proficient&&(classLevel(a,"artificer",refs)>=6||toolName==="arnesi da scasso"&&learnedExpertise(a,refs).includes(toolName));
+  expert=proficient&&(classLevel(a,"artificer",refs)>=6||runeToolExpertise(a,refs)||toolName==="arnesi da scasso"&&learnedExpertise(a,refs).includes(toolName));
  }
  if(abjurationCheck)proficient=true;
  const terrain=proficient&&rangerTerrainExpertise(a,{kind,key,rangerTerrain},refs);
@@ -224,7 +233,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
  if(kind==="save"&&key==="cos"&&concentration&&bladesongBonus(a,refs,dynamic))parts.push({label:"Melodia della Lama",value:bladesongBonus(a,refs,dynamic)});
- if(kind==="save"&&key==="des"&&twilightCover(a,refs))parts.push({label:"Sudario Crepuscolare",value:2});
+ if(kind!=="initiative"&&["for","cos"].includes(key)&&runeFrostBonus(a,refs))parts.push({label:"Runa del Gelo",value:2});
+ if(kind==="save"&&key==="des"&&Math.max(twilightCover(a,refs),psiWarriorCover(a,refs)))parts.push({label:twilightCover(a,refs)?"Sudario Crepuscolare":"Baluardo della Forza",value:2});
  if(kind==="save"&&durableMagicBonus(a,refs))parts.push({label:"Magia Durevole",value:2});
  const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
@@ -300,7 +310,7 @@ export function initiativeRecovery(a,catalog,refs=[]){
   [contexts.some(c=>c.id==="monk"&&c.level>=20),"ki",4],
   [contexts.some(c=>c.id==="fighter"&&c.level>=10&&c.sub==="samurai"),"fighting-spirit",1],
  ];
- let patch=beginBattleInitiative(a,catalog,refs);
+ let patch={...beginBattleInitiative(a,catalog,refs),...archerInitiative(a,refs)};
  if(!grants.some(([enabled])=>enabled))return patch;
  for(const [enabled,id,amount] of grants){
   if(!enabled)continue;

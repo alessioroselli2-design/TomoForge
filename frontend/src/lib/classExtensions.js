@@ -1,3 +1,5 @@
+import {psiWarrior} from "./psiWarrior";
+import {runeHillResistance,runeCarried} from "./runeKnight";
 import {racialTalent} from "./racialTalentRules";
 import {stormSoul} from "./stormBarbarian";
 import {stoneResistance} from "./transmuterRules";
@@ -125,6 +127,8 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ if(psiWarrior(attrs)?.level>=10)resistance.add("psichico");
+ if(runeCarried(attrs,"hill"))resistance.add("veleno");if(runeHillResistance(attrs))physical.forEach(x=>resistance.add(x));
  if(racialTalent(attrs,"infernal-constitution"))["freddo","veleno"].forEach(x=>resistance.add(x));
  try{const soul=stormSoul(attrs);if(soul?.resistance)resistance.add(soul.resistance);}catch{/* invalid saved choice */}
  try{const type=stoneResistance(attrs);if(type)resistance.add(type);}catch{/* invalid saved stone not applied */}
