@@ -1,3 +1,4 @@
+import {recordUnicornCast} from "./shepherd";
 import {entropicSpellAttack} from "./greatOldOne";
 import {bladesingerCantripAttack} from "./combatActions";
 import {validAlchemyEffect,elapseAlchemyClock,stoneCastPatch} from "./transmuterRules";
@@ -552,6 +553,7 @@ export function activateSpell(attrs,card,options={}){
  if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
  if(options.healTarget){
   const result=resolveSpellHealing({...attrs,...patch},card,healingLevel,options,options.sourceRefs);Object.assign(patch,result.patch);
+  if(level>0&&!ritual&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)&&result.amount>0)Object.assign(patch,recordUnicornCast({...attrs,...patch},card,options.id,options.sourceRefs));
   if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
   else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
  }else if(options.chaliceTarget)throw Error("Registra prima la guarigione dell’incantesimo.");

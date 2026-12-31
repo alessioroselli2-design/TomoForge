@@ -20,6 +20,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="bard")out.push(atWill("countercharm","Controfascino",6,"Fino alla fine del tuo prossimo turno, vantaggio ai TS contro l'essere affascinato o spaventato per chi ti sente.",{action:"action",input:"none",activeId:"countercharm",activeRounds:2}));
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
+ if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("spirit-totem","Totem Spirituale",2,1,"breve","Spirito Orso, Falco o Unicorno; aura 9 m, un minuto, azione bonus.",{mode:"attack-event",action:"bonus",aliases:["Spirit Totem"]}));
  if(c.id==="druid"&&named(c,"Circolo della Terra","Circle of the Land"))out.push(row("natural-recovery","Recupero Naturale",2,1,"lungo","Recupera slot spesi durante un riposo breve, per complessivi "+Math.ceil(l/2)+" livelli, senza slot sopra il 5°.",{mode:"arcane"}));
  if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("dreams-balm","Balsamo della Corte dell’Estate",2,l,"lungo","Cura a distanza con una riserva di d6 (al massimo metà del livello da druido, arrotondato per difetto, per utilizzo); 1 PF temporaneo per dado impiegato.",{action:"bonus",input:"healing-dice",diceLimit:Math.floor(l/2),tempPerDie:true}));
  if(c.id==="fighter"&&named(c,"Samurai"))out.push(row("fighting-spirit","Spirito Combattivo",3,3,"lungo","Vantaggio agli attacchi con arma per questo turno e "+(l>=15?15:l>=10?10:5)+" PF temporanei.",{action:"bonus",input:"none",temporary:l>=15?15:l>=10?10:5}));
@@ -44,6 +45,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(f.id==="spirit-totem")return "Disponibile nel pannello Circolo del Pastore.";
  if(f.id==="entropic-ward")return "Disponibile nel pannello Grande Antico.";
  if(f.id==="hurl-hell")return "Disponibile nel pannello Patrono Immondo.";
  if(f.id==="hexblade-curse")return "Disponibile nel pannello Lama del Sortilegio.";

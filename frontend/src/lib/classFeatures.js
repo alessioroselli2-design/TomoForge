@@ -1,3 +1,4 @@
+import {endTotem} from "./shepherd";
 import {activePolymorph} from "./shapechanger";
 import {illusionBonusCantrip} from "./illusionistRules";
 import {endThirdEye} from "./divinationState";
@@ -294,7 +295,7 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- const eye=endThirdEye(a);
+ const eye={...endThirdEye(a),...endTotem(a)};
  if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));
