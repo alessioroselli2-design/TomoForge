@@ -1,0 +1,42 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {minorConjuration,benignTransposition,endMinorConjuration,conjurationState,focusedConjuration} from "./conjurationRules";
+import {activateSpell,nextRound,elapsedActivityPatch} from "./characterLivingCards";
+import {restGame,changeVitals} from "./characterPlay";
+const spell={id:"fog",type:"spell",name:"Nube di Nebbia",attributes:{livello:1,scuola:"Evocazione",tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"Sì",classi:"Mago,Druido"}};
+const other={...spell,id:"other",name:"Benedizione",attributes:{...spell.attributes,scuola:"Ammaliamento"}};
+const catalog={edition:"2014",baseSpells:[spell,other]},add=(a,p)=>({...a,...p});
+const base=(level=10)=>({...sandboxCharacter("Mago",level,"Scuola di Evocazione"),incantesimi:[spell.name,other.name],punti_ferita:50,pf_attuali:50});
+const object={name:"Corda",cm:90,kg:4.5,seen:true,nonmagical:true,location:"space",freeSpace:true,visible:true,distance:3};
+const teleport={kind:"swap",target:"Alleato",distance:9,willing:true,size:"medium"};
+test("Minor Conjuration validates actual object and location, action, lifetime, replacement, damage errata",()=>{
+ let a=base(2);
+ expect(()=>minorConjuration(a,{...object,cm:91})).toThrow(/90 cm/);
+ expect(()=>minorConjuration(a,{...object,distance:3.1})).toThrow(/3 m/);
+ a=add(a,minorConjuration(a,object));expect(conjurationState(a).object).toMatchObject({name:"Corda",remaining:600});
+ expect(a.turno_gioco.action).toBe(true);
+ a=add(a,nextRound(a));expect(conjurationState(a).object.remaining).toBe(599);
+ a=add(a,minorConjuration(a,{...object,name:"Bastone"}));expect(conjurationState(a).object.name).toBe("Bastone");
+ expect(endMinorConjuration(a,"dealt-damage").evocazione_gioco.object).toBeNull();
+ a=add(a,elapsedActivityPatch(a,600));expect(conjurationState(a).object).toBeNull();
+});
+test("Benign Transposition share action, actual target eligibility, recharge only actual verified tier1+ conjuration or long rest",()=>{
+ let a=base(6);
+ expect(()=>benignTransposition(base(5),teleport)).toThrow();
+ expect(()=>benignTransposition(a,{...teleport,size:"large"})).toThrow(/Piccola o Media/);
+ a=add(a,benignTransposition(a,teleport));expect(conjurationState(a).used).toBe(true);
+ a=add(a,nextRound(a));a=add(a,activateSpell(a,other,{catalog,id:"other"}));expect(conjurationState(a).used).toBe(true);
+ a=add(a,nextRound(a));a=add(a,activateSpell(a,spell,{catalog:{edition:"2014",baseSpells:[]},id:"unverified"}));expect(conjurationState(a).used).toBe(true);
+ a=add(a,nextRound(a));a=add(a,activateSpell(a,spell,{catalog,id:"verified"}));expect(conjurationState(a).used).toBe(false);
+ a=add(a,nextRound(a));a=add(a,benignTransposition(a,teleport));a=add(a,restGame(a,"breve"));expect(conjurationState(a).used).toBe(true);
+ a=add(a,restGame(a,"lungo"));expect(conjurationState(a).used).toBe(false);
+});
+test("Focused Conjuration skips only damage concentration checks for positively verified spell, even cast by another class; 0 HP still incapacitates",()=>{
+ let a={...sandboxMultiCharacter([{classe:"Mago",livello:10,sottoclasse:"Scuola di Evocazione"},{classe:"Druido",livello:3}]),incantesimi:[{nome:spell.name,classe_incantatrice:"druid",livello_incantesimo:1},other.name],punti_ferita:50,pf_attuali:50};
+ a=add(a,activateSpell(a,spell,{catalog,id:"spell"}));expect(focusedConjuration(a,a.effetti_attivi[0])).toBe(true);
+ expect(changeVitals(a,"damage",10)).toMatchObject({pf_attuali:"40"});
+ expect(changeVitals(a,"damage",10)).not.toHaveProperty("prove_concentrazione");
+ expect(changeVitals(a,"damage",50).effetti_attivi).toEqual([]);
+ let b=base(9);b=add(b,activateSpell(b,spell,{catalog,id:"spell"}));expect(changeVitals(b,"damage",10).prove_concentrazione).toEqual([{effect:"spell",dc:10}]);
+ b=base();b=add(b,activateSpell(b,other,{catalog,id:"other"}));expect(changeVitals(b,"damage",24).prove_concentrazione).toEqual([{effect:"other",dc:12}]);
+ b=base();b=add(b,activateSpell(b,spell,{catalog:{edition:"2014",baseSpells:[]},id:"unverified"}));expect(changeVitals(b,"damage",10).prove_concentrazione).toEqual([{effect:"unverified",dc:10}]);
+});

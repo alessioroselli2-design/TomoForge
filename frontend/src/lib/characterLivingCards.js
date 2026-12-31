@@ -1,3 +1,4 @@
+import {elapseConjuration,rechargeTransposition,conjurationEffectProvenance,validConjurationEffect} from "./conjurationRules";
 import {charmDurationOverride,memoryProvenance,validMemoryEffect,elapseMemoryClock} from "./alterMemories";
 import {resolveSplitEnchantment,validSplitEffect} from "./enchantmentSpells";
 import {elapseEnchantment} from "./enchantmentRules";
@@ -134,7 +135,7 @@ export function activeEffects(attrs={}){
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
    ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
-   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
+   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.conjuration_verified!==undefined&&!validConjurationEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
@@ -241,7 +242,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
  const current=turnState(attrs),next=current.round+rounds;
  if(!Number.isSafeInteger(rounds)||rounds<1||!Number.isSafeInteger(next)||next>999999)throw Error("Tempo trascorso oltre il limite del registro.");
  const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]).map(r=>elapseMemoryClock(r,rounds));
- const patch={...advanceTurn(attrs),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
+ const patch={...advanceTurn(attrs),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
  patch.turno_gioco.round=next;
  if(patch.turno_gioco.arcaneDeflectionUntil<next)delete patch.turno_gioco.arcaneDeflectionUntil;
  if(patch.turno_gioco.panacheTargets){const remaining=patch.turno_gioco.panacheTargets.filter(t=>t.expiresRound>next);if(remaining.length)patch.turno_gioco.panacheTargets=remaining;else delete patch.turno_gioco.panacheTargets;}
@@ -550,6 +551,7 @@ export function activateSpell(attrs,card,options={}){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,ritual?"Rituale":null,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   const periodic=periodicCastProvenance(attrs,card,healingLevel,options);if(periodic){if(!row.concentration)throw Error("La concentrazione dell’incantesimo persistente non è verificata.");row.periodic_spell=periodic;activeEffects({effetti_attivi:[row]});}
   if(split){row.split_enchantment=split.state;activeEffects({effetti_attivi:[row]});}
+  const conjuration=conjurationEffectProvenance(card,options.catalog,rules);if(conjuration){row.conjuration_verified=conjuration;activeEffects({effetti_attivi:[row]});}
   const memory=memoryProvenance(attrs,card,healingLevel,rules,options,split);if(memory){row.alter_memory=memory;activeEffects({effetti_attivi:[row]});}
   const ward=wardCastProvenance(card,options.catalog,options,rules);if(ward){row.death_ward=ward;activeEffects({effetti_attivi:[row]});}
   // The new concentration replaces the previous one only after the cast is valid.
@@ -557,6 +559,7 @@ export function activateSpell(attrs,card,options={}){
   if(rules.concentration&&Array.isArray(attrs.prove_concentrazione))patch.prove_concentrazione=[];
  }
  if(split)Object.assign(patch,split.patch);
+ Object.assign(patch,rechargeTransposition({...attrs,...patch},card,healingLevel,options.catalog,options.sourceRefs));
  const thralls=resolveAnimateDead({...attrs,...patch},card,healingLevel,options);if(thralls)Object.assign(patch,thralls);
  const harvest=resolveGrimHarvest({...attrs,...patch},card,healingLevel,{...options,damage:damageResult?.total,outside:time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});
  if(harvest)Object.assign(patch,harvest.patch);
@@ -580,7 +583,7 @@ export function endEffect(attrs,id){
 }
 export function nextRound(attrs,refs=[],dynamic){
  if(deathSaveOptions(attrs,refs)?.ready)throw Error("Registra il tiro salvezza contro morte di questo turno prima di avanzare.");
- const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseMemoryClock(r,1))};
+ const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseMemoryClock(r,1))};
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return {...patch,...championTurnStart({...attrs,...patch},refs,dynamic)};

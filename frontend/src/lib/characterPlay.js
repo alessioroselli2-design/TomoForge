@@ -1,3 +1,4 @@
+import {elapseConjuration,focusedConjuration} from "./conjurationRules";
 import {restMemoryEffects} from "./alterMemories";
 import {restEnchantment} from "./enchantmentRules";
 import {elapseThralls} from "./undeadThralls";
@@ -38,9 +39,9 @@ export function pendingConcentration(attrs){
  if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.effect!=="string"||!Number.isInteger(r.dc)||r.dc<10||r.dc>4999))throw Error("Prove di concentrazione salvate non riconosciute.");
  return rows.filter(r=>r.effect===current.id);
 }
-function concentrationDamagePatch(attrs,damage){
+function concentrationDamagePatch(attrs,damage,sourceRefs=[]){
  const current=attrs.effetti_attivi?.find?.(r=>r.concentration===true);
- if(!current||!damage)return {};
+ if(!current||!damage||focusedConjuration(attrs,current,sourceRefs))return {};
  const rows=pendingConcentration(attrs);
  return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
 }
@@ -65,7 +66,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   else throw Error("Operazione non valida");
   const active={...state.active};
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
-  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n):{})}:{})};
+  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
   return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true})}:patch;
  }
@@ -88,7 +89,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   const ward=!preserveOne&&hp.current>0&&n-absorbed>=hp.current&&selfWard(attrs);
   const next=Math.max((preserveOne||ward)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...(ward?consumeSelfWard(attrs):{})};
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...(ward?consumeSelfWard(attrs):{})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -176,7 +177,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,rest==="lungo"?4800:600);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
- Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest));
+ Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }
