@@ -1,3 +1,4 @@
+import {endTranquility} from "./openHand";
 import {valorMagicPending} from "./bardInspiration";
 import {hunterContext,hunterChoice,hunterColossusDamage,validateHorde,hunterGiantTarget,validateHunterMulti} from "./hunterRules";
 import {scoutRogue,scoutFirstRound,scoutAmbush,scoutAmbushAdvantage,scoutAmbushHit} from "./scoutRogue";
@@ -257,7 +258,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  // If the player used the polearm bonus before finishing that Attack action,
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
- const patch={...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
+ const patch={...endTranquility(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
   if(remaining)patch.turno_gioco.bonusAttack={key:bonus,remaining};
