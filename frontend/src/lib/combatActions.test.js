@@ -427,3 +427,15 @@ test("Maestro Duellante at actual rogue 17 rerolls one real missed attack, share
  const low=sandboxMultiCharacter([{classe:"Ladro",livello:16,sottoclasse:"Spadaccino"},{classe:"Guerriero",livello:3}]);
  expect(classFeatures(low).some(f=>f.id==="master-duelist")).toBe(false);
 });
+test("Portento replaces real weapon attack once, retains critical and multiclass Sneak Attack eligibility",()=>{
+ const {recordPortentDice}=require("./portent");
+ const attrs=sandboxMultiCharacter([{classe:"Ladro",livello:3},{classe:"Mago",livello:2,sottoclasse:"Scuola di Divinazione"}]);
+ const a=merge(attrs,recordPortentDice(attrs,[20,1]));
+ const attack=(attrs,fields)=>merge(attrs,recordClassAttack(attrs,gameClassContexts(attrs)[0],catalog,{weaponId:"Stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,...fields}));
+ const r=attack(a,{roll:"advantage",portent:{index:0}});
+ expect(attackLedger(r)[0]).toMatchObject({naturalRoll:20,outcome:"critical",portent:20,roll:"advantage"});
+ expect(sneakDice(r,3,0)).toBe(4);
+ expect(r.portento_gioco.spent[0]).toMatchObject({kind:"attack",value:20});
+ expect(()=>attack(a,{portent:{index:0},naturalRoll:8})).toThrow(/prima/);
+ const n=merge(r,nextRound(r));expect(attackLedger(attack(n,{portent:{index:1}}))[0].outcome).toBe("miss");
+});

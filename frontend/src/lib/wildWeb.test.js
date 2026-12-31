@@ -47,3 +47,11 @@ test("Assassin advantage applies to no-damage spider web with surprise but creat
  const row=attackLedger(b)[0];expect(row).toMatchObject({roll:"advantage",outcome:"critical",formWeb:true,assassinAttack:{surprised:true}});
  expect(row).not.toHaveProperty("resolvedWeaponDamage");expect(actualWebs(b)).toHaveLength(1);
 });
+test("Portento can substitute Spider Web's actual attack without adding damage",()=>{
+ const {sandboxMultiCharacter}=require("./classSandbox"),{recordPortentDice}=require("./portent");
+ let a=sandboxMultiCharacter([{classe:"Druido",livello:6,sottoclasse:"Circolo della Luna"},{classe:"Mago",livello:2,sottoclasse:"Scuola di Divinazione"}]);
+ a=next(merge(a,applyClassFeature(a,"wild-shape",{catalog:book,recordId:spider.id})));a=merge(a,recordPortentDice(a,[15,2]));
+ const b=hit(a,{roll:undefined,portent:{index:0}}),row=attackLedger(b)[0];
+ expect(row).toMatchObject({portent:15,naturalRoll:15,outcome:"hit",formWeb:true});
+ expect(row).not.toHaveProperty("resolvedWeaponDamage");expect(actualWebs(b)).toHaveLength(1);
+});

@@ -13,6 +13,10 @@ export function turnState(attrs={}){
   const r=row.lastDuelistSpellAttack;
   if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["miss","hit","critical"].includes(r.outcome)||!["normal","advantage"].includes(r.roll))throw Error("Tiro di Maestro Duellante non riconosciuto.");
  }
+ if(row.lastPortentSpell!==undefined){
+  const r=row.lastPortentSpell;
+  if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||typeof r.target!=="string"||!r.target||r.target.length>100||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["miss","hit","critical"].includes(r.outcome))throw Error("Tiro Portento con incantesimo non riconosciuto.");
+ }
  if(row.lastAssassinSpell!==undefined){
   const r=row.lastAssassinSpell;
   if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["normal","advantage","disadvantage"].includes(r.mode)||!["hit","miss","critical"].includes(r.outcome)||!validAssassinAttack(r))throw Error("Tiro di Assassinare con incantesimo non riconosciuto.");

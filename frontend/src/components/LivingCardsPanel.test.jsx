@@ -358,3 +358,26 @@ test("Divinazione Esperta on the actual grimoire selects the previously spent lo
   await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0].slot_incantesimi.map(r=>r.usati)).toEqual([1,1,1,0]);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Portento in the real grimoire replaces single spell attack, critical damage and daily die consumed together",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox"),{recordPortentDice}=require("@/lib/portent");
+ const card={type:"spell",id:"fire",name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged",danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack"}}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const a={...sandboxCharacter("Mago",6,"Scuola di Divinazione"),int:16,incantesimi:[card.name]},attrs={...a,...recordPortentDice(a,[20,1])};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} embedded catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Dardo di Fuoco").click());
+  await set(label("Portento · prima del tiro","select"),"0");
+  await set(label("Bersaglio effettivo dell’attacco","input"),"Goblin");
+  expect(host.querySelector('[data-testid="portent-spell-preview"]').textContent).toContain("Critico");
+  const dice=[...host.querySelectorAll("label")].filter(l=>l.textContent.trim().startsWith("d10 ·")).map(l=>l.querySelector("input"));
+  expect(dice).toHaveLength(4);for(const d of dice)await set(d,"5");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0]).toMatchObject({portento_gioco:{spent:[{value:20}]},turno_gioco:{lastPortentSpell:{outcome:"critical"},lastSpellDamage:{total:20}}});
+  expect(host.querySelector('[data-testid="last-portent-spell"]').textContent).toContain("Goblin");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

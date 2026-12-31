@@ -1,3 +1,4 @@
+import {spendPortent} from "./portent";
 import {assassinAttackFacts} from "./assassinRules";
 import {activeWildForm,wildOptions} from "./wildShapeRules";
 import {gameClassContexts,classIncapacitated,classState,sustainRage} from "./classFeatures";
@@ -44,21 +45,23 @@ export function webAttackRoll(a,input={},refs=[],catalog=null){
  if(!target||target.length>100||meters===null||meters<0||meters>profile.longRange||typeof input.hostileTarget!=="boolean"||!["normal","advantage","disadvantage"].includes(external))throw Error("Registra una creatura bersaglio effettiva entro 18 m.");
  const assassination=input.assassinStatus?assassinAttackFacts(a,{target,status:input.assassinStatus},refs):null;
  const long=meters>profile.range,dis=external==="disadvantage"||long||input.adjacentThreat===true,adv=external==="advantage"||Boolean(assassination?.advantage),mode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
- if(!integer(input.roll,1,20)||mode!=="normal"&&!integer(input.second,1,20))throw Error("Registra i risultati dei d20 effettivi.");
- const first=Number(input.roll),second=Number(input.second),natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attackBonus;
+ if(input.portent&&(String(input.roll??"").trim()||String(input.second??"").trim()||input.portent.outside))throw Error("Scegli Portento prima del tiro del tuo turno.");
+ const replacement=input.portent?spendPortent(a,{...input.portent,self:true,kind:"attack"},refs):null;
+ if(!replacement&&(!integer(input.roll,1,20)||mode!=="normal"&&!integer(input.second,1,20)))throw Error("Registra i risultati dei d20 effettivi.");
+ const first=Number(input.roll),second=Number(input.second),natural=replacement?replacement.value:mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attackBonus;
  const known=String(input.ac??"").trim()!=="";
  if(known&&!integer(input.ac,1,99))throw Error("CA effettiva non valida.");
  const outcome=natural===1?"miss":natural===20?"hit":known?total>=Number(input.ac)?"hit":"miss":input.outcome;
  if(!["hit","miss"].includes(outcome)||input.outcome&&input.outcome!==outcome)throw Error("Registra l’esito effettivo.");
- return {profile,target,meters,mode,long,natural,total,outcome,assassination,critical:outcome==="hit"&&Boolean(assassination?.surprised)};
+ return {profile,target,meters,mode,long,natural,total,outcome,replacement,assassination,critical:outcome==="hit"&&Boolean(assassination?.surprised)};
 }
 export function recordWebAttack(a,input={},refs=[],catalog=null){
  const result=webAttackRoll(a,input,refs,catalog),existing=actualWebs(a),turn=turnState(a),id=input.id;
  if(typeof id!=="string"||!id||id.length>160||existing.some(r=>r.id===id)||result.outcome==="hit"&&existing.length>=25)throw Error("Registro ragnatele non disponibile.");
  if(attackLedger(a).length>=12)throw Error("Troppi attacchi del turno.");
- const patch=consumeTurnAction(a,"action");
+ const patch={...consumeTurnAction(a,"action"),...(result.replacement?.patch??{})};
  // Ragnatela is a special action, not an ordinary Attack/multiattack.
- patch.turno_gioco={...patch.turno_gioco,attacks:[...attackLedger(a),{...(result.assassination?{assassinAttack:result.assassination}:{}),weapon:"Ragnatela",formAttack:true,formName:"Ragno Gigante",formTarget:result.target,formManualRider:false,formDistance:result.meters,formWeb:result.outcome==="hit",roll:result.mode,mode:"ranged",channel:"special",outcome:result.critical?"critical":result.outcome,target:"other",targetCreature:true,hostileTarget:input.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,naturalRoll:result.natural,attackTotal:result.total,attackTotalModifier:result.profile.attackBonus}]};
+ patch.turno_gioco={...patch.turno_gioco,attacks:[...attackLedger(a),{...(result.replacement?{portent:result.replacement.value}:{}),...(result.assassination?{assassinAttack:result.assassination}:{}),weapon:"Ragnatela",formAttack:true,formName:"Ragno Gigante",formTarget:result.target,formManualRider:false,formDistance:result.meters,formWeb:result.outcome==="hit",roll:result.mode,mode:"ranged",channel:"special",outcome:result.critical?"critical":result.outcome,target:"other",targetCreature:true,hostileTarget:input.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,naturalRoll:result.natural,attackTotal:result.total,attackTotalModifier:result.profile.attackBonus}]};
  if(classState(a).active.rage&&input.hostileTarget)Object.assign(patch,sustainRage({...a,...patch}));
  Object.assign(patch,rechargePatch({...a,...patch},{ready:false,lastRound:turn.round}));
  if(result.outcome==="hit")patch.ragnatele_forma=[...existing,{id,target:result.target,hp:5,round:turn.round}];

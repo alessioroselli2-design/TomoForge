@@ -106,3 +106,13 @@ test("Assassin retains Assassinare in actual wild form; surprise critically hits
  expect(()=>recordWildAttackAction(a,{kind:"attack",results:[{...input,deathStrike:undefined}]})).toThrow(/TS Costituzione/);
  const missed=attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,roll:2,second:3,damageRolls:[],deathStrike:undefined}]})))[0];expect(missed.outcome).toBe("miss");
 });
+test("Portento replaces real form attack and cannot substitute twice in one Multiattack",()=>{
+ const {recordPortentDice}=require("./portent");
+ let a=next(use(sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Mago",livello:2,sottoclasse:"Scuola di Divinazione"}])));
+ a=merge(a,recordPortentDice(a,[20,1]));
+ const first=result("1",{roll:undefined,portent:{index:0},damageRolls:[4,5]});
+ const p=recordWildAttackAction(a,{kind:"attack",results:[first]});
+ expect(attackLedger(merge(a,p))[0]).toMatchObject({naturalRoll:20,portent:20,outcome:"critical",resolvedWeaponDamage:13});
+ expect(p.portento_gioco.spent).toHaveLength(1);
+ expect(()=>recordWildAttackAction(a,{kind:"multiattack",results:[first,result("2",{roll:undefined,portent:{index:1}})]})).toThrow(/già usato/);
+});
