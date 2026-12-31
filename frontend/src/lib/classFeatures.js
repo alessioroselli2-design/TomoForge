@@ -223,8 +223,10 @@ function featuresFor(a,c){
  }
  return [...rows,...(old?extendedClassFeatures(a,c):[])].filter(r=>r.level<=l).map(r=>({...r,classId:c.id}));
 }
+export function halfOrc2014(a,refs=[]){const contexts=gameClassContexts(a,refs);return contexts.length>0&&contexts.every(c=>c.edition==="2014")&&["mezzorco","halforc"].includes(norm(a.razza).replace(/[\s\-'’]/g,""));}
 export function classFeatures(a,refs=[]){
  const contexts=gameClassContexts(a,refs),features=contexts.flatMap(c=>featuresFor(a,c));
+ if(halfOrc2014(a,refs))features.push({...resource("relentless-endurance","Resistenza Implacabile",1,1,"lungo","Tratto del Mezzorco: quando scendi a 0 PF e non sei ucciso sul colpo, puoi restare a 1 PF.",{mode:"damage-event",aliases:["Relentless Endurance"]}),classId:contexts[0].id});
  const talents=Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[];
  if(contexts[0]?.edition==="2014"&&talents.some(t=>["fortunato","lucky"].includes(norm(typeof t==="string"?t:t?.nome||t?.name))))features.push({...resource("lucky","Fortunato",1,3,"lungo","Spendi un punto fortuna per tirare un altro d20 e scegliere quale risultato usare.",{mode:"check-event"}),classId:contexts[0].id});
  if(contexts[0]?.edition==="2014"&&talents.some(t=>norm(typeof t==="string"?t:t?.nome||t?.name)==="adepto di metamagia"))features.push({...resource("metamagic-adept","Punti di Adepto di Metamagia",1,2,"lungo","Due punti utilizzabili esclusivamente per la Metamagia, mai per creare slot.",{mode:"spell-event"}),classId:contexts[0].id});
@@ -351,6 +353,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
+  if(f.mode==="damage-event")return "Disponibile nel pannello Registra danni quando scendi a 0 PF.";
   if(f.mode==="battle-event")return "Scegli una manovra nel suo pannello, collegata a un evento di combattimento.";
   if(f.mode==="check-event")return f.id==="fanatical-focus"?"Una volta per ira, nel pannello dei tiri salvezza falliti, anche contro morte.":f.id==="favored-gods"?"Disponibile negli attacchi, nel grimorio e nei tiri salvezza falliti.":f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="spell-event")return "Disponibile nel grimorio.";

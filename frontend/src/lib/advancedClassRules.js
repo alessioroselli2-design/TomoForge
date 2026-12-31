@@ -1,3 +1,4 @@
+import {hasSurvivalRules,survivalDamageOptions,resolveSurvivalChoice} from "./survivalRules";
 import {isZealotContext} from "./zealotRules";
 import {swashbuckler} from "./swashbuckler";
 import {warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus,powerSurgeInfo} from "./warMagic";
@@ -7,7 +8,7 @@ export {metamagicDefinitions} from "./metamagicOptions";
 import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleMaster";
 // Explicit 2014 rules; all level gates use the level of the relevant class.
 // A player records facts of an event, never whether a rule is applicable.
-import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated,spellClassCandidates} from "./classFeatures";
+import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated,spellClassCandidates,halfOrc2014} from "./classFeatures";
 import {gameNumber,changeVitals,gameVitals} from "./characterPlay";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {classDefenseTraits} from "./classExtensions";
@@ -36,9 +37,9 @@ export function damageTypeRequired(a,refs=[],dynamic){
  return Boolean(traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[]}={},refs=[],dynamic,catalog){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
  if(raw===null||typeof critical!=="boolean"||typeof kind!=="string"||critical&&!kind.includes("hit")||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
@@ -119,17 +120,22 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   relentless={...relentless,total:roll.total,success:survives};
   effects.push(survives?"Ira Implacabile: rimani a 1 PF":"Ira Implacabile: TS fallito");
  }
- const patch={...turn,...spent,...(damage?changeVitals({...a,...turn,...spent},"damage",damage,{preserveOne:survives,critical,sourceRefs:refs}):{})};
+ const working={...a,...turn,...spent};
+ const survivalOffer=survives?{options:[],needsType:false,wild:false}:survivalDamageOptions(working,{damage,type,critical,hp},refs,dynamic);
+ const survival=resolveSurvivalChoice(working,survivalOffer,{survivalChoice,survivalRoll,survivalSecond,survivalExternal,survivalBonus,survivalFallback},refs,dynamic,catalog);
+ effects.push(...survival.effects);survives=survives||survival.survives;
+ const patch={...turn,...spent,...survival.patch,...(damage?changeVitals({...working,...survival.patch},"damage",damage,{preserveOne:survives,critical,sourceRefs:refs}):{})};
  if(relentlessRoll!==""){
   const state=classState({...a,...patch});
   patch.privilegi_classe_gioco={...state,marks:{...state.marks,"relentless-rage-attempts":(state.marks["relentless-rage-attempts"]??0)+1}};
  }
- return {patch,damage,effects,caught,relentless};
+ return {patch,damage,effects,caught,relentless,survivalOffer,survivalResult:survival.result??null};
 }
 // Only a small set of factual, independent numeric effects is surfaced here.
 // It does not silently overwrite a hand-entered ability, AC or prepared list.
 export function passiveClassRules(a,refs=[]){
  const rows=[],put=(id,level,name,value)=>rows.push({id,level,name,value});
+ if(halfOrc2014(a,refs))put("race",1,"Attacchi Selvaggi","Un dado dell’arma aggiuntivo al critico con arma da mischia.");
  for(const c of gameClassContexts(a,refs).filter(c=>c.edition==="2014")){
   const l=c.level,id=c.id,sub=c.sub,ability=k=>mod(a,k);
   if(id==="barbarian"){

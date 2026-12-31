@@ -1,4 +1,4 @@
-import {gameClassContexts,classState} from "./classFeatures";
+import {gameClassContexts,classState,halfOrc2014} from "./classFeatures";
 import {turnState} from "./turnActions";
 import {canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
 import {weaponProficient} from "./combatFeats";
@@ -50,13 +50,14 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
   if(!old||die>old.sides*old.count)base="1d"+die;
  }
  const weaponDice=dice(base),critical=outcome==="critical";
- const count=weaponDice?weaponDice.count*(critical?2:1)+(critical&&mode==="melee"&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0):0;
+ const meleeWeaponCrit=critical&&mode==="melee"&&Boolean(w&&isWeaponMelee(w)),savage=meleeWeaponCrit&&halfOrc2014(a,refs);
+ const count=weaponDice?weaponDice.count*(critical?2:1)+(meleeWeaponCrit&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0)+(savage?1:0):0;
  const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);
  const damageModifier=offhand+magic+style.damage+rage+damageExtra;
  const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;
- return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:style.notes,rageBonus:rage,improvedSmite:smite};
+ return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[])],rageBonus:rage,improvedSmite:smite};
 }
 export function resolveWeaponDice(profile,rolls,rerolls={}){
  if(!profile||Array.isArray(rerolls)||!rerolls||typeof rerolls!=="object"||!Array.isArray(rolls)||rolls.length!==profile.diceCount||rolls.some(n=>!bounded(n,1,profile.die)))throw Error("Indica tutti i dadi effettivi dell’arma.");
