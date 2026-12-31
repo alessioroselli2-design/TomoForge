@@ -1,3 +1,4 @@
+import {fiendResilience,fiendResists} from "./fiendPatron";
 import {hexArmorAvailable,hexArmorReaction} from "./hexblade";
 import {songDefenseSlots,songDefense} from "./bladesinger";
 import {activePolymorph} from "./shapechanger";
@@ -42,13 +43,14 @@ export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
  const formTraits=wildDefenseTraits(a,{nonmagicalAttack:true});
- return Boolean(formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
+ return Boolean(fiendResilience(a,refs)||formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||hexArmorAvailable(a,refs)||songDefenseSlots(a,refs,dynamic).length||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(fiendResilience(a,refs)||gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||hexArmorAvailable(a,refs)||songDefenseSlots(a,refs,dynamic).length||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",songSlot="",hexAttacker="",hexArmorRoll="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,fiendOrigin="other",deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",songSlot="",hexAttacker="",hexArmorRoll="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa i danni effettivi della forma di Metamorfosi.");
+ if(!["other","mundane","magical","silvered"].includes(fiendOrigin))throw Error("Origine della Resilienza Immonda non valida.");
  if(typeof spellDamage!=="boolean"||spellDamage&&(nonmagicalAttack||kind==="fall"))throw Error("Origine del danno non valida.");
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
@@ -121,7 +123,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
  const rage=Boolean(classState(a).active.rage)&&!heavyArmor;
  if(type&&(traits.immunity.includes(norm(type))||formTraits.immunity.includes(norm(type)))){damage=0;effects.push("Immunità");}
- else if(spellDamage&&spellResistance(a,refs)||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
+ else if(spellDamage&&spellResistance(a,refs)||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||fiendResists(a,type,fiendOrigin,refs)||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
  if(damage&&type&&formTraits.vulnerability.includes(norm(type))){damage*=2;effects.push("Vulnerabilità");}
