@@ -118,8 +118,9 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,shroudTargets=[]},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
+ if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
  if(!["skill","save","ability","initiative","tool"].includes(kind))throw Error("Tipo di tiro non valido.");
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
@@ -177,7 +178,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   const working={...a,...patch},f=checkFeatureOptions(working,kind,refs,catalog,skill).find(r=>r.id===checkFeature);
   if(!f)throw Error("Privilegio non disponibile per questo tiro.");
   if(f.needsFailure){const target=gameNumber(dc,99);if(!target||totalFor(die)>=target)throw Error("Indica la CD della prova o del tiro fallito.");}
-  if(f.id==="arcane-deflection"){parts.push({label:f.label,value:4});patch={...patch,...arcaneDeflectionPatch(working,refs)};}
+  if(f.id==="arcane-deflection"){parts.push({label:f.label,value:4});patch={...patch,...arcaneDeflectionPatch(working,refs,shroudTargets)};}
   else if(f.id==="stroke-luck")die=20;
   else {const added=gameNumber(featureRoll,f.die);if(!added||f.id==="favored-gods"&&added<2)throw Error("Inserisci il risultato valido del dado.");if(["indomitable","diamond-soul"].includes(f.id))die=floorDie(added);else parts.push({label:f.label,value:added});}
   if(f.id!=="arcane-deflection")patch={...patch,...adjustClassPool(working,f.resourceId?classFeatures(working,refs).find(r=>r.id===f.resourceId):f,1)};
@@ -194,10 +195,10 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  return {die,rolled:d20,selected,rollRule,total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
 }
 
-export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll=""},refs=[],dynamic){
+export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[]},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
  const first=gameNumber(roll,20);if(!first)throw Error("Indica il risultato del d20.");
- const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc},refs,dynamic);
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets},refs,dynamic);
  const success=result.total>=event.dc;
  return {...result,dc:event.dc,success,patch:{...result.patch,prove_concentrazione:success?rows.slice(1):[],...(!success?{effetti_attivi:a.effetti_attivi.filter(r=>r.id!==event.effect)}:{})}};
 }

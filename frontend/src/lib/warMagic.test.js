@@ -1,8 +1,10 @@
+import {classRuleCoverage} from "./classRuleCoverage";
+import {adjustClassPool} from "./classFeatures";
 import {sandboxMultiCharacter,sandboxCharacter} from "./classSandbox";
 import {resolveCheck,resolveConcentrationSave} from "./checkRules";
 import {resolveDamageEvent,damageReactionOptions} from "./advancedClassRules";
-import {arcaneDeflectionAvailable,arcaneDeflectionBlocked,durableMagicBonus,combatArmorClass} from "./warMagic";
-import {nextRound,spellCastBlock} from "./characterLivingCards";
+import {arcaneDeflectionAvailable,arcaneDeflectionBlocked,durableMagicBonus,combatArmorClass,powerSurgeInfo,powerSurgeSpellEvent} from "./warMagic";
+import {nextRound,spellCastBlock,activateSpell} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {turnState} from "./turnActions";
 const a={...sandboxMultiCharacter([{classe:"Guerriero",livello:3,sottoclasse:"Campione"},{classe:"Mago",livello:2,sottoclasse:"Magia della Guerra"}]),classe_armatura:16};
@@ -60,4 +62,70 @@ test("War Mage 10's Durable Magic is conditional on actual concentration and inc
  expect(resolveCheck(concentrating,{kind:"skill",skill:"Arcano",roll:6}).parts).not.toContainEqual({label:"Magia Durevole",value:2});
  expect(resolveDamageEvent(concentrating,{kind:"melee-hit",amount:10,reaction:"arcane-deflection",attackTotal:19}).damage).toBe(0);
  expect(combatArmorClass({...concentrating,effetti_attivi:[]})).toBe(16);
+});
+
+test("War Mage 6 stores one surge initially, gains only on real completed verified dispels, and rests reset correctly",()=>{
+ const spell=(name,tempo_lancio)=>({id:name,type:"spell",name,attributes:{livello:3,tempo_lancio,durata:"Istantanea",concentrazione:"No",classi:"Mago"}});
+ const dispel=spell("Dissolvi Magie","1 azione"),counter=spell("Controincantesimo","1 reazione");
+ const catalog={edition:"2014",baseSpells:[dispel,counter]};
+ const mage={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Magia della Guerra"},{classe:"Guerriero",livello:1}]),int:16,incantesimi:[dispel.name,counter.name]};
+ expect(powerSurgeInfo(mage)).toMatchObject({available:1,total:3,damage:3});
+ const failed=activateSpell(mage,dispel,{catalog,id:"failed",powerSurgeEnded:0});expect(powerSurgeInfo(merge(mage,failed)).available).toBe(1);
+ const success=activateSpell(mage,dispel,{catalog,id:"success",powerSurgeEnded:2});const p=merge(mage,success);
+ expect(powerSurgeInfo(p).available).toBe(3);
+ expect(p.slot_incantesimi.find(r=>r.livello===3).usati).toBe(1);
+ expect(powerSurgeInfo(merge(p,restGame(p,"breve"))).available).toBe(3);
+ expect(powerSurgeInfo(merge(p,restGame(p,"lungo"))).available).toBe(1);
+ expect(powerSurgeInfo({...p,int:20}).available).toBe(3);
+ const empty=merge(mage,adjustClassPool(mage,powerSurgeInfo(mage).feature,1));
+ expect(powerSurgeInfo(merge(empty,restGame(empty,"breve"))).available).toBe(1);
+ expect(()=>activateSpell(mage,counter,{catalog,id:"invalid",powerSurgeEnded:2,reactionOutside:true})).toThrow(/effettivamente terminati/);
+ expect(()=>activateSpell(mage,counter,{catalog:{edition:"2014",baseSpells:[]},id:"invalid",powerSurgeEnded:1,reactionOutside:true})).toThrow();
+ expect(powerSurgeInfo(merge(mage,activateSpell(mage,counter,{catalog,id:"ok",powerSurgeEnded:1,reactionOutside:true}))).available).toBe(2);
+});
+test("Power Surge attaches separate force damage to actual Wizard-class damage on one target, once per turn",()=>{
+ const card={id:"firebolt",type:"spell",name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago, Stregone",danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack"}}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const mage={...sandboxMultiCharacter([{classe:"Mago",livello:7,sottoclasse:"Magia della Guerra"},{classe:"Stregone",livello:2}]),incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:0}]};
+ const options={id:"power",catalog,damageOutcome:"hit",damageRolls:{0:7,1:8},powerSurgeSpell:true,powerSurgeClass:"wizard",powerSurgeTarget:"Goblin"};
+ const result=activateSpell(mage,card,options),p=merge(mage,result);
+ expect(result.turno_gioco.lastSpellDamage.total).toBe(15);
+ expect(result.turno_gioco.lastPowerSurge).toMatchObject({name:card.name,target:"Goblin",damage:3});
+ expect(powerSurgeInfo(p).available).toBe(0);
+ expect(()=>activateSpell(mage,card,{...options,powerSurgeTarget:""})).toThrow(/bersaglio/);
+ expect(()=>activateSpell(mage,card,{...options,damageOutcome:"miss",damageRolls:{}})).toThrow(/danni/);
+ expect(()=>activateSpell({...mage,incantesimi:[{nome:card.name,classe_incantatrice:"sorcerer",livello_incantesimo:0}]},card,options)).toThrow(/mago/);
+ const filled=merge(p,adjustClassPool(p,powerSurgeInfo(p).feature,-1));
+ expect(()=>powerSurgeSpellEvent(filled,card,card,0,options)).toThrow(/già utilizzato/);
+ const next=merge(filled,nextRound(filled));
+ expect(powerSurgeSpellEvent(next,card,card,0,options)).toMatchObject({spend:true,damage:3});
+ expect(powerSurgeInfo(mage).available).toBe(1);
+});
+
+test("Deflecting Shroud at Wizard 14 chooses up to three in-range distinct creatures on the same reaction",()=>{
+ const mage={...sandboxMultiCharacter([{classe:"Mago",livello:14,sottoclasse:"Magia della Guerra"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]),classe_armatura:16};
+ const targets=[{name:"Goblin A",distance:"5"},{name:"Goblin B",distance:18},{name:"Ogre",distance:0}];
+ const damage=resolveDamageEvent(mage,{kind:"unseen-hit",amount:10,reaction:"arcane-deflection",attackTotal:17,shroudTargets:targets});
+ expect(damage.patch.turno_gioco).toMatchObject({reaction:true,lastDeflectingShroud:{targets:[{name:"Goblin A",distance:5},{name:"Goblin B",distance:18},{name:"Ogre",distance:0}],damage:7}});
+ expect(damage.damage).toBe(0);
+ expect(()=>resolveDamageEvent(mage,{kind:"unseen-hit",amount:10,reaction:"arcane-deflection",attackTotal:17,shroudTargets:[...targets,{name:"Fourth",distance:1}]})).toThrow(/tre creature/);
+ expect(()=>resolveDamageEvent(mage,{kind:"unseen-hit",amount:10,reaction:"arcane-deflection",attackTotal:17,shroudTargets:[targets[0],{name:" goblin a ",distance:3}]})).toThrow(/distinte/);
+ expect(()=>resolveDamageEvent(mage,{kind:"unseen-hit",amount:10,reaction:"arcane-deflection",attackTotal:17,shroudTargets:[{name:"Far",distance:18.5}]})).toThrow(/18 m/);
+ expect(()=>resolveDamageEvent(a,{kind:"unseen-hit",amount:10,reaction:"arcane-deflection",attackTotal:17,shroudTargets:targets})).toThrow(/14/);
+ expect(()=>resolveDamageEvent(mage,{kind:"unseen-hit",amount:10,shroudTargets:targets})).toThrow(/richiede/);
+ const save=resolveCheck(mage,{kind:"save",ability:"cos",roll:1,dc:20,checkFeature:"arcane-deflection",shroudTargets:targets});
+ expect(save.patch.turno_gioco.lastDeflectingShroud.damage).toBe(7);
+ const concentrating={...mage,effetti_attivi:[{id:"spell",name:"Benedizione",kind:"spell",mode:"rounds",remaining_rounds:10,note:"",duration_label:"1 minuto",concentration:true}],prove_concentrazione:[{effect:"spell",dc:20}]};
+ const concentration=resolveConcentrationSave(concentrating,{roll:1,checkFeature:"arcane-deflection",shroudTargets:targets});
+ expect(concentration.patch.turno_gioco.lastDeflectingShroud.damage).toBe(7);
+ expect(turnState(merge(mage,nextRound(merge(mage,damage.patch)))).lastDeflectingShroud).toBeUndefined();
+});
+
+test("coverage links the reviewed Shroud event but keeps Impulso di Potere partial until ongoing spell ticks are automated",()=>{
+ const source={edition:"2014",title:"Xanathar"};
+ const catalog={edition:"2014",classes:[{name:"Mago",source,progression:[]}],subclasses:[{name:"Magia della Guerra",parent:"Mago",source,progression:[{level:6,label:"Impulso di Potere"},{level:14,label:"Sudario di Deviazione"}]}]};
+ const mage=sandboxCharacter("Mago",14,"Magia della Guerra");
+ const rows=classRuleCoverage(mage,catalog)[0].entries;
+ expect(rows.find(r=>r.label==="Impulso di Potere").status).toBe("partial");
+ expect(rows.find(r=>r.label==="Sudario di Deviazione").status).toBe("linked");
 });

@@ -1,5 +1,7 @@
 import {battleFootworkBonus,battleSwitchBonus} from "./battleMaster";
-import {gameClassContexts,classIncapacitated} from "./classFeatures";
+import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool,spellClassCandidates} from "./classFeatures";
+import {normalizeRuleName as norm} from "./transformationState";
+import {resolveSpellDamage} from "./spellDamageRules";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 // XGtE war-magic subclass, 2014 rules: the bonus affects only the triggering
 // attack/save and the casting restriction persists through the next turn.
@@ -9,10 +11,21 @@ export function warMage(a,refs=[]){
 export function arcaneDeflectionAvailable(a,refs=[]){
  try{return Boolean(warMage(a,refs)&&!classIncapacitated(a)&&!actionBlock(a,"reaction"));}catch{return false;}
 }
-export function arcaneDeflectionPatch(a,refs=[]){
+export function arcaneDeflectionPatch(a,refs=[],targets=[]){
  if(!arcaneDeflectionAvailable(a,refs))throw Error("Deviazione Arcana non disponibile.");
  const patch=consumeTurnAction(a,"reaction");
  patch.turno_gioco.arcaneDeflectionUntil=Math.min(999999,patch.turno_gioco.round+1);
+ if(!Array.isArray(targets))throw Error("Bersagli del Sudario di Deviazione non validi.");
+ if(targets.length){
+  const level=warMage(a,refs)?.level??0;
+  if(level<14||targets.length>3)throw Error("Sudario di Deviazione richiede il livello 14 da Mago e fino a tre creature.");
+  const names=new Set(),rows=targets.map(r=>{
+   const name=String(r?.name??"").trim(),distance=Number(r?.distance),key=norm(name);
+   if(!name||name.length>100||names.has(key)||String(r?.distance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>18)throw Error("Indica creature distinte entro 18 m per il Sudario di Deviazione.");
+   names.add(key);return {name,distance};
+  });
+  patch.turno_gioco.lastDeflectingShroud={targets:rows,damage:Math.floor(level/2)};
+ }
  return patch;
 }
 export function arcaneDeflectionBlocked(a,level,refs=[]){
@@ -30,4 +43,57 @@ export function arcaneDeflectionDefense(a,refs=[],dynamic){
  if(!arcaneDeflectionAvailable(a,refs))return null;
  const ac=combatArmorClass(a,refs,dynamic);
  return ac!==null?{ac,bonus:2}:null;
+}
+
+// XGtE Power Surge: a stored charge is awarded only for a spell the table
+// confirms was actually ended; a damage bonus is a separate force effect.
+const spellKey=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
+const spellLevelOf=card=>{const s=String(card?.attributes?.livello??"").trim().toLowerCase();const m=s.match(/^([0-9])(?:\s*°)?(?:\s*livello)?$/);return s==="trucchetto"?0:m?Number(m[1]):null;};
+export function powerSurgeInfo(a,refs=[]){
+ const context=warMage(a,refs);
+ if(!context||context.level<6)return null;
+ const feature=classFeatures(a,refs).find(r=>r.id==="power-surge");
+ try{return {feature,available:featurePool(a,feature).available,total:feature.total,damage:Math.floor(context.level/2)};}catch(e){return {feature,available:0,total:feature?.total??null,damage:Math.floor(context.level/2),block:e.message};}
+}
+function reviewedSpell(card,catalog){
+ const level=spellLevelOf(card);
+ return Boolean(catalog?.edition==="2014"&&[...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].some(r=>spellKey(r.name)===spellKey(card?.name)&&spellLevelOf(r)===level&&r.attributes?.tempo_lancio&&r.attributes?.durata));
+}
+export function powerSurgeDispelKind(card,catalog){
+ const key=spellKey(card?.name);
+ if(!reviewedSpell(card,catalog)||spellLevelOf(card)!==3)return "";
+ if(["controincantesimo","contro incantesimo","counterspell"].includes(key))return "counter";
+ if(["dissolvi magie","dissolvi magia","dispel magic"].includes(key))return "dispel";
+ return "";
+}
+export function powerSurgeSpellOptions(a,card,mechanics,options={}){
+ const info=powerSurgeInfo(a,options.sourceRefs);
+ if(!info||!card||!reviewedSpell(card,options.catalog))return {info,kind:"",casters:[],canDamage:false};
+ const level=spellLevelOf(mechanics),casters=spellClassCandidates(a,mechanics,level,options).filter(c=>c.maxKnownLevel>=level);
+ return {info,kind:powerSurgeDispelKind(mechanics,options.catalog),casters,canDamage:info.available>0&&casters.some(c=>c.id==="wizard")&&Boolean(mechanics.attributes?.danno_dadi_verificati)};
+}
+export function powerSurgeSpellEvent(a,card,mechanics,slotLevel,options={}){
+ const gain=options.powerSurgeEnded!==undefined&&String(options.powerSurgeEnded).trim()!=="",spend=options.powerSurgeSpell===true;
+ if(!gain&&!spend)return null;
+ const {info,kind,casters,canDamage}=powerSurgeSpellOptions(a,card,mechanics,options);
+ if(!info||info.block||classIncapacitated(a))throw Error(info?.block||"Impulso di Potere non disponibile.");
+ if(gain){
+  const count=Number(options.powerSurgeEnded);
+  if(!kind||!/^\d+$/.test(String(options.powerSurgeEnded).trim())||!Number.isInteger(count)||count<0||count>(kind==="counter"?1:99)||spend)throw Error("Indica quanti incantesimi sono stati effettivamente terminati.");
+  return {feature:info.feature,gain:Math.min(count,info.total-info.available)};
+ }
+ if(!canDamage||options.invocation||options.arcanum||options.ritual)throw Error("Impulso di Potere richiede danni effettivi con un incantesimo da mago verificato.");
+ if((casters.length>1&&options.powerSurgeClass!=="wizard")||[options.powerSurgeClass,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,options.seekingClass].some(v=>v&&v!=="wizard"))throw Error("Lancia questo incantesimo come Mago per usare Impulso di Potere.");
+ const outside=options.powerSurgeOutside===true,turn=turnState(a),used=outside?turn.powerSurgeOutside:turn.powerSurgeOwn;
+ if(used)throw Error("Impulso di Potere già utilizzato in questo turno.");
+ const target=String(options.powerSurgeTarget??"").trim();
+ const damage=resolveSpellDamage(a,mechanics,slotLevel,options);
+ if(!target||target.length>100||damage.total<=0)throw Error("Indica un bersaglio a cui hai realmente inflitto danni con l’incantesimo.");
+ return {feature:info.feature,spend:true,outside,target,damage:info.damage};
+}
+export function powerSurgeSpellPatch(a,event,card){
+ if(!event)return {};
+ if(!event.spend)return event.gain?adjustClassPool(a,event.feature,-event.gain):{};
+ const turn=turnState(a);
+ return {...adjustClassPool(a,event.feature,1),turno_gioco:{...turn,[event.outside?"powerSurgeOutside":"powerSurgeOwn"]:true,lastPowerSurge:{name:String(card.name).slice(0,200),target:event.target,damage:event.damage}}};
 }

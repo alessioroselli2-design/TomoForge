@@ -1,13 +1,15 @@
+import DeflectingShroudPicker from "@/components/DeflectingShroudPicker";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {pendingConcentration} from "@/lib/characterPlay";
-import {resolveConcentrationSave,checkRollMode,luckyAvailable} from "@/lib/checkRules";
+import {resolveConcentrationSave,checkRollMode,luckyAvailable,checkFeatureOptions,flashAvailable} from "@/lib/checkRules";
 import {toast} from "sonner";
 export default function ConcentrationCheckPanel({attrs,refs,dynamic,disabled,onChange}){
  const [roll,setRoll]=React.useState(""),[second,setSecond]=React.useState("");
  const [lucky,setLucky]=React.useState(false),[luckyRoll,setLuckyRoll]=React.useState(""),[luckyChoice,setLuckyChoice]=React.useState("extra");
- const canLuck=luckyAvailable(attrs,refs);
- let rows=[],error="",result=null,mode="normal";try{rows=pendingConcentration(attrs);mode=checkRollMode(attrs,{kind:"save",ability:"cos",concentration:true},refs,dynamic).mode;if(rows.length&&roll&&(!lucky||luckyRoll))result=resolveConcentrationSave(attrs,{roll,second,luckyRoll:lucky?luckyRoll:"",luckyChoice},refs,dynamic);}catch(e){error=e.message;}
+ const [checkFeature,setCheckFeature]=React.useState(""),[featureRoll,setFeatureRoll]=React.useState(""),[flash,setFlash]=React.useState(false),[shroudTargets,setShroudTargets]=React.useState([]);
+ const canLuck=luckyAvailable(attrs,refs),features=checkFeatureOptions(attrs,"save",refs),selectedFeature=features.find(f=>f.id===checkFeature);
+ let rows=[],error="",result=null,mode="normal";try{rows=pendingConcentration(attrs);mode=checkRollMode(attrs,{kind:"save",ability:"cos",concentration:true},refs,dynamic).mode;if(rows.length&&roll&&(!lucky||luckyRoll))result=resolveConcentrationSave(attrs,{roll,second,luckyRoll:lucky?luckyRoll:"",luckyChoice,flash,checkFeature,featureRoll,shroudTargets:checkFeature==="arcane-deflection"?shroudTargets:[]},refs,dynamic);}catch(e){error=e.message;}
  if(!rows.length)return null;
  return <section className="space-y-2 border border-gold-deep/50 p-3" aria-label="Prova di concentrazione">
  <h4 className="font-heading text-gold">Mantieni la concentrazione · CD {rows[0].dc}</h4>
@@ -16,8 +18,12 @@ export default function ConcentrationCheckPanel({attrs,refs,dynamic,disabled,onC
  {mode!=="normal"&&<label className="block text-sm">Secondo d20 ({mode==="advantage"?"vantaggio":"svantaggio"})<input type="number" inputMode="numeric" min="1" max="20" value={second} onChange={e=>setSecond(e.target.value)} className="w-full bg-input border border-border p-2"/></label>}
  {(canLuck||lucky)&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={lucky} disabled={!canLuck&&!lucky} onChange={e=>{setLucky(e.target.checked);setLuckyRoll("");setLuckyChoice("extra");}}/> Usa 1 punto fortuna</label>}
  {lucky&&<><label className="block text-sm">d20 aggiuntivo<input type="number" min="1" max="20" inputMode="numeric" value={luckyRoll} onChange={e=>setLuckyRoll(e.target.value)} className="w-full bg-input border border-border p-2"/></label><label className="block text-sm">Dado da usare<select className="w-full bg-input border border-border p-2" value={luckyChoice} onChange={e=>setLuckyChoice(e.target.value)}><option value="extra">Aggiuntivo</option><option value="first">Primo</option>{mode!=="normal"&&<option value="second">Secondo</option>}</select></label></>}
+ {flashAvailable(attrs,refs)&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={flash} onChange={e=>setFlash(e.target.checked)}/> Usa Lampo di Genio</label>}
+ {features.length>0&&<label className="block text-sm">Privilegio sul tiro di concentrazione<select className="w-full bg-input border border-border p-2" value={checkFeature} onChange={e=>{setCheckFeature(e.target.value);setFeatureRoll("");setShroudTargets([]);}}><option value="">Nessuno</option>{features.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>}
+ {selectedFeature?.die>0&&<label className="block text-sm">{selectedFeature.id==="favored-gods"?"Totale dei 2d4":"Risultato del d"+selectedFeature.die}<input type="number" min={selectedFeature.id==="favored-gods"?2:1} max={selectedFeature.die} className="w-full bg-input border border-border p-2" value={featureRoll} onChange={e=>setFeatureRoll(e.target.value)}/></label>}
+ {checkFeature==="arcane-deflection"&&<DeflectingShroudPicker attrs={attrs} refs={refs} targets={shroudTargets} onChange={setShroudTargets} disabled={disabled}/>}
  {result&&<p className="text-sm text-gold">Totale {result.total} · {result.success?"Concentrazione mantenuta":"Concentrazione interrotta"}</p>}
  {error&&<p className="text-xs text-amber-200">{error}</p>}
- <Button type="button" className="w-full" disabled={disabled||!result} onClick={()=>{try{onChange(result.patch);setRoll("");setSecond("");setLucky(false);setLuckyRoll("");setLuckyChoice("extra");toast.success(result.success?"Concentrazione mantenuta":"Concentrazione terminata");}catch(e){toast.error(e.message);}}}>REGISTRA TIRO</Button>
+ <Button type="button" className="w-full" disabled={disabled||!result} onClick={()=>{try{onChange(result.patch);setCheckFeature("");setFeatureRoll("");setShroudTargets([]);setFlash(false);setRoll("");setSecond("");setLucky(false);setLuckyRoll("");setLuckyChoice("extra");toast.success(result.success?"Concentrazione mantenuta":"Concentrazione terminata");}catch(e){toast.error(e.message);}}}>REGISTRA TIRO</Button>
  </section>;
 }

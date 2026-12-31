@@ -244,7 +244,9 @@ export function featurePool(a,f){
  const matching=list.map((r,i)=>({r,i})).filter(({r})=>matchesFeature(f,r));
  if(f.total===Infinity)return {total:Infinity,used:0,available:Infinity,list,matching};
  if(matching.some(({r})=>integer(r.totale,1,100)===null||integer(r.usati??0,0,100)===null||Number(r.usati??0)>Number(r.totale)||(r.id!=="tf:"+f.id&&(r.recupero!==f.recovery||Number(r.totale)!==f.total))))throw Error("Contatore manuale incompatibile: correggi o rimuovi il duplicato nelle risorse manuali.");
- const used=Math.min(f.total,matching.reduce((n,{r})=>n+Number(r.usati??0),0));
+ // Impulso di Potere stores charges, rather than a full pool of uses.
+ // An increase to its maximum never creates new charges by itself.
+ const used=f.preserveRemaining?f.total-Math.min(f.total,matching.length?matching.reduce((n,{r})=>n+Number(r.totale)-Number(r.usati??0),0):f.initialAvailable??0):Math.min(f.total,matching.reduce((n,{r})=>n+Number(r.usati??0),0));
  return {total:f.total,used,available:f.total-used,list,matching};
 }
 export function managedClassResource(a,row,refs=[]){
@@ -315,6 +317,8 @@ export function classRestPatch(a,rest,refs=[]){
   const working={...a,...patch},f=classFeatures(working,refs).find(r=>r.id==="sorcery");
   if(f){try{const p=featurePool(working,f);if(p.used)Object.assign(patch,adjustClassPool(working,f,-Math.min(4,p.used)));}catch{/* do not destroy conflicting manual resources */}}
  }
+ const surge=classFeatures({...a,...patch},refs).find(r=>r.id==="power-surge");
+ if(surge){try{const working={...a,...patch},p=featurePool(working,surge);if(rest==="lungo"||p.available===0)Object.assign(patch,adjustClassPool(working,surge,p.available-1));}catch{/* preserve conflicting saved resources */}}
  if(rest==="lungo"&&contexts.some(c=>c.id==="druid"&&c.sub==="circolo delle stelle"&&c.level>=6))patch.presagio_cosmico_gioco=null;
  if(rest==="lungo"&&Array.isArray(a.slot_incantesimi)&&a.slot_incantesimi.some(r=>r.origine==="tf:sorcery"))patch.slot_incantesimi=a.slot_incantesimi.filter(r=>r.origine!=="tf:sorcery");
  return patch;

@@ -1,3 +1,4 @@
+import {turnState} from "@/lib/turnActions";
 import {combatArmorClass} from "@/lib/warMagic";
 import HitDicePanel from "@/components/HitDicePanel";
 import {hitDiceRecoveryPlan} from "@/lib/hitDice";
@@ -57,6 +58,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const controlsDisabled=busy||conflict;
  const baseArmorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
  const armorClass=combatArmorClass(attributes,sourceRefs,dynamic)??baseArmorClass;
+ let shroud=null;try{shroud=turnState(attributes).lastDeflectingShroud;}catch{}
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
  return <section data-testid="character-play" className="no-print mt-6 space-y-3 border border-gold-deep/65 bg-card/85 p-2.5 sm:p-5">
   <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{contexts.length?" · "+contexts.map(c=>c.name+" "+c.level).join(" / "):""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>
@@ -89,6 +91,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   <nav aria-label="Sezioni modalità gioco" className="grid grid-cols-4 gap-1 border-y border-gold-deep/40 py-1.5">
    {tabs.map(([id,label,Icon])=><button type="button" key={id} data-testid={"play-tab-"+id} aria-pressed={tab===id} aria-controls={"play-section-"+id} onClick={()=>setTab(id)} className={"min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 rounded-sm border px-0.5 py-1.5 text-[11px] sm:text-xs leading-tight break-words "+(tab===id?"border-gold bg-gold/20 text-gold":"border-transparent text-muted-foreground hover:text-gold")}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span></button>)}
   </nav>
+  {shroud&&<p className="text-sm text-gold" role="status">Sudario di Deviazione: {shroud.targets.map(t=>t.name).join(" · ")} · {shroud.damage} danni da forza ciascuna.</p>}
   <ConcentrationCheckPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <TurnActionsPanel compact showAttack={tab==="combat"} catalog={catalog} dynamic={dynamic} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <div id="play-section-combat" hidden={tab!=="combat"} className="space-y-3">

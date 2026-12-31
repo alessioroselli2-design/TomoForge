@@ -185,3 +185,21 @@ test("Prescelto dagli Dèi can rescue a reviewed Divine Soul attack spell and co
   expect(updates.mock.calls[0][0]).toMatchObject({slot_incantesimi:[{usati:1}],risorse_gioco:[{nome:'Prescelto dagli Dèi',usati:1,totale:1}],turno_gioco:{lastFavoredSpellAttack:{natural:8,total:20,outcome:'hit',bonus:5}}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("War Mage records only actual dispelled spells and charges the slot once",async()=>{
+ const card={type:"spell",id:"reference:dispel",reference_ids:["dispel"],referenceOnly:true,name:"Dissolvi Magie",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:3,classes:["wizard"],coreIndexed:true}]};
+ const attrs={classe:"Mago",sottoclasse:"Magia della Guerra",livello:6,int:16,regolamento:"2014",punti_ferita:28,pf_attuali:18,incantesimi:[card.name],slot_incantesimi:[{livello:3,totale:3,usati:0,recupero:"lungo"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(card.name).click());
+  expect(host.textContent).toContain("Impulsi di Potere · 1/3");
+  const el=Array.from(host.querySelectorAll("label")).find(e=>e.textContent.startsWith("Numero di incantesimi effettivamente terminati")).querySelector("input");
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,"2");el.dispatchEvent(new Event("input",{bubbles:true}));});
+  expect(updates).not.toHaveBeenCalled();expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates).toHaveBeenCalledTimes(1);
+  expect(updates.mock.calls[0][0]).toMatchObject({risorse_gioco:[{nome:"Impulso di Potere",totale:3,usati:0}],slot_incantesimi:[{livello:3,usati:1}],turno_gioco:{action:true}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

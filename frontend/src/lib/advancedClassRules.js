@@ -1,4 +1,4 @@
-import {warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus} from "./warMagic";
+import {warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus,powerSurgeInfo} from "./warMagic";
 import {resolveSpellDamage} from "./spellDamageRules";
 import {metamagicDefinitions,transmutableDamageTypes} from "./metamagicOptions";
 export {metamagicDefinitions} from "./metamagicOptions";
@@ -36,7 +36,8 @@ export function damageTypeRequired(a,refs=[],dynamic){
 export function canResolveDamage(a,refs=[],dynamic){
  try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false}={},refs=[],dynamic,catalog){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[]}={},refs=[],dynamic,catalog){
+ if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
  if(raw===null||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
  let damage=raw;const effects=[];let caught=false,relentless=null,spent={};
@@ -57,7 +58,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   else if(reaction==="arcane-deflection"){
    const defense=arcaneDeflectionDefense(a,refs,dynamic),hit=gameNumber(attackTotal,99);
    if(!defense||typeof critical!=="boolean"||!critical&&(hit===null||hit<defense.ac))throw Error("Indica il totale del tiro per colpire avversario (o un critico).");
-   turn=arcaneDeflectionPatch(a,refs);
+   turn=arcaneDeflectionPatch(a,refs,shroudTargets);
    if(!critical&&hit<defense.ac+2){damage=0;effects.push("Attacco mancato · CA "+(defense.ac+2));}
    else effects.push("L’attacco colpisce comunque");
   }
@@ -162,6 +163,8 @@ export function passiveClassRules(a,refs=[]){
   if(id==="wizard"&&warMage(a,refs)){
    put(id,2,"Deviazione Arcana",turnState(a).arcaneDeflectionUntil>=turnState(a).round?"Solo trucchetti fino al termine del turno "+turnState(a).arcaneDeflectionUntil:"+2 CA a un attacco subito o +4 a un TS fallito · reazione");
    if(ability("int")!==null)put(id,2,"Ingegno Tattico",sign(ability("int"))+" all'iniziativa");
+   if(l>=6){const surge=powerSurgeInfo(a,refs);if(surge)put(id,6,"Impulso di Potere",surge.available+"/"+(surge.total??"—")+" · +"+surge.damage+" danni da forza con un incantesimo da Mago");}
+   if(l>=14)put(id,14,"Sudario di Deviazione",Math.floor(l/2)+" danni da forza a fino a 3 creature entro 18 m usando Deviazione Arcana");
    if(l>=10)put(id,10,"Magia Durevole",durableMagicBonus(a,refs)?"+2 CA e TS attivo":"+2 CA e TS durante la concentrazione");
   }
   if(id==="wizard"&&l>=18)put(id,18,"Maestria negli Incantesimi","Un incantesimo di 1° e uno di 2° selezionati");
