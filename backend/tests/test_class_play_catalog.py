@@ -366,3 +366,15 @@ def test_additional_verified_phb_feats_are_selectable_without_exposing_other_edi
     rows = [base(name, "feat", {}) for name in names]
     assert [row["name"] for row in class_play_catalog(rows, "2014")["feats"]] == names
     assert class_play_catalog(rows, "2024")["feats"] == []
+
+
+def test_gloom_stalker_magic_grants_one_spell_per_ranger_tier_in_2014():
+    row = base("Magia del Cacciatore delle Tenebre", "class_feature", {
+        "classe_genitore": "Esploratore", "sottoclasse_genitore": "Cacciatore delle Tenebre", "livello": 3
+    })
+    grants = class_play_catalog([row], "2014")["spellAccess"]
+    assert [(r["classLevel"], r["spellLevel"], r["name"], r["mode"]) for r in grants] == [
+        (3, 1, "Camuffare Se Stesso", "prepared"), (5, 2, "Trucco della Corda", "prepared"),
+        (9, 3, "Paura", "prepared"), (13, 4, "Invisibilità Superiore", "prepared"), (17, 5, "Sembrare", "prepared")
+    ]
+    assert class_play_catalog([row], "2024")["spellAccess"] == []

@@ -1,3 +1,4 @@
+import {gloomSpeed} from "@/lib/gloomStalker";
 import {bladesongSpeed} from "@/lib/bladesinger";
 import {stoneSpeedBonus} from "@/lib/transmuterRules";
 import WildWebPanel from "@/components/WildWebPanel";
@@ -22,7 +23,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
  let movement=null;try{movement=jumpPlan(attributes,{kind:jumpKind,runUp,remaining:remainingMove},sourceRefs,dynamic);}catch{}
  const [terrain,setTerrain]=React.useState("normal"),[distance,setDistance]=React.useState("");
  let terrainCost=null;try{terrainCost=terrainMovementCost(attributes,{terrain,distance},sourceRefs);}catch{}
- const wild=activeWildForm(attributes),speed=String(wild?wild.form.speed.split(", ")[0]:attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],baseSpeed=speed?Number(speed.replace(",",".")):null;let stoneSpeed=0;try{stoneSpeed=stoneSpeedBonus(attributes,sourceRefs);}catch{}const songSpeed=bladesongSpeed(attributes,sourceRefs,dynamic),effectiveSpeed=baseSpeed===null?null:baseSpeed+stoneSpeed+songSpeed,standCost=standUpCost(attributes,effectiveSpeed,sourceRefs);
+ const wild=activeWildForm(attributes),speed=String(wild?wild.form.speed.split(", ")[0]:attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],baseSpeed=speed?Number(speed.replace(",",".")):null;let stoneSpeed=0;try{stoneSpeed=stoneSpeedBonus(attributes,sourceRefs);}catch{}const songSpeed=bladesongSpeed(attributes,sourceRefs,dynamic),effectiveSpeed=baseSpeed===null?null:baseSpeed+stoneSpeed+songSpeed+gloomSpeed(attributes,sourceRefs),standCost=standUpCost(attributes,effectiveSpeed,sourceRefs);
  let turn,concentration,incapacity="",error="";
  try{turn=turnState(attributes);concentration=activeEffects(attributes).find(r=>r.concentration);incapacity=spellCastBlock(attributes);}catch(e){error=e.message;}
  const apply=(fn,message="")=>{if(disabled||error)return;try{onChange(fn(attributes));setNotice(message);}catch(e){toast.error(e.message);}};

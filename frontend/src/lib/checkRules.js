@@ -1,3 +1,4 @@
+import {gloomStalker} from "./gloomStalker";
 import {bladesinger,bladesongBonus} from "./bladesinger";
 import {activePolymorph} from "./shapechanger";
 import {stoneConSave} from "./transmuterRules";
@@ -36,6 +37,9 @@ export function learnSamuraiSave(a,key,refs=[]){
  const s=classState(a);
  return {privilegi_classe_gioco:{...s,items:{...s.items,"samurai-save":[key]}}};
 }
+export function ironMindOptions(a,refs=[]){if(gloomStalker(a,refs)?.level<7||!gloomStalker(a,refs)||!independentSave(a,"sag",refs)||classState(a).items["iron-mind"]?.length)return [];return ["int","car"].filter(k=>!independentSave(a,k,refs));}
+export function learnIronMind(a,key,refs=[]){if(!ironMindOptions(a,refs).includes(key))throw Error("Scegli una nuova competenza consentita da Mente di Ferro.");const s=classState(a);return {privilegi_classe_gioco:{...s,items:{...s.items,"iron-mind":[key]}}};}
+const ironMindSave=(a,key,refs=[])=>Boolean(gloomStalker(a,refs)?.level>=7&&(key==="sag"||classState(a).items["iron-mind"]?.includes(key)));
 const samuraiSave=(a,key,refs=[])=>Boolean(samurai(a,refs)&&(classState(a).items["samurai-save"]?.includes(key)||key==="sag"&&!independentSave(a,"sag",refs)));
 const aliases={for:"forza",des:"destrezza",cos:"costituzione",int:"intelligenza",sag:"saggezza",car:"carisma"};
 const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
@@ -159,7 +163,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(abjurationCheck&&!(kind==="ability"&&abjurer(a,refs)?.level>=10))throw Error("Abiurazione Migliorata richiede una prova di caratteristica durante un incantesimo di Abiurazione.");
  if(kind==="save"){
   const list=names(a.tiri_salvezza);
-  proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
+  proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||ironMindSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a),skill);
   expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));

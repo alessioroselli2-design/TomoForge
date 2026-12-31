@@ -1,3 +1,4 @@
+import {gloomStalker,gloomFirstTurn,gloomAmbushDamage} from "./gloomStalker";
 import {entropicAdvantage,consumeEntropic} from "./greatOldOne";
 import {hexCurseMatches} from "./hexblade";
 import {endBladesong,bladesinger} from "./bladesinger";
@@ -34,6 +35,7 @@ const targetKinds=["other","fiend","undead"];
 export function attackLedger(a){
  const entries=turnState(a).attacks??[];
  if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.pactWeapon!==undefined&&typeof r.pactWeapon!=="boolean")||(r.magicalAttack!==undefined&&typeof r.magicalAttack!=="boolean")||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetCreature!==undefined&&typeof r.targetCreature!=="boolean")||(r.hostileTarget!==undefined&&typeof r.hostileTarget!=="boolean")||(r.targetCreature===false&&r.hostileTarget===true)||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.formAttack!==undefined&&(r.formAttack!==true||typeof r.formName!=="string"||!r.formName||r.formName.length>100||typeof r.formTarget!=="string"||!r.formTarget||r.formTarget.length>100||typeof r.formManualRider!=="boolean"))||(r.formDistance!==undefined&&(!Number.isFinite(r.formDistance)||r.formDistance<0||r.formDistance>600))||(r.formRider!==undefined&&(!["prone","poison"].includes(r.formRider?.kind)||!["for","des","cos"].includes(r.formRider.ability)||!Number.isInteger(r.formRider.dc)||r.formRider.dc<1||r.formRider.dc>30||!["success","failure","immune"].includes(r.formRider.save)||r.formRider.kind==="prone"&&typeof r.formRider.prone!=="boolean"||r.formRider.kind==="poison"&&(!Number.isInteger(r.formRider.total)||r.formRider.total<0||r.formRider.total>420)))||(r.formImprovedSmite!==undefined&&(![1,2].includes(r.formImprovedSmite?.dice)||r.formImprovedSmite.total!==undefined&&(!Number.isInteger(r.formImprovedSmite.total)||r.formImprovedSmite.total<r.formImprovedSmite.dice||r.formImprovedSmite.total>r.formImprovedSmite.dice*8)))||(r.masterDuelist!==undefined&&r.masterDuelist!==true)||(r.luckyUsed!==undefined&&typeof r.luckyUsed!=="boolean")||(r.favoredBonus!==undefined&&(!Number.isInteger(r.favoredBonus)||r.favoredBonus<2||r.favoredBonus>8))||(r.rakishDuel!==undefined&&typeof r.rakishDuel!=="boolean")||(r.mobileTarget!==undefined&&(typeof r.mobileTarget!=="string"||!r.mobileTarget.trim()||r.mobileTarget.length>100||r.mode!=="melee"||r.channel==="reaction"&&r.reactionOutside===true))||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||((r.rapidStrike===true||r.rapidExtra===true)&&(r.channel!=="action"||typeof r.rapidTarget!=="string"||!r.rapidTarget||r.rapidTarget.length>100||r.rapidStrike&&r.rapidExtra))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked","riposte","mage-slayer","brace"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.mageSlayerConcentration!==undefined&&(!Number.isInteger(r.mageSlayerConcentration?.dc)||r.mageSlayerConcentration.dc<10||r.mageSlayerConcentration.dc>4999||r.mageSlayerConcentration.mode!=="disadvantage"||r.outcome==="miss"))||(r.divineFury!==undefined&&!validDivineFuryEvent(r))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
+ if(entries.some(r=>r.gloomFlurry!==undefined&&r.gloomFlurry!==true||r.gloomAmbush!==undefined&&(!r.gloomAmbush||![0,1,2].includes(r.gloomAmbush.dice)||!Number.isInteger(r.gloomAmbush.total)||r.gloomAmbush.total<r.gloomAmbush.dice||r.gloomAmbush.total>8*r.gloomAmbush.dice)))throw Error("Registro Imboscata non riconosciuto.");
  if(entries.some(r=>r.portent!==undefined&&(!Number.isInteger(r.portent)||r.portent<1||r.portent>20||r.naturalRoll!==r.portent)))throw Error("Portento dell’attacco non riconosciuto.");
  if(entries.some(r=>(r.assassinAttack!==undefined||r.deathStrike!==undefined)&&!validAssassinAttack(r)))throw Error("Attacco di Assassinare o Colpo Mortale non riconosciuto.");
  return entries;
@@ -51,18 +53,26 @@ export function ordinaryAttackCapacity(a,context,catalog){
  }
  return capacity;
 }
-export function attackCapacity(a,context,catalog){const base=ordinaryAttackCapacity(a,context,catalog);return base&&hasThirstingBlade(a,catalog)?Math.max(base,2):base;}
+export function attackCapacity(a,context,catalog){const base=ordinaryAttackCapacity(a,context,catalog);return base?(hasThirstingBlade(a,catalog)?Math.max(base,2):base)+(gloomFirstTurn(a)?1:0):0;}
 function currentAttackGroup(a,context,catalog){
  const turn=turnState(a),taken=turn.attackActions??(turn.attackAction?1:0),entries=attackLedger(a).filter(r=>(!r.channel||r.channel==="action")&&(r.attackActionIndex??1)===taken),base=ordinaryAttackCapacity(a,context,catalog);
- const restricted=base===1&&hasThirstingBlade(a,catalog),ordinary=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base,capacity=entries.some(r=>r.bladesongCantrip)?2:ordinary+(turn.rapidStrike?.group===taken?1:0);
- return {taken,entries,base,restricted,capacity,left:taken?Math.max(0,capacity-entries.length):0};
+ const restricted=base===1&&hasThirstingBlade(a,catalog),ordinary=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base,ordinaryCapacity=entries.some(r=>r.bladesongCantrip)?2:ordinary+(turn.rapidStrike?.group===taken?1:0),capacity=ordinaryCapacity+(gloomFirstTurn(a)?1:0),normalEntries=entries.filter(r=>!r.gloomFlurry);
+ return {taken,entries,normalEntries,base,restricted,ordinaryCapacity,capacity,left:taken?Math.max(0,capacity-normalEntries.length):0};
+}
+export function gloomExtraAttack(a,context,catalog){
+ const g=currentAttackGroup(a,context,catalog);
+ return Boolean(gloomFirstTurn(a)&&g.taken&&g.left&&g.normalEntries.length>=g.ordinaryCapacity&&!g.entries.some(r=>r.gloomAmbush));
+}
+export function gloomFlurryAvailable(a,context,catalog){
+ const g=currentAttackGroup(a,context,catalog);
+ return Boolean(gloomStalker(a)?.level>=11&&g.taken&&g.entries.some(r=>!r.foregone&&(r.meleeWeapon||r.rangedWeapon)&&r.outcome==="miss")&&!attackLedger(a).some(r=>r.gloomFlurry)&&!classIncapacitated(a));
 }
 export function rapidStrikeAvailable(a,context,catalog){
  return Boolean(gameClassContexts(a).some(c=>c.id==="fighter"&&c.edition==="2014"&&c.sub==="samurai"&&c.level>=15)&&!classIncapacitated(a)&&!turnState(a).rapidStrike&&attackRemaining(a,context,catalog)>0);
 }
 export function rapidStrikePending(a,context,catalog){
  const group=currentAttackGroup(a,context,catalog),rapid=turnState(a).rapidStrike;
- return rapid&&!rapid.used&&rapid.group===group.taken&&group.left>0?{target:rapid.target,required:group.left===1}:null;
+ return rapid&&!rapid.used&&rapid.group===group.taken&&group.left>0?{target:rapid.target,required:group.left===(gloomFirstTurn(a)&&!group.entries.some(r=>r.gloomAmbush)?2:1)}:null;
 }
 export function attackRemaining(a,context,catalog){
  const turn=turnState(a),group=currentAttackGroup(a,context,catalog);
@@ -131,7 +141,9 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(mobileTarget&&(input.targetCreature===false||!avoidMeleeRetaliation(a)||input.mode!=="melee"||channel==="reaction"&&input.reactionOutside===true||mobileTarget.length>100))throw Error("Mobilità o Gioco di Gambe richiede un bersaglio dell’attacco in mischia nel tuo turno.");
  const duel=input.targetCreature!==false&&rakishDuel(a,{distance:input.rakishDistance,otherCreatures:input.rakishOtherCreatures});
  if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
- if(channel==="action"&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
+ const flurry=input.gloomFlurry===true;
+ if(flurry&&(channel!=="action"||!gloomFlurryAvailable(a,context,catalog)))throw Error("Raffica del Cacciatore richiede un mancato con arma nella stessa azione e un utilizzo per turno.");
+ if(channel==="action"&&!flurry&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
  const bonusOption=channel==="bonus"?bonusAttackOptions(a,context,catalog).find(r=>r.key===bonus):null;
  if(channel==="bonus"&&(!bonusOption||bonusOption.weaponIds&&!bonusOption.weaponIds.includes(input.weaponId)||bonusOption.mode&&bonusOption.mode!==input.mode))throw Error("Attacco bonus o arma non disponibile.");
  if(channel==="reaction"&&(typeof input.reactionOutside!=="boolean"||input.mode!=="melee"))throw Error("Un attacco di opportunità richiede un colpo in mischia e il turno in cui avviene.");
@@ -157,8 +169,10 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(channel==="bonus"&&bonus==="war-priest"&&!weapon)throw Error("Sacerdote di Guerra richiede un’arma.");
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
  const group=currentAttackGroup(a,context,catalog);
- const continuing=channel==="action"&&group.left>0;
- if(continuing&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone)&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
+ const continuing=channel==="action"&&(group.left>0||flurry);
+ const ambush=channel==="action"&&!flurry&&gloomExtraAttack(a,context,catalog);
+ if((ambush||flurry)&&!weapon)throw Error("L’attacco aggiuntivo richiede un’arma.");
+ if(continuing&&!ambush&&!flurry&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone)&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
  const feintPending=pendingBattleFeint(a,{channel,reactionOutside:input.reactionOutside});
@@ -201,7 +215,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const deathStrike=deathStrikeEvent(a,assassination,outcome,input.deathStrike,[],dynamic);
  const pendingRapid=channel==="action"?rapidStrikePending(a,context,catalog):null,rapidChoice=input.rapidStrike===true,rapidExtra=input.rapidExtra===true,targetName=String(input.rapidTarget??"").trim();
  if(rapidChoice&&(channel!=="action"||!rapidStrikeAvailable(a,context,catalog)||featFacts.roll!=="advantage"||!targetName||targetName.length>100||rapidExtra))throw Error("Colpo Rapido richiede vantaggio su un attacco dell’azione Attacco, una creatura precisa e non può essere usato due volte nello stesso turno.");
- if(rapidExtra&&(!pendingRapid||norm(targetName)!==norm(pendingRapid.target))||pendingRapid?.required&&!rapidExtra)throw Error("L’attacco aggiuntivo di Colpo Rapido deve essere diretto alla stessa creatura.");
+ if(rapidExtra&&(flurry||ambush||!pendingRapid||norm(targetName)!==norm(pendingRapid.target))||pendingRapid?.required&&!rapidExtra&&!flurry)throw Error("L’attacco aggiuntivo di Colpo Rapido deve essere diretto alla stessa creatura.");
  if(rapidChoice){featFacts.roll="normal";featFacts.featNotes=[...(featFacts.featNotes??[]),"Colpo Rapido: vantaggio rinunciato, un attacco aggiuntivo"];}
  if(channel==="bonus"&&bonus==="charger"){
   const extra=chargerDamage(input.chargerDistance,outcome);
@@ -227,6 +241,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  else if(rapidExtra)patch.turno_gioco.rapidStrike={...turn.rapidStrike,used:true};
  const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
  const pactFacts=weapon?.pactWeapon?{pactWeapon:true,magicalAttack:true,...(weapon.pactMagicBonus?{attackModifier:(featFacts.attackModifier||0)+weapon.pactMagicBonus,damageBonus:outcome==="miss"?0:(featFacts.damageBonus||0)+weapon.pactMagicBonus,featNotes:[...(featFacts.featNotes||[]),"Arma del Patto Migliorata: +1 al tiro e ai danni"]}:{})}:{};
+ const ambushDamage=ambush?gloomAmbushDamage(a,weapon,outcome,input.gloomDice):null;
  const profile=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:featFacts.attackModifier??0,damageExtra:featFacts.damageBonus??0},catalog,dynamic);
  const rerollRequested=input.savageRolls!==undefined||input.savageChoice!==undefined||input.savageRerolls!==undefined;
  if(rerollRequested&&(!profile?.diceCount||!savageAttackerAvailable(a,weapon,input.mode,outcome,channel,input.reactionOutside,attackLedger(a))))throw Error("Aggressore Selvaggio non disponibile per questo colpo o già utilizzato in questo turno.");
@@ -237,7 +252,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const concentration=input.targetConcentrating===true&&outcome!=="miss"?mageSlayerConcentration(a,input.targetDamage):null;
  if(input.targetCreature===false&&(input.targetDropped===true||input.targetConcentrating===true||input.target!=="other"))throw Error("Un oggetto non ha i privilegi o le proprietà di una creatura bersaglio.");
  if(input.targetConcentrating===true&&(!hasAdvanceFeat(a,"mage-slayer")||outcome==="miss"||!concentration&&Number(input.targetDamage)!==0||String(input.targetDamage??"").trim()===""))throw Error("Registra i danni effettivi inflitti alla creatura concentrata.");
- const row={...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const row={...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool({...a,...patch},classFeatures(a).find(f=>f.id==="war-priest"),1));
  if(luckyFeature)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,1));
