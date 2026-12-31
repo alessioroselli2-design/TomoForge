@@ -2,7 +2,7 @@ import {selfWard,consumeSelfWard,elapseWards} from "./deathWard";
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
 import {recoverHitDice} from "./hitDice";
 import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources,rageBeyondDeathActive} from "./classFeatures";
-import {resetTurnAfterRest} from "./turnActions";
+import {turnState,resetTurnAfterRest} from "./turnActions";
 import {activeWildForm} from "./wildShapeRules";
 import {validTransformation} from "./transformationState";
 // Gameplay changes are explicit and use the existing character attributes.
@@ -78,6 +78,19 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
  throw Error("Operazione non valida");
+}
+// Only record a confirmed effect whose outcome is outright death without
+// damage (e.g. 2014 Power Word Kill after its actual threshold is met).
+// This is not a damage roll and does not prompt survival-at-0 privileges.
+export function instantDeathEvent(attrs,refs=[]){
+ if(!deathRulesSupported(attrs,refs))throw Error("Regole 2014 non verificate per questo personaggio.");
+ if(deathSaveState(attrs,refs)?.status==="dead")throw Error("Il personaggio è già morto.");
+ if(selfWard(attrs))return {patch:consumeSelfWard(attrs),negated:true};
+ const rows=attrs.effetti_attivi??[];
+ if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.concentration!=="boolean"||typeof r.id!=="string"))throw Error("Effetti salvati non riconosciuti.");
+ const hp=gameVitals(attrs);
+ if(hp.max===null||hp.current===null||hp.max<1)throw Error("Imposta prima i PF massimi.");
+ return {negated:false,patch:{...classIncapacityPatch(attrs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration),prove_concentrazione:[]}};
 }
 const recoverType=value=>["breve","lungo","manuale"].includes(value)?value:"manuale";
 export function gameSlots(attrs={}){

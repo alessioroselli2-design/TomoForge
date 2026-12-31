@@ -248,3 +248,23 @@ test("Death Ward requires a real recipient and shows who is protected",async()=>
   expect(host.textContent).toContain("Bersagli: Tu");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Maestro Duellante records a missed spell attack reroll with one shared use in the real grimoire",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox");
+ const card={id:"firebolt",type:"spell",name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged"}};
+ const catalog={edition:"2014",baseSpells:[card]},attrs={...sandboxMultiCharacter([{classe:"Ladro",livello:17,sottoclasse:"Spadaccino"},{classe:"Mago",livello:3}]),incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:0}],int:16};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event("input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(card.name).click());
+  await act(async()=>label("Ripeti un effettivo","input").click());
+  await set(label("d20 del tiro realmente","input"),"1");await set(label("Primo nuovo d20","input"),"7");await set(label("Secondo nuovo d20","input"),"20");await set(label("CA effettiva","input"),"18");
+  expect(host.querySelector('[data-testid="master-duelist-result"]').textContent).toContain("Critico");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0].turno_gioco.lastDuelistSpellAttack).toMatchObject({natural:20,outcome:"critical"});
+  expect(host.textContent).toContain("Maestro Duellante: d20 20");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

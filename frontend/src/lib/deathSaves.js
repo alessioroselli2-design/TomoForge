@@ -13,7 +13,7 @@ export function deathSaveState(a,refs=[]){
  if(!deathRulesSupported(a,refs)||integer(a.pf_attuali,0,9999)!==0||activeWildForm(a))return null;
  const row=a.tiri_salvezza_morte;
  if(row==null)return blank(0);
- if(row.version!==1||!["rolling","stable","dead","deferred"].includes(row.status)||!Number.isInteger(row.successes)||integer(row.successes,0,2)===null||!Number.isInteger(row.failures)||integer(row.failures,0,3)===null||!Number.isInteger(row.lastRound)||integer(row.lastRound,0,999999)===null||row.status==="rolling"&&row.failures===3||row.status==="stable"&&(row.successes!==0||row.failures!==0)||["dead","deferred"].includes(row.status)&&row.failures!==3||row.status==="deferred"&&row.cause!=="failed"||row.cause!==undefined&&!["massive","failed"].includes(row.cause))throw Error("Tiri salvezza contro morte non riconosciuti: non saranno sovrascritti.");
+ if(row.version!==1||!["rolling","stable","dead","deferred"].includes(row.status)||!Number.isInteger(row.successes)||integer(row.successes,0,2)===null||!Number.isInteger(row.failures)||integer(row.failures,0,3)===null||!Number.isInteger(row.lastRound)||integer(row.lastRound,0,999999)===null||row.status==="rolling"&&row.failures===3||row.status==="stable"&&(row.successes!==0||row.failures!==0)||["dead","deferred"].includes(row.status)&&row.failures!==3||row.status==="deferred"&&row.cause!=="failed"||row.cause!==undefined&&!["massive","failed","instant"].includes(row.cause))throw Error("Tiri salvezza contro morte non riconosciuti: non saranno sovrascritti.");
  return row.status==="deferred"&&!rageBeyondDeathActive(a,refs)?dead(row,"failed"):row;
 }
 const dead=(row,cause)=>({...row,status:"dead",failures:3,cause});

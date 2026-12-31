@@ -1,3 +1,4 @@
+import {masterDuelistAttack} from "./masterDuelist";
 import {wardCastProvenance,validWardProvenance} from "./deathWard";
 import {deathSaveOptions} from "./deathSaves";
 import {periodicCastProvenance,validPeriodicProvenance} from "./periodicSpells";
@@ -264,6 +265,17 @@ function verifiedSpellAttackCaster(attrs,card,options,classId,label){
  if(!caster)throw Error("Scegli la classe con cui hai lanciato l’incantesimo.");
  return caster;
 }
+export function masterDuelistSpellAttack(attrs,card,options={}){
+ const caster=verifiedSpellAttackCaster(attrs,card,options,options.duelistClass,"Maestro Duellante");
+ const mechanics=verifiedSpellMechanics(card,options.catalog),key=normalize(card.name);
+ if(options.luckySpell||options.favoredSpell||options.metamagic==="seeking"||options.seeking===true)throw Error("Registra Maestro Duellante separatamente dagli altri ritiri o correzioni di questo tiro.");
+ if(spellDefaults(mechanics).mode!=="instant"&&!["arma spirituale","spiritual weapon","tocco del vampiro","vampiric touch"].includes(key))throw Error("Registra solo un tiro per colpire effettivamente effettuato durante questo lancio.");
+ const d=options.duelistSpell,disadvantage=d?.disadvantage===true;
+ if(!d)throw Error("Registra il tiro mancato.");
+ const result=masterDuelistAttack(attrs,{natural:d.original,modifier:caster.attack,dice:disadvantage?[d.first]:[d.first,d.second],disadvantage,ac:d.ac,initialOutcome:"miss",finalOutcome:d.outcome},options.sourceRefs);
+ if(options.damageOutcome&&options.damageOutcome!==result.outcome||options.mobileSpellOutcome&&options.mobileSpellOutcome!==result.outcome)throw Error("L’esito dell’attacco deve coincidere con il nuovo tiro.");
+ return {...result,name:String(card.name).slice(0,200),caster:caster.name};
+}
 export function luckySpellAttack(attrs,card,options={}){
  const caster=verifiedSpellAttackCaster(attrs,card,options,options.luckyClass,"Fortunato");
  if(options.metamagic==="seeking"||options.seeking===true)throw Error("Registra Fortunato e Incantesimo Mirato come tiri distinti.");
@@ -321,7 +333,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...options,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...options,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -432,6 +444,7 @@ export function activateSpell(attrs,card,options={}){
  }
  if(options.luckySpell){const {feature,...attack}=luckySpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastLuckySpellAttack:attack};}
  if(options.favoredSpell){const {feature,...attack}=favoredSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastFavoredSpellAttack:attack};}
+ if(options.duelistSpell){const {feature,...attack}=masterDuelistSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastDuelistSpellAttack:attack};}
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
  const surgeEvent=powerSurgeSpellEvent(attrs,card,mechanics,healingLevel,{...options,powerSurgeOutside:time.kind==="reaction"&&options.reactionOutside===true});
  if(surgeEvent)Object.assign(patch,powerSurgeSpellPatch({...attrs,...patch},surgeEvent,card));

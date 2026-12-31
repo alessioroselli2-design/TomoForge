@@ -330,3 +330,18 @@ test("Divine Soul 1 can rescue a verified Wizard spell attack with shared pool a
  expect(()=>activateSpell(a,card,{...event,favoredAC:"",favoredOutcome:"critical"})).toThrow(/esito/);
  expect(a.slot_incantesimi[0].usati).toBe(1);
 });
+
+test("Maestro Duellante shares the actual use with weapon attacks and does not spend another spell slot",()=>{
+ const {sandboxMultiCharacter}=require("./classSandbox"),{classFeatures,featurePool}=require("./classFeatures"),{restGame}=require("./characterPlay"),{masterDuelistAvailable}=require("./masterDuelist");
+ const card={id:"firebolt",type:"spell",name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged"}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const a={...sandboxMultiCharacter([{classe:"Ladro",livello:17,sottoclasse:"Spadaccino"},{classe:"Mago",livello:3}]),incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:0}],int:16};
+ const options={id:"spell",catalog,duelistSpell:{original:"2",first:"7",second:"20",ac:"18"}};
+ expect(masterDuelistAvailable(a)).toBe(true);
+ const patch=activateSpell(a,card,options),b={...a,...patch};
+ expect(patch.turno_gioco.lastDuelistSpellAttack).toMatchObject({natural:20,outcome:"critical",roll:"advantage",caster:"Mago"});
+ expect(patch).not.toHaveProperty("slot_incantesimi");expect(masterDuelistAvailable(b)).toBe(false);
+ expect(featurePool(b,classFeatures(b).find(f=>f.id==="master-duelist")).available).toBe(0);
+ expect(masterDuelistAvailable({...b,...restGame(b,"breve")})).toBe(true);
+ expect(()=>activateSpell(a,card,{...options,duelistSpell:{...options.duelistSpell,original:"19"}})).toThrow(/colpito/);
+});

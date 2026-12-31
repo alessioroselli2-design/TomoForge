@@ -408,3 +408,22 @@ test("Divine Soul weapon and saving throw share uses; a short rest restores the 
  expect(featurePool(p,f).available).toBe(0);
  expect(()=>resolveCheck(p,{kind:"save",ability:"cos",roll:2,dc:18,checkFeature:"favored-gods",featureRoll:5})).toThrow();
 });
+
+test("Maestro Duellante at actual rogue 17 rerolls one real missed attack, shared short-rest use, and can qualify Sneak Attack",()=>{
+ let a=sandboxMultiCharacter([{classe:"Ladro",livello:17,sottoclasse:"Spadaccino"},{classe:"Guerriero",livello:2}]);a={...a,equipaggiamento:["Stocco"]};
+ const attack=(b,e)=>merge(b,recordClassAttack(b,gameClassContexts(b)[0],catalog,{weaponId:"Stocco",mode:"melee",roll:"normal",target:"other",nearbyEnemy:false,...e}));
+ const available=b=>featurePool(b,classFeatures(b).find(f=>f.id==="master-duelist")).available;
+ const event={outcome:"miss",naturalRoll:1,duelistDice:[3,20],duelistAC:18};
+ a=attack(a,event);
+ expect(attackLedger(a)).toHaveLength(1);expect(attackLedger(a)[0]).toMatchObject({outcome:"critical",naturalRoll:20,roll:"advantage",masterDuelist:true});
+ expect(eligibleSneak(a)).toBe(true);expect(available(a)).toBe(0);
+ a=merge(a,nextRound(a));expect(()=>attack(a,event)).toThrow(/non disponibile/);
+ a=merge(a,restGame(a,"breve"));expect(available(a)).toBe(1);
+ expect(()=>attack(a,{...event,outcome:"hit",naturalRoll:20})).toThrow(/mancato/);
+ expect(()=>attack(a,{...event,roll:"disadvantage"})).toThrow(/svantaggio/);
+ const normal=attack(a,{...event,duelistDice:[19],roll:"disadvantage",duelistDisadvantage:true});
+ expect(attackLedger(normal)[0]).toMatchObject({roll:"normal",outcome:"hit",naturalRoll:19});
+ expect(available(normal)).toBe(0);
+ const low=sandboxMultiCharacter([{classe:"Ladro",livello:16,sottoclasse:"Spadaccino"},{classe:"Guerriero",livello:3}]);
+ expect(classFeatures(low).some(f=>f.id==="master-duelist")).toBe(false);
+});

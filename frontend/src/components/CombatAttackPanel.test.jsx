@@ -106,3 +106,23 @@ it('automatically requires Divine Fury dice on the first actual creature hit and
  await set(byLabel('Scelta permanente','select'),'radioso');await set(byLabel('Furia Divina d6 · 1','input'),'3');await set(byLabel('Furia Divina d6 · 2','input'),'5');expect(container.textContent).toContain('10 danni radiosi aggiuntivi');expect(button.disabled).toBe(false);await act(async()=>button.click());expect(updates).toHaveBeenCalledTimes(1);expect(updates.mock.calls[0][0]).toMatchObject({furia_divina_tipo:'radioso',turno_gioco:{attacks:[{outcome:'critical',divineFury:{type:'radioso',total:10,bonus:2,rolls:[3,5]}}]}});
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('Maestro Duellante actually records the rerolled critical on the single attack',async()=>{
+ const attrs=sandboxCharacter('Ladro',17,'Spadaccino'),onChange=jest.fn(),container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(element,value)=>{expect(element).toBeTruthy();await act(async()=>{const proto=element.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,value);element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={catalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(byLabel('Arma','select'),'stocco');
+  await set(byLabel('Risultato naturale','input'),'1');
+  await set(byLabel('Esito del tiro','select'),'miss');
+  await act(async()=>byLabel('Usa il privilegio','input').click());
+  await set(byLabel('Primo nuovo d20','input'),'4');await set(byLabel('Secondo nuovo d20','input'),'20');await set(byLabel('CA effettiva','input'),'18');
+  await set(byLabel('Creatura attaccata','input'),'Goblin');
+  expect(container.querySelector('[data-testid="master-duelist-result"]').textContent).toContain('Critico');
+  const apply=[...container.querySelectorAll('button')].find(b=>b.textContent==='REGISTRA ESITO');
+  expect(apply.disabled).toBe(false);await act(async()=>apply.click());
+  expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{naturalRoll:20,outcome:'critical',roll:'advantage',masterDuelist:true}]},risorse_gioco:[{id:'tf:master-duelist',usati:1}]});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

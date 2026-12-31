@@ -353,7 +353,8 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(!c||!classFeatures(a,refs).some(r=>r.id===f.id))return "Privilegio non disponibile.";
   if(f.mode==="pact")return "";
   const extension=extensionBlock(a,c,f,t,s);if(extension)return extension;
-  if(f.mode==="damage-event")return "Disponibile nel pannello Registra danni quando scendi a 0 PF.";
+  if(f.id==="master-duelist")return "Disponibile dopo un tiro per colpire mancato nel pannello Attacchi o nel grimorio.";
+ if(f.mode==="damage-event")return "Disponibile nel pannello Registra danni quando scendi a 0 PF.";
   if(f.mode==="battle-event")return "Scegli una manovra nel suo pannello, collegata a un evento di combattimento.";
   if(f.mode==="check-event")return f.id==="fanatical-focus"?"Una volta per ira, nel pannello dei tiri salvezza falliti, anche contro morte.":f.id==="favored-gods"?"Disponibile negli attacchi, nel grimorio e nei tiri salvezza falliti.":f.id==="lucky"?"Disponibile negli attacchi, prove e tiri salvezza.":"Disponibile nel pannello Prove e tiri salvezza.";
   if(f.mode==="spell-event")return "Disponibile nel grimorio.";
