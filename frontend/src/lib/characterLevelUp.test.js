@@ -87,3 +87,11 @@ describe("automatic 2014 single-class advancement",()=>{
   expect(()=>buildLevelUpPatch({...sorcerer,slot_incantesimi:sorcerer.slot_incantesimi.map((r,i)=>i===0?{...r,totale:5}:r)},{hpMode:"fixed",increaseCurrent:true})).toThrow(/Slot personalizzati/);
  });
 });
+
+it("single class Lore Bard acquisition also grants three new chosen skills once",()=>{
+ const a={classe:"Bardo",livello:"2",regolamento:"2014",for:10,des:14,cos:14,int:12,sag:12,car:16,punti_ferita:"16",pf_attuali:"16",competenze:["Percezione"]};
+ const catalog={edition:"2014",subclasses:[{name:"Collegio della Sapienza",parent:"Bardo",source:{edition:"2014",title:"Manuale"}}]};
+ const choice={hpMode:"fixed",increaseCurrent:true,subclass:"Collegio della Sapienza",catalog};
+ expect(()=>buildLevelUpPatch(a,choice)).toThrow(/3 nuove competenze/);
+ expect(buildLevelUpPatch(a,{...choice,loreSkills:["Arcano","Natura","Storia"]}).competenze).toEqual(["Percezione","Arcano","Natura","Storia"]);
+});

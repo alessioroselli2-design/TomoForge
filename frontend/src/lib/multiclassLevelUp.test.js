@@ -90,3 +90,18 @@ test("Resiliente grants only the selected saving throw and the score increase af
  expect(wisdom.total).toBe(16);expect(constitution.total).toBe(12);
  expect(wisdom.parts.filter(r=>r.label==="Competenza")).toHaveLength(1);
 });
+
+test("acquiring Lore Bard level 3 forces three distinct newly chosen skill proficiencies without duplicating existing ones",()=>{
+ const a={...multi(["Bardo",2],["Guerriero",2]),competenze:["Percezione"],abilita:["Storia"]};
+ const data={...catalog,subclasses:[...catalog.subclasses,{name:"Collegio della Sapienza",parent:"Bardo",source:src}]};
+ const choice={name:"Bardo",subclass:"Collegio della Sapienza"};
+ expect(()=>multiclassLevelUpPatch(a,choice,data)).toThrow(/tre|3 nuove competenze/);
+ expect(()=>multiclassLevelUpPatch(a,{...choice,loreSkills:["Arcano","Arcano","Natura"]},data)).toThrow(/distinte/);
+ expect(()=>multiclassLevelUpPatch(a,{...choice,loreSkills:["Arcano","Storia","Natura"]},data)).toThrow(/distinte/);
+ const p=multiclassLevelUpPatch(a,{...choice,loreSkills:["Arcano","Indagare","Natura"]},data);
+ expect(p.competenze).toEqual(["Percezione","Arcano","Indagare","Natura"]);
+ expect(resolveCheck({...a,...p},{kind:"skill",skill:"Arcano",roll:10}).parts).toContainEqual({label:"Competenza",value:3});
+ expect(a.competenze).toEqual(["Percezione"]);
+ const later=multiclassLevelUpPatch({...a,...p},{name:"Guerriero",subclass:"Campione"},data);
+ expect(later).not.toHaveProperty("competenze");
+});

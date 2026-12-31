@@ -1,3 +1,4 @@
+import {loreBard,inspirationDie} from "./bardLore";
 import {rangerFavoredEnemy,rangerTerrainExpertise} from "./rangerExploration";
 import {luckyDie} from "./luckyRules";
 import {beginBattleInitiative,battleCombatActive,battleCheckOptions} from "./battleMaster";
@@ -85,6 +86,8 @@ export function checkFeatureOptions(a,kind,refs=[],catalog,skill){
  if(classIncapacitated(a))return [];
  const allowed=classFeatures(a,refs).filter(f=>f.id==="dark-luck"||f.id==="favored-gods"&&kind==="save"||f.id==="stroke-luck"&&kind!=="save"&&kind!=="initiative"||f.id==="indomitable"&&kind==="save"||f.id==="talisman"&&["ability","skill","tool"].includes(kind)&&talismanWearer(a,refs)==="self");
  const result=allowed.filter(f=>{try{return featurePool(a,f).available>0;}catch{return false;}}).map(f=>({...f,die:f.id==="dark-luck"?10:f.id==="favored-gods"?8:f.id==="indomitable"?20:f.id==="talisman"?4:0,needsFailure:f.id!=="dark-luck"}));
+ const lore=loreBard(a,refs),inspiration=classFeatures(a,refs).find(f=>f.id==="inspiration");
+ if(lore?.level>=14&&["skill","ability","tool","initiative"].includes(kind)&&inspiration){try{if(featurePool(a,inspiration).available>0)result.push({id:"peerless-skill",label:"Abilità Impareggiabile",resourceId:"inspiration",die:inspirationDie(lore.level),needsFailure:false});}catch{}}
  const ki=classFeatures(a,refs).find(f=>f.id==="ki");
  if(kind==="save"&&classLevel(a,"monk",refs)>=14&&ki){try{if(featurePool(a,ki).available>0)result.push({id:"diamond-soul",label:"Anima Adamantina",resourceId:"ki",die:20,needsFailure:true});}catch{/* conflicting ki resource remains blocked */}}
  return [...result,...battleCheckOptions(a,kind,skill,catalog,refs)];

@@ -1,3 +1,4 @@
+import {loreSkillGrant} from "./bardLore";
 import {abilityAdvancePatch} from "./abilityAdvance";
 import {gameNumber,gameVitals} from "./characterPlay";
 import {classContext,gameClassContexts,hasMulticlass,CLASS_NAMES,multiclassComposition,multiclassPrerequisiteErrors,classHitDie,subclassUnlock,normalizeClassResources,classSpellcasting} from "./classFeatures";
@@ -64,6 +65,7 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  }
  // ASI and feats may change a resource's ability-based maximum; normalize
  // only after those choices, leaving existing expenditures untouched.
+ Object.assign(result,loreSkillGrant(attrs,{...attrs,...result},choices.loreSkills,refs));
  Object.assign(result,normalizeClassResources({...attrs,...result},refs));
  return result;
 }

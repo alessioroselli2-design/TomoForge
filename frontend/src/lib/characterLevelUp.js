@@ -1,3 +1,4 @@
+import {loreSkillGrant} from "./bardLore";
 import {abilityAdvancePatch} from "./abilityAdvance";
 import {classContext,classSlots,classSpellcasting,subclassUnlock,normalizeClassResources,classHitDie} from "./classFeatures";
 import {canonicalClassName} from "./classPlayCatalog";
@@ -188,6 +189,7 @@ export function buildLevelUpPatch(attrs, choices, rules={}) {
   if(!previous||signed(attrs.cd_incantesimi)===null||signed(attrs.cd_incantesimi)===previous.dc)result.cd_incantesimi=String(cast.dc);
   if(!previous||signed(attrs.bonus_attacco_incantesimi)===null||signed(attrs.bonus_attacco_incantesimi)===previous.attack)result.bonus_attacco_incantesimi=(cast.attack>=0?"+":"")+cast.attack;
  }
+ Object.assign(result,loreSkillGrant(attrs,{...attrs,...result},choices.loreSkills,refs));
  Object.assign(result,normalizeClassResources({...attrs,...result},refs));
  return result;
 }
