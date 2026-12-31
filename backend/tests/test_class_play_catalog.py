@@ -352,3 +352,10 @@ def test_component_profiles_use_verified_complete_rows_without_exposing_material
     assert "casting_components_verified" not in subclass_spell_cards([row, conflicting], access, "2014")[0]["attributes"]
     headings = [{**refs[0], "source_text_scope": "heading_only"}]
     assert "casting_components_verified" not in subclass_spell_cards([base(row["name"], "spell", attrs, headings)], access, "2014")[0]["attributes"]
+
+
+def test_canonical_inspiring_leader_is_available_as_verified_feat():
+    feat = base("Condottiero Ispiratore", "feat", {}, [{"ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it"}])
+    got = class_play_catalog([feat], "2014")["feats"]
+    assert got[0]["name"] == "Condottiero Ispiratore"
+    assert class_play_catalog([{**feat, "review_status": "needs_review"}], "2014")["feats"] == []

@@ -1,3 +1,4 @@
+import {clearOwnLeadership} from "./inspiringLeaderState";
 import {selfWard,consumeSelfWard,elapseWards} from "./deathWard";
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
 import {recoverHitDice} from "./hitDice";
@@ -160,6 +161,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
+ Object.assign(patch,clearOwnLeadership(attrs));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }

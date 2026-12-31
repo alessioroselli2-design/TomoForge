@@ -1,3 +1,4 @@
+import InspiringLeaderPanel from "@/components/InspiringLeaderPanel";
 import DeathWardPanel from "@/components/DeathWardPanel";
 import DeathSavesPanel from "@/components/DeathSavesPanel";
 import {deathSaveState} from "@/lib/deathSaves";
@@ -119,6 +120,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
 
   </div>
   <div id="play-section-rest" hidden={tab!=="rest"} className="space-y-3">
+  <InspiringLeaderPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <details className="border-t border-border pt-4">
    <summary className="cursor-pointer font-heading text-gold">Risorse manuali{resources.length?" ("+resources.length+")":""}</summary>
    <div className="mt-3 space-y-3">
