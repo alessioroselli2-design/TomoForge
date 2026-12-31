@@ -1,0 +1,42 @@
+import React,{act,useState} from "react";
+import {createRoot} from "react-dom/client";
+import WildAttackPanel from "./WildAttackPanel";
+import {sandboxCharacter} from "@/lib/classSandbox";
+import {catalog,source} from "@/lib/wildShapeFixtures";
+import {applyClassFeature} from "@/lib/classFeatures";
+import {nextRound} from "@/lib/characterLivingCards";
+import {api} from "@/lib/api";
+global.IS_REACT_ACT_ENVIRONMENT=true;
+jest.mock("@/lib/api",()=>({api:{get:jest.fn()}}));
+jest.mock("sonner",()=>({toast:{error:jest.fn(),success:jest.fn()}}));
+test("actual form attack UI records one verified multiattack, real dice and named targets",async()=>{
+ const p={id:"1",name:"Morso",mode:"melee",attackBonus:6,range:1.5,longRange:null,count:1,sides:8,fixed:4,damageType:"perforante",weapon:true,strengthBased:true,manualRider:false};
+ const bear={...catalog.records[3],attackProfiles:{attacks:[p,{...p,id:"2",name:"Artigli",count:2,sides:6,damageType:"tagliente"}],multiattack:["1","2"]}};
+ const c={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,primalStrike:{source,level:6}}},records:[bear]};
+ let a=sandboxCharacter("Druido",6,"Circolo della Luna");a={...a,...applyClassFeature(a,"wild-shape",{catalog:c,recordId:bear.id})};a={...a,...nextRound(a)};
+ const onChange=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [attrs,set]=useState(a);return <WildAttackPanel attrs={attrs} refs={[]} onChange={patch=>{onChange(patch);set(v=>({...v,...patch}));}}/>}
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ const labels=(prefix,tag)=>[...host.querySelectorAll("label")].filter(l=>l.textContent.trim().startsWith(prefix)).map(l=>l.querySelector(tag));
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent===title);
+ try{
+  await act(async()=>root.render(<Harness/>));
+  await set(host.querySelector('select[aria-label="Tipo azione forma"]'),"multiattack");
+  expect(host.querySelector('select[aria-label="Attacco forma 1"]').value).toBe("1");
+  expect(host.querySelector('select[aria-label="Attacco forma 2"]').value).toBe("2");
+  await set(labels("Bersaglio effettivo","input")[0],"Goblin A");
+  await set(labels("Bersaglio effettivo","input")[1],"Goblin B");
+  await set(labels("Primo d20","input")[0],"12");
+  await set(labels("Primo d20","input")[1],"20");
+  await set(labels("CA effettiva","input")[0],"15");
+  await set(labels("CA effettiva","input")[1],"15");
+  expect(host.querySelectorAll('[data-testid="wild-attack-preview"]')[1].textContent).toContain("4d6+4");
+  await set(labels("d8 ·","input")[0],"5");
+  for(let i=0;i<4;i++)await set(labels("d6 ·","input")[i],"4");
+  expect(button("REGISTRA ATTACCHI DELLA FORMA").disabled).toBe(false);
+  await act(async()=>button("REGISTRA ATTACCHI DELLA FORMA").click());
+  expect(onChange.mock.calls[0][0].turno_gioco).toMatchObject({action:true,attacks:[{formTarget:"Goblin A",outcome:"hit",resolvedWeaponDamage:9,magicalAttack:true},{formTarget:"Goblin B",outcome:"critical",resolvedWeaponDamage:20}]});
+  expect(host.textContent).toContain("Colpo Primordiale");expect(button("REGISTRA ATTACCHI DELLA FORMA").disabled).toBe(true);
+  expect(api.get).not.toHaveBeenCalled();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

@@ -22,7 +22,7 @@ import {actionBlock,recordAttackAction,turnState} from "@/lib/turnActions";
 const field="w-full min-h-11 border border-gold-deep/40 rounded-none bg-input p-2 text-base";
 const normCombatVersatile=v=>String(v??"").toLowerCase().includes("versatile");
 const outcomes={miss:"Mancato",hit:"Colpito",critical:"Critico"};
-function LuckyIncomingAttack({attrs,refs,dynamic,disabled,onChange}){
+export function LuckyIncomingAttack({attrs,refs,dynamic,disabled,onChange}){
  const [original,setOriginal]=React.useState(""),[extra,setExtra]=React.useState(""),[bonus,setBonus]=React.useState(""),[choice,setChoice]=React.useState("extra"),[opposingLuck,setOpposingLuck]=React.useState(false),[result,setResult]=React.useState("");
  const available=luckyAvailable(attrs,refs);
  let preview=null,error="";if(original&&(extra||opposingLuck)){try{preview=resolveIncomingLucky(attrs,{original,extra,choice,attackBonus:bonus,opposingLuck},refs,dynamic);}catch(e){error=e.message;}}

@@ -3,6 +3,7 @@ import re
 from fractions import Fraction
 
 from reference_library import normalize_reference_name, reference_is_trusted
+from wild_attack_profiles import project_wild_attacks
 
 BEAST_TYPES = ("Bestia", "bestia", "Bestia (Dinosauro)", "Bestia (Bestiame)")
 ELEMENTAL_NAMES = ("elementale dell'acqua", "elementale dell'aria", "elementale dell acqua", "elementale dell aria", "elementale del fuoco", "elementale della terra")
@@ -24,7 +25,7 @@ def elemental_defenses(name):
     return {"resistance": resistance, "immunity": immunity, "vulnerability": vulnerability,
             "nonmagicalPhysicalResistance": True, "conditions": _COMMON_ELEMENTAL_CONDITIONS + extra_conditions}
 
-FEATURE_NAMES = ("forma selvatica", "forme del circolo", "forma selvatica da combattimento", "forma selvatica elementale")
+FEATURE_NAMES = ("forma selvatica", "forme del circolo", "forma selvatica da combattimento", "forma selvatica elementale", "colpo primordiale")
 STATS = ("for", "des", "cos", "int", "sag", "car")
 
 
@@ -94,6 +95,12 @@ def wild_shape_rules(records, edition):
             rule["moon"] = {"source": ms, "combatSource": cs, "initialMax": 1, "scalingFrom": 6, "divisor": 3}
             if "slot" in combat_desc and re.search(r"\b1\s*d\s*8\b", combat_desc):
                 rule["moon"]["healing"] = {"source": cs, "dicePerSlot": 1, "sides": 8, "action": "bonus"}
+            primal = found.get("colpo primordiale", [])
+            if len(primal) == 1:
+                pr, ps = primal[0]
+                text = str(pr.get("description") or "").lower()
+                if "magici" in text and "resistenz" in text and "immunit" in text:
+                    rule["moon"]["primalStrike"] = {"source": ps, "level": 6}
             elemental = found.get("forma selvatica elementale", [])
             if len(elemental) == 1:
                 er, es = elemental[0]
@@ -148,6 +155,10 @@ def wild_shape_catalog(records, edition):
             "hp": hp, "ac": ac, "scores": scores,
             **({"formKind": "elemental", "defenses": elemental_defenses(name)} if elemental else {}),
             "size": attrs.get("taglia"), "actions": attrs.get("azioni") or [],
+            "attackProfiles": project_wild_attacks(attrs.get("azioni"), scores, cr) if any(
+                ref.get("ruleset") == edition and ref.get("source_status") == "active" and ref.get("source_text_scope") != "heading_only"
+                for ref in row.get("source_refs") or [] if isinstance(ref, dict)
+            ) else {"attacks": [], "multiattack": None},
             "traits": attrs.get("tratti") or [], "senses": attrs.get("sensi"),
             "skills": attrs.get("abilita"), "saves": attrs.get("tiri_salvezza"),
         })

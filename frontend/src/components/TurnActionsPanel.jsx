@@ -1,3 +1,5 @@
+import WildAttackPanel from "@/components/WildAttackPanel";
+import {activeWildForm} from "@/lib/wildShapeRules";
 import {jumpPlan,standUpCost,terrainMovementCost} from "@/lib/movementRules";
 import {hasAdvanceFeat} from "@/lib/abilityAdvance";
 import {survivorEligible,championTurnStart} from "@/lib/advancedClassRules";
@@ -17,7 +19,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
  let movement=null;try{movement=jumpPlan(attributes,{kind:jumpKind,runUp,remaining:remainingMove},sourceRefs,dynamic);}catch{}
  const [terrain,setTerrain]=React.useState("normal"),[distance,setDistance]=React.useState("");
  let terrainCost=null;try{terrainCost=terrainMovementCost(attributes,{terrain,distance},sourceRefs);}catch{}
- const speed=String(attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],standCost=standUpCost(attributes,speed,sourceRefs);
+ const wild=activeWildForm(attributes),speed=String(wild?wild.form.speed.split(", ")[0]:attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],standCost=standUpCost(attributes,speed,sourceRefs);
  let turn,concentration,incapacity="",error="";
  try{turn=turnState(attributes);concentration=activeEffects(attributes).find(r=>r.concentration);incapacity=spellCastBlock(attributes);}catch(e){error=e.message;}
  const apply=(fn,message="")=>{if(disabled||error)return;try{onChange(fn(attributes));setNotice(message);}catch(e){toast.error(e.message);}};
@@ -28,7 +30,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
   <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-heading text-base sm:text-lg text-gold"><Swords className="h-4 w-4"/> Turno{turn?" "+turn.round:""}</h3><span className="text-xs text-muted-foreground">5e {gameRuleset(attributes,sourceRefs)}</span></div>
   {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:<>
    <div hidden={!showAttack} className="space-y-2">
-    <CombatAttackPanel key={turn.round} attributes={attributes} sourceRefs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={disabled} onChange={onChange}/>
+    {wild?<WildAttackPanel key={wild.form.id+":"+turn.round} attrs={attributes} refs={sourceRefs} classCatalog={catalog} dynamic={dynamic} disabled={disabled} onChange={onChange}/>:<CombatAttackPanel key={turn.round} attributes={attributes} sourceRefs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={disabled} onChange={onChange}/>}
     {gameRuleset(attributes,sourceRefs)==="2014"&&<details className="border border-gold-deep/30 p-2 space-y-2"><summary className="cursor-pointer text-sm text-gold">Movimento e salti</summary><label className="block text-xs">Tipo di salto<select className="w-full min-h-11 bg-input border p-2 text-base" value={jumpKind} onChange={e=>setJumpKind(e.target.value)}><option value="long">In lungo</option><option value="high">In alto</option></select></label><div className="grid grid-cols-2 gap-2"><label className="block text-xs">Rincorsa (m)<input className="w-full min-h-11 bg-input border p-2 text-base" type="number" min="0" step="0.5" value={runUp} onChange={e=>setRunUp(e.target.value)}/></label><label className="block text-xs">Movimento rimasto (m)<input className="w-full min-h-11 bg-input border p-2 text-base" type="number" min="0" step="0.5" value={remainingMove} onChange={e=>setRemainingMove(e.target.value)}/></label></div>{movement&&<p className="text-sm text-gold">Salto massimo: {movement.maximum} m{movement.championBonus>0?" · Atleta Straordinario +"+movement.championBonus+" m":""}{movement.wind?" · Passo del Vento":""}</p>}{standCost!==null&&<p className="text-xs">Rialzarsi da prono: {standCost} m di movimento.</p>}{hasAdvanceFeat(attributes,"athlete")&&<p className="text-xs text-gold">Atleta: arrampicarsi non costa movimento extra.</p>}<label className="block text-xs">Tipo di terreno<select className="w-full min-h-11 bg-input border p-2 text-base" value={terrain} onChange={e=>setTerrain(e.target.value)}><option value="normal">Normale</option><option value="nonmagical">Difficile non magico</option><option value="magical">Difficile magico</option></select></label><label className="block text-xs">Distanza sul terreno (m)<input className="w-full min-h-11 bg-input border p-2 text-base" type="number" min="0" step="0.5" value={distance} onChange={e=>setDistance(e.target.value)}/></label>{terrainCost&&<p className="text-sm text-gold">Costo del movimento: {terrainCost.cost} m{terrainCost.benefit?" · "+terrainCost.benefit:""}</p>}</details>}
     <details className="border border-gold-deep/30 p-2">
      <summary className="cursor-pointer text-sm text-gold">Altre azioni</summary>

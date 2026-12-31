@@ -1,3 +1,4 @@
+import {liveCheckScore} from "./wildChecks";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,gameRuleset} from "./turnActions";
 import {hasAdvanceFeat} from "./abilityAdvance";
@@ -7,7 +8,7 @@ const round=v=>Math.round(v*100)/100;
 // game material. Approach and remaining movement are table facts.
 export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["long","high"].includes(kind))throw Error("Salto non disponibile.");
- const strength=Number(dynamic?.status==="ready"?dynamic.scores?.for??a.for:a.for),approach=decimal(runUp),budget=decimal(remaining);
+ const strength=Number(liveCheckScore(a,"for",dynamic)),approach=decimal(runUp),budget=decimal(remaining);
  if(!Number.isInteger(strength)||strength<1||strength>30||approach===null||budget===null)throw Error("Indica Forza, rincorsa e movimento ancora disponibile.");
  const athlete=hasAdvanceFeat(a,"athlete"),running=approach>=(athlete?1.5:3),modifier=Math.floor((strength-10)/2);
  const champion=gameClassContexts(a,refs).some(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=7&&["campione","champion"].includes(c.sub));

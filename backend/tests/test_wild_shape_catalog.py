@@ -86,3 +86,35 @@ def test_catalog_adds_only_four_verified_canonical_elementals_not_other_creature
     assert by_name[water["name"]]["defenses"]["resistance"] == ["acido"]
     assert by_name[air["name"]]["defenses"]["nonmagicalPhysicalResistance"] is True
     assert "veleno" in by_name[air["name"]]["defenses"]["immunity"]
+
+
+def test_wild_attack_projection_recognizes_compact_and_full_profiles_without_guessing_riders():
+    from wild_attack_profiles import project_wild_attacks
+    actions = [
+        {"nome": "Multiattacco", "descrizione": "Un attacco Morso e uno Artigli."},
+        {"nome": "Morso", "descrizione": "+6, portata 1,5 m; 8 (1d8 + 4) perforanti."},
+        {"nome": "Artigli", "descrizione": "Attacco con Arma da Mischia: +6 al tiro per colpire, portata 1,5 m, un bersaglio. Colpito: 11 (2d6 + 4) danni taglienti."},
+        {"nome": "Ragnatela (ricarica 5–6)", "descrizione": "Attacco a distanza +5, gittata 9/18 m; 7 (1d8+3) danni perforanti."},
+        {"nome": "Morso Velenoso", "descrizione": "+5, portata 1,5 m; 7 (1d8 + 3) perforanti più 9 (2d8) da veleno, TS Costituzione CD 11 per metà veleno."},
+        {"nome": "Raggio", "descrizione": "Attacco con incantesimo a distanza: +5, gittata 9 m; 7 (1d8+3) danni da fuoco."},
+        {"nome": "Sommergere", "descrizione": "TS Forza CD15 o subisce 13 (2d8+4) danni contundenti."},
+    ]
+    got = project_wild_attacks(actions, {"for": 19, "des": 10}, 1)
+    assert got["multiattack"] == ["1", "2"]
+    assert [r["name"] for r in got["attacks"]] == ["Morso", "Artigli", "Morso Velenoso"]
+    bite = got["attacks"][0]
+    assert (bite["attackBonus"], bite["count"], bite["sides"], bite["fixed"], bite["damageType"]) == (6, 1, 8, 4, "perforante")
+    assert bite["weapon"] and bite["strengthBased"] and not bite["manualRider"]
+    assert got["attacks"][2]["manualRider"]
+
+
+def test_repeated_elemental_multiattack_and_primal_strike_projection():
+    from wild_attack_profiles import project_wild_attacks
+    got = project_wild_attacks([{"nome": "Multiattacco", "descrizione": "Due attacchi Schianto."},
+                                {"nome": "Schianto", "descrizione": "Attacco in mischia +8, portata 3 m: 14 (2d8+5) danni contundenti."}],
+                               {"for": 20, "des": 8}, 5)
+    assert got["multiattack"] == ["1", "1"]
+    assert got["attacks"][0]["strengthBased"]
+    primal = reference("Colpo Primordiale", "class_feature", QA, "Attacchi magici contro resistenze e immunità.")
+    assert wild_shape_rules([BASE, MOON, COMBAT, primal], "2014")["moon"]["primalStrike"]["level"] == 6
+    assert "primalStrike" not in wild_shape_rules([BASE, MOON, COMBAT, {**primal, "review_status": "needs_review"}], "2014")["moon"]

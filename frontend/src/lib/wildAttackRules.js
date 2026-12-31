@@ -1,0 +1,87 @@
+import {resolveDivineFury} from "./zealotMechanics";
+import {avoidMeleeRetaliation} from "./swashbuckler";
+import {sentinelStops} from "./combatFeats";
+import {activeWildForm,moonContext,validPrimalStrike,wildLimits,wildOptions} from "./wildShapeRules";
+import {gameClassContexts,classIncapacitated,classState,sustainRage,halfOrc2014} from "./classFeatures";
+import {attackLedger,ordinaryAttackCapacity} from "./combatActions";
+import {criticalThreshold} from "./advancedClassRules";
+import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
+const types=["contundente","perforante","tagliente","fuoco","freddo","acido","fulmine","tuono","veleno","necrotico","radioso","psichico","forza"];
+const integer=(v,min,max)=>/^-?\d+$/.test(String(v??"").trim())&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max;
+const profileOk=p=>p&&typeof p.id==="string"&&p.id.length>0&&p.id.length<=20&&typeof p.name==="string"&&p.name.trim()&&p.name.length<=100&&["melee","ranged"].includes(p.mode)&&Number.isInteger(p.attackBonus)&&integer(p.attackBonus,-10,25)&&typeof p.range==="number"&&p.range>0&&p.range<=300&&(p.longRange===null||typeof p.longRange==="number"&&p.longRange>=p.range&&p.longRange<=600)&&Number.isInteger(p.count)&&integer(p.count,1,20)&&[4,6,8,10,12,20].includes(p.sides)&&Number.isInteger(p.fixed)&&integer(p.fixed,-10,20)&&types.includes(p.damageType)&&["weapon","strengthBased","manualRider"].every(k=>typeof p[k]==="boolean")&&(!p.strengthBased||p.weapon&&p.mode==="melee");
+const profilesOk=p=>p&&Array.isArray(p.attacks)&&p.attacks.length<=30&&p.attacks.every(profileOk)&&new Set(p.attacks.map(r=>r.id)).size===p.attacks.length&&(p.multiattack===null||Array.isArray(p.multiattack)&&p.multiattack.length>=2&&p.multiattack.length<=3&&p.multiattack.every(id=>p.attacks.some(r=>r.id===id)));
+export function wildAttackPlan(a,refs=[],wildCatalog=null,classCatalog=null){
+ const wild=activeWildForm(a),contexts=gameClassContexts(a,refs),ctx=contexts.find(c=>c.id==="druid"&&c.edition==="2014");
+ if(!wild||!ctx)return null;
+ let profiles=wild.form.attackProfiles,primal=wild.moonPrimal;
+ // Old saved forms can be revalidated without modifying HP or consuming a
+ // transformation, only if the underlying reviewed action list is unchanged.
+ if(wildCatalog&&(!profilesOk(profiles)||moonContext(ctx)&&ctx.level>=6&&!validPrimalStrike(primal))){
+  try{
+   const fresh=wildOptions(ctx,wildCatalog).find(r=>r.id===wild.form.id&&r.name===wild.form.name&&JSON.stringify(r.actions??[])===JSON.stringify(wild.form.actions??[]));
+   if(fresh&&profilesOk(fresh.attackProfiles))profiles=fresh.attackProfiles;
+   if(fresh)primal=wildLimits(ctx,wildCatalog).primalStrike??primal;
+  }catch{}
+ }
+ if(!profilesOk(profiles))return null;
+ const capacity=Math.max(1,ordinaryAttackCapacity(a,contexts[0],classCatalog));
+ return {form:wild.name,profiles:profiles.attacks,multiattack:profiles.multiattack,capacity,primal:Boolean(moonContext(ctx)&&ctx.level>=6&&validPrimalStrike(primal))};
+}
+export function wildAttackRollMode(a,profile,input={},refs=[]){
+ const external=input.rollMode??"normal";
+ if(!["normal","advantage","disadvantage"].includes(external))throw Error("Circostanze del tiro non riconosciute.");
+ const barbarian=gameClassContexts(a,refs).find(c=>c.id==="barbarian"&&c.edition==="2014");
+ const reckless=Boolean(barbarian?.level>=2&&profile?.strengthBased&&input.channel!=="reaction"&&classState(a).marks.reckless===turnState(a).round);
+ return {mode:reckless?external==="disadvantage"?"normal":"advantage":external,reckless};
+}
+export function wildAttackRoll(a,profile,input={},refs=[],primal=false){
+ if(!profileOk(profile))throw Error("Attacco della forma non verificato.");
+ const targetName=String(input.targetName??"").trim();
+ if(!targetName||targetName.length>100||typeof input.targetCreature!=="boolean"||typeof input.hostileTarget!=="boolean"||!input.targetCreature&&input.hostileTarget||!["other","fiend","undead"].includes(input.targetType??"other")||!input.targetCreature&&input.targetType&&input.targetType!=="other")throw Error("Registra il bersaglio reale dell’attacco.");
+ const {mode:rollMode,reckless}=wildAttackRollMode(a,profile,input,refs);
+ if(!["normal","advantage","disadvantage"].includes(rollMode)||!integer(input.roll,1,20)||rollMode!=="normal"&&!integer(input.second,1,20))throw Error("Registra i risultati dei d20 effettivi.");
+ const first=Number(input.roll),second=Number(input.second),natural=rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attackBonus,crit=profile.weapon?criticalThreshold(a,refs):20;
+ const hasAC=String(input.ac??"").trim()!=="";
+ if(hasAC&&!integer(input.ac,1,99))throw Error("CA effettiva non valida.");
+ const outcome=natural===1?"miss":natural>=crit?"critical":hasAC?total>=Number(input.ac)?"hit":"miss":input.outcome;
+ if(!["miss","hit","critical"].includes(outcome)||outcome==="critical"&&natural<crit||input.outcome&&input.outcome!==outcome)throw Error("Registra l’esito reale del tiro per colpire.");
+ const barbarian=gameClassContexts(a,refs).find(c=>c.id==="barbarian"&&c.edition==="2014"),rage=Boolean(barbarian&&classState(a).active.rage);
+ const rageBonus=rage&&profile.strengthBased?(barbarian.level>=16?4:barbarian.level>=9?3:2):0;
+ const brutal=outcome==="critical"&&profile.weapon&&profile.mode==="melee"&&barbarian?.level>=9?(barbarian.level>=17?3:barbarian.level>=13?2:1):0;
+ const savage=outcome==="critical"&&profile.weapon&&profile.mode==="melee"&&halfOrc2014(a,refs)?1:0;
+ const diceCount=outcome==="miss"?0:profile.count*(outcome==="critical"?2:1)+brutal+savage;
+ const rolls=input.damageRolls??[];
+ if(!Array.isArray(rolls)||rolls.length&&rolls.length!==diceCount||rolls.some(v=>!integer(v,1,profile.sides)))throw Error("Registra i dadi di danno corrispondenti all’esito effettivo.");
+ const improved=outcome!=="miss"&&profile.weapon&&profile.mode==="melee"&&input.targetCreature===true&&gameClassContexts(a,refs).some(c=>c.id==="paladin"&&c.edition==="2014"&&c.level>=11)?outcome==="critical"?2:1:0;
+ const radiant=input.radiantRolls??[];
+ if(!Array.isArray(radiant)||radiant.length&&radiant.length!==improved||radiant.some(v=>!integer(v,1,8)))throw Error("Registra i d8 effettivi della Punizione Divina Migliorata.");
+ const fixed=profile.fixed+rageBonus,damage=rolls.length?Math.max(0,rolls.reduce((n,v)=>n+Number(v),0)+fixed):null;
+ return {profile,targetName,targetCreature:input.targetCreature,hostileTarget:input.hostileTarget,targetType:input.targetType??"other",natural,total,outcome,roll:rollMode,diceCount,fixed,damage,rageBonus,brutal,savage,magicalAttack:primal&&profile.weapon,reckless,improved,improvedDamage:radiant.length?radiant.reduce((n,v)=>n+Number(v),0):null};
+}
+export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}={},refs=[]){
+ const plan=wildAttackPlan(a,refs,wildCatalog,classCatalog);
+ if(!plan||!plan.profiles.length||classIncapacitated(a))throw Error("Attacchi della forma non disponibili.");
+ if(!["attack","multiattack","opportunity"].includes(kind)||!Array.isArray(results)||!results.length)throw Error("Azione della forma non valida.");
+ if(kind==="attack"&&results.length>plan.capacity||kind==="opportunity"&&results.length!==1||kind==="multiattack"&&(!plan.multiattack||results.length!==plan.multiattack.length||results.some((r,i)=>r.profileId!==plan.multiattack[i])))throw Error("Numero o sequenza degli attacchi non consentiti.");
+ const reaction=kind==="opportunity",channel=reaction?"reaction":"action",before=turnState(a),patch=consumeTurnAction(a,channel),group=(before.attackActions??(before.attackAction?1:0))+(kind==="attack"?1:0);
+ const resolved=results.map(input=>{
+  const profile=plan.profiles.find(r=>r.id===input.profileId);
+  if(!profile||reaction&&(profile.mode!=="melee"||input.reactionTrigger!=="leave"||input.targetCreature!==true||input.hostileTarget!==true))throw Error("Attacco di opportunità: un singolo attacco in mischia quando il bersaglio provoca.");
+  return wildAttackRoll(a,profile,{...input,channel},refs,plan.primal);
+ });
+ if(attackLedger(a).length+resolved.length>12)throw Error("Troppi attacchi del turno.");
+ const entries=attackLedger(a),rows=[];let furyPatch={};
+ for(const [i,r] of resolved.entries()){
+ const fury=r.profile.weapon?resolveDivineFury({...a,...furyPatch},{...results[i],outcome:r.outcome,channel,reactionOutside:reaction,targetCreature:r.targetCreature},[...entries,...rows],refs):null;
+ if(fury)Object.assign(furyPatch,fury.patch);
+ rows.push({formAttack:true,formName:plan.form,formTarget:r.targetName,weapon:r.profile.name,mode:r.profile.mode,weaponReach:r.profile.range,roll:r.roll,outcome:r.outcome,target:r.targetType,targetCreature:r.targetCreature,hostileTarget:r.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:r.profile.weapon&&r.profile.mode==="melee",monkWeapon:false,smite:false,channel:kind==="multiattack"?"multiattack":channel,...(kind==="attack"?{attackActionIndex:group}:{}),...(reaction?{reactionOutside:true,reactionTrigger:"leave"}:{}),naturalRoll:r.natural,attackTotal:r.total,attackTotalModifier:r.profile.attackBonus,weaponDamageType:r.profile.damageType,magicalAttack:r.magicalAttack,damageFormula:r.outcome==="miss"?undefined:r.diceCount+"d"+r.profile.sides+(r.fixed? (r.fixed>0?"+":"")+r.fixed:""),...(r.damage!==null?{resolvedWeaponDamage:r.damage}:{}),...(r.rageBonus?{rageBonus:r.rageBonus}:{}),formManualRider:r.profile.manualRider,
+ ...(fury?{divineFury:fury.row}:{}),...(r.improved?{formImprovedSmite:{dice:r.improved,...(r.improvedDamage!==null?{total:r.improvedDamage}:{})}}:{}),
+ ...(r.targetCreature&&r.profile.mode==="melee"&&!reaction&&avoidMeleeRetaliation(a,refs)?{mobileTarget:r.targetName}:{}),
+ ...(reaction&&sentinelStops(a,"leave",r.outcome)?{targetSpeedZero:true}:{}),
+ ...(r.reckless?{styleNotes:["Attacco Irruento"]}:{})});
+ }
+ Object.assign(patch,furyPatch);
+ patch.turno_gioco={...patch.turno_gioco,...(kind==="attack"?{attackAction:true,attackActions:group}:{}),attacks:[...attackLedger(a),...rows]};
+ if(classState(a).active.rage&&resolved.some(r=>r.targetCreature&&r.hostileTarget))Object.assign(patch,sustainRage({...a,...patch}));
+ return patch;
+}

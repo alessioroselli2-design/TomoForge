@@ -1,0 +1,66 @@
+import {sandboxMultiCharacter,sandboxCharacter} from "./classSandbox";
+import {catalog,source} from "./wildShapeFixtures";
+import {applyClassFeature,classFeatures,featurePool} from "./classFeatures";
+import {nextRound} from "./characterLivingCards";
+import {recordWildAttackAction,wildAttackPlan} from "./wildAttackRules";
+import {attackLedger,eligibleSmite,recordClassAttack,stunningStrikeOptions} from "./combatActions";
+import {turnState} from "./turnActions";
+const merge=(a,p)=>({...a,...p});
+const bite={id:"1",name:"Morso",mode:"melee",attackBonus:6,range:1.5,longRange:null,count:1,sides:8,fixed:4,damageType:"perforante",weapon:true,strengthBased:true,manualRider:false};
+const claws={...bite,id:"2",name:"Artigli",count:2,sides:6,damageType:"tagliente"};
+const bear={...catalog.records[3],scores:{for:19,des:10,cos:16,int:2,sag:13,car:7},attackProfiles:{attacks:[bite,claws],multiattack:["1","2"]}};
+const book={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,primalStrike:{source,level:6}}},records:[bear]};
+const classes={edition:"2014",classes:[{name:"Druido",source,progression:[]},{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]},{name:"Paladino",source,progression:[{level:2,label:"Punizione Divina"},{level:5,label:"Attacco Extra"}]}]};
+const use=a=>merge(a,applyClassFeature(a,"wild-shape",{catalog:book,recordId:bear.id}));
+const next=a=>merge(a,nextRound(a));
+const result=(id,more={})=>({profileId:id,roll:12,ac:15,targetName:"Creatura A",targetCreature:true,hostileTarget:true,targetType:"other",...more});
+test("Moon multiattack exact sequence, one action, source attack and damage, magical, not Attack action",()=>{
+ const a=next(use(sandboxCharacter("Druido",6,"Circolo della Luna")));
+ const p=recordWildAttackAction(a,{kind:"multiattack",results:[result("1",{damageRolls:[5]}),result("2",{roll:20,damageRolls:[3,4,5,6]})],classCatalog:classes}),b=merge(a,p);
+ expect(turnState(b).action).toBe(true);expect(turnState(b).attackAction).toBeUndefined();
+ expect(attackLedger(b)).toMatchObject([{formAttack:true,weapon:"Morso",attackTotal:18,resolvedWeaponDamage:9,magicalAttack:true,channel:"multiattack"},{weapon:"Artigli",outcome:"critical",resolvedWeaponDamage:22}]);
+ expect(()=>recordWildAttackAction(b,{kind:"attack",results:[result("1")],classCatalog:classes})).toThrow(/utilizzata/);
+ expect(()=>recordWildAttackAction(a,{kind:"multiattack",results:[result("2"),result("1")],classCatalog:classes})).toThrow(/sequenza/);
+ expect(()=>recordWildAttackAction(a,{kind:"opportunity",results:[result("1"),result("2")]})).toThrow(/numero/i);
+ const reaction=merge(a,recordWildAttackAction(a,{kind:"opportunity",results:[result("1",{reactionTrigger:"leave",roll:1,damageRolls:[]})]}));
+ expect(turnState(reaction).reaction).toBe(true);expect(turnState(reaction).action).toBe(false);expect(attackLedger(reaction)[0].outcome).toBe("miss");
+});
+test("multiclass Extra Attack applies to a standard action, consumes one action, natural weapons use printed attack bonus",()=>{
+ const a=next(use(sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Guerriero",livello:5}])));
+ expect(wildAttackPlan(a,[],null,classes).capacity).toBe(2);expect(wildAttackPlan(a,[],null,classes).primal).toBe(false);
+ const b=merge(a,recordWildAttackAction(a,{kind:"attack",results:[result("1"),result("2")],classCatalog:classes}));
+ expect(turnState(b)).toMatchObject({action:true,attackAction:true,attackActions:1});expect(attackLedger(b).map(r=>r.attackTotal)).toEqual([18,18]);
+ expect(()=>recordWildAttackAction(a,{kind:"attack",results:[result("1"),result("1"),result("2")],classCatalog:classes})).toThrow();
+ expect(()=>recordClassAttack(a,{},classes,{})).toThrow(/forma assunta/);
+});
+test("verified strength based attack receives Rage, Brutal Critical and Half-Orc extra die; natural melee hit may trigger relevant smite",()=>{
+ let a=next(use({...sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Barbaro",livello:9}]),razza:"Mezzorco"}));
+ a=merge(a,applyClassFeature(a,"rage"));
+ const b=merge(a,recordWildAttackAction(a,{kind:"attack",results:[result("1",{roll:20,damageRolls:[4,4,4,4]})]}));
+ expect(attackLedger(b)[0]).toMatchObject({outcome:"critical",resolvedWeaponDamage:23,rageBonus:3,damageFormula:"4d8+7"});
+ const pal=next(use(sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Paladino",livello:2}])));
+ const hit=merge(pal,recordWildAttackAction(pal,{kind:"attack",results:[result("1",{targetType:"undead"})]}));expect(eligibleSmite(hit)).toHaveLength(1);
+ const monk=next(use(sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Monaco",livello:5}])));
+ expect(stunningStrikeOptions(merge(monk,recordWildAttackAction(monk,{kind:"attack",results:[result("1")]})))).toHaveLength(1);
+});
+test("unverified old form profile does not invent an attack; read-only exact snapshot match can revalidate",()=>{
+ const a=next(use(sandboxCharacter("Druido",2,"Circolo della Luna"))),wild=a.privilegi_classe_gioco.active.wild,legacy={...wild,form:{...wild.form}};
+ delete legacy.form.attackProfiles;
+ const b={...a,privilegi_classe_gioco:{...a.privilegi_classe_gioco,active:{wild:legacy}}};
+ expect(wildAttackPlan(b)).toBeNull();expect(wildAttackPlan(b,[],book).profiles).toHaveLength(2);
+ expect(wildAttackPlan(b,[],{...book,records:[{...bear,actions:[{nome:"altro"}]}]})).toBeNull();
+});
+
+test("Zealot divine fury is only first actual weapon hit on own turn and physical dice are recorded; Paladin passive radiant dice and sentinel are real",()=>{
+ let a=next(use({...sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Barbaro",livello:3,sottoclasse:"Cammino dello Zelota"}]),furia_divina_tipo:"radioso"}));
+ a=merge(a,applyClassFeature(a,"rage"));
+ const b=merge(a,recordWildAttackAction(a,{kind:"multiattack",results:[result("1",{roll:1}),result("2",{roll:20,furyRolls:[3,4],furyChoice:"radioso"})]}));
+ expect(attackLedger(b)[0]).not.toHaveProperty("divineFury");
+ expect(attackLedger(b)[1].divineFury).toMatchObject({total:8,type:"radioso"});
+ expect(()=>recordWildAttackAction(a,{kind:"multiattack",results:[result("1"),result("2")]})).toThrow(/d6/);
+ const pal=next(use(sandboxMultiCharacter([{classe:"Druido",livello:2,sottoclasse:"Circolo della Luna"},{classe:"Paladino",livello:11}])));
+ const p=merge(pal,recordWildAttackAction(pal,{kind:"attack",results:[result("1",{roll:20,radiantRolls:[2,6]})]}));
+ expect(attackLedger(p)[0].formImprovedSmite).toEqual({dice:2,total:8});
+ const sentinel=next(use({...sandboxCharacter("Druido",4,"Circolo della Luna"),talenti:["Sentinella"]}));
+ expect(attackLedger(merge(sentinel,recordWildAttackAction(sentinel,{kind:"opportunity",results:[result("1",{reactionTrigger:"leave"})]})))[0].targetSpeedZero).toBe(true);
+});
