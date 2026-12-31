@@ -514,3 +514,31 @@ test("Ammaliamento Condiviso in the actual grimoire registers two independently 
   expect(host.querySelector('[data-testid="last-split-enchantment"]').textContent).toContain("TS fallito");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Alterare Ricordi attaches to a real Charm Person cast and uses the next actual action once",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"charm",name:"Charme Su Persone",attributes:{livello:1,scuola:"Ammaliamento",tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"No",gittata:"9 m",classi:"Mago",bersagli_massimi:1,bersagli_solo_creature:true,bersagli_aumento_slot:true,tiro_salvezza:"Saggezza",richiede_tiro_salvezza:true}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const attrs={...sandboxCharacter("Mago",14,"Scuola di Ammaliamento"),incantesimi:[card.name]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} catalog={catalog} demoCards={[card]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const click=async title=>{const b=button(title);expect(b).toBeTruthy();await act(async()=>b.click());};
+ const change=async(el,value)=>await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});
+ try{
+  await act(async()=>root.render(<Harness/>));await click("Carte viventi");await click("GRIMORIO");await click("Charme Su Persone");
+  const section=host.querySelector('[data-testid="memory-charm-inputs"]');await act(async()=>section.querySelector('input[type="checkbox"]').click());
+  await change(section.querySelector('input[aria-label="Bersaglio Alterare Ricordi"]'),"Creatura A");
+  await act(async()=>section.querySelectorAll('input[type="checkbox"]')[1].click());
+  await click("LANCIA INCANTESIMO");
+  expect(updates.mock.calls[0][0].effetti_attivi[0].alter_memory).toMatchObject({target:"Creatura A",used:false,elapsed:0});
+  await click("AVANZA DI UN ROUND");
+  const panel=host.querySelector('[data-testid="memory-action-panel"]');expect(panel.textContent).toContain("6 s");
+  await change(panel.querySelector('input[type="number"]'),"1");
+  await act(async()=>panel.querySelector('input[type="checkbox"]').click());
+  await change(panel.querySelector("select"),"failure");
+  await click("ALTERA RICORDI");
+  expect(updates.mock.calls[2][0].alter_ricordi_gioco).toMatchObject({target:"Creatura A",forgotten:1});
+  expect(host.textContent).toContain("Azione già utilizzata");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

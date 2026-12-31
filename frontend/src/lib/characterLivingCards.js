@@ -1,3 +1,4 @@
+import {charmDurationOverride,memoryProvenance,validMemoryEffect,elapseMemoryClock} from "./alterMemories";
 import {resolveSplitEnchantment,validSplitEffect} from "./enchantmentSpells";
 import {elapseEnchantment} from "./enchantmentRules";
 import {elapseThralls,resolveAnimateDead} from "./undeadThralls";
@@ -133,7 +134,7 @@ export function activeEffects(attrs={}){
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
    ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
-   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
+   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
@@ -239,7 +240,7 @@ export function castingDurationLabel(rounds){
 export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
  const current=turnState(attrs),next=current.round+rounds;
  if(!Number.isSafeInteger(rounds)||rounds<1||!Number.isSafeInteger(next)||next>999999)throw Error("Tempo trascorso oltre il limite del registro.");
- const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]);
+ const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]).map(r=>elapseMemoryClock(r,rounds));
  const patch={...advanceTurn(attrs),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
  patch.turno_gioco.round=next;
  if(patch.turno_gioco.arcaneDeflectionUntil<next)delete patch.turno_gioco.arcaneDeflectionUntil;
@@ -408,7 +409,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;expertDivinationRecovery(attrs,card,slot,options);const split=resolveSplitEnchantment(attrs,card,effectiveLevel,options);if(split)options={...options,...split.shared};resolveSculptSpell(attrs,card,effectiveLevel,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options),foretold=portentSpellAttack(attrs,card,effectiveLevel,options);if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});resolveOverchannelEvent(attrs,mechanics,effectiveLevel,options);const damageResult=options.damageOutcome&&!split?resolveSpellDamage(attrs,mechanics,effectiveLevel,options):null;resolveGrimHarvest(attrs,card,effectiveLevel,{...options,damage:damageResult?.total,outside:meta.time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;expertDivinationRecovery(attrs,card,slot,options);rules=charmDurationOverride(card,effectiveLevel,options.catalog,rules);const split=resolveSplitEnchantment(attrs,card,effectiveLevel,options);if(split)options={...options,...split.shared};resolveSculptSpell(attrs,card,effectiveLevel,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options),foretold=portentSpellAttack(attrs,card,effectiveLevel,options);if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});memoryProvenance(attrs,card,effectiveLevel,meta.rules,options,split);resolveOverchannelEvent(attrs,mechanics,effectiveLevel,options);const damageResult=options.damageOutcome&&!split?resolveSpellDamage(attrs,mechanics,effectiveLevel,options):null;resolveGrimHarvest(attrs,card,effectiveLevel,{...options,damage:damageResult?.total,outside:meta.time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -499,7 +500,7 @@ export function activateSpell(attrs,card,options={}){
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
  const normalTime=spellCastingTime(mechanics);
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
- const split=resolveSplitEnchantment(attrs,card,healingLevel,options);if(split)options={...options,...split.shared};
+ rules=charmDurationOverride(card,healingLevel,options.catalog,rules);const split=resolveSplitEnchantment(attrs,card,healingLevel,options);if(split)options={...options,...split.shared};
  const assassination=assassinSpellAttack(attrs,card,healingLevel,options),foretold=portentSpellAttack(attrs,card,healingLevel,options);
  if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};
  const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:healingLevel});const time=meta.time;rules=meta.rules;
@@ -549,6 +550,7 @@ export function activateSpell(attrs,card,options={}){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,ritual?"Rituale":null,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   const periodic=periodicCastProvenance(attrs,card,healingLevel,options);if(periodic){if(!row.concentration)throw Error("La concentrazione dell’incantesimo persistente non è verificata.");row.periodic_spell=periodic;activeEffects({effetti_attivi:[row]});}
   if(split){row.split_enchantment=split.state;activeEffects({effetti_attivi:[row]});}
+  const memory=memoryProvenance(attrs,card,healingLevel,rules,options,split);if(memory){row.alter_memory=memory;activeEffects({effetti_attivi:[row]});}
   const ward=wardCastProvenance(card,options.catalog,options,rules);if(ward){row.death_ward=ward;activeEffects({effetti_attivi:[row]});}
   // The new concentration replaces the previous one only after the cast is valid.
   patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
@@ -578,7 +580,7 @@ export function endEffect(attrs,id){
 }
 export function nextRound(attrs,refs=[],dynamic){
  if(deathSaveOptions(attrs,refs)?.ready)throw Error("Registra il tiro salvezza contro morte di questo turno prima di avanzare.");
- const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}])};
+ const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseMemoryClock(r,1))};
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return {...patch,...championTurnStart({...attrs,...patch},refs,dynamic)};

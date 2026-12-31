@@ -16,9 +16,9 @@ export function splitEnchantmentPlan(a,card,slotLevel,options={}){
  const damage=raw&&!raw.per&&["save","direct"].includes(raw.mode)?raw:null;
  return {mechanics,level,slotLevel,casters,type,range:attrs.gittata,damage,hasSave:attrs.richiede_tiro_salvezza===true||/forza|destrezza|costituzione|intelligenza|saggezza|carisma|strength|dexterity|constitution|intelligence|wisdom|charisma/.test(norm(attrs.tiro_salvezza)),unsupportedDamage:Boolean(raw&&!damage)};
 }
-const useDamage=plan=>Boolean(plan.damage);
+const hasDamagePlan=plan=>Boolean(plan.damage);
 export function splitSharedDamageInputs(plan,input,options={}){
- if(!input||!plan||!useDamage(plan))return {};
+ if(!input||!plan||!hasDamagePlan(plan))return {};
  const outcomes=input.targets?.map(x=>x.outcome)??[],damage=plan.damage;
  if(outcomes.length!==2||outcomes.some(o=>!damage.outcomes.includes(o)&&o!=="immune"))return {};
  const actual=outcomes.filter(o=>o!=="immune");
@@ -45,11 +45,11 @@ export function resolveSplitEnchantment(a,card,slotLevel,options={}){
  if(!Array.isArray(input.targets)||input.targets.length!==2||input.targets.some(t=>!validName(t?.name)||t.inRange!==true||plan.type!=="creature"&&t.type!==plan.type)||new Set(input.targets.map(t=>norm(t.name))).size!==2)throw Error("Indica due creature distinte e valide entro la gittata effettiva dell’incantesimo.");
  if(plan.unsupportedDamage)throw Error("Il calcolo indipendente dei due attacchi di questo incantesimo non è ancora verificato.");
  const shared=splitSharedDamageInputs(plan,input,options),empowered=options.empowered===true||options.metamagic==="empowered";
- if(useDamage(plan)&&input.targets.some(t=>!plan.damage.outcomes.includes(t.outcome)&&t.outcome!=="immune"))throw Error("Indica l’esito effettivo del danno per ciascun bersaglio.");
- if(empowered&&useDamage(plan)&&!shared.damageOutcome)throw Error("Nessun tiro di danno da potenziare.");
+ if(hasDamagePlan(plan)&&input.targets.some(t=>!plan.damage.outcomes.includes(t.outcome)&&t.outcome!=="immune"))throw Error("Indica l’esito effettivo del danno per ciascun bersaglio.");
+ if(empowered&&hasDamagePlan(plan)&&!shared.damageOutcome)throw Error("Nessun tiro di danno da potenziare.");
  const targets=input.targets.map(t=>{
   const outcome=t.outcome??"pending";
-  if(!useDamage(plan)){
+  if(!hasDamagePlan(plan)){
    if(!["success","failure","immune","pending","targeted"].includes(outcome)||plan.hasSave&&outcome==="targeted"||!plan.hasSave&&["success","failure"].includes(outcome))throw Error("Esito del bersaglio non valido.");
    return {name:t.name.trim(),outcome,damage:null};
   }
@@ -60,7 +60,7 @@ export function resolveSplitEnchantment(a,card,slotLevel,options={}){
   return {name:t.name.trim(),outcome,damage:r.total};
  });
  // Reject stale dice if both targets were immune or no damage occurs.
- if(useDamage(plan)&&targets.every(t=>t.damage===0)&&Object.values(input.rolls??{}).some(v=>String(v??"").trim()!=="")&&!input.targets.some(t=>t.outcome==="success"&&plan.damage.saveSuccess==="half"))throw Error("Nessun tiro di danno da registrare per questi esiti.");
+ if(hasDamagePlan(plan)&&targets.every(t=>t.damage===0)&&Object.values(input.rolls??{}).some(v=>String(v??"").trim()!=="")&&!input.targets.some(t=>t.outcome==="success"&&plan.damage.saveSuccess==="half"))throw Error("Nessun tiro di danno da registrare per questi esiti.");
  const s={version:1,name:card.name,slotLevel,caster:caster.id,dc:Number.isInteger(caster.dc)?caster.dc:null,targets};
  return {state:s,shared,patch:{ammaliamento_condiviso_gioco:s}};
 }
