@@ -1,3 +1,4 @@
+import {resolveDispelChecks,dispelSummary} from "./dispelChecks";
 import {abjurationCastPatch} from "./abjuration";
 import {beastSpellBlock} from "./beastSpellRules";
 import {wildDefenseTraits} from "./wildShapeRules";
@@ -6,7 +7,7 @@ import {wardCastProvenance,validWardProvenance} from "./deathWard";
 import {deathSaveOptions} from "./deathSaves";
 import {periodicCastProvenance,validPeriodicProvenance} from "./periodicSpells";
 import {avoidMeleeRetaliation} from "./swashbuckler";
-import {arcaneDeflectionBlocked,powerSurgeSpellEvent,powerSurgeSpellPatch} from "./warMagic";
+import {arcaneDeflectionBlocked,powerSurgeInfo,powerSurgeSpellEvent,powerSurgeSpellPatch} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
 import {isTomeCantrip,pactRitualAvailable} from "./warlockPacts";
@@ -315,6 +316,11 @@ export function meleeSpellRetaliationTarget(attrs,card,mechanics,options={},time
  if(!target||target.length>100||!["hit","miss","critical"].includes(actual)||outcome&&actual!==outcome)throw Error("Indica creatura ed esito effettivo del tiro per colpire in mischia.");
  return target;
 }
+function dispelSurgeOptions(attrs,options,result){
+ if(!result||!powerSurgeInfo(attrs,options.sourceRefs))return options;
+ if(options.powerSurgeEnded!==undefined&&String(options.powerSurgeEnded).trim()!==""&&Number(options.powerSurgeEnded)!==result.ended)throw Error("Il numero di impulsi deve corrispondere agli incantesimi realmente terminati.");
+ return {...options,powerSurgeEnded:result.ended};
+}
 export function spellCastBlock(attrs,card=null,options={}){
  const hp=gameVitals(attrs);
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0)&&!rageBeyondDeathActive(attrs,options.sourceRefs))return "Il personaggio è a 0 PF.";
@@ -339,7 +345,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...options,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -453,7 +459,9 @@ export function activateSpell(attrs,card,options={}){
  if(options.duelistSpell){const {feature,...attack}=masterDuelistSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastDuelistSpellAttack:attack};}
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
  Object.assign(patch,abjurationCastPatch({...attrs,...patch},card,healingLevel,options.catalog,options.sourceRefs));
- const surgeEvent=powerSurgeSpellEvent(attrs,card,mechanics,healingLevel,{...options,powerSurgeOutside:time.kind==="reaction"&&options.reactionOutside===true});
+ const dispelResult=resolveDispelChecks(attrs,card,healingLevel,options);
+ if(dispelResult)patch.turno_gioco={...patch.turno_gioco,lastDispel:dispelSummary(dispelResult)};
+ const surgeEvent=powerSurgeSpellEvent(attrs,card,mechanics,healingLevel,{...dispelSurgeOptions(attrs,options,dispelResult),powerSurgeOutside:time.kind==="reaction"&&options.reactionOutside===true});
  if(surgeEvent)Object.assign(patch,powerSurgeSpellPatch({...attrs,...patch},surgeEvent,card));
  const meleeTarget=meleeSpellRetaliationTarget(attrs,card,mechanics,options,time);
  if(meleeTarget){const previous=patch.turno_gioco.mobileSpellTargets??[],names=[...new Map([...previous,meleeTarget].map(n=>[normalize(n),n])).values()];if(names.length>20)throw Error("Troppi bersagli di attacchi in mischia registrati.");patch.turno_gioco={...patch.turno_gioco,mobileSpellTargets:names};}

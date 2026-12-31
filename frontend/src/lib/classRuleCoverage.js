@@ -35,7 +35,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const rangerPartial=c.id==="ranger"&&c.edition==="2014"&&["nemico prescelto","nemico favorito","favored enemy","esploratore nato","esploratore naturale","natural explorer","andatura sul territorio","land s stride"].some(k=>n===k||n.startsWith(k+":"));
    const moonPartial=c.id==="druid"&&c.edition==="2014"&&c.sub==="circolo della luna"&&["forme del circolo","forma selvatica da combattimento","forma selvatica elementale","colpo primordiale"].some(k=>n===k||n.startsWith(k+":"));
    const beastSpellPartial=c.id==="druid"&&c.edition==="2014"&&[ "incantesimi bestiali","arcidruido"].includes(n);
-   const abjurationPartial=c.id==="wizard"&&c.edition==="2014"&&["scuola di abiurazione","school of abjuration"].includes(c.sub)&&["interdizione arcana","interdizione proiettata","resistenza agli incantesimi"].includes(n);
+   const abjurationPartial=c.id==="wizard"&&c.edition==="2014"&&["scuola di abiurazione","school of abjuration"].includes(c.sub)&&["interdizione arcana","interdizione proiettata","resistenza agli incantesimi","abiurazione migliorata","abiuratore sapiente"].includes(n);
    const partial=abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
    return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};

@@ -12,6 +12,10 @@ export function turnState(attrs={}){
   const r=row.lastDuelistSpellAttack;
   if(!r||typeof r.name!=="string"||!r.name||r.name.length>200||typeof r.caster!=="string"||!r.caster||r.caster.length>50||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!Number.isInteger(r.total)||r.total<-10||r.total>60||!["miss","hit","critical"].includes(r.outcome)||!["normal","advantage"].includes(r.roll))throw Error("Tiro di Maestro Duellante non riconosciuto.");
  }
+ if(row.lastDispel!==undefined){
+  const r=row.lastDispel,validText=v=>typeof v==="string"&&v.trim()&&v.length<=100;
+  if(!r||!["counter","dispel"].includes(r.kind)||!Number.isInteger(r.slotLevel)||r.slotLevel<3||r.slotLevel>9||!validText(r.target)||!validText(r.caster)||typeof r.improved!=="boolean"||!(r.kind==="counter"?r.targetType==="creature":["creature","object","effect"].includes(r.targetType))||!Array.isArray(r.entries)||r.entries.length>(r.kind==="counter"?1:12)||r.kind==="counter"&&r.entries.length!==1||r.entries.some(e=>!e||!validText(e.name)||!Number.isInteger(e.level)||e.level<0||e.level>9||typeof e.automatic!=="boolean"||e.automatic!==(e.level<=r.slotLevel)||typeof e.success!=="boolean"||(e.automatic?e.total!==null||e.dc!==null||!e.success:!Number.isInteger(e.total)||e.total<-30||e.total>80||e.dc!==10+e.level||e.success!==(e.total>=e.dc)))||r.ended!==r.entries.filter(e=>e.success).length)throw Error("Esito del dissolvimento non riconosciuto.");
+ }
  return row;
 }
 export function gameRuleset(attrs={},sourceRefs=[]){

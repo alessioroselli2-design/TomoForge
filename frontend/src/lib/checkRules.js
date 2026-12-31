@@ -1,4 +1,4 @@
-import {spellResistance} from "./abjuration";
+import {spellResistance,abjurer} from "./abjuration";
 import {activeWildForm,wildCombatTraits} from "./wildShapeRules";
 import {liveCheckScore,mergedWildCheckBonus} from "./wildChecks";
 import {swashbuckler,elegantManeuverPending,consumeElegantManeuver} from "./swashbuckler";
@@ -134,7 +134,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",shroudTargets=[]},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",shroudTargets=[]},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
@@ -146,6 +146,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const level=gameNumber(a.livello,20);if(!level)throw Error("Livello non valido.");
  const prof=2+Math.floor((level-1)/4),parts=[{label:aliases[key],value:mod(s)}];
  let proficient=false,expert=false;
+ if(abjurationCheck&&!(kind==="ability"&&abjurer(a,refs)?.level>=10))throw Error("Abiurazione Migliorata richiede una prova di caratteristica durante un incantesimo di Abiurazione.");
  if(kind==="save"){
   const list=names(a.tiri_salvezza);
   proficient=independentSave(a,key,refs)||samuraiSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
@@ -159,10 +160,11 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   proficient=knownToolKeys(a,refs).includes(toolName);
   expert=proficient&&(classLevel(a,"artificer",refs)>=6||toolName==="arnesi da scasso"&&learnedExpertise(a,refs).includes(toolName));
  }
+ if(abjurationCheck)proficient=true;
  const terrain=proficient&&rangerTerrainExpertise(a,{kind,key,rangerTerrain},refs);
  const merged=mergedWildCheckBonus(a,kind,key,skill,{own:proficient,ownBonus:proficient?prof*(expert||terrain?2:1):0,abilityModifier:mod(s)});
  proficient=merged.proficient;
- if(proficient)parts.push({label:merged.form?"Competenza della forma":expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:merged.bonus});
+ if(proficient)parts.push({label:abjurationCheck?"Abiurazione Migliorata":merged.form?"Competenza della forma":expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:merged.bonus});
  if(!proficient&&kind!=="save"){
   const bard=classLevel(a,"bard",refs)>=2,champion=contexts.find(c=>c.id==="fighter"&&c.level>=7&&["campione","champion"].includes(c.sub))&&["for","des","cos"].includes(key);
   if(bard||champion)parts.push({label:champion?"Atleta Straordinario":"Factotum",value:champion?Math.ceil(prof/2):Math.floor(prof/2)});
