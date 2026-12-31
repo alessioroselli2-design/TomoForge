@@ -247,6 +247,9 @@ def _spell_access(row, source):
     if p in ("esploratore", "ranger") and s == "cacciatore delle tenebre" and name_key == "magia del cacciatore delle tenebre":
         for spell_level, (class_level, name) in enumerate(((3, "Camuffare Se Stesso"), (5, "Trucco della Corda"), (9, "Paura"), (13, "Invisibilità Superiore"), (17, "Sembrare")), 1):
             grant(name, spell_level, class_level)
+    if p in ("esploratore", "ranger") and s == "viandante dell orizzonte" and name_key == "magia del viandante dell orizzonte":
+        for spell_level, (class_level, name) in enumerate(((3, "Protezione dal Bene e dal Male"), (5, "Passo Velato"), (9, "Velocità"), (13, "Esilio"), (17, "Cerchio di Teletrasporto")), 1):
+            grant(name, spell_level, class_level)
     manual = REVIEWED_SPELL_TABLES.get(name_key)
     if manual and (p, s) == manual[:2]:
         if manual[2]:

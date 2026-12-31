@@ -388,3 +388,15 @@ def test_shepherd_summon_projection_uses_only_positive_2014_source_and_real_hit_
     rows = summon_catalog([beast, fey, missing, {**beast, "review_status": "needs_review"}], "2014")
     assert [(r["name"], r["kind"], r["baseHP"], r["hitDice"], r["cr"]) for r in rows] == [("Lupo", "beast", 11, 2, .25), ("Folletto", "fey", 7, 2, .25)]
     assert summon_catalog([beast], "2024") == []
+
+
+def test_horizon_walker_magic_grants_one_spell_per_ranger_tier_in_2014():
+    row = base("Magia del Viandante dell'Orizzonte", "class_feature", {
+        "classe_genitore": "Esploratore", "sottoclasse_genitore": "Viandante dell'Orizzonte", "livello": 3
+    })
+    grants = class_play_catalog([row], "2014")["spellAccess"]
+    assert [(r["classLevel"], r["spellLevel"], r["name"], r["mode"]) for r in grants] == [
+        (3, 1, "Protezione dal Bene e dal Male", "prepared"), (5, 2, "Passo Velato", "prepared"),
+        (9, 3, "Velocità", "prepared"), (13, 4, "Esilio", "prepared"), (17, 5, "Cerchio di Teletrasporto", "prepared")
+    ]
+    assert class_play_catalog([row], "2024")["spellAccess"] == []

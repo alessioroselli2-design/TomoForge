@@ -1,3 +1,4 @@
+import {horizonWalker,planarMark,planarHit,distantTeleport} from "./horizonWalker";
 import {hawkReaction} from "./shepherd";
 import {gloomStalker,gloomFirstTurn,gloomAmbushDamage} from "./gloomStalker";
 import {entropicAdvantage,consumeEntropic} from "./greatOldOne";
@@ -57,8 +58,13 @@ export function ordinaryAttackCapacity(a,context,catalog){
 export function attackCapacity(a,context,catalog){const base=ordinaryAttackCapacity(a,context,catalog);return base?(hasThirstingBlade(a,catalog)?Math.max(base,2):base)+(gloomFirstTurn(a)?1:0):0;}
 function currentAttackGroup(a,context,catalog){
  const turn=turnState(a),taken=turn.attackActions??(turn.attackAction?1:0),entries=attackLedger(a).filter(r=>(!r.channel||r.channel==="action")&&(r.attackActionIndex??1)===taken),base=ordinaryAttackCapacity(a,context,catalog);
- const restricted=base===1&&hasThirstingBlade(a,catalog),ordinary=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base,ordinaryCapacity=entries.some(r=>r.bladesongCantrip)?2:ordinary+(turn.rapidStrike?.group===taken?1:0),capacity=ordinaryCapacity+(gloomFirstTurn(a)?1:0),normalEntries=entries.filter(r=>!r.gloomFlurry);
+ const restricted=base===1&&hasThirstingBlade(a,catalog),ordinary=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base,ordinaryCapacity=entries.some(r=>r.bladesongCantrip)?2:ordinary+(turn.rapidStrike?.group===taken?1:0),capacity=ordinaryCapacity+(gloomFirstTurn(a)?1:0),normalEntries=entries.filter(r=>!r.gloomFlurry&&!r.horizonExtra);
  return {taken,entries,normalEntries,base,restricted,ordinaryCapacity,capacity,left:taken?Math.max(0,capacity-normalEntries.length):0};
+}
+export function horizonExtraAvailable(a,context,catalog){
+ const g=currentAttackGroup(a,context,catalog);
+ const distinct=new Set(g.entries.filter(r=>!r.foregone&&!r.horizonExtra&&r.horizonTarget).map(r=>norm(r.horizonTarget)));
+ return horizonWalker(a)?.level>=11&&g.taken&&distinct.size>=2&&!g.entries.some(r=>r.horizonExtra)?[...distinct]:[];
 }
 export function gloomExtraAttack(a,context,catalog){
  const g=currentAttackGroup(a,context,catalog);
@@ -142,9 +148,10 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(mobileTarget&&(input.targetCreature===false||!avoidMeleeRetaliation(a)||input.mode!=="melee"||channel==="reaction"&&input.reactionOutside===true||mobileTarget.length>100))throw Error("Mobilità o Gioco di Gambe richiede un bersaglio dell’attacco in mischia nel tuo turno.");
  const duel=input.targetCreature!==false&&rakishDuel(a,{distance:input.rakishDistance,otherCreatures:input.rakishOtherCreatures});
  if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
- const flurry=input.gloomFlurry===true;
+ const flurry=input.gloomFlurry===true,horizonExtra=input.horizonExtra===true,horizonTargets=horizonExtra?horizonExtraAvailable(a,context,catalog):[];
+ if(horizonExtra&&(flurry||channel!=="action"||!horizonTargets.length||!String(input.horizonTarget??"").trim()||horizonTargets.includes(norm(input.horizonTarget))))throw Error("Colpo Distante richiede una terza creatura distinta nella stessa azione Attacco.");
  if(flurry&&(channel!=="action"||!gloomFlurryAvailable(a,context,catalog)))throw Error("Raffica del Cacciatore richiede un mancato con arma nella stessa azione e un utilizzo per turno.");
- if(channel==="action"&&!flurry&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
+ if(channel==="action"&&!flurry&&!horizonExtra&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
  const bonusOption=channel==="bonus"?bonusAttackOptions(a,context,catalog).find(r=>r.key===bonus):null;
  if(channel==="bonus"&&(!bonusOption||bonusOption.weaponIds&&!bonusOption.weaponIds.includes(input.weaponId)||bonusOption.mode&&bonusOption.mode!==input.mode))throw Error("Attacco bonus o arma non disponibile.");
  if(channel==="reaction"&&(typeof input.reactionOutside!=="boolean"||input.mode!=="melee"))throw Error("Un attacco di opportunità richiede un colpo in mischia e il turno in cui avviene.");
@@ -170,10 +177,12 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(channel==="bonus"&&bonus==="war-priest"&&!weapon)throw Error("Sacerdote di Guerra richiede un’arma.");
  if(channel==="bonus"&&bonus==="martial-arts"&&weapon)throw Error("Arti Marziali richiede un colpo senz’armi.");
  const group=currentAttackGroup(a,context,catalog);
- const continuing=channel==="action"&&(group.left>0||flurry);
+ const continuing=channel==="action"&&(group.left>0||flurry||horizonExtra);
+ const horizonTarget=String(input.horizonTarget??"").trim();if(horizonTarget&&(horizonTarget.length>100||!horizonWalker(a)||input.targetCreature===false))throw Error("Indica la creatura effettivamente attaccata.");
+ const tele=input.horizonTeleport?distantTeleport(a,input.horizonTeleport):null;if(tele!==null&&channel!=="action")throw Error("Colpo Distante si applica all’azione Attaccare.");
  const ambush=channel==="action"&&!flurry&&gloomExtraAttack(a,context,catalog);
  if((ambush||flurry)&&!weapon)throw Error("L’attacco aggiuntivo richiede un’arma.");
- if(continuing&&!ambush&&!flurry&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone)&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
+ if(continuing&&!ambush&&!flurry&&!horizonExtra&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone)&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
  const feintPending=pendingBattleFeint(a,{channel,reactionOutside:input.reactionOutside});
@@ -244,6 +253,8 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  else if(rapidExtra)patch.turno_gioco.rapidStrike={...turn.rapidStrike,used:true};
  const triggerActionIndex=bonus==="polearm-master"?bonusOption.groups[weapon.id]:undefined;
  const pactFacts=weapon?.pactWeapon?{pactWeapon:true,magicalAttack:true,...(weapon.pactMagicBonus?{attackModifier:(featFacts.attackModifier||0)+weapon.pactMagicBonus,damageBonus:outcome==="miss"?0:(featFacts.damageBonus||0)+weapon.pactMagicBonus,featNotes:[...(featFacts.featNotes||[]),"Arma del Patto Migliorata: +1 al tiro e ai danni"]}:{})}:{};
+ if(weapon&&planarMark(a)&&input.targetCreature!==false&&!horizonTarget)throw Error("Indica la creatura effettivamente attaccata per risolvere Combattente Planare.");
+ const planar=horizonTarget&&planarMark(a)&&norm(planarMark(a).target)===norm(horizonTarget)&&weapon?planarHit(a,horizonTarget,weapon,outcome,input.planarDice):null;if(planar)Object.assign(patch,planar.patch);
  const ambushDamage=ambush?gloomAmbushDamage(a,weapon,outcome,input.gloomDice):null;
  const profile=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:featFacts.attackModifier??0,damageExtra:featFacts.damageBonus??0},catalog,dynamic);
  const rerollRequested=input.savageRolls!==undefined||input.savageChoice!==undefined||input.savageRerolls!==undefined;
@@ -255,7 +266,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const concentration=input.targetConcentrating===true&&outcome!=="miss"?mageSlayerConcentration(a,input.targetDamage):null;
  if(input.targetCreature===false&&(input.targetDropped===true||input.targetConcentrating===true||input.target!=="other"))throw Error("Un oggetto non ha i privilegi o le proprietà di una creatura bersaglio.");
  if(input.targetConcentrating===true&&(!hasAdvanceFeat(a,"mage-slayer")||outcome==="miss"||!concentration&&Number(input.targetDamage)!==0||String(input.targetDamage??"").trim()===""))throw Error("Registra i danni effettivi inflitti alla creatura concentrata.");
- const row={...(hawk?{hawkTarget:input.hawkTarget}:{}),...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const row={...(horizonTarget?{horizonTarget}:{}),...(horizonExtra?{horizonExtra:true}:{}),...(tele!==null?{horizonTeleport:tele}:{}),...(planar?{planarDamage:{dice:planar.dice,total:planar.total,type:planar.type}}:{}),...(hawk?{hawkTarget:input.hawkTarget}:{}),...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:planar?"forza":profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,...(planar?{weaponDamageType:"forza"}:{}),outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool({...a,...patch},classFeatures(a).find(f=>f.id==="war-priest"),1));
  if(luckyFeature)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,1));
