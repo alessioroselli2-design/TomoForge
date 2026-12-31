@@ -1,3 +1,4 @@
+import {mindlessRage} from "./berserkerRules";
 import {silverTongue} from "./eloquenceBard";
 import {drunkenSkill,cancelDrunkenDisadvantage} from "./drunkenMonk";
 import {whisperDisguiseBonus} from "./whispersBard";
@@ -115,7 +116,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind==="save"&&concentration&&hasAdvanceFeat(a,"war-caster"))advantage.push("Incantatore da Guerra");
  if(kind==="save"&&key==="des"&&hasCondition("trattenuto","trattenuta","restrained"))disadvantage.push("Trattenuto");
  if(kind!=="save"&&hasCondition("avvelenato","avvelenata","poisoned"))disadvantage.push("Avvelenato");
- if(kind!=="save"&&fearSourceVisible&&hasCondition("spaventato","spaventata","frightened"))disadvantage.push("Spaventato");
+ if(!mindlessRage(a,refs)&&kind!=="save"&&fearSourceVisible&&hasCondition("spaventato","spaventata","frightened"))disadvantage.push("Spaventato");
  const exhaustion=gameNumber(a.indebolimento??a.livello_indebolimento??0,6);
  if(exhaustion!==null&&(kind==="save"?exhaustion>=3:exhaustion>=1))disadvantage.push("Indebolimento");
  return {mode:advantage.length&&disadvantage.length?"normal":advantage.length?"advantage":disadvantage.length?"disadvantage":"normal",advantage,disadvantage,...(automaticFailure?{automaticFailure}:{})};

@@ -24,3 +24,8 @@ test("ranger exploration is partial rather than missing or falsely complete",()=
  expect(result.profiles[0].issues.map(r=>r.status)).toEqual(["partial","partial"]);
  expect(result.complete).toBe(false);
 });
+
+test("implemented but incomplete subclass features cannot be accidentally promoted by a generic resource match",()=>{
+ const catalog={edition:"2014",classes:[{name:"Warlock",source,progression:[]}],subclasses:[{name:"Il Signore Fatato",parent:"Warlock",source,progression:[{level:6,label:"Fuga Nebbiosa",source}]}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.profiles[1].issues.find(i=>i.name==="Fuga Nebbiosa")?.status).toBe("partial");expect(r.complete).toBe(false);
+});

@@ -1,3 +1,6 @@
+import {berserker,frenzyEnding} from "./berserkerRules";
+import {beastRageStart} from "./beastBarbarian";
+import {stormRageBlock,stormRageStart} from "./stormBarbarian";
 import {drunkenMonk,drunkenFrenzyPlan} from "./drunkenMonk";
 import {shadowCantrip} from "./shadowMonk";
 import {grantBardInspiration} from "./bardInspiration";
@@ -295,7 +298,7 @@ export function classSpellBlock(a){
 }
 export function classEndActive(a,key){
  const s=classState(a),active={...s.active};if(!active[key])return {};
- const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
+ const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
  const eye={...endThirdEye(a),...endTotem(a)};
@@ -304,7 +307,7 @@ export function classIncapacityPatch(a,condition){
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));
  // An incapacitating condition stops the performance, but rage and a
  // beast transformation end early specifically when unconscious.
- return {...eye,...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?rageEndsAtZero(a,gameClassContexts(a)):{})};
+ return {...eye,...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?{...frenzyEnding(a),...rageEndsAtZero(a,gameClassContexts(a))}:{})};
 }
 export function classDamagePatch(a,n){
  if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};
@@ -318,7 +321,7 @@ export function classRoundPatch(a){
   active[k]={...r,rounds:r.rounds-1,...(k==="rage"?{sustained:false}:{})};
  }
  const zero=Boolean(s.active.rage&&!active.rage&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a));
- return {...statePatch({...s,active:zero?{}:active,short:false,long:false}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
+ return {...statePatch({...s,active:zero?{}:active,short:false,long:false}),...(s.active.rage&&!active.rage?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classRestPatch(a,rest,refs=[]){
  const contexts=gameClassContexts(a,refs);
@@ -328,7 +331,7 @@ export function classRestPatch(a,rest,refs=[]){
  if(keptWild)delete keptWild.specialRecharge;
  const active=keptWild?{wild:keptWild}:{};
  const items={...s.items};delete items["battle-combat"];
- const patch=statePatch({...s,active,items,marks:{},short:rest==="breve",long:rest==="lungo"});
+ const patch={...statePatch({...s,active,items,marks:{},short:rest==="breve",long:rest==="lungo"}),...frenzyEnding(a)};
  if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
  const celestial=contexts.find(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="il celestiale"&&c.level>=10);
  if(celestial){const car=integer(a.car,1,30);if(car!==null)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,celestial.level+Math.floor((car-10)/2)));}
@@ -384,6 +387,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
   if(f.mode==="eldritch-master"&&!slotRows(a).some(r=>r.recovery==="breve"&&r.level===5&&r.used>0&&(!r.origin||r.origin==="tf:pact")))return "Nessuno slot di Magia del Patto consumato.";
   if(f.mode==="arcane"&&!s.short)return "Disponibile dopo un riposo breve.";
   if(f.id==="infuse"&&!s.long)return "Disponibile dopo un riposo lungo.";
+  if(f.mode==="rage"){const storm=stormRageBlock(a,refs);if(storm)return storm;}
   if(f.mode==="rage"&&s.active.rage||f.mode==="wild"&&(s.active.wild||a.trasformazione_attiva))return "Trasformazione già attiva.";
   if(f.id==="reckless"&&(t.attackAction||attackLedger(a).some(r=>r.channel!=="reaction"||r.reactionOutside===false)))return "Scegli Attacco Irruento prima del primo attacco del tuo turno.";
   if(f.mode==="surge"&&t.surgeUsed||f.mode==="once"&&s.marks[f.id]===t.round)return "Già utilizzato in questo turno.";
@@ -403,7 +407,8 @@ export function applyClassFeature(a,id,input={},refs=[]){
  const pool=isResource(f)?featurePool(a,f):null;
  if(f.action)Object.assign(patch,consumeTurnAction(a,f.action,mode==="hunter-mark"?{spell:true,ruleset:c.edition}:{}));
  if(mode==="rage"){
-  next.active={...s.active,rage:{name:f.label,rounds:c.edition==="2024"?100:10,sustained:c.edition==="2024",edition:c.edition}};
+  Object.assign(patch,stormRageStart(a,refs),beastRageStart(a,input.beastForm,refs));
+  next.active={...s.active,rage:{name:f.label,rounds:c.edition==="2024"?100:10,sustained:c.edition==="2024",edition:c.edition,...(berserker(a,refs)&&input.frenzy===true?{frenzy:true,frenzyRound:t.round}:{})}};
   if(zealotContext([c])){next.marks={...s.marks};delete next.marks["fanatical-focus"];}
   if(Array.isArray(a.effetti_attivi))patch.effetti_attivi=a.effetti_attivi.filter(r=>!r.concentration);
  }else if(mode==="wild"){

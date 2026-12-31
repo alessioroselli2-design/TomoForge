@@ -1,3 +1,4 @@
+import {stormSoul} from "./stormBarbarian";
 import {stoneResistance} from "./transmuterRules";
 import {isZealotContext,zealotConsciousAtZero} from "./zealotRules";
 // Explicit 2014 rules, checked against the imported player manuals. Class
@@ -13,6 +14,8 @@ export const stillnessConditions=a=>(Array.isArray(a.effetti_attivi)?a.effetti_a
 export function extendedClassFeatures(a,c){
  if(c.edition!=="2014")return [];
  const l=c.level,ch=minimumMod(a,"car"),wi=minimumMod(a,"sag"),out=[];
+ if(c.id==="barbarian"&&named(c,"Cammino della Bestia","Path of the Beast"))out.push(row("infectious-fury","Furia Contagiosa",10,2+Math.floor((Number(a.livello)-1)/4),"lungo","Colpo di arma naturale in Ira: TS Saggezza, reazione di attacco o 2d12 psichici.",{mode:"attack-event"}),row("call-hunt","Richiamo della Caccia",14,2+Math.floor((Number(a.livello)-1)/4),"lungo","Quando entri in Ira, creature consenzienti entro 9 m; PF temporanei e d6 extra.",{mode:"attack-event"}));
+ if(c.id==="barbarian"&&named(c,"Cammino del Guardiano Ancestrale","Path of the Ancestral Guardian"))out.push(row("consult-spirits","Consultare gli Spiriti",10,1,"breve","Presagio o Chiaroveggenza senza slot né componenti materiali.",{mode:"spell-event"}));
  if(isZealotContext(c))out.push(atWill("fanatical-focus","Concentrazione Fanatica",6,"Una volta per ira, ripeti un tiro salvezza fallito e usa il nuovo risultato.",{mode:"check-event",aliases:["Fanatical Focus","Focus Fanatico"]}),row("zealous-presence","Presenza Zelante",10,1,"lungo","Fino a dieci altre creature che ti sentono entro 18 m hanno vantaggio agli attacchi e ai tiri salvezza fino all’inizio del tuo prossimo turno.",{mode:"attack-event",action:"bonus",aliases:["Zealous Presence"]}));
  if(c.id==="paladin"&&named(c,"Giuramento degli Antichi","Oath of the Ancients"))out.push(row("undying-sentinel","Sentinella Imperitura",15,1,"lungo","Una volta per riposo lungo, quando scendi a 0 PF e non muori sul colpo puoi restare a 1 PF. Non subisci gli effetti penalizzanti della vecchiaia né l’invecchiamento magico.",{mode:"damage-event",aliases:["Undying Sentinel"]}));
  if(c.id==="monk"&&named(c,"Via della Lunga Morte","Way of the Long Death"))out.push(atWill("mastery-of-death","Padronanza della Morte",11,"Quando scendi a 0 PF puoi spendere 1 Ki per restare invece a 1 PF; nessuna azione.",{mode:"damage-event",aliases:["Mastery of Death"]}));
@@ -53,6 +56,8 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(["infectious-fury","call-hunt"].includes(f.id))return "Disponibile nel pannello Cammino della Bestia.";
+ if(f.id==="consult-spirits")return "Disponibile nel grimorio tramite Presagio o Chiaroveggenza.";
  if(["fey-presence","misty-escape","dark-delirium"].includes(f.id))return "Disponibile nel pannello Signore Fatato.";
  if(["performance-creation","animating-performance"].includes(f.id))return "Disponibile nel pannello Collegio della Creazione.";
  if(["enthralling-performance","mantle-majesty","unbreakable-majesty"].includes(f.id))return "Disponibile nel pannello Collegio dell’Incanto.";
@@ -105,6 +110,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ try{const soul=stormSoul(attrs);if(soul?.resistance)resistance.add(soul.resistance);}catch{/* invalid saved choice */}
  try{const type=stoneResistance(attrs);if(type)resistance.add(type);}catch{/* invalid saved stone not applied */}
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
  if(has("druid",14,"Circolo delle Stelle","Circle of Stars","Circle of the Stars")){try{if(readStarryState(attrs))physical.forEach(x=>resistance.add(x));}catch{/* invalid transformation is not a resistance */}}
