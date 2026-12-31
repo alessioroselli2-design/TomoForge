@@ -45,7 +45,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="warlock"&&named(c,"Il Grande Antico","Great Old One"))out.push(row("entropic-ward","Interdizione Entropica",6,1,"breve","Reazione: svantaggio all’attacco contro di te; se manca, vantaggio al tuo prossimo attacco contro la stessa creatura.",{mode:"attack-event",aliases:["Entropic Ward"]}));
  if(c.id==="warlock"&&named(c,"L’Immondo","L'Immondo","Fiend"))out.push(row("hurl-hell","Scagliare all’Inferno",14,1,"lungo","Dopo un colpo riuscito, la creatura scompare fino alla fine del prossimo turno del warlock; 10d10 psichici al ritorno se non è immondo.",{mode:"attack-event",aliases:["Hurl Through Hell"]}));
  if(c.id==="warlock"&&named(c,"L’Immondo","L'Immondo","Fiend"))out.push(row("dark-luck","Fortuna dell’Oscuro",6,1,"breve","Aggiungi 1d10 a una prova o tiro salvezza prima della risoluzione.",{mode:"check-event"}));
- if(c.id==="warlock"&&named(c,"Il Signore Fatato","Archfey"))out.push(row("fey-presence","Presenza Fatata",1,1,"breve","Scegli affascinare o spaventare: le creature nell’area effettuano un TS SAG contro la CD del warlock.",{action:"action",mode:"choice",choices:["Affascinare","Spaventare"]}));
+ if(c.id==="warlock"&&named(c,"Il Signore Fatato","Archfey"))out.push(row("fey-presence","Presenza Fatata",1,1,"breve","Azione: creature in un cubo di 3 m effettuano TS Saggezza.",{mode:"attack-event"}),row("misty-escape","Fuga Nebbiosa",6,1,"breve","Reazione dopo danno, teletrasporto entro 18 m e invisibilità.",{mode:"attack-event"}),row("dark-delirium","Delirio Oscuro",14,1,"breve","Azione: TS Saggezza di bersaglio entro 18 m; illusione con concentrazione fino a un minuto.",{mode:"attack-event"}));
  if(c.id==="rogue"&&named(c,"Spadaccino","Swashbuckler"))out.push(atWill("elegant-maneuver","Manovra Elegante",13,"Vantaggio alla prossima prova di Acrobazia o Atletica durante questo turno.",{action:"bonus",mode:"once"}),row("master-duelist","Maestro Duellante",17,1,"breve","Dopo un attacco mancato, ripeti il tiro con vantaggio, senza effettuare un nuovo attacco.",{mode:"attack-event",aliases:["Master Duelist"]}));
  if(c.id==="rogue")out.push(row("stroke-luck","Colpo di Fortuna",20,1,"breve","Trasforma in successo un attacco mancato o in un 20 naturale una prova di caratteristica fallita.",{mode:"check-event"}));
  if(c.id==="paladin")out.push(row("cleansing-touch","Tocco Purificatore",14,ch,"lungo","Termina un incantesimo che agisce su di te o su una creatura consenziente toccata.",{action:"action",input:"end-spell"}));
@@ -53,6 +53,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(["fey-presence","misty-escape","dark-delirium"].includes(f.id))return "Disponibile nel pannello Signore Fatato.";
  if(["performance-creation","animating-performance"].includes(f.id))return "Disponibile nel pannello Collegio della Creazione.";
  if(["enthralling-performance","mantle-majesty","unbreakable-majesty"].includes(f.id))return "Disponibile nel pannello Collegio dell’Incanto.";
  if(["universal-speech","infectious-inspiration"].includes(f.id))return "Disponibile nel pannello Collegio dell’Eloquenza.";
@@ -112,6 +113,7 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  if(has("paladin",10)&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts))&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
  if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts)))conditions.add("affascinato");
  if(has("warlock",6,"Il Celestiale","Celestial"))resistance.add("radioso");
+ if(has("warlock",10,"Il Signore Fatato","Archfey"))["affascinato","affascinata","charmed"].forEach(x=>conditions.add(x));
  if(has("warlock",10,"Il Grande Antico","Great Old One"))resistance.add("psichico");
  if(has("wizard",10,"Scuola di Necromanzia","School of Necromancy"))resistance.add("necrotico");
  if(has("sorcerer",6,"Stregoneria della Tempesta","Storm Sorcery"))["fulmine","tuono"].forEach(x=>resistance.add(x));

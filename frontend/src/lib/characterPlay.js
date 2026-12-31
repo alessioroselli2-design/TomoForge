@@ -1,3 +1,4 @@
+import {elapseArchfey,archfeyDamageEvent} from "./archfeyRules";
 import {elapseCreation} from "./creationBard";
 import {elapseGlamour} from "./glamourBard";
 import {elapseEloquence} from "./eloquenceBard";
@@ -91,7 +92,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   else throw Error("Operazione non valida");
   const active={...state.active};
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
-  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{})}:{})};
+  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{...archfeyDamageEvent(attrs,n,sourceRefs),pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
   return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true})}:patch;
  }
@@ -114,7 +115,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   const ward=!preserveOne&&hp.current>0&&n-absorbed>=hp.current&&selfWard(attrs);
   const next=Math.max((preserveOne||ward)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...(ward?consumeSelfWard(attrs):{})};
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...(ward?consumeSelfWard(attrs):{})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -203,7 +204,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}
  const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,rest==="lungo"?4800:600);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
- Object.assign(patch,elapseCreation(attrs,rest==="lungo"?4800:600),elapseGlamour(attrs,rest==="lungo"?4800:600,true),elapseEloquence(attrs,rest==="lungo"?4800:600,true),elapseKensei(attrs,rest==="lungo"?4800:600,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,rest==="lungo"?4800:600,rest==="lungo"),elapseBardInspiration(attrs,rest==="lungo"?4800:600),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,rest==="lungo"?4800:600),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
+ Object.assign(patch,elapseArchfey(attrs,rest==="lungo"?4800:600),elapseCreation(attrs,rest==="lungo"?4800:600),elapseGlamour(attrs,rest==="lungo"?4800:600,true),elapseEloquence(attrs,rest==="lungo"?4800:600,true),elapseKensei(attrs,rest==="lungo"?4800:600,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,rest==="lungo"?4800:600,rest==="lungo"),elapseBardInspiration(attrs,rest==="lungo"?4800:600),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,rest==="lungo"?4800:600),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }

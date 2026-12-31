@@ -1,3 +1,4 @@
+import {mistyInvisible,endMistyEscape} from "./archfeyRules";
 import {sunSoul,sunBoltFacts} from "./sunSoul";
 import {drunkenMonk,validateDrunkenTarget,cancelDrunkenDisadvantage} from "./drunkenMonk";
 import {shadowStepAdvantage,shadowCloakAdvantage,endShadowCloak,validateShadowOpportunist} from "./shadowMonk";
@@ -220,7 +221,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const scout=scoutRogue(a),scoutTarget=String(input.scoutTarget??"").trim(),scoutNamed=scout&&(scout.level>=17||scoutFirstRound(a)||scoutAmbush(a));
  if(scoutTarget&&(!scout||scoutTarget.length>100||input.targetCreature===false)||scoutNamed&&input.targetCreature!==false&&!scoutTarget)throw Error("Indica la creatura effettivamente attaccata per i privilegi dell’Esploratore.");
  if(scoutTarget&&hunterTarget&&norm(scoutTarget)!==norm(hunterTarget))throw Error("Il bersaglio dell’attacco deve coincidere per entrambi i privilegi.");
- const shadowAdv=shadowStepAdvantage(a,input.mode,channel,input.reactionOutside),cloakAdv=shadowCloakAdvantage(a,input.shadowSeen);
+ const shadowAdv=shadowStepAdvantage(a,input.mode,channel,input.reactionOutside),cloakAdv=shadowCloakAdvantage(a,input.shadowSeen)||mistyInvisible(a)&&input.shadowSeen!==true;
  const automaticAdvantage=shadowAdv||cloakAdv||scoutAmbushAdvantage(a,scoutTarget)||Boolean(hawk)||entropic||Boolean(assassination?.advantage)||feintHit||Boolean(classState(a).active["fighting-spirit"])||recklessAdvantage(a,weapon,input,catalog,dynamic);
  const initialInput=input.favoredDice!==undefined||input.duelistDice!==undefined?{...input,targetDropped:false}:input;
  let featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,input.roll,automaticAdvantage);
@@ -279,7 +280,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  // If the player used the polearm bonus before finishing that Attack action,
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
- const patch={...endTranquility(a),...endShadowCloak(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
+ const patch={...endTranquility(a),...endShadowCloak(a),...endMistyEscape(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
   if(remaining)patch.turno_gioco.bonusAttack={...turn.bonusAttack,key:bonus,remaining};
@@ -408,7 +409,7 @@ export function recordSunBolt(a,context,catalog,input={},dynamic,refs=[]){
  const fact=sunBoltFacts(a,input,refs,dynamic),p=channel==="bonus"||continuing?{turno_gioco:{...t}}:consumeTurnAction(a,"action"),taken=channel==="action"?(continuing?group.taken:group.taken+1):group.taken;
  if(channel==="bonus"){const remaining=t.bonusAttack.remaining-1;if(remaining)p.turno_gioco.bonusAttack={key:"sun-bolts",remaining};else delete p.turno_gioco.bonusAttack;}
  const row={weapon:"Dardo del Sole Radioso",mode:"ranged",roll:fact.mode,outcome:fact.outcome,target:"other",targetCreature:true,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,sunBolt:true,sunTarget:fact.target,sunDamage:fact.damage,weaponDamageType:"radioso",naturalRoll:fact.selected,attackTotal:fact.total,channel,...(channel==="action"?{attackActionIndex:taken}:{bonusFeature:"sun-bolts"})};
- const state={...endTranquility(a,refs),...endShadowCloak(a,refs),...scoutAmbushHit(a,{target:fact.target,outcome:fact.outcome,creature:true},refs)};
+ const state={...endTranquility(a,refs),...endShadowCloak(a,refs),...endMistyEscape(a,refs),...scoutAmbushHit(a,{target:fact.target,outcome:fact.outcome,creature:true},refs)};
  if(classState(a).active.rage)Object.assign(state,sustainRage(a));
  return {...state,...p,turno_gioco:{...p.turno_gioco,attackAction:channel==="action"||Boolean(t.attackAction),...(taken?{attackActions:taken}:{}),attacks:[...attackLedger(a),row]}};
 }

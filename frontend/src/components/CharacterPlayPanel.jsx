@@ -1,3 +1,4 @@
+import ArchfeyPanel from "@/components/ArchfeyPanel";
 import CreationBardPanel from "@/components/CreationBardPanel";
 import GlamourPanel from "@/components/GlamourPanel";
 import EloquencePanel from "@/components/EloquencePanel";
@@ -177,6 +178,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <HorizonWalkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <GloomStalkerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GreatOldOnePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <ArchfeyPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <FiendPatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <AccursedSpecterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <HexbladePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
