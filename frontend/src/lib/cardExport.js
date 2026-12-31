@@ -18,6 +18,7 @@ import {artworkFraming,artworkPlacement,artworkAmbientColors} from "@/lib/artwor
 import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
 import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
 import { setA4PrintPreferences } from "@/lib/printFormats";
+import { paintCardQR, addVectorCardQR } from "@/lib/printQR";
 import {captureExportHeading,paintExportHeading} from "@/lib/exportHeading";
 import {captureExportBadge,paintExportBadge} from "@/lib/exportBadge";
 import {captureExportBody,paintExportBody,fitBodyText} from "@/lib/exportBody";
@@ -332,15 +333,6 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    drawFittedText(ctx,data.dice,278,389,64,18,"Georgia,serif","700");
    ctx.shadowBlur=0;ctx.shadowOffsetY=0;
  }
- const qr=element.querySelector('[data-card-qr] canvas');
- if(card?.id&&qr)try {
-   const qrX=data.type==="class"?286:(data.spellDieAsset?280:278);
-   const qrY=data.type==="class"?415:(data.spellDieAsset?285:414);
-   const qrSize=data.type==="class"?22:(data.spellDieAsset?33:42);
-   ctx.fillStyle="#fff";ctx.fillRect(qrX,qrY,qrSize,qrSize);
-   ctx.drawImage(qr,qrX+3,qrY+3,qrSize-6,qrSize-6);
-   ctx.strokeStyle="#b37c38";ctx.lineWidth=1;ctx.strokeRect(qrX,qrY,qrSize,qrSize);
- }catch{}
  canvas.artworkDrawn=artworkDrawn;return canvas;
 }
 
@@ -389,17 +381,6 @@ function paintWindowArtwork(canvas,image,box,appearance,type){
   return true;
  }catch{return false;}finally{ctx.restore();}
 }
-function paintDynamicQR(canvas,source){
- const qr=source.querySelector?.("[data-card-qr] canvas");
- const bounds=source.getBoundingClientRect?.(),rect=qr?.getBoundingClientRect?.();
- if(!qr||!bounds?.width||!bounds?.height||!rect?.width)return;
- const ctx=canvas.getContext("2d");ctx.save();
- try{ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
- const x=(rect.left-bounds.left)/bounds.width*canvas.width,y=(rect.top-bounds.top)/bounds.height*canvas.height;
- const w=rect.width/bounds.width*canvas.width,h=rect.height/bounds.height*canvas.height;
- ctx.fillStyle="#fff";ctx.fillRect(x-1,y-1,w+2,h+2);ctx.drawImage(qr,x,y,w,h);
- }finally{ctx.restore();}
-}
 async function renderApprovedSpell(element, card,proofBackground=null) {
  const source=element.matches?.('[data-front-category="spell"]')
    ? element : element.querySelector?.('[data-front-category="spell"]');
@@ -411,8 +392,10 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    pointerEvents:"none",zIndex:"-2147483647",
  });
  const clone=source.cloneNode(true);
+ const clonedQR=clone.querySelector?.("[data-card-qr]");
+ if(clonedQR?.style)clonedQR.style.visibility="hidden";
  Object.assign(clone.style,{width:"100%",height:"100%"});
- // cloneNode does not preserve canvas pixels (the QR code) on its own.
+ // cloneNode does not preserve any canvas pixels on its own.
  const originalCanvas=source.querySelectorAll("canvas");
  const clonedCanvas=clone.querySelectorAll("canvas");
  originalCanvas.forEach((original,i)=>{
@@ -444,7 +427,6 @@ async function renderApprovedSpell(element, card,proofBackground=null) {
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
    canvas.artworkDrawn=!!card?.artwork_path && paintWindowArtwork(canvas,artwork,box,card.appearance,"spell");
-   paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
 }
@@ -461,6 +443,8 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    pointerEvents:"none",zIndex:"-2147483647",
  });
  const clone=source.cloneNode(true);
+ const clonedQR=clone.querySelector?.("[data-card-qr]");
+ if(clonedQR?.style)clonedQR.style.visibility="hidden";
  Object.assign(clone.style,{width:"100%",height:"100%"});
  const originalCanvas=source.querySelectorAll("canvas");
  const clonedCanvas=clone.querySelectorAll("canvas");
@@ -489,7 +473,6 @@ async function renderApprovedFeature(element, card,proofBackground=null) {
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("feature"),card.appearance,"feature");
-   paintDynamicQR(canvas,source);
    return canvas;
  } finally {stage.remove();}
 }
@@ -503,6 +486,8 @@ async function renderApprovedRace(element,card,proofBackground=null){
  Object.assign(stage.style,{position:"fixed",left:"0",top:"0",
   width:width+"px",height:height+"px",pointerEvents:"none",zIndex:"-2147483647"});
  const clone=source.cloneNode(true);
+ const clonedQR=clone.querySelector?.("[data-card-qr]");
+ if(clonedQR?.style)clonedQR.style.visibility="hidden";
  Object.assign(clone.style,{width:"100%",height:"100%"});
  stage.appendChild(clone);document.body.appendChild(stage);
  try{
@@ -521,7 +506,6 @@ async function renderApprovedRace(element,card,proofBackground=null){
    paintExportHeading(canvas,heading);
    paintExportBadge(canvas,badge);
    canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor("race"),card.appearance,"race");
-   paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
 }
@@ -535,6 +519,8 @@ async function renderApprovedCategory(element,card,proofBackground=null){
  const stage=document.createElement("div");
  Object.assign(stage.style,{position:"fixed",left:"0",top:"0",width:sourceWidth+"px",height:sourceHeight+"px",pointerEvents:"none",zIndex:"-2147483647"});
  const clone=source.cloneNode(true);
+ const clonedQR=clone.querySelector?.("[data-card-qr]");
+ if(clonedQR?.style)clonedQR.style.visibility="hidden";
  Object.assign(clone.style,{width:"100%",height:"100%"});
  stage.appendChild(clone);document.body.appendChild(stage);
  try{
@@ -558,7 +544,6 @@ async function renderApprovedCategory(element,card,proofBackground=null){
    paintExportBadge(canvas,badge);
    paintExportBody(canvas,body);
    canvas.artworkDrawn=paintWindowArtwork(canvas,artwork,artworkWindowFor(clone.getAttribute("data-front-category")),card.appearance,card.type);
-   paintDynamicQR(canvas,source);
   return canvas;
  }finally{stage.remove();}
 }
@@ -614,6 +599,8 @@ export async function renderCardCanvas(element,card,frontLayers){
      canvas.getContext("2d").drawImage(image, width * bounds.left, height * bounds.top, size, size);
    }
  }
+ // Paint last: recovered artwork and restored frame cannot cover the QR.
+ if(card?.id)paintCardQR(canvas,element,card.type);
  return canvas;
 }
 
@@ -649,6 +636,7 @@ export const createCardBackPng = (card) => renderCardBackCanvas(card);
 export async function addSingleCardPdfPages(pdf, element, card) {
   const front = await renderCardCanvas(element, card);
   pdf.addImage(front.toDataURL("image/png"), "PNG", 0, 0, 63.5, 88.9);
+  addVectorCardQR(pdf,front,{x:0,y:0,w:63.5,h:88.9});
   const back = await renderCardBackCanvas(card);
   pdf.addPage([63.5, 88.9], "portrait");
   pdf.addImage(back.toDataURL("image/png"), "PNG", 0, 0, 63.5, 88.9);
@@ -660,6 +648,7 @@ export async function addPrintSheetCard(pdf, element, card, bounds, back = false
     ? await renderCardBackCanvas(card)
     : await renderCardCanvas(element, card, frontLayers);
   pdf.addImage(canvas.toDataURL("image/png"), "PNG", bounds.x, bounds.y, bounds.w, bounds.h);
+  if(!back)addVectorCardQR(pdf,canvas,bounds);
   drawCutGuides(pdf,bounds);
   return canvas;
 }

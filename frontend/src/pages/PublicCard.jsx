@@ -5,6 +5,7 @@ import { BookOpen, Loader2, ScrollText } from "lucide-react";
 import { API, publicArtworkUrl } from "@/lib/api";
 import { typeLabel, attrLabel } from "@/lib/cardTypes";
 import { CardFront } from "@/components/TradingCard";
+import { decodePublicCardId } from "@/lib/cardDescription";
 
 const ABIL = ["for", "des", "cos", "int", "sag", "car"];
 const isScalar = (v) => typeof v === "string" || typeof v === "number";
@@ -61,14 +62,15 @@ const Attributes = ({ attrs }) => {
 };
 
 export default function PublicCard() {
-  const { id } = useParams();
+  const { id: routeId } = useParams();
+  const id = decodePublicCardId(routeId);
   const [card, setCard] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`${API}/public/cards/${id}`);
+        const res = await fetch(`${API}/public/cards/${encodeURIComponent(id)}`);
         if (!res.ok) throw new Error("not found");
         setCard(await res.json());
       } catch (e) {

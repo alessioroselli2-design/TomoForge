@@ -173,9 +173,9 @@ const LegacyCardFront = React.forwardRef(({ card, exportMode, editorMode, imgUrl
              }}>{data.dice}</strong>
            </div>
          : <div className={`tf-v3-dice ${data.type==="class"?"tf-class-hit-die":""}`} data-die={data.dice} style={data.classDieAsset?{backgroundImage:`url("${data.classDieAsset}")`}:undefined} aria-label={data.type==="class"?`Dado vita ${data.dice}`:`Formula dado ${data.dice}`}>{data.classDieAsset?<span className="sr-only">{data.dice}</span>:data.dice}</div>)}
-       <DynamicCardQR card={card} className="tf-v3-qr"/>
      </section>
    </div>
+   <DynamicCardQR card={card}/>
    {monsterFrame}
    {fullOverlay && <img className={hasCharacterEmblem?"tf-character-original-emblem tf-class-original-emblem":"tf-monster-original-emblem"} data-testid="front-emblem"
      data-emblem-sprite={symbol.sprite} src={symbol.src} alt={symbol.label} title={symbol.label}

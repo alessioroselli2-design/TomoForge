@@ -1,8 +1,12 @@
 import React from "react";
-import {QRCodeCanvas} from "qrcode.react";
+import {QRCodeSVG} from "qrcode.react";
+import {cardQRBounds,QR_QUIET_MODULES} from "@/lib/printQR";
 import {publicDescriptionUrl} from "@/lib/cardDescription";
 import {needsDetailsQR} from "@/lib/cardQR";
-export function DynamicCardQR({card,className="tf-dynamic-qr"}){
+export function CardQRGraphic({value}){
+ return <QRCodeSVG value={value} size={320} level="M" boostLevel={false} marginSize={QR_QUIET_MODULES} bgColor="#ffffff" fgColor="#000000" style={{display:"block",width:"100%",height:"100%"}}/>;
+}
+export function DynamicCardQR({card}){
  const marker=React.useRef(null);
  const [needed,setNeeded]=React.useState(false);
  const url=publicDescriptionUrl(card);
@@ -21,5 +25,6 @@ export function DynamicCardQR({card,className="tf-dynamic-qr"}){
   return()=>{active=false;resize?.disconnect();changes?.disconnect();if(typeof cancelAnimationFrame==="function")cancelAnimationFrame(frame);};
  },[card,url]);
  if(!url)return null;
- return <><span ref={marker} hidden aria-hidden="true"/>{needed&&<a className={className} data-card-qr href={url} target="_blank" rel="noopener noreferrer" title="Apri la descrizione completa" aria-label="Apri la descrizione completa"><QRCodeCanvas value={url} size={46} level="M" marginSize={1} bgColor="#ffffff" fgColor="#10131c"/></a>}</>;
+ const {x,y,w}=cardQRBounds(card.type);
+ return <><span ref={marker} hidden aria-hidden="true"/>{needed&&<a data-card-qr href={url} target="_blank" rel="noopener noreferrer" title="Apri la descrizione completa" aria-label="Apri la descrizione completa" style={{position:"absolute",left:`${x*100}%`,top:`${y*100}%`,width:`${w*100}%`,aspectRatio:"1",display:"block",background:"#ffffff",zIndex:30}}><CardQRGraphic value={url}/></a>}</>;
 }

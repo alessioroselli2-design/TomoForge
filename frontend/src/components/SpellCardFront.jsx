@@ -64,7 +64,7 @@ export const SpellCardFront=React.forwardRef(({card={},imgUrl,editorMode,exportM
       title={v.footTextFull} aria-label={`${v.footTitle}: ${v.footTextFull}`}>
       <strong>{v.footTitle}</strong><p data-qr-full={v.footTextFull}>{v.footText}</p>
     </section>}
-    <DynamicCardQR card={card} className="tf-spell-qr"/>
+    <DynamicCardQR card={card}/>
   </div>;
 });
 SpellCardFront.displayName='SpellCardFront';
