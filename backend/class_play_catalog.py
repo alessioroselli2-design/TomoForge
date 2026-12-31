@@ -206,6 +206,48 @@ def _reviewed_tasha_origin_spell_source(record, edition):
             "edition": "2014", "verification": "owner_spell_visual_20261231"}
 
 
+# Independently re-read the owner's exact Tasha tables: physical 37 and 40.
+_TASHA_DRUID_CIRCLE_TABLES = {
+    "incantesimi del circolo della fiamma": ("circolo della fiamma", 37, 37, 37, {
+        2: ["Cura Ferite", "Mani Brucianti"],
+        3: ["Raggio Rovente", "Sfera Infuocata"],
+        5: ["Crescita Vegetale", "Rinascita"],
+        7: ["Aura di Vita", "Scudo di Fuoco"],
+        9: ["Colpo Infuocato", "Cura Ferite di Massa"],
+    }),
+    "incantesimi del circolo delle spore": ("circolo delle spore", 39, 40, 40, {
+        3: ["Cecità/Sordità", "Riposo Inviolato"],
+        5: ["Animare Morti", "Forma Gassosa"],
+        7: ["Confusione", "Inaridire"],
+        9: ["Contagio", "Nube Mortale"],
+    }),
+}
+
+
+def _reviewed_druid_circle_table_source(record, edition):
+    if edition != "2014" or record.get("reference_type") != "class_feature":
+        return None
+    attrs = record.get("attributes") or {}
+    parent = record.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe") or ""
+    subclass = record.get("parent_subclass") or attrs.get("sottoclasse_genitore") or attrs.get("sottoclasse") or ""
+    table = _TASHA_DRUID_CIRCLE_TABLES.get(normalize_reference_name(str(record.get("name", ""))))
+    if not table or normalize_reference_name(str(parent)) != "druido" or normalize_reference_name(str(subclass)) != table[0] or str(record.get("level") or attrs.get("livello")) != "2":
+        return None
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014") for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+    if not any(r.get("sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+               and r.get("filename") == "Calderone-Omnicomprensivo-di-TASHA.pdf"
+               and r.get("source_role") == "original_owner_pdf_visual_verified"
+               and r.get("physical_page_start") == table[1] and r.get("physical_page_end") == table[2]
+               for r in refs):
+        return None
+    return {"title": "Calderone Omnicomprensivo di Tasha", "page": table[3], "printedPage": table[3] - 1,
+            "edition": "2014", "verification": "owner_table_visual_20261231"}
+
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -266,7 +308,7 @@ def _source(record, edition):
     for ref in record.get("source_refs") or []:
         if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
             return legacy
-    return (_reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
+    return (_reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
             or _patron_heading_identity_source(record, edition))
 
 
@@ -375,6 +417,16 @@ def _spell_access(row, source):
         if s == "mente aberrante":
             grant("Scheggia della Mente", 0, 1, originBonus=True)
             tiers[-1]["source"] = origin_source
+    druid_table = _TASHA_DRUID_CIRCLE_TABLES.get(name_key)
+    druid_source = _reviewed_druid_circle_table_source(row, "2014")
+    if druid_table and druid_source and p == "druido" and s == druid_table[0]:
+        for class_level, names in druid_table[4].items():
+            for name in names:
+                grant(name, (class_level + 1) // 2, class_level)
+                tiers[-1]["source"] = druid_source
+        if s == "circolo delle spore":
+            grant("Tocco Gelido", 0, 2)
+            tiers[-1]["source"] = druid_source
     if p == "druido" and s == "circolo delle stelle" and row.get("reference_type") == "subclass":
         grant("Guida", 0, 2, requires="star-map")
         grant("Dardo Tracciante", 1, 2, requires="star-map", freeFeature="star-bolt")

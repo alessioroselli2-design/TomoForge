@@ -1,3 +1,4 @@
+import {endSymbiotic} from "./sporeDruid";
 import {wildPlant} from "./wildSorcery";
 import {tashaDefaultActive,tashaOriginKnown,endTelepathyOnIncapacity,psionicGrant} from "./tashaSorcery";
 import {shadowDarknessKnown,endUmbralOnIncapacity} from "./shadowSorcery";
@@ -460,7 +461,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  }else if(mode==="wild"){
   const form=resolveWildForm(c,input.catalog,input.recordId);cost=form.wildUses??1;
   if(pool&&pool.available<cost)throw Error("La Forma Selvatica Elementale richiede 2 utilizzi disponibili.");
-  next.active={...s.active,wild:form};
+  next.active={...s.active,wild:form};Object.assign(patch,endSymbiotic(a));
  }else if(mode==="surge")Object.assign(patch,grantExtraAction(a,c.edition==="2024"));
  else if(mode==="heal-d10"){
   const roll=integer(input.amount,1,10);if(!roll)throw Error("Inserisci il risultato del d10 (1–10).");Object.assign(patch,heal(a,roll+l));

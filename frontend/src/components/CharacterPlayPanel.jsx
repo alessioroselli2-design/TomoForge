@@ -1,3 +1,7 @@
+import WildfireDruidPanel from "@/components/WildfireDruidPanel";
+import {reconcileWildfirePatch} from "@/lib/wildfireDruid";
+import SporeDruidPanel from "@/components/SporeDruidPanel";
+import {reconcileSporePatch} from "@/lib/sporeDruid";
 import TashaSorceryPanel from "./TashaSorceryPanel";
 import WildSorceryPanel from "./WildSorceryPanel";
 import ShadowSorceryPanel from "./ShadowSorceryPanel";
@@ -118,8 +122,9 @@ function Counter({label,used,total,onChange,disabled}){
   <button type="button" aria-label={"Recupera "+label} disabled={disabled||used===0} onClick={()=>onChange(-1)} className="h-10 w-10 shrink-0 border border-gold-deep/60 text-gold disabled:opacity-30"><Plus className="mx-auto w-4 h-4"/></button>
  </div>;
 }
-export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
+export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commitChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
  const navigate=useNavigate(),location=useLocation();
+ const onChange=delta=>commitChange(reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,delta)));
  const [amount,setAmount]=React.useState("1");
  const [damageOpen,setDamageOpen]=React.useState(false);
  const [tab,setTab]=React.useState("combat");
@@ -229,6 +234,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <ShadowSorceryPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TashaSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <SporeDruidPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <WildfireDruidPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadPatronsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <FathomlessPatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <GeniePatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>

@@ -646,3 +646,24 @@ test("Arcane Trickster Magical Ambush derives save outcome from the actual two t
   expect(change.mock.calls[0][0]).toMatchObject({turno_gioco:{lastMagicalAmbush:{target:"Orco",total:12,success:false},lastSpellDamage:{total:11}},slot_incantesimi:[{livello:1,totale:4,usati:1}]});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Wildfire grimoire requires actual Enhanced Bond d8 and uses spirit origin without extra slot/action",async()=>{
+ const {summonWildfire}=require("@/lib/wildfireDruid"),{nextRound}=require("@/lib/characterLivingCards");
+ const card={type:"spell",id:"wildfire-fireball",name:"Palla di Fuoco",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",gittata:"45 m",tipi_danno:["fuoco"],danno_dadi_verificati:{count:8,sides:6,up:1,fixed:0,mode:"save",saveSuccess:"half"}}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:3,classes:["druid"]}]};
+ let attrs={classe:"Druido",sottoclasse:"Circolo della Fiamma",livello:14,regolamento:"2014",sag:18,punti_ferita:80,pf_attuali:50,incantesimi:[card.name],slot_incantesimi:[{livello:3,totale:3,usati:0,recupero:"lungo"}]};
+ attrs={...attrs,...summonWildfire(attrs,{position:"Ponte",distance:9,visible:true,unoccupied:true})};attrs={...attrs,...nextRound(attrs)};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[card]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,String(value));el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(card.name).click());
+  expect(host.textContent).toContain("Legame Migliorato");expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  await set(label("Origine effettiva","select"),"spirit");await set(label("d8 effettivo","input"),6);
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0].slot_incantesimi[0].usati).toBe(1);
+  expect(updates.mock.calls[0][0].circolo_fiamma_gioco.last).toMatchObject({kind:"bond",bonus:6,origin:"spirit"});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

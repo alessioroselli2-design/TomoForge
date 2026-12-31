@@ -500,3 +500,23 @@ def test_tasha_origin_spell_cards_restore_exact_owner_spell_sources():
     rows[0]["source_refs"][0]["physical_sha256"] = "wrong"
     assert len(subclass_spell_cards(rows, access, "2014")) == 2
     assert subclass_spell_cards(rows, access, "2024") == []
+
+
+def test_tasha_druid_circle_table_exact_original_source():
+    from class_play_catalog import class_play_catalog
+    def feature(name, subclass, start, end):
+        return {"id": "test-" + name, "name": name, "reference_type": "class_feature", "review_status": "verified",
+                "parent_class": "Druido", "parent_subclass": subclass, "level": "2",
+                "attributes": {"classe": "Druido", "livello": 2, "sottoclasse": subclass},
+                "source_refs": [{"sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                                 "filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "source_role": "original_owner_pdf_visual_verified",
+                                 "physical_page_start": start, "physical_page_end": end, "source_text_scope": "heading_only"}]}
+    spore = feature("Incantesimi del Circolo delle Spore", "Circolo delle Spore", 39, 40)
+    fire = feature("Incantesimi del Circolo della Fiamma", "Circolo della Fiamma", 37, 37)
+    rows = class_play_catalog([spore, fire], "2014")["spellAccess"]
+    assert len(rows) == 19 and all(r["mode"] == "prepared" for r in rows)
+    assert any(r["name"] == "Tocco Gelido" and r["spellLevel"] == 0 and r["classLevel"] == 2 for r in rows)
+    assert any(r["name"] == "Mani Brucianti" and r["spellLevel"] == 1 and r["classLevel"] == 2 for r in rows)
+    spore["source_refs"][0]["physical_page_end"] = 39
+    assert len(class_play_catalog([spore, fire], "2014")["spellAccess"]) == 10
+    assert class_play_catalog([spore, fire], "2024")["spellAccess"] == []
