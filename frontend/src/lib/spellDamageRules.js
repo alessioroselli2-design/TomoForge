@@ -1,3 +1,4 @@
+import {alchemicalBonus,firearmBonus} from "./artificerSpecialties";
 import {destructiveWrathPlan} from "./tempestCleric";
 import {coronaSpellPlan,coronaSavingThrow} from "./clericNatureLight";
 import {inescapableDestruction} from "./deathCleric";
@@ -42,11 +43,12 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const radiant=damageType?radiantSoulBonus(a,damageType,input.sourceRefs,input.dynamic):null;
  const element=gameRuleset(a,input.sourceRefs)==="2014"&&elementalAdeptLearned(a).includes(damageType)?damageType:null;
  const destructive=destructiveWrathPlan(a,card,damageType,input);
+ const alchemical=["acido","fuoco","necrotico","veleno"].includes(damageType)?alchemicalBonus(a,card,base,input):null,firearm=firearmBonus(a,card,base,input);
  const tempestMaximized=input.destructiveWrath===true&&destructive?.pool.available>0;
  const maximized=input.overchannel===true&&overchannel?.validCaster===true||tempestMaximized;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
+ return {...row,alchemical,firearm,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
@@ -59,6 +61,9 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(!p.noDamage&&p.necrotic&&!p.necrotic.valid)throw Error("Distruzione Inevitabile: scegli la classe effettiva del lancio.");
  if(!p.noDamage&&p.clericPotent&&!p.clericPotent.valid)throw Error("Incantesimi Potenti: scegli la classe effettiva del trucchetto e verifica la Saggezza.");
  if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
+ let specialtyBonus=0;
+ if(input.artificerFocus==="alchemist"){if(!p.alchemical?.valid||p.noDamage||input.artificerFocusCaster&&input.artificerFocusCaster!=="artificer")throw Error("Sapiente Alchemico: scegli un singolo tiro di danno consentito con gli strumenti come focus e la classe Artefice.");specialtyBonus=p.alchemical.bonus;}
+ if(input.artificerFocus==="firearm"){const die=Number(input.firearmRoll);if(p.firearm?.selected!=="artificer"||p.noDamage||!integer(die,1,8))throw Error("Arma da Fuoco Arcana: seleziona il focus inciso e il d8 effettivo del lancio da Artefice.");specialtyBonus=die;}
  const empowered=input.metamagic==="empowered"||input.empowered===true,rolls=input.damageRolls??{},rerolls=input.damageRerolls??{};
  if(p.maximized&&(empowered||Object.values(rolls).some(v=>String(v??"").trim()!=="")||Object.values(rerolls).some(v=>String(v??"").trim()!=="")))throw Error("Usa i valori massimi: non tirare né ritirare questi dadi di danno.");
  const values=Array.from({length:p.count},(_,i)=>p.maximized?p.sides:rolls[i]);
@@ -66,7 +71,7 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
  const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
  if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||!integer(rerolls[k],1,p.sides))||keys.length&&!empowered||empowered&&(!cha||keys.length===0||keys.length>cha))throw Error("Incantesimo Potenziato richiede da uno a "+(cha??"modificatore di Carisma (minimo uno)")+" dadi ritirati validi. Usa i nuovi risultati.");
- const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v),sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0);
+ const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v),sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0)+specialtyBonus;
  let total=Math.max(0,p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum);
  const defense=input.elementalTargetDefense??"";
  if(defense&&!["normal","resistant","immune","vulnerable"].includes(defense)||defense&&!p.elementalAdept)throw Error("Difesa elementale non verificata per questo lancio.");

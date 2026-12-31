@@ -72,6 +72,7 @@ export function equipCard(attributes,slotId,card,{addToInventory=false,move=fals
  patch.equipaggiamento_attivo=next;
  // Donning or switching armor during a one-minute song cannot preserve it;
  // equipping a shield in a hand immediately ends it.
+ if(slotId==="armor"&&attributes.armaiolo_gioco?.fieldActive&&attributes.armaiolo_gioco.armor?.id!==card.id)Object.assign(patch,{pf_temporanei:"0",armaiolo_gioco:{...attributes.armaiolo_gioco,fieldActive:false}});
  if(attributes.privilegi_classe_gioco?.active?.bladesong&&card.type==="armor"&&["armor","main","off"].includes(slotId))Object.assign(patch,endBladesong(attributes));
  return patch;
 }
@@ -81,5 +82,5 @@ export function unequipCard(attributes,slotId){
  if(!current[slotId])return {};
  const next={...current};
  delete next[slotId];
- return {equipaggiamento_attivo:next};
+ return {equipaggiamento_attivo:next,...(slotId==="armor"&&attributes.armaiolo_gioco?.fieldActive&&attributes.armaiolo_gioco.armor?.id===current.armor?.card_id?{pf_temporanei:"0",armaiolo_gioco:{...attributes.armaiolo_gioco,fieldActive:false}}:{})};
 }

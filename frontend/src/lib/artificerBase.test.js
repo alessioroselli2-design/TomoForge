@@ -1,0 +1,41 @@
+import {rightTool,storeSpell,produceStoredSpell,storedSpellState,soulArtificeSave} from "./artificerBase";
+import {classState} from "./classFeatures";
+import {restGame} from "./characterPlay";
+import {nextRound,activeEffects} from "./characterLivingCards";
+import {resolveDamageEvent} from "./advancedClassRules";
+import {resolveCheck} from "./checkRules";
+const a={classe:"Artefice",livello:20,regolamento:"2014",int:18,for:12,des:12,cos:14,punti_ferita:100,pf_attuali:50,equipaggiamento:["Arnesi da Scasso","Mazza","Strumenti da Fabbro"],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
+const rested={...a,privilegi_classe_gioco:{...classState(a),long:true}};
+const spell=(name,livello,durata="Istantanea",concentrazione="No")=>({id:name,type:"spell",name,attributes:{livello,tempo_lancio:"1 azione",durata,concentrazione,classi:["Artefice"]}});
+const cure=spell("Cura Ferite",1),web=spell("Ragnatela",2,"1 ora","Sì"),not=spell("Palla di Fuoco",3);
+const source={edition:"2014"},catalog={edition:"2014",tools:[{id:"f",name:"Strumenti da Fabbro",key:"strumenti da fabbro",source},{id:"c",name:"Scorte da Calligrafo",key:"scorte da calligrafo",source}],weapons:[{name:"Mazza",source}],baseSpells:[cure,web,not],baseSpellAccess:[{name:cure.name,spellLevel:1,classes:["artificer"]},{name:web.name,spellLevel:2,classes:["artificer"]},{name:not.name,spellLevel:3,classes:["artificer"]}]};
+test("Right Tool creates one set after real elapsed hour; prior created tool vanishes without deleting ordinary one",()=>{
+ const p=rightTool(a,{id:"f",completed:true,touch:true},catalog);
+ expect(p.equipaggiamento).toEqual([...a.equipaggiamento,{nome:"Strumenti da Fabbro",artefice_tool:true,reference_id:"f"}]);
+ const q=rightTool({...a,...p},{id:"c",completed:true,touch:true},catalog);
+ expect(q.equipaggiamento).toEqual([...a.equipaggiamento,{nome:"Scorte da Calligrafo",artefice_tool:true,reference_id:"c"}]);
+ expect(()=>rightTool({...a,equipaggiamento:[]},{id:"f",completed:true,touch:true},catalog)).toThrow();
+});
+test("Spell storing item uses actual artificer list, a single stored spell after long rest, 2 INT uses, no slot or casting",()=>{
+ const p=storeSpell(rested,{item:"inventory:1",spell:"Cura Ferite"},catalog),b={...rested,...p};
+ expect(storedSpellState(b)).toMatchObject({total:8,uses:0});
+ expect(()=>storeSpell(b,{item:"inventory:1",spell:"Ragnatela"},catalog)).toThrow();
+ expect(()=>storeSpell(rested,{item:"inventory:1",spell:"Palla di Fuoco"},catalog)).toThrow();
+ const q=produceStoredSpell(b,{id:"x",holder:"Me",self:true,held:true,healTarget:"Me stesso",healRoll:6},catalog);
+ expect(q).toMatchObject({pf_attuali:"60",turno_gioco:{action:true},incantesimo_custodito_gioco:{uses:1,last:{healing:10}}});
+ expect(q.slot_incantesimi).toBeUndefined();expect(q.turno_gioco.otherSpell).not.toBe(true);
+ const c={...b,...q},external=produceStoredSpell(c,{holder:"Alleato",held:true,self:false,healTarget:"A",healRoll:4},catalog);
+ expect(external.turno_gioco).toBeUndefined();expect(external.incantesimo_custodito_gioco.uses).toBe(2);
+ const d={...c,...restGame(c,"lungo")};expect(storedSpellState(d)).toMatchObject({uses:1,created:false});
+ const e={...d,...storeSpell(d,{item:"inventory:1",spell:"Ragnatela"},catalog)};
+ const effect=produceStoredSpell(e,{id:"web",holder:"Me",self:true,held:true},catalog);
+ expect(activeEffects({...e,...effect})[0]).toMatchObject({name:"Ragnatela",concentration:true,remaining_rounds:600});
+});
+test("Soul of Artifice saving throws count distinct actual attunements and real reaction prevents nonmassive drop",()=>{
+ const b={...a,effetti_equipaggiamento:{attuned:[{id:"1",name:"A"},{id:"2",name:"B"}]},infusioni_artefice:{version:1,known:["x","y"],active:[{key:"x",name:"X",target:"2",item:"B",attune:true,attuned:true},{key:"y",name:"Y",target:"3",item:"C",attune:true,attuned:true}],replacedAt:0}};
+ expect(soulArtificeSave(b)).toBe(3);expect(resolveCheck(b,{kind:"save",ability:"des",roll:10}).total).toBe(14);
+ const offer=resolveDamageEvent(b,{amount:55,kind:"other",type:"Fuoco"});expect(offer.survivalOffer.options.map(r=>r.id)).toContain("soul-artifice:x");
+ const saved=resolveDamageEvent(b,{amount:55,kind:"other",type:"Fuoco",survivalChoice:"soul-artifice:x"}).patch;
+ expect(saved.pf_attuali).toBe("1");expect(saved.turno_gioco.reaction).toBe(true);expect(saved.infusioni_artefice.active.map(r=>r.key)).toEqual(["y"]);
+ expect(resolveDamageEvent(b,{amount:160,kind:"other",type:"Fuoco"}).survivalOffer.options).toEqual([]);
+});

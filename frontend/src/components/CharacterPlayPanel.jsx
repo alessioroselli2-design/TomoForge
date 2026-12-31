@@ -1,3 +1,5 @@
+import ArtificerBasePanel from "./ArtificerBasePanel";
+import ArtificerSpecialtiesPanel from "./ArtificerSpecialtiesPanel";
 import SamuraiTrainingPanel from "./SamuraiTrainingPanel";
 import CavalierPanel from "./CavalierPanel";
 import PsiWarriorPanel from "./PsiWarriorPanel";
@@ -216,6 +218,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <RuneKnightPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <ArcaneArcherPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <ArtificerBasePanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <ArtificerSpecialtiesPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <EldritchKnightPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ClericDomainPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic} catalog={catalog}/>
    <SoulknifePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

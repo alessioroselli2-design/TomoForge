@@ -1,3 +1,5 @@
+import {armorSpeed} from "@/lib/artificerArmorSmith";
+import {elixirSpeed} from "@/lib/artificerSpecialties";
 import {ghostWalkActive} from "@/lib/phantomRules";
 import {thief,thiefSecondPending,thiefState} from "@/lib/thiefRules";
 import {drunkenSpeed} from "@/lib/drunkenMonk";
@@ -28,7 +30,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
  let movement=null;try{movement=jumpPlan(attributes,{kind:jumpKind,runUp,remaining:remainingMove},sourceRefs,dynamic);}catch{}
  const [terrain,setTerrain]=React.useState("normal"),[distance,setDistance]=React.useState(""),[climbing,setClimbing]=React.useState(false),[phasing,setPhasing]=React.useState(false);
  let terrainCost=null;try{terrainCost=terrainMovementCost(attributes,{terrain,distance,climbing,phasing:ghostWalkActive(attributes,sourceRefs)&&phasing},sourceRefs);}catch{}
- const wild=activeWildForm(attributes),speed=String(wild?wild.form.speed.split(", ")[0]:attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],baseSpeed=speed?Number(speed.replace(",",".")):null;let stoneSpeed=0;try{stoneSpeed=stoneSpeedBonus(attributes,sourceRefs);}catch{}const songSpeed=bladesongSpeed(attributes,sourceRefs,dynamic),effectiveSpeed=baseSpeed===null?null:baseSpeed+stoneSpeed+songSpeed+gloomSpeed(attributes,sourceRefs)+scoutSpeed(attributes,sourceRefs)+swordsSpeed(attributes,sourceRefs)+drunkenSpeed(attributes,sourceRefs),standCost=standUpCost(attributes,effectiveSpeed,sourceRefs);
+ const wild=activeWildForm(attributes),speed=String(wild?wild.form.speed.split(", ")[0]:attributes.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1],baseSpeed=speed?Number(speed.replace(",",".")):null;let stoneSpeed=0;try{stoneSpeed=stoneSpeedBonus(attributes,sourceRefs);}catch{}const songSpeed=bladesongSpeed(attributes,sourceRefs,dynamic),effectiveSpeed=baseSpeed===null?null:baseSpeed+armorSpeed(attributes,sourceRefs)+elixirSpeed(attributes,sourceRefs)+stoneSpeed+songSpeed+gloomSpeed(attributes,sourceRefs)+scoutSpeed(attributes,sourceRefs)+swordsSpeed(attributes,sourceRefs)+drunkenSpeed(attributes,sourceRefs),standCost=standUpCost(attributes,effectiveSpeed,sourceRefs);
  let turn,concentration,incapacity="",error="",extraPending=false,extraUsed=false;
  try{turn=turnState(attributes);concentration=activeEffects(attributes).find(r=>r.concentration);incapacity=spellCastBlock(attributes);extraPending=thiefSecondPending(attributes,sourceRefs);extraUsed=Boolean(thief(attributes,sourceRefs)&&thiefState(attributes).reflex?.status==="used");}catch(e){error=e.message;}
  const apply=(fn,message="")=>{if(disabled||error)return;try{onChange(fn(attributes));setNotice(message);}catch(e){toast.error(e.message);}};

@@ -1,3 +1,6 @@
+import {restStoredSpell} from "./artificerBase";
+import {elapseSmith,elapseArmorer,armorerState} from "./artificerArmorSmith";
+import {elapseAlchemist,elapseCannons} from "./artificerSpecialties";
 import {samuraiConscious,restSamuraiDeath} from "./samuraiDeath";
 import {elapseCavalier} from "./cavalier";
 import {elapsePsiWarrior} from "./psiWarrior";
@@ -108,7 +111,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(ward.absorbed&&deathSaveState(attrs,sourceRefs)?.status==="dead")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
   if(ward.absorbed)return {...ward.patch,...(ward.damage?changeVitals({...attrs,...ward.patch},kind,ward.damage,{skipConcentration,preserveOne,critical,sourceRefs,skipArcaneWard:true}):{})};
  }
- if(kind==="temporary")return {pf_temporanei:String(n)};
+ if(kind==="temporary")return {pf_temporanei:String(n),...(attrs.armaiolo_gioco?.fieldActive?{armaiolo_gioco:{...armorerState(attrs),fieldActive:false}}:{})};
  const wild=activeWildForm(attrs);
  if(wild){
   const state=attrs.privilegi_classe_gioco;
@@ -229,7 +232,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
- Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,rest==="lungo"?4800:600,rest),elapsePeace(attrs,rest==="lungo"?4800:600,rest),elapseOrder(attrs,rest==="lungo"?4800:600,rest),elapseTrickeryCleric(attrs,rest==="lungo"?4800:600),elapseKnowledge(attrs,rest==="lungo"?4800:600,rest),elapseGrave(attrs,rest==="lungo"?4800:600,rest),elapseNatureLight(attrs,rest==="lungo"?4800:600),elapseEldritch(attrs,rest==="lungo"?4800:600),elapseArcher(attrs,rest==="lungo"?4800:600,rest),elapseRunes(attrs,rest==="lungo"?4800:600,rest),elapsePsiWarrior(attrs,rest==="lungo"?4800:600,rest),elapseCavalier(attrs,rest==="lungo"?4800:600,rest),restSamuraiDeath(attrs,rest));
+ Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,rest==="lungo"?4800:600,rest),elapsePeace(attrs,rest==="lungo"?4800:600,rest),elapseOrder(attrs,rest==="lungo"?4800:600,rest),elapseTrickeryCleric(attrs,rest==="lungo"?4800:600),elapseKnowledge(attrs,rest==="lungo"?4800:600,rest),elapseGrave(attrs,rest==="lungo"?4800:600,rest),elapseNatureLight(attrs,rest==="lungo"?4800:600),elapseEldritch(attrs,rest==="lungo"?4800:600),elapseArcher(attrs,rest==="lungo"?4800:600,rest),elapseRunes(attrs,rest==="lungo"?4800:600,rest),elapsePsiWarrior(attrs,rest==="lungo"?4800:600,rest),elapseCavalier(attrs,rest==="lungo"?4800:600,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,rest==="lungo"?4800:600,rest),elapseCannons(attrs,rest==="lungo"?4800:600,rest),elapseSmith(attrs,rest==="lungo"?4800:600,rest),elapseArmorer(attrs,rest==="lungo"?4800:600,rest),restStoredSpell(attrs,rest));
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}

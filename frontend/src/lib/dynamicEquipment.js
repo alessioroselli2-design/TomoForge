@@ -154,12 +154,14 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   }
   // Ordinary card identity must also match a verified generic manual record at selection.
   const rarity=norm(a.rarita??a.rarity);
+  row.magical=Boolean(trusted&&(a.magico===true||a.magical===true||rarity&&!["non magico","non magica","nonmagical","mundane","nessuna"].includes(rarity))||infusion||row.weaponBonus>0||row.forgeBlessed);
   row.mundaneCandidate=["weapon","armor"].includes(kind)&&card.type===kind&&!evolution&&!Object.keys(custom).length&&!requiresAttunement&&!infusion&&!row.weaponBonus&&!row.armorBonus&&!row.extraAc&&a.magico!==true&&a.magical!==true&&["","non magico","non magica","nonmagical","mundane","nessuna"].includes(rarity);
   if(row.mundaneCandidate&&forgeBlessedItem(attrs,entry,kind)){if(kind==="weapon")row.weaponBonus=1;else row.armorBonus=1;row.forgeBlessed=true;row.mundaneCandidate=false;}
   if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
   if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";
   if(kind==="armor"){
    const category=norm(a.categoria_armatura||a.categoria||a.tipo);
+   row.stealthDisadvantage=a.svantaggio_furtivita===true||["si","sì","yes"].includes(norm(a.svantaggio_furtivita));
    row.armorCategory=/pesant|heavy/.test(category)?"heavy":/medi|medium/.test(category)?"medium":/legger|light/.test(category)?"light":null;
    row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")];armorRows.push(row);
   }

@@ -17,6 +17,7 @@ export const stillnessConditions=a=>(Array.isArray(a.effetti_attivi)?a.effetti_a
 export function extendedClassFeatures(a,c){
  if(c.edition!=="2014")return [];
  const l=c.level,ch=minimumMod(a,"car"),wi=minimumMod(a,"sag"),out=[];
+ if(c.id==="artificer"&&named(c,"Alchimista","Alchemist"))out.push(row("alchemist-lesser","Reagenti Ristorativi · Ristorare Inferiore",9,minimumMod(a,"int"),"lungo","Ristorare Inferiore senza slot utilizzando strumenti da alchimista.",{mode:"spell-event"}),row("alchemist-greater","Padronanza Chimica · Ristorare Superiore",15,1,"lungo","Ristorare Superiore senza slot né componenti materiali, con gli strumenti.",{mode:"spell-event"}),row("alchemist-heal","Padronanza Chimica · Guarigione",15,1,"lungo","Guarigione senza slot, con gli strumenti.",{mode:"spell-event"}));
  if(c.id==="barbarian"&&named(c,"Cammino della Bestia","Path of the Beast"))out.push(row("infectious-fury","Furia Contagiosa",10,2+Math.floor((Number(a.livello)-1)/4),"lungo","Colpo di arma naturale in Ira: TS Saggezza, reazione di attacco o 2d12 psichici.",{mode:"attack-event"}),row("call-hunt","Richiamo della Caccia",14,2+Math.floor((Number(a.livello)-1)/4),"lungo","Quando entri in Ira, creature consenzienti entro 9 m; PF temporanei e d6 extra.",{mode:"attack-event"}));
  if(c.id==="barbarian"&&named(c,"Cammino del Guardiano Ancestrale","Path of the Ancestral Guardian"))out.push(row("consult-spirits","Consultare gli Spiriti",10,1,"breve","Presagio o Chiaroveggenza senza slot né componenti materiali.",{mode:"spell-event"}));
  if(isZealotContext(c))out.push(atWill("fanatical-focus","Concentrazione Fanatica",6,"Una volta per ira, ripeti un tiro salvezza fallito e usa il nuovo risultato.",{mode:"check-event",aliases:["Fanatical Focus","Focus Fanatico"]}),row("zealous-presence","Presenza Zelante",10,1,"lungo","Fino a dieci altre creature che ti sentono entro 18 m hanno vantaggio agli attacchi e ai tiri salvezza fino all’inizio del tuo prossimo turno.",{mode:"attack-event",action:"bonus",aliases:["Zealous Presence"]}));
@@ -138,6 +139,7 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
  if(has("paladin",10)&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts))&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
  if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts)))conditions.add("affascinato");
+ if(has("artificer",15,"Alchimista","Alchemist")){["acido","veleno"].forEach(x=>resistance.add(x));["avvelenato","avvelenata","poisoned"].forEach(x=>conditions.add(x));}
  if(has("warlock",6,"Il Celestiale","Celestial"))resistance.add("radioso");
  if(has("warlock",10,"Il Signore Fatato","Archfey"))["affascinato","affascinata","charmed"].forEach(x=>conditions.add(x));
  if(has("warlock",10,"Il Grande Antico","Great Old One"))resistance.add("psichico");

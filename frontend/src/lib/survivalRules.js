@@ -1,3 +1,4 @@
+import {soulArtificeOptions,soulArtificeSurvival} from "./artificerBase";
 import {samuraiDeathEligible,samuraiDeathAvailable,startSamuraiDeath} from "./samuraiDeath";
 // 2014 PHB Basic Rules (half-orc), PHB Oath of Ancients, SCAG Long
 // Death, XGtE Shadow Magic. Replacement of a damaging drop to zero is
@@ -9,7 +10,7 @@ import {normalizeRuleName as norm} from "./transformationState";
 const linked=new Set(["relentless-endurance","undying-sentinel","mastery-of-death","strength-of-grave"]);
 const poolOption=(a,f,resource=f)=>{try{return {...f,resource,available:featurePool(a,resource).available};}catch{return null;}};
 export function survivalFeatures(a,refs=[]){return classFeatures(a,refs).filter(f=>linked.has(f.id));}
-export function hasSurvivalRules(a,refs=[]){return survivalFeatures(a,refs).length>0||samuraiDeathEligible(a,refs);}
+export function hasSurvivalRules(a,refs=[]){return survivalFeatures(a,refs).length>0||samuraiDeathEligible(a,refs)||soulArtificeOptions(a,refs).length>0;}
 export function survivalDamageOptions(a,{damage,type="",critical=false,hp=gameVitals(a)}={},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs),features=survivalFeatures(a,refs);
  const net=Math.max(0,Number(damage)-hp.temporary),drop=Number(damage)>0&&hp.current>0&&hp.max>0&&net>=hp.current;
@@ -29,6 +30,7 @@ export function survivalDamageOptions(a,{damage,type="",critical=false,hp=gameVi
    options.push({...option,cost:1,dc:5+Number(damage),mode:checkRollMode(a,{kind:"save",ability:"car"},refs,dynamic).mode});
   }else options.push({...option,cost:1});
  }
+ if(!massive)options.push(...soulArtificeOptions(a,refs));
  if(!massive&&samuraiDeathAvailable(a,refs))options.push({id:"samurai-death",label:"Forza di fronte alla Morte",available:1,extraTurn:true});
  return {options,needsType,wild:false,massive};
 }
@@ -36,6 +38,7 @@ export function resolveSurvivalChoice(a,offer,input={},refs=[],dynamic,catalog){
  const choice=input.survivalChoice??"",fallback=input.survivalFallback??"";
  if(!choice){if(fallback)throw Error("Scegli prima il privilegio da tentare.");return {patch:{},survives:false,effects:[]};}
  const selected=offer.options.find(f=>f.id===choice);if(!selected)throw Error("Privilegio non disponibile per questo danno.");
+ if(selected.id.startsWith("soul-artifice:")){if(fallback)throw Error("Non combinare i due privilegi.");return {patch:soulArtificeSurvival(a,selected.id,refs),survives:true,effects:[selected.label+": rimani a 1 PF"],result:{choice,success:true}};}
  if(selected.id==="samurai-death"){if(fallback)throw Error("Non combinare i due privilegi.");return {patch:startSamuraiDeath(a,refs),survives:false,extraTurn:true,effects:["Forza di fronte alla Morte: turno extra a 0 PF, non cadi ancora incosciente."],result:{choice,success:true,extraTurn:true}};}
  const effects=[];let patch={},success=true,total=null;
  if(selected.id==="strength-of-grave"){

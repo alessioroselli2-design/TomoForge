@@ -1,3 +1,4 @@
+import {smithMagicWeapon} from "./artificerArmorSmith";
 import {sacredWeaponBonus} from "./paladinOathRules";
 import {grappleTalent} from "./grappleMountFeats";
 import {piercerCriticalDie} from "./damageTalentRules";
@@ -15,14 +16,15 @@ const level=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.editi
 const mod=(a,key,dynamic)=>{const s=Number(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key]);return Number.isInteger(s)&&s>=1&&s<=30?Math.floor((s-10)/2):null;};
 const dice=v=>{const m=String(v??"").match(/^([1-9]\d?)d([1-9]\d?)$/);return m?{count:Number(m[1]),sides:Number(m[2])}:null;};
 const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
-export function attackAbilityChoices(a,w,mode,catalog,refs=[]){
+export function attackAbilityChoices(a,w,mode,catalog,refs=[],dynamic){
  const martial=level(a,"monk",refs)>0&&canUseMartialArts(a,w,mode,catalog);
  const result=w?.finesse||martial?["for","des"]:[w&&isWeaponRanged(w)&&mode==="ranged"?"des":"for"];
  if(hexWeaponCharisma(a,w,refs))result.push("car");
+ if(w?.armorWeapon||smithMagicWeapon(a,w,refs,dynamic))result.push("int");
  return result;
 }
 export function attackAbility(a,w,mode,catalog,dynamic,requested,refs=[]){
- const choices=attackAbilityChoices(a,w,mode,catalog,refs);
+ const choices=attackAbilityChoices(a,w,mode,catalog,refs,dynamic);
  if(requested&&!choices.includes(requested))throw Error("Caratteristica non consentita per questa arma.");
  return requested||choices.reduce((best,k)=>(mod(a,k,dynamic)??-99)>(mod(a,best,dynamic)??-99)?k:best,choices[0]);
 }
@@ -43,7 +45,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const prof=!w||weaponProficient(a,w,refs)?2+Math.floor((n-1)/4):0;
  const dynamicRows=dynamic?.status==="ready"?dynamic.rows?.filter(r=>r.kind==="weapon"&&norm(r.name)===norm(w?.name))??[]:[];
  const equipped=dynamicRows.length===1&&!w?.pactWeapon?dynamicRows[0]:null;
- const existingMagic=w?.pactMagicBonus??equipped?.weaponBonus??0,sharpen=existingMagic>0?0:sharpenBonus(a,w,refs),magic=existingMagic+sharpen;
+ const existingMagic=w?.armorMagicBonus??w?.pactMagicBonus??equipped?.weaponBonus??0,sharpen=existingMagic>0?0:sharpenBonus(a,w,refs),magic=existingMagic+sharpen;
  const style=fightingStyleAttack(a,w,mode,grip,catalog,bonusFeature,refs);
  const barbarian=level(a,"barbarian",refs),monk=level(a,"monk",refs);
  const rage=barbarian&&classState(a).active.rage&&!heavyArmor(a,catalog,dynamic)&&ability==="for"&&mode==="melee"&&(!w||isWeaponMelee(w))?(barbarian>=16?4:barbarian>=9?3:2):0;

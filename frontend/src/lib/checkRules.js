@@ -1,3 +1,6 @@
+import {soulArtificeSave} from "./artificerBase";
+import {armorStealth} from "./artificerArmorSmith";
+import {elixirSelf,elixirBoldness} from "./artificerSpecialties";
 import {samuraiTraining} from "./samuraiDeath";
 import {cavalier,cavalierSkill} from "./cavalier";
 import {psiWarriorCover} from "./psiWarrior";
@@ -122,6 +125,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
  if(kind==="save"&&against==="fall-from-mount"&&cavalier(a,refs))advantage.push("Nato in Sella");
+ if(kind==="skill"&&norm(skill)==="furtivita"){if(armorStealth(a,refs))advantage.push("Armatura Infiltratore");if(!activeWildForm(a)&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.stealthDisadvantage===true))disadvantage.push("Armatura indossata");}
  if(kind==="skill"&&runeSkillAdvantage(a,skill,refs))advantage.push("Runa del Gigante");
  if(kind==="save"&&against==="poison"&&runeCarried(a,"hill",refs))advantage.push("Runa della Collina");
  if(kind!=="initiative"&&key==="for"&&runeGiantActive(a,refs))advantage.push("Potenza del Gigante");
@@ -188,7 +192,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie=""},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -223,6 +227,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const terrain=proficient&&rangerTerrainExpertise(a,{kind,key,rangerTerrain},refs);
  const merged=mergedWildCheckBonus(a,kind,key,skill,{own:proficient,ownBonus:proficient?prof*(expert||terrain?2:1):0,abilityModifier:mod(s)});
  proficient=merged.proficient;
+ if(kind==="save"){const soul=soulArtificeSave(a,refs);if(soul)parts.push({label:"Anima dell’Artificio",value:soul});}
  if(proficient)parts.push({label:abjurationCheck?"Abiurazione Migliorata":merged.form?"Competenza della forma":expert?"Maestria":terrain?"Esploratore Nato":"Competenza",value:merged.bonus});
  if(!proficient&&kind!=="save"){
   const bard=classLevel(a,"bard",refs)>=2,champion=contexts.find(c=>c.id==="fighter"&&c.level>=7&&["campione","champion"].includes(c.sub))&&["for","des","cos"].includes(key);
@@ -262,6 +267,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const minimumTotal=kind!=="save"&&key==="for"&&classLevel(a,"barbarian",refs)>=18?s:0;
  const totalFor=n=>Math.max(minimumTotal,n+parts.reduce((sum,r)=>sum+r.value,0));
  let die=floorDie(selected);
+ if(kind==="save"&&elixirSelf(a,"boldness",refs)){const bonus=elixirBoldness(a,elixirDie,refs);if(!bonus)throw Error("Audacia: inserisci il d4 del tiro salvezza.");parts.push({label:"Elisir di Audacia",value:bonus});}else if(String(elixirDie).trim()!=="")throw Error("Il d4 di Audacia si applica solo a un tiro salvezza con elisir attivo.");
  if(peaceRoll){const bond=peaceSelfRoll({...a,...patch},peaceRoll,kind,refs);parts.push({label:"Legame Incoraggiante",value:bond.bonus});patch={...patch,...bond.patch};}
  if(checkFeature){
   const working={...a,...patch},f=checkFeatureOptions(working,kind,refs,catalog,skill).find(r=>r.id===checkFeature);
@@ -290,10 +296,10 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  return {die,rolled:d20,selected,rollRule,portent:Boolean(replacement),total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
 }
 
-export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null},refs=[],dynamic){
+export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null,elixirDie=""},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
  const first=portent?roll:gameNumber(roll,20);if(!portent&&!first)throw Error("Indica il risultato del d20.");
- const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll},refs,dynamic);
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll,elixirDie},refs,dynamic);
  const success=result.total>=event.dc;
  return {...result,dc:event.dc,success,patch:{...result.patch,prove_concentrazione:success?rows.slice(1):[],...(!success?{effetti_attivi:a.effetti_attivi.filter(r=>r.id!==event.effect)}:{})}};
 }

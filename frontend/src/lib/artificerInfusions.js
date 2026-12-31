@@ -1,3 +1,4 @@
+import {armorParts,armorerState} from "./artificerArmorSmith";
 import {forgeBlessingState} from "./clericForge";
 import {actionBlock,consumeTurnAction} from "./turnActions";
 import {gameNumber} from "./characterPlay";
@@ -8,7 +9,7 @@ import {normalizeRuleName as norm} from "./transformationState";
 export const artificerLevel=(attrs,refs=[])=>gameClassContexts(attrs,refs).find(c=>c.id==="artificer"&&c.edition==="2014")?.level??0;
 export function infusionLimits(attrs,refs=[]){
  const l=artificerLevel(attrs,refs);
- return {level:l,known:l<2?0:l>=18?12:l>=14?10:l>=10?8:l>=6?6:4,active:l<2?0:l>=18?6:l>=14?5:l>=10?4:l>=6?3:2};
+ const base=l<2?0:l>=18?6:l>=14?5:l>=10?4:l>=6?3:2,extra=armorParts(attrs,refs).length?2:0;return {level:l,known:l<2?0:l>=18?12:l>=14?10:l>=10?8:l>=6?6:4,active:base+extra,...(extra?{base,armorExtra:extra}:{})};
 }
 const text=v=>typeof v==="string"&&v.trim().length>0&&v.length<=200;
 export function infusionState(attrs){
@@ -50,7 +51,9 @@ export function infusionTargets(attrs,catalog){
  const inventory=equipmentInventory(attrs),active=Object.values(equipmentState(attrs));
  const entries=inventory.map((entry,i)=>typeof entry==="string"?{name:entry,stable:"inventory:"+i+":"+entry}:{...entry,name:entry?.nome||entry?.name,stable:entry?.card_id||"inventory:"+i+":"+(entry?.nome||entry?.name)});
  for(const row of active)if(!entries.some(x=>x.stable===row.card_id||norm(x.name)===norm(row.name)))entries.push({name:row.name,stable:row.card_id});
- return entries.flatMap(row=>{
+ const parts=armorParts(attrs),arcane=parts.length?armorerState(attrs).armor:null;
+ return [...entries.flatMap(row=>{
+  if(arcane&&(row.stable===arcane.id||norm(row.name)===norm(arcane.name)))return [];
   if(!text(row.name)||row.magico===true||row.magical===true||tinkeringState(attrs).some(r=>r.target===row.stable))return [];
   const n=norm(row.name),matches=records.filter(r=>r.source?.edition==="2014"&&(r.id===row.reference_id||norm(r.name)===n||r.kind==="armor"&&norm("armatura di "+r.name)===n));
   const distinct=Array.from(new Map(matches.map(r=>[r.kind+":"+norm(r.name),r])).values());
@@ -61,7 +64,7 @@ export function infusionTargets(attrs,catalog){
   if(!material)return [];
   const gold=Number(row.valore_mo);
   return [{id:row.stable,name:row.name,kind:material,thrown:record?.thrown===true,ammunition:record?.ammunition===true,value:Number.isFinite(gold)?gold:0}];
- });
+ }),...parts];
 }
 export function compatibleTarget(option,target){
  if(!option||!target)return false;
@@ -85,10 +88,13 @@ export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[]){
  if(!compatibleTarget(option,target))throw Error("Oggetto non compatibile, non verificato o materiale mancante.");
  const forge=forgeBlessingState(attrs);
  if(forge&&(forge.cardId===targetId||targetId.startsWith("inventory:")&&norm(forge.name)===norm(target.name)))throw Error("Oggetto già magico per la Benedizione della Forgia.");
- if(s.active.some(r=>r.target===targetId))throw Error("Oggetto già infuso: ogni oggetto può contenere una sola infusione.");
+ const oldArmor=targetId.endsWith(":chest")?armorerState(attrs).armor:null;
+ if(s.active.some(r=>r.target===targetId||oldArmor&&(r.target===oldArmor.id||r.target.startsWith("inventory:")&&norm(r.item)===norm(oldArmor.name))))throw Error("Oggetto già infuso: ogni oggetto può contenere una sola infusione.");
  if(option.key==="armatura resistente"&&!resistanceTypes.includes(choice))throw Error("Scegli il tipo di danno resistito.");
  const active=s.active.filter(r=>r.key!==key);
- // When the maximum is exceeded the oldest infusion ends.
+ // Only the two additional armor-model parts may exceed the ordinary capacity.
+ const partIds=new Set(armorParts(attrs,refs).map(r=>r.id));
+ if(limits.armorExtra&&!partIds.has(targetId)){const normal=()=>active.filter(r=>!partIds.has(r.target));while(normal().length>=limits.base)active.splice(active.indexOf(normal()[0]),1);}
  while(active.length>=limits.active)active.shift();
  const item={key,target:targetId,name:option.name,item:target.name,attune:option.attune===true,...(chargeCap[key]?{charges:chargeCap[key]}:{}),...(option.key==="armatura resistente"?{resistance:choice}:{})};
  return patch({...s,active:[...active,item]});
@@ -152,7 +158,7 @@ export function recoverAllInfusionsAtDawn(attrs,rolls={}){
 }
 export function equippedInfusion(attrs,entry,entries=[]){
  let rows=[];try{rows=infusionState(attrs).active;}catch{return null;}
- const exact=rows.filter(r=>r.target===entry.card_id);
+ const exact=rows.filter(r=>r.target===entry.card_id||entry.slot==="armor"&&r.target==="arcane:"+entry.card_id+":chest");
  if(exact.length===1)return exact[0];
  const byName=rows.filter(r=>r.target.startsWith("inventory:")&&norm(r.item)===norm(entry.name));
  const count=equipmentInventory(attrs).filter(r=>norm(typeof r==="string"?r:r?.nome||r?.name)===norm(entry.name)).length;

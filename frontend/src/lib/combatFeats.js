@@ -1,3 +1,4 @@
+import {specialty} from "./artificerSpecialties";
 import {cavalier,holdLine} from "./cavalier";
 import {clericDomainTraining} from "./clericDomainRules";
 import {soulVengeanceAvailable} from "./paladinOathRules";
@@ -29,6 +30,7 @@ const polearmReach=new Set([...polearmBonus,"picca"]);
 const handCrossbow=w=>["balestra a mano","balestra leggera a mano","balestra da mano"].includes(name(w));
 export function weaponProficient(a,w,refs=[]){
  if(!w)return false;
+ if(w.armorWeapon&&specialty(a,"armorer",refs))return true;
  if(w.improvised)return grappleTalent(a,"tavern-brawler",refs);
  if(w.pactWeapon)return pactBladeIsHeld(a,w,refs);
  if(kenseiWeapon(a,w,refs))return true;
@@ -36,6 +38,7 @@ export function weaponProficient(a,w,refs=[]){
  const tokens=list(a.competenze_armi).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name).replace(/[’']/g," "));
  if(tokens.some(t=>t===n||t==="tutte le armi"||t==="tutte"||simple&&/armi semplici/.test(t)||martial&&/\b(?:da guerra|marziali)\b/.test(t)))return true;
  const contexts=gameClassContexts(a,refs),first=contexts[0]?.id;
+ if(martial&&specialty(a,"smith",refs))return true;
  if(martial&&clericDomainTraining(a,refs).weapons.includes("Armi da guerra"))return true;
  // A later class grants its multiclass proficiencies, not its starting list.
  // PHB 2014 multiclass table and the Artificer multiclass rule in Tasha.

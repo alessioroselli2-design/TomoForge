@@ -1,0 +1,83 @@
+import {smithInfo,createDefender,defenderCommand,defenderAction,defenderDamage,defenderDeflect,reviveDefender,joltSources,arcaneJolt,armorerInfo,activateArcaneArmor,chooseArmorModel,armorWeapon,arcaneArmorWear,defensiveField,guardianMark,armorGuardianPull,armorParts,infiltratorGlowing,infiltratorConsume} from "./artificerArmorSmith";
+import {classContext,classState} from "./classFeatures";
+import {nextRound} from "./characterLivingCards";
+import {restGame,changeVitals} from "./characterPlay";
+import {attackAbilityChoices,weaponAttackProfile} from "./weaponAttackRules";
+import {recordClassAttack,attackCapacity} from "./combatActions";
+import {weaponProficient} from "./combatFeats";
+import {ownedWeapons} from "./classPlayCatalog";
+import {checkRollMode} from "./checkRules";
+import {infusionLimits,infusionTargets,applyInfusion,infusionState} from "./artificerInfusions";
+const merge=(a,p)=>({...a,...p}),round=a=>merge(a,nextRound(a));
+const a={classe:"Artefice",sottoclasse:"Fabbro da Battaglia",livello:15,regolamento:"2014",for:12,des:12,cos:14,int:18,punti_ferita:80,pf_attuali:50,classe_armatura:16,equipaggiamento:["Strumenti da Fabbro",{nome:"Spada lunga",magico:true},"Mazza"],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
+const rested=a=>merge(a,{privilegi_classe_gioco:{...classState(a),long:true}});
+const sword={id:"s",name:"Spada lunga",category:"guerra_mischia",damageDice:"1d8",damageType:"tagliente",source:{edition:"2014"}},mace={id:"m",name:"Mazza",category:"semplice_mischia",damageDice:"1d6",damageType:"contundente",source:{edition:"2014"}};
+const catalog={edition:"2014",classes:[{name:"Artefice",source:{edition:"2014"},progression:[]}],subclasses:["Fabbro da Battaglia","Armaiolo"].map(name=>({name,parent:"Artefice",source:{edition:"2014"},progression:[{level:5,label:"Attacco Extra"}]})),weapons:[sword,mace]};
+const armor={...a,sottoclasse:"Armaiolo",equipaggiamento:["Strumenti da Fabbro","Corazza","Mazza","Spada lunga","Scudo","Bacchetta"],equipaggiamento_attivo:{armor:{name:"Corazza",card_id:"armor1",type:"armor"}}};
+test("Steel Defender created on long rest, action and reaction independent; actual attack, HP, repairs",()=>{
+ let b=merge(rested(a),createDefender(rested(a),{name:"Ferro",completed:true}));
+ expect(smithInfo(b)).toMatchObject({ac:17,attack:9,damageBonus:5,defender:{hp:81,max:81}});
+ expect(()=>createDefender(b,{name:"Altro",completed:true})).toThrow();
+ expect(()=>defenderAction(b,{kind:"strike",target:"A",distance:1,natural:15,ac:16,roll:5})).toThrow();
+ b=merge(b,defenderCommand(b,"strike"));const p=defenderAction(b,{kind:"strike",target:"A",distance:1,natural:20,ac:16,roll:12});
+ b=merge(b,p);expect(p.fabbro_battaglia_gioco.last).toMatchObject({hit:true,critical:true,damage:17});expect(()=>defenderAction(b,{kind:"dodge"})).toThrow();
+ const def=defenderDeflect(b,{attacker:"Orco",target:"Me",distance:1,visible:true,attackRoll:17,second:2,attackModifier:5,ac:16,roll:3});expect(def.fabbro_battaglia_gioco.lastDeflect).toMatchObject({hit:false,total:7,damage:7});expect(def.turno_gioco).toBeUndefined();
+ expect(()=>defenderDeflect(merge(b,def),{attacker:"Orco",target:"Me",distance:1,visible:true,attackRoll:17,second:2,attackModifier:5,ac:16,roll:3})).toThrow();
+ b=merge(b,defenderDamage(b,{amount:20,type:"veleno"}));expect(smithInfo(b).defender.hp).toBe(81);
+ b=merge(b,defenderDamage(b,{amount:20,type:"fuoco"}));expect(smithInfo(b).defender.hp).toBe(61);
+ b=round(b);b=merge(b,defenderCommand(b,"repair"));b=merge(b,defenderAction(b,{kind:"repair",target:"Ferro",distance:0,validTarget:true,repairRoll:13}));
+ expect(smithInfo(b).defender).toMatchObject({hp:79,repairs:1});
+});
+test("Battle Ready selects INT only for verified actual magic weapon, Extra Attack class level; Jolt once per turn",()=>{
+ expect(attackAbilityChoices(a,sword,"melee",catalog)).toContain("int");expect(attackAbilityChoices(a,mace,"melee",catalog)).not.toContain("int");expect(weaponProficient(a,sword)).toBe(true);
+ expect(attackCapacity(a,classContext(a),catalog)).toBe(2);expect(attackCapacity({...a,livello:4},classContext({...a,livello:4}),catalog)).toBe(1);
+ const p=recordClassAttack(a,classContext(a),catalog,{weaponId:"s",mode:"melee",roll:"normal",outcome:"hit",naturalRoll:20,target:"other",nearbyEnemy:false,ability:"int",smithTarget:"Orco"});
+ const b=merge(a,p);expect(p.turno_gioco.attacks[0]).toMatchObject({magicalAttack:true,smithTarget:"Orco",attackAbility:"int"});
+ expect(joltSources(b)).toHaveLength(1);expect(()=>arcaneJolt(b,{source:"attack:0",effect:"damage",target:"Altro",roll:20})).toThrow();
+ const c=merge(b,arcaneJolt(b,{source:"attack:0",effect:"damage",target:"Orco",roll:30}));expect(c.fabbro_battaglia_gioco.lastJolt).toMatchObject({amount:30,dice:8});
+ expect(joltSources(c)).toHaveLength(0);expect(smithInfo(c).jolts).toBe(3);
+ expect(smithInfo(merge(c,restGame(c,"lungo"))).jolts).toBe(4);
+});
+test("Destroyed defender must be revived within an hour with a real slot",()=>{
+ let b=merge(rested(a),createDefender(rested(a),{name:"Ferro",completed:true}));b=merge(b,defenderDamage(b,{amount:100,type:"fuoco"}));
+ expect(smithInfo(b).defender.hp).toBe(0);
+ const p=reviveDefender(b,{slot:0,touch:true,completed:true});expect(p.slot_incantesimi[0].usati).toBe(1);expect(p.fabbro_battaglia_gioco.defender.hp).toBe(81);
+ expect(()=>reviveDefender({...b,fabbro_battaglia_gioco:{...b.fabbro_battaglia_gioco,defender:{...b.fabbro_battaglia_gioco.defender,destroyedRounds:601}}},{slot:0,touch:true,completed:true})).toThrow();
+});
+test("Arcane Armor only while equipped, guardian marks and actual field temp HP; model selected after rest",()=>{
+ let b=merge(rested(armor),activateArcaneArmor(rested(armor)));
+ const w=armorWeapon(b);expect(w).toMatchObject({armorWeapon:"guardian",damageDice:"1d8",damageType:"tuono"});expect(ownedWeapons(b,catalog,classContext(b))).toContainEqual(w);
+ expect(attackAbilityChoices(b,w,"melee",catalog)).toContain("int");expect(weaponAttackProfile(b,w,{mode:"melee",ability:"int"},catalog).attackModifier).toBe(9);
+ b=round(b);b=merge(b,recordClassAttack(b,classContext(b),catalog,{weaponId:w.id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,armorTarget:"Orco",ability:"int"}));expect(guardianMark(b,"Orco")).toBe(true);
+ b=merge(b,defensiveField(b));expect(b.pf_temporanei).toBe("15");expect(armorerInfo(b).field).toBe(4);
+ b=round(b);expect(guardianMark(b,"Orco")).toBe(false);b=merge(b,arcaneArmorWear(b,false));expect(b.pf_temporanei).toBe("0");expect(armorWeapon(b)).toBeNull();
+ b=round(b);b=merge(b,arcaneArmorWear(b,true));expect(armorWeapon(b).armorWeapon).toBe("guardian");
+ const c=merge(b,restGame(b,"breve"));expect(chooseArmorModel(c,"infiltrator").armaiolo_gioco.model).toBe("infiltrator");
+});
+test("Infiltrator real hit once per turn extra d6 and next attack consumes perfected mark",()=>{
+ let b=merge(rested(armor),activateArcaneArmor(rested(armor)));b=merge(b,chooseArmorModel(b,"infiltrator"));b=round(b);
+ const w=armorWeapon(b);expect(w.damageDice).toBe("1d6");expect(checkRollMode(b,{kind:"skill",skill:"Furtività"}).mode).toBe("advantage");
+ const input={weaponId:w.id,mode:"ranged",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,armorTarget:"Orco",armorExtraRoll:4,ability:"int"};
+ b=merge(b,recordClassAttack(b,classContext(b),catalog,input));expect(b.turno_gioco.attacks[0].armorLightning.total).toBe(4);
+ expect(()=>recordClassAttack(b,classContext(b),catalog,input)).toThrow();
+ expect(infiltratorGlowing(b,"Orco")).toBe(true);
+ const p=infiltratorConsume(b,{target:"Orco",attackRoll:2,second:15,attackModifier:4,ac:14,roll:5});
+ expect(p.armaiolo_gioco.last).toMatchObject({hit:true,damage:5,natural:15});expect(infiltratorGlowing(merge(b,p),"Orco")).toBe(false);
+});
+test("Perfected Guardian pulls creature using actual Strength save, one reaction and bounded follow-up",()=>{
+ let b=merge(rested(armor),activateArcaneArmor(rested(armor)));b=round(b);
+ const p=armorGuardianPull(b,{target:"Orco",size:"large",visible:true,distance:9,space:true,save:2,modifier:3,follow:{natural:18,ac:15,ability:"int",roll:7}});
+ expect(p.armaiolo_gioco.last).toMatchObject({failed:true,pull:7.5,canAttack:true,attack:{hit:true,damage:11}});
+ expect(p.turno_gioco.reaction).toBe(true);expect(armorerInfo(merge(b,p)).pullAvailable).toBe(4);
+});
+test("Infusions: two additional capacity slots restricted to four verified armor parts, weapon bonus carried across models",()=>{
+ let b=merge(rested(armor),activateArcaneArmor(rested(armor)));
+ const parts=armorParts(b);expect(parts.map(r=>r.kind)).toEqual(["armor","boots","helmet","weapon"]);expect(infusionLimits(b)).toMatchObject({active:7,base:5,armorExtra:2});
+ expect(infusionTargets(b,catalog).find(r=>r.id.endsWith(":weapon"))).toBeTruthy();
+ const inf={key:"arma migliorata",name:"Arma Migliorata",level:2,target:"weapon",source:{edition:"2014"}};
+ b={...b,infusioni_artefice:{version:1,known:[inf.key],active:[],replacedAt:0}};
+ b=merge(b,applyInfusion(b,{...catalog,infusions:[inf]},inf.key,parts[3].id));
+ expect(infusionState(b).active).toHaveLength(1);expect(armorWeapon(b).armorMagicBonus).toBe(2);
+ b=merge(b,chooseArmorModel(b,"infiltrator"));expect(armorWeapon(b).armorMagicBonus).toBe(2);
+ expect(changeVitals({...b,armaiolo_gioco:{...b.armaiolo_gioco,fieldActive:true}},"temporary",20).armaiolo_gioco.fieldActive).toBe(false);
+});
