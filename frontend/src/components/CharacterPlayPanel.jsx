@@ -1,3 +1,5 @@
+import DivineInterventionPanel from "@/components/DivineInterventionPanel";
+import {interventionCleric,interventionResource} from "@/lib/divineIntervention";
 import AssassinPersonaPanel from "@/components/AssassinPersonaPanel";
 import ArcaneWardPanel from "@/components/ArcaneWardPanel";
 import InspiringLeaderPanel from "@/components/InspiringLeaderPanel";
@@ -56,10 +58,11 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
- const resources=gameResources(attributes).filter(r=>(!managedShape||!isWildShapeResource(r.name))&&!managedClassResource(attributes,r,sourceRefs));
+ const automaticIntervention=interventionCleric(attributes,sourceRefs);
+ const resources=gameResources(attributes).filter(r=>(!automaticIntervention||!interventionResource(r))&&(!managedShape||!isWildShapeResource(r.name))&&!managedClassResource(attributes,r,sourceRefs));
  const validAmount=gameNumber(amount)!==null,needsDamageRules=canResolveDamage(attributes,sourceRefs,dynamic);
  const apply=fn=>{try{onChange(fn(attributes));}catch(e){toast.error(e.message);}};
- const add=()=>{try{if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
+ const add=()=>{try{if(automaticIntervention&&interventionResource({name}))throw Error("Intervento Divino è già gestito automaticamente.");if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
  let recoveryPlan={pools:[],budget:0,needsChoice:false};try{recoveryPlan=hitDiceRecoveryPlan(attributes,sourceRefs);}catch{}
  const controlsDisabled=busy||conflict;
  const baseArmorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
@@ -107,6 +110,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <ProtectionPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
+   <DivineInterventionPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <AssassinPersonaPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} catalog={catalog} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
    <ClassFeaturesPanel compact catalog={catalog} dynamic={dynamic} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
