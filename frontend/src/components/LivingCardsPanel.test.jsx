@@ -466,3 +466,30 @@ test("Animare Morti appears automatically in level-six Necromancer book, prepare
   expect(updates.mock.calls[1][0].servitori_non_morti_gioco.rows[0]).toMatchObject({name:"Ossa 1",current:19,remaining:14400,damageBonus:3});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Creare Non Morti exposes only slot-eligible creature groups and actual night/material requirements",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"create",name:"Creare Non Morti",attributes:{livello:6,scuola:"Necromanzia",tempo_lancio:"1 minuto",durata:"Istantanea",concentrazione:"No",classi:"Mago"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:6,classes:["wizard"],coreIndexed:true}]};
+ const attrs={...sandboxCharacter("Mago",17,"Scuola di Necromanzia"),incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:6}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const change=async(el,value)=>await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});
+ const selectLabel=text=>[...host.querySelectorAll("label")].find(l=>l.textContent.includes(text)).querySelector("select");
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Creare Non Morti").click());
+  expect(host.textContent).toContain("3 Ghoul");expect(host.textContent).not.toContain("Mummia");
+  await change(host.querySelector('select[aria-label="Slot da consumare"]'),"8");
+  expect(host.textContent).toContain("2 Mummia");await change(selectLabel("Tipo di non morti"),"mummy");
+  await change(host.querySelector('select[aria-label="Tipo Creare Non Morti"]'),"create");
+  expect(button("REGISTRA LANCIO COMPLETATO").disabled).toBe(true);
+  await change(host.querySelector('input[aria-label="Nome non morto 1"]'),"M1");
+  const section=host.querySelector('[data-testid="animate-dead-inputs"]');
+  for(const checkbox of section.querySelectorAll('input[type="checkbox"]'))await act(async()=>checkbox.click());
+  const onyx=[...section.querySelectorAll("label")].find(l=>l.textContent.includes("Pietre di onice")).querySelector("input");
+  await change(onyx,"1");
+  expect(button("REGISTRA LANCIO COMPLETATO").disabled).toBe(false);await act(async()=>button("REGISTRA LANCIO COMPLETATO").click());
+  expect(updates.mock.calls[0][0].servitori_non_morti_gioco.rows[0]).toMatchObject({name:"M1",kind:"mummy",current:75});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
