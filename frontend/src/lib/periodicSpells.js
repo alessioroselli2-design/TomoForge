@@ -43,11 +43,11 @@ export function periodicCastProvenance(a,card,slotLevel,options={}){
  if(transmuted){if(damageType!=="fuoco"||!["acido","freddo","fulmine","veleno","tuono"].includes(options.transmuteTo))throw Error("Tipo di danno tramutato non consentito per questo effetto.");damageType=options.transmuteTo;}
  const raw=options.periodicExempt??"",exempt=p.designations?String(raw).split(/[,;\n]/).map(v=>v.trim()).filter(Boolean):[];
  if(exempt.length>30||exempt.some(v=>v.length>100)||new Set(exempt.map(norm)).size!==exempt.length)throw Error("Indica creature distinte escluse dall’effetto.");
- return {base:p.base,slotLevel:Number(slotLevel),caster:caster.id,createdRound:turnState(a).round,damageType,exempt,dc:caster.dc??null,...(transmuted?{transmuted:true}:{})};
+ return {base:p.base,slotLevel:Number(slotLevel),caster:caster.id,createdRound:turnState(a).round,damageType,exempt,dc:caster.dc??null,...(transmuted?{transmuted:true}:{}),...(options.radiantSoul===true&&options.damageOutcome&&options.damageOutcome!=="miss"?{radiantSoulUsed:true}:{})};
 }
 export function validPeriodicProvenance(row){
  const p=row?.periodic_spell;
- return Boolean(p&&row.kind==="spell"&&integer(p.base,1,9)&&integer(p.slotLevel,p.base,9)&&["bard","cleric","druid","fighter","paladin","ranger","rogue","sorcerer","warlock","wizard","artificer"].includes(p.caster)&&integer(p.createdRound,1,999999)&&verifiedDamageTypes.includes(p.damageType)&&(p.dc===null||p.dc===undefined||integer(p.dc,1,40))&&(p.transmuted===undefined||p.transmuted===true)&&Array.isArray(p.exempt)&&p.exempt.length<=30&&p.exempt.every(v=>typeof v==="string"&&v.trim()&&v.length<=100));
+ return Boolean(p&&row.kind==="spell"&&integer(p.base,1,9)&&integer(p.slotLevel,p.base,9)&&["bard","cleric","druid","fighter","paladin","ranger","rogue","sorcerer","warlock","wizard","artificer"].includes(p.caster)&&integer(p.createdRound,1,999999)&&verifiedDamageTypes.includes(p.damageType)&&(p.dc===null||p.dc===undefined||integer(p.dc,1,40))&&(p.transmuted===undefined||p.transmuted===true)&&(p.radiantSoulUsed===undefined||p.radiantSoulUsed===true)&&Array.isArray(p.exempt)&&p.exempt.length<=30&&p.exempt.every(v=>typeof v==="string"&&v.trim()&&v.length<=100));
 }
 export function periodicEffectPlan(a,effectId,catalog){
  const effects=a.effetti_attivi??[];
@@ -85,10 +85,12 @@ export function resolvePeriodicDamage(a,effectId,input={},catalog,refs=[]){
  if(previous.some(signature))throw Error("Questo evento è già stato registrato per la creatura nel turno indicato.");
  if(previous.length>=100)throw Error("Troppi eventi persistenti nel round.");
  const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile,tipi_danno:[provenance.damageType]}};
- const result=resolveSpellDamage(a,card,provenance.slotLevel,{damageOutcome:input.damageOutcome,damageRolls:input.damageRolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs,hexTarget:hexCurseMatches(a,target,refs)?target:""});
+ if(input.radiantSoul&&provenance.radiantSoulUsed)throw Error("Anima Radiosa già utilizzata per questo incantesimo.");
+ const result=resolveSpellDamage(a,card,provenance.slotLevel,{radiantSoul:input.radiantSoul,radiantTarget:target,damageOutcome:input.damageOutcome,damageRolls:input.damageRolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs,hexTarget:hexCurseMatches(a,target,refs)?target:""});
  const event={effect:effectId,name:row.name,trigger,target,owner,total:result.total,type:provenance.damageType,outcome:result.outcome};
  let patch=trigger==="ram"?consumeTurnAction(a,"bonus"):{turno_gioco:{...turn}};
  patch.turno_gioco={...patch.turno_gioco,periodicDamage:[...previous,event]};
+ if(input.radiantSoul===true&&result.total>0)patch.effetti_attivi=(a.effetti_attivi??[]).map(r=>r.id===effectId?{...r,periodic_spell:{...r.periodic_spell,radiantSoulUsed:true}}:r);
  if(input.powerSurge===true){
   const surge=powerSurgeInfo(a,refs);
   if(!surge||surge.available<1||provenance.caster!=="wizard"||result.total<=0||powerSurgeTurnUsed(a,!own,owner))throw Error("Impulso di Potere non utilizzabile per questo evento.");
