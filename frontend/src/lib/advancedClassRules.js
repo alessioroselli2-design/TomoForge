@@ -1,3 +1,4 @@
+import {hunterChoice} from "./hunterRules";
 import {spectralDefense} from "./horizonWalker";
 import {landStride} from "./landDruid";
 import {thoughtShield,thoughtReflection} from "./greatOldOne";
@@ -34,8 +35,8 @@ const score=(a,k)=>gameNumber(a[k],30);
 const mod=(a,k)=>{const s=score(a,k);return s===null?null:Math.floor((s-10)/2);};
 const sign=n=>n>=0?"+"+n:String(n);
 const any=(a,ids,level,refs)=>ids.some(id=>classLevel(a,id,refs)>=level);
-export const hasEvasion=(a,refs=[])=>any(a,["rogue","monk"],7,refs);
-export const hasUncannyDodge=(a,refs=[])=>classLevel(a,"rogue",refs)>=5;
+export const hasEvasion=(a,refs=[])=>any(a,["rogue","monk"],7,refs)||hunterChoice(a,"evasion",refs);
+export const hasUncannyDodge=(a,refs=[])=>classLevel(a,"rogue",refs)>=5||hunterChoice(a,"dodge",refs);
 export const hasDeflectMissiles=(a,refs=[])=>classLevel(a,"monk",refs)>=3;
 export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];

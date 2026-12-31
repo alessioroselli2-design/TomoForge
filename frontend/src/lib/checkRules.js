@@ -1,3 +1,4 @@
+import {hunterChoice} from "./hunterRules";
 import {scoutRogue,scoutSkills,scoutExpertise} from "./scoutRogue";
 import {supernaturalDefense} from "./monsterSlayer";
 import {landStride} from "./landDruid";
@@ -99,6 +100,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
  if(kind==="initiative"&&scoutRogue(a,refs)?.level>=13)advantage.push("Maestro di Imboscate");
+ if(kind==="save"&&against==="fear"&&hunterChoice(a,"steel",refs))advantage.push("Volontà d’Acciaio");
  if(barb>=2&&kind==="save"&&key==="des"&&visibleDanger&&!classIncapacitated(a)&&!hasCondition("accecato","accecata","assordato","assordata","blinded","deafened"))advantage.push("Percezione del Pericolo");
  if(kind==="save"&&["charm","fear"].includes(against)&&active.countercharm&&!hasCondition("assordato","assordata","deafened"))advantage.push("Controfascino");
  if(impostorAdvantage(a,{kind,skill,impostorDetection},refs))advantage.push("Impostore");
