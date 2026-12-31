@@ -136,3 +136,17 @@ def test_wolf_prone_spider_poison_and_acute_senses_project_only_readable_rules()
     ]
     assert project_wild_traits(traits) == {"packTactics": True, "acuteSenses": ["hearing", "smell"]}
     assert project_wild_traits([{"nome": "Tattiche del branco", "descrizione": "Testo incompleto"}])["packTactics"] is False
+
+
+def test_canonical_giant_spider_web_is_separate_recharge_action_and_escape_check():
+    from wild_attack_profiles import project_wild_specials
+    row = {"nome": "Ragnatela (ricarica 5–6)", "descrizione": "Attacco a distanza +5, gittata 9/18 m; creatura colpita trattenuta. TS Forza CD 12 o un'azione per liberarsi; ragnatela CA 10, 5 PF, vulnerabile al fuoco e immune ai danni contundenti, da veleno e psichici."}
+    result = project_wild_specials("Ragno Gigante", [row])
+    assert result == [{"id": "web", "kind": "web", "name": "Ragnatela", "attackBonus": 5, "range": 9, "longRange": 18,
+                       "rechargeMin": 5, "escapeDC": 12, "objectAc": 10, "objectHp": 5,
+                       "immunity": ["contundente", "veleno", "psichico"], "vulnerability": ["fuoco"]}]
+    assert project_wild_specials("Ragno", [row]) == []
+    assert project_wild_specials("Ragno Gigante", [row, row]) == []
+    assert project_wild_specials("Ragno Gigante", [{**row, "descrizione": "Testo incompleto"}]) == []
+    from wild_attack_profiles import project_wild_attacks
+    assert project_wild_attacks([row], {"for": 14, "des": 16}, 1)["attacks"] == []

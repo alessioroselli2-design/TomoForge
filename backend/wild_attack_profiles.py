@@ -129,3 +129,27 @@ def project_wild_attacks(actions, scores, cr):
         if names and all(by_name.get(name) is not None for name in names):
             sequence = [by_name[name] for name in names]
     return {"attacks": profiles, "multiattack": sequence}
+
+
+def project_wild_specials(creature_name, actions):
+    """Recognize the canonical 2014 giant spider Web action without guessing
+    recharge effects or converting a target's escape ability check into a save.
+    """
+    if normalize_reference_name(creature_name) != "ragno gigante" or not isinstance(actions, list):
+        return []
+    found = []
+    for row in actions:
+        if not isinstance(row, dict):
+            continue
+        name, desc = row.get("nome") or row.get("name"), row.get("descrizione") or row.get("description")
+        if not isinstance(name, str) or not isinstance(desc, str) or normalize_reference_name(name) != "ragnatela ricarica 5 6":
+            continue
+        m = _ATTACK.match(desc)
+        text = desc.lower()
+        if (m and int(m[1].replace(" ", "")) == 5 and m[2].lower() == "gittata" and _distance(m[3]) == 9
+                and m[4] and _distance(m[4]) == 18 and all(k in text for k in ("trattenut", "forza", "fuoco", "contundent", "veleno", "psichic"))
+                and re.search(r"CD\s*12\b", desc, re.I) and re.search(r"CA\s*10\b", desc, re.I) and re.search(r"\b5\s*PF\b", desc, re.I)):
+            found.append({"id": "web", "kind": "web", "name": "Ragnatela", "attackBonus": 5, "range": 9, "longRange": 18,
+                          "rechargeMin": 5, "escapeDC": 12, "objectAc": 10, "objectHp": 5,
+                          "immunity": ["contundente", "veleno", "psichico"], "vulnerability": ["fuoco"]})
+    return found if len(found) == 1 else []

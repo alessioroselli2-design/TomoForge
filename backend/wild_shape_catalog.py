@@ -3,7 +3,7 @@ import re
 from fractions import Fraction
 
 from reference_library import normalize_reference_name, reference_is_trusted
-from wild_attack_profiles import project_wild_attacks, project_wild_traits
+from wild_attack_profiles import project_wild_attacks, project_wild_traits, project_wild_specials
 
 BEAST_TYPES = ("Bestia", "bestia", "Bestia (Dinosauro)", "Bestia (Bestiame)")
 ELEMENTAL_NAMES = ("elementale dell'acqua", "elementale dell'aria", "elementale dell acqua", "elementale dell aria", "elementale del fuoco", "elementale della terra")
@@ -160,6 +160,10 @@ def wild_shape_catalog(records, edition):
                 for ref in row.get("source_refs") or [] if isinstance(ref, dict)
             ) else {"attacks": [], "multiattack": None},
             "traits": attrs.get("tratti") or [], "senses": attrs.get("sensi"),
+            "specialProfiles": project_wild_specials(name, attrs.get("azioni")) if any(
+                ref.get("ruleset") == edition and ref.get("source_status") == "active" and ref.get("source_text_scope") != "heading_only"
+                for ref in row.get("source_refs") or [] if isinstance(ref, dict)
+            ) else [],
             "combatTraits": project_wild_traits(attrs.get("tratti")) if any(
                 ref.get("ruleset") == edition and ref.get("source_status") == "active" and ref.get("source_text_scope") != "heading_only"
                 for ref in row.get("source_refs") or [] if isinstance(ref, dict)

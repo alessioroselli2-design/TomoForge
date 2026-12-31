@@ -314,7 +314,9 @@ export function classRestPatch(a,rest,refs=[]){
  const contexts=gameClassContexts(a,refs);
  if(!contexts.length&&a.privilegi_classe_gioco==null)return {};
  const s=classState(a);
- const active=rest==="breve"&&s.active.wild?.rounds>600?{wild:{...s.active.wild,rounds:s.active.wild.rounds-600}}:{};
+ const keptWild=rest==="breve"&&s.active.wild?.rounds>600?{...s.active.wild,rounds:s.active.wild.rounds-600}:null;
+ if(keptWild)delete keptWild.specialRecharge;
+ const active=keptWild?{wild:keptWild}:{};
  const items={...s.items};delete items["battle-combat"];
  const patch=statePatch({...s,active,items,marks:{},short:rest==="breve",long:rest==="lungo"});
  if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
