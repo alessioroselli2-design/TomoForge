@@ -1,0 +1,68 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {animateDeadPlan,thrallCommand,thrallDamage,thrallVitals,thrallState,elapseThralls} from "./undeadThralls";
+import {activateSpell,prepareSpell,nextRound,knownSpell,elapsedActivityPatch} from "./characterLivingCards";
+import {wizardBookPlan,wizardBookEntries} from "./spellbookRules";
+import {restGame} from "./characterPlay";
+const spell={id:"animate",type:"spell",name:"Animare Morti",attributes:{livello:3,scuola:"Necromanzia",tempo_lancio:"1 minuto",durata:"Istantanea",concentrazione:"No",classi:"Mago, Chierico"}};
+const catalog={edition:"2014",baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:3,classes:["wizard","cleric"],coreIndexed:true}]};
+const opts={catalog,id:"cast",completedLongCast:true};
+const add=(a,p)=>({...a,...p}),target=(name,kind="skeleton")=>({name,kind,inRange:true});
+const base=()=>({...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Necromanzia"},{classe:"Guerriero",livello:3}]),incantesimi:[{nome:spell.name,classe_incantatrice:"wizard",livello_incantesimo:3}]});
+test("necromancer level six grants the spellbook entry without spending a free choice or preparing it",()=>{
+ let a={...sandboxCharacter("Mago",6,"Scuola di Necromanzia"),incantesimi:[]};
+ expect(wizardBookEntries(a,opts)).toMatchObject([{name:spell.name,origin:"servitori-non-morti",active:false}]);
+ expect(wizardBookPlan(a,spell,opts)).toMatchObject({already:true,freeUsed:0});
+ expect(knownSpell(a,spell,opts)).toBe(false);
+ a=add(a,prepareSpell(a,spell,{...opts,learningClass:"wizard"}));
+ expect(a.incantesimi).toMatchObject([{nome:spell.name,origine_libro:"servitori-non-morti",classe_incantatrice:"wizard"}]);
+ expect(knownSpell(a,spell,opts)).toBe(true);
+ expect(wizardBookPlan(a,spell,opts).freeUsed).toBe(0);
+ expect(wizardBookEntries({...a,livello:5,incantesimi:[]},opts)).toEqual([]);
+});
+test("multiclass level six wizard adds a creature, wizard HP and total proficiency damage, then consumes exactly one slot at completion",()=>{
+ const a=base();
+ expect(animateDeadPlan(a,spell,3,opts)).toMatchObject({create:2,renew:4,hpBonus:6,damageBonus:4});
+ const p=activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[target("Uno"),target("Due","zombie")]}});
+ expect(p.slot_incantesimi[2].usati).toBe(1);expect(p.turno_gioco.round).toBe(11);
+ expect(p.servitori_non_morti_gioco.rows).toMatchObject([{name:"Uno",current:19,remaining:14400,damageBonus:4},{name:"Due",current:28,damageBonus:4}]);
+ expect(thrallDamage(add(a,p),"Uno",{outcome:"critical",rolls:[5,6]})).toBe(17);
+ const upgraded={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Necromanzia"},{classe:"Guerriero",livello:7}]),servitori_non_morti_gioco:p.servitori_non_morti_gioco};
+ expect(thrallDamage(upgraded,"Uno",{outcome:"critical",rolls:[5,6]})).toBe(18);
+ expect(()=>activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[target("Uno"),target("Due"),target("Tre")]}})).toThrow(/resti distinti/);
+ expect(()=>activateSpell(a,spell,opts)).toThrow(/bersagli effettivi/);
+});
+test("ordinary caster and higher slot limits, verified source only",()=>{
+ const a=sandboxCharacter("Chierico",9,"Dominio della Vita");
+ expect(animateDeadPlan(a,spell,5,opts)).toMatchObject({create:5,renew:8,hpBonus:0,damageBonus:0});
+ expect(animateDeadPlan(base(),spell,5,opts)).toMatchObject({create:6,renew:8,hpBonus:6});
+ expect(animateDeadPlan(base(),spell,3,{catalog:{edition:"2014",baseSpells:[]}})).toBeNull();
+ expect(animateDeadPlan(base(),spell,3,{catalog:{...catalog,baseSpells:[spell,{...spell,attributes:{...spell.attributes,scuola:"Illusione"}}]}})).toBeNull();
+});
+test("command shares bonus action, remaining time decreases with rounds, casting and rest; renewal cannot restore expired or destroyed undead",()=>{
+ let a=base();
+ a=add(a,activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[target("Uno"),target("Due","zombie")]}}));
+ a=add(a,thrallCommand(a,[target("Uno"),target("Due")],"Sorvegliate l’ingresso"));
+ expect(a.turno_gioco.bonus).toBe(true);expect(thrallState(a).rows.every(r=>r.command)).toBe(true);
+ expect(()=>thrallCommand(a,[target("Uno")],"Altro")).toThrow(/azione bonus/);
+ a=add(a,nextRound(a));expect(thrallState(a).rows[0].remaining).toBe(14399);
+ a=add(a,restGame(a,"breve"));expect(thrallState(a).rows[0].remaining).toBe(13799);
+ a=add(a,elapsedActivityPatch(a,100));expect(thrallState(a).rows[0].remaining).toBe(13699);
+ a=add(a,thrallVitals(a,"Uno","damage",8));expect(thrallState(a).rows[0].current).toBe(11);
+ const renewed=activateSpell(a,spell,{...opts,animateDead:{mode:"renew",targets:[target("Uno")]}});
+ expect(renewed.servitori_non_morti_gioco.rows[0]).toMatchObject({current:11,remaining:14400});
+ expect(renewed.servitori_non_morti_gioco.rows[1].remaining).toBe(13689);
+ const expired=add(a,elapseThralls(a,13694));expect(()=>activateSpell(expired,spell,{...opts,animateDead:{mode:"renew",targets:[target("Uno")]}})).toThrow(/ancora controllati/);
+ const dead=add(a,thrallVitals(a,"Uno","damage",100));expect(()=>activateSpell(dead,spell,{...opts,animateDead:{mode:"renew",targets:[target("Uno")]}})).toThrow(/ancora controllati/);
+});
+test("zombie Undead Fortitude uses a single actual Constitution save atomically, not a repeated recovery",()=>{
+ let a=base();
+ a=add(a,activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[{...target("Z","zombie"),baseHP:18}]}}));
+ expect(thrallState(a).rows[0].current).toBe(24);
+ a=add(a,thrallVitals(a,"Z","damage",20));
+ expect(()=>thrallVitals(a,"Z","damage",4)).toThrow(/radioso/);
+ const survived=thrallVitals(a,"Z","damage",4,{kind:"normal",roll:7,modifier:3});
+ expect(survived.servitori_non_morti_gioco.rows[0]).toMatchObject({current:1,fortitude:{dc:9,total:10,success:true}});
+ const destroyed=thrallVitals(a,"Z","damage",4,{kind:"radiant"});
+ expect(destroyed.servitori_non_morti_gioco.rows[0].current).toBe(0);
+ expect(()=>thrallVitals(add(a,destroyed),"Z","damage",1,{kind:"normal",roll:20,modifier:3})).toThrow();
+});

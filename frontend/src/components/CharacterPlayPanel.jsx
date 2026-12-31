@@ -1,3 +1,4 @@
+import UndeadThrallsPanel from "@/components/UndeadThrallsPanel";
 import CommandUndeadPanel from "@/components/CommandUndeadPanel";
 import NecromancyPanel from "@/components/NecromancyPanel";
 import PortentPanel from "@/components/PortentPanel";
@@ -115,6 +116,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <NecromancyPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <PortentPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <ThirdEyePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>

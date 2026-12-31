@@ -441,3 +441,28 @@ test("Necromancer actual damage cast and confirmed kill recover capped HP once w
   await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0]).toMatchObject({pf_attuali:"23",raccolto_macabro_gioco:{last:{target:"Goblin",healed:3}},turno_gioco:{action:true}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Animare Morti appears automatically in level-six Necromancer book, prepares then registers actual distinct remains",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"animate",name:"Animare Morti",attributes:{livello:3,scuola:"Necromanzia",tempo_lancio:"1 minuto",durata:"Istantanea",concentrazione:"No",classi:"Mago, Chierico"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:3,classes:["wizard","cleric"],coreIndexed:true}]};
+ const attrs={...sandboxCharacter("Mago",6,"Scuola di Necromanzia"),incantesimi:[]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const click=async title=>{const b=button(title);expect(b).toBeTruthy();await act(async()=>b.click());};
+ const change=async(el,value)=>await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});
+ try{
+  await act(async()=>root.render(<Harness/>));await click("Animare Morti");
+  expect(host.textContent).toContain("già nel libro");await click("PREPARA INCANTESIMO");
+  expect(updates.mock.calls[0][0].incantesimi[0].origine_libro).toBe("servitori-non-morti");
+  expect(button("REGISTRA LANCIO COMPLETATO").disabled).toBe(true);
+  await change(host.querySelector('select[aria-label="Tipo Animare Morti"]'),"create");
+  expect(host.textContent).toContain("fino a 2 nuovi non morti");
+  await change(host.querySelector('input[aria-label="Nome non morto 1"]'),"Ossa 1");
+  await act(async()=>host.querySelector('[data-testid="animate-dead-inputs"] input[type="checkbox"]').click());
+  await click("REGISTRA LANCIO COMPLETATO");
+  expect(updates).toHaveBeenCalledTimes(2);
+  expect(updates.mock.calls[1][0].servitori_non_morti_gioco.rows[0]).toMatchObject({name:"Ossa 1",current:19,remaining:14400,damageBonus:3});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
