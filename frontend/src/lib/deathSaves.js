@@ -1,3 +1,4 @@
+import {phantomTokenAdvantage} from "./phantomRules";
 // D&D 2014 Basic Rules, Combat: death saves, stabilization and massive damage.
 // https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat
 // Only explicit gameplay events write the stored state, never merely opening an
@@ -42,13 +43,13 @@ export function deathSaveOptions(a,refs=[],dynamic){
   const f=features.find(r=>r.id===resource);try{const pool=f&&featurePool(a,f);if(pool?.available>0)options.push({id,label,feature:f,available:pool.available});}catch{}
  }
  if(fanaticalFocusAvailable(a,refs))options.push({id:"fanatical-focus",label:"Concentrazione Fanatica",available:1});
- return {state,proficiency,aura,options,ready:state.lastRound<turnState(a).round};
+ return {state,proficiency,aura,options,phantomAdvantage:phantomTokenAdvantage(a,refs),ready:state.lastRound<turnState(a).round};
 }
 export function resolveDeathSave(a,input={},refs=[],dynamic){
  const info=deathSaveOptions(a,refs,dynamic);if(!info?.ready)throw Error("Il tiro contro morte è disponibile solo all'inizio del prossimo turno, a 0 PF e non stabilizzato.");
  const {state,proficiency,aura,options}=info,round=turnState(a).round;
- const mode=input.mode??"normal",first=integer(input.roll,1,20),second=integer(input.second,1,20),bonus=String(input.bonus??"").trim()===""?0:integer(input.bonus,-20,30);
- if(!["normal","advantage","disadvantage"].includes(mode)||first===null||mode!=="normal"&&second===null||bonus===null)throw Error("Registra i risultati dei d20 e gli eventuali modificatori effettivi.");
+ const external=input.mode??"normal",mode=info.phantomAdvantage?(external==="disadvantage"?"normal":"advantage"):external,first=integer(input.roll,1,20),second=integer(input.second,1,20),bonus=String(input.bonus??"").trim()===""?0:integer(input.bonus,-20,30);
+ if(!["normal","advantage","disadvantage"].includes(external)||!["normal","advantage","disadvantage"].includes(mode)||first===null||mode!=="normal"&&second===null||bonus===null)throw Error("Registra i risultati dei d20 e gli eventuali modificatori effettivi.");
  let die=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=die+proficiency+aura+bonus,patch={};
  const option=input.feature&&options.find(o=>o.id===input.feature);
  if(input.feature&&!option)throw Error("Privilegio o risorsa non disponibile.");

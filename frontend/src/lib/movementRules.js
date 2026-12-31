@@ -1,3 +1,5 @@
+import {ghostWalkActive} from "./phantomRules";
+import {thief,thiefJumpBonus} from "./thiefRules";
 import {tipsyStand} from "./drunkenMonk";
 import {landStride} from "./landDruid";
 import {liveCheckScore} from "./wildChecks";
@@ -15,10 +17,11 @@ export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
  const athlete=hasAdvanceFeat(a,"athlete"),running=approach>=(athlete?1.5:3),modifier=Math.floor((strength-10)/2);
  const champion=gameClassContexts(a,refs).some(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=7&&["campione","champion"].includes(c.sub));
  const bonus=kind==="long"&&running&&champion?Math.max(0,modifier):0;
+ const thiefBonus=thiefJumpBonus(a,kind,running,Number(liveCheckScore(a,"des",dynamic)),refs);
  const base=kind==="long"?strength:Math.max(0,3+modifier);
  const wind=turnState(a).stepWind===true;
- const theoretical=round((base+bonus)*0.3*(running?1:0.5)*(wind?2:1));
- return {running,theoretical,maximum:round(Math.min(theoretical,budget)),championBonus:round(bonus*0.3*(wind?2:1)),wind};
+ const theoretical=round((base+bonus+thiefBonus)*0.3*(running?1:0.5)*(wind?2:1));
+ return {running,theoretical,maximum:round(Math.min(theoretical,budget)),championBonus:round(bonus*0.3*(wind?2:1)),thiefBonus:round(thiefBonus*0.3*(wind?2:1)),wind};
 }
 export function standUpCost(a,speed,refs=[]){
  const raw=decimal(speed);if(raw===null||gameRuleset(a,refs)!=="2014")return null;
@@ -28,11 +31,12 @@ export function standUpCost(a,speed,refs=[]){
 
 // D&D Basic Rules 2014 movement and Ranger's Land's Stride; Mobile
 // removes difficult-terrain movement cost on a turn in which Dash was used.
-export function terrainMovementCost(a,{terrain,distance}={},refs=[]){
+export function terrainMovementCost(a,{terrain,distance,climbing=false,phasing=false}={},refs=[]){
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["normal","nonmagical","magical"].includes(terrain))throw Error("Terreno o movimento non disponibile.");
  const meters=decimal(distance);if(meters===null)throw Error("Indica la distanza effettiva.");
  const land=landStride(a,refs),ranger=gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8);
+ if(phasing&&!ghostWalkActive(a,refs))throw Error("Attraversamento spettrale non disponibile.");
  const t=turnState(a),mobile=hasAdvanceFeat(a,"mobile")&&Boolean(t.dashAction||t.bonusDash||t.windDash);
- const free=terrain==="normal"||terrain==="nonmagical"&&(ranger||land)||mobile;
- return {meters,cost:round(meters*(free?1:2)),benefit:terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&(ranger||land)?"Andatura sul Territorio":""};
+ const free=(!phasing&&(terrain==="normal"||terrain==="nonmagical"&&(ranger||land)))||mobile;
+ return {meters,cost:round(meters*((free?1:2)+(climbing&&!thief(a,refs)&&!hasAdvanceFeat(a,"athlete")?1:0))),benefit:phasing?"Cammino Fantasma":climbing&&thief(a,refs)?"Lavoro al Secondo Piano":terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&(ranger||land)?"Andatura sul Territorio":""};
 }

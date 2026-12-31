@@ -1,3 +1,4 @@
+import {arcaneTrickster,isMageHandName} from "./arcaneTricksterRules";
 import {magicalSecretsRecords} from "./magicalSecrets";
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 // Class-specific 2014 preparation/knowledge capacity. The player chooses
@@ -71,10 +72,11 @@ export function spellLearningChoices(a,card,level,options={}){
  return spellClassCandidates(a,card,level,{...options,learning:true}).filter(c=>c.edition==="2014"&&(c.maxSpellLevel>=level||c.id==="warlock"&&level>=6&&c.maxKnownLevel>=level)).map(c=>{
   const capacity=spellSelectionCapacity(a,c,level);
   const secrets=c.id==="bard"?magicalSecretsRecords(a,options):[];
-  let used=0,ambiguous=0,offSchool=0;
+  const mandatoryHand=c.id==="rogue"&&level===0&&arcaneTrickster(a,options.sourceRefs);
+  let used=mandatoryHand?1:0,ambiguous=0,offSchool=0;
   const restricted=thirdCaster(c)&&level>0;
   for(const row of rows){
-   if(row.level===null)continue;
+   if(row.level===null||mandatoryHand&&row.level===0&&isMageHandName(row.name))continue;
    if(c.id==="bard"&&row.explicit==="bard"&&secrets.some(r=>spellKey(r.nome??r.name)===spellKey(row.name)&&r.livello_incantesimo===row.level))continue;
    if(c.id==="wizard"&&c.level===20&&row.level===3&&(!row.explicit||row.explicit==="wizard")&&a.privilegi_classe_gioco?.items?.["wizard-signature"]?.includes(spellKey(row.name)))continue;
    if(subclassSpellAccess(a,row.card,row.level,options).some(r=>r.mode==="prepared"&&spellKey(r.parent)===spellKey(c.name)&&spellKey(r.subclass)===spellKey(c.sub)))continue;

@@ -1,3 +1,9 @@
+import SoulknifePanel from "@/components/SoulknifePanel";
+import PhantomPanel from "@/components/PhantomPanel";
+import ArcaneTricksterPanel from "@/components/ArcaneTricksterPanel";
+import ThiefPanel from "@/components/ThiefPanel";
+import MastermindPanel from "@/components/MastermindPanel";
+import InquisitivePanel from "@/components/InquisitivePanel";
 import RedemptionPaladinPanel from "@/components/RedemptionPaladinPanel";
 import ConquestPaladinPanel from "@/components/ConquestPaladinPanel";
 import PaladinOathPanel from "@/components/PaladinOathPanel";
@@ -198,6 +204,12 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <BerserkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <PaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <SoulknifePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <PhantomPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <ArcaneTricksterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <ThiefPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <MastermindPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <InquisitivePanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <RedemptionPaladinPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <FiendPatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <AccursedSpecterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

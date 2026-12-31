@@ -51,6 +51,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const versatile=norm(w?.properties).match(/versatile\s*\(([1-9]\d?d[1-9]\d?)\)/);
  if(versatile&&grip==="two"&&mode==="melee")base=versatile[1];
  if(bonusFeature==="polearm-master"){base="1d4";type="contundente";}
+ if(w?.psychicBlade&&bonusFeature==="psychic-blade")base="1d4";
  if(monk&&canUseMartialArts(a,w,mode,catalog)&&bonusFeature!=="polearm-master"){
   const die=monk>=17?10:monk>=11?8:monk>=5?6:4,old=dice(base);
   if(!old||die>old.sides*old.count)base="1d"+die;

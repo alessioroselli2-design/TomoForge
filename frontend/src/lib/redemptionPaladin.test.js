@@ -1,6 +1,6 @@
 import {redemptionState,redemptionChannel,emissaryOfPeace,rebukeViolent,guardianAura,guardianTransfer,protectiveSpirit,redemptionBetrayal,elapseRedemption} from "./redemptionPaladin";
 import {resolveCheck,passiveSkillCheck} from "./checkRules";
-import {classContext,classState} from "./classFeatures";
+import {classContext} from "./classFeatures";
 import {resolveDamageEvent,canResolveDamage} from "./advancedClassRules";
 import {recordClassAttack} from "./combatActions";
 import {nextRound,activateSpell,spellCastBlock} from "./characterLivingCards";
@@ -42,7 +42,7 @@ test("Guardian reaction consumes full transferred damage even with resistance, r
  expect(()=>guardianTransfer(b,{...input,distance:4})).toThrow();
 });
 test("Protective Spirit genuine end turn, combat, under half maximum and one per round",()=>{
- const b={...a,livello:15,pf_attuali:40,privilegi_classe_gioco:{...classState(a),items:{"battle-combat":["active"]}}};
+ const initial={...a,livello:15,pf_attuali:40},b={...initial,...resolveCheck(initial,{kind:"initiative",roll:10}).patch};
  expect(()=>nextRound(b)).toThrow(/Spirito Protettivo/);
  const p=protectiveSpirit(b,{die:4,endTurn:true});expect(p.pf_attuali).toBe("51");
  expect(()=>protectiveSpirit({...b,...p},{die:4,endTurn:true})).toThrow();

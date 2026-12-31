@@ -629,3 +629,20 @@ test("Redemption capstone spell workflow records actual named creatures before s
   expect(updates.mock.calls[0][0]).toMatchObject({redenzione_gioco:{excluded:["A","B"]},slot_incantesimi:[{livello:1,totale:4,usati:1}]});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Arcane Trickster Magical Ambush derives save outcome from the actual two totals in the spellbook",async()=>{
+ const card={type:"spell",id:"a",name:"Incantesimo A",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",scuola:"Ammaliamento",richiede_tiro_salvezza:true,danno_dadi_verificati:{count:2,sides:6,up:1,fixed:0,mode:"save",saveSuccess:"half"}}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ const attrs={classe:"Ladro",sottoclasse:"Mistificatore Arcano",livello:17,regolamento:"2014",int:16,des:18,punti_ferita:100,pf_attuali:50,incantesimi:[card.name],slot_incantesimi:[{livello:1,totale:4,usati:0}]};
+ const change=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(b=>b.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,value);el.dispatchEvent(new Event("input",{bubbles:true}));});};
+ try{await act(async()=>root.render(<LivingCardsPanel embedded attributes={attrs} catalog={catalog} demoCards={[card]} onChange={change}/>));
+  await act(async()=>button(card.name).click());await act(async()=>label("Sono nascosto","input").click());expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  await set(label("Creatura bersaglio","input"),"Orco");await set(label("Primo totale","input"),"19");await set(label("Secondo totale","input"),"12");
+  await set(label("d6 · 1","input"),"6");await set(label("d6 · 2","input"),"5");
+  expect(host.textContent).toContain("TS 12 contro CD 17: fallito");expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(change.mock.calls[0][0]).toMatchObject({turno_gioco:{lastMagicalAmbush:{target:"Orco",total:12,success:false},lastSpellDamage:{total:11}},slot_incantesimi:[{livello:1,totale:4,usati:1}]});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

@@ -1,3 +1,7 @@
+import {psiKnack} from "./soulknifeRules";
+import {phantomTraining,phantomTokenAdvantage} from "./phantomRules";
+import {fastHandsCheck,supremeSneak,thiefInitiative} from "./thiefRules";
+import {earForDeceit,eyeForDetail,steadyEye} from "./inquisitiveRules";
 import {redemptionPersuasion} from "./redemptionPaladin";
 import {holyNimbusSaveAdvantage} from "./paladinOathRules";
 import {racialTalent} from "./racialTalentRules";
@@ -60,7 +64,7 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=(a,refs=[])=>[...scoutSkills(a,refs),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=(a,refs=[])=>[...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
@@ -87,11 +91,14 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false,inquisitiveMovement=null,thiefMovement=null}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  let automaticFailure="";
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
+ if(kind==="save"&&key==="cos"&&phantomTokenAdvantage(a,refs))advantage.push("Pegni dei Defunti");
+ if(supremeSneak(a,{kind,skill,thiefMovement},refs))advantage.push("Furtività Suprema");
+ if(steadyEye(a,{kind,skill,inquisitiveMovement},refs))advantage.push("Occhio di Lince");
  if(formSense&&!["hearing","smell","sight"].includes(formSense))throw Error("Senso della prova non riconosciuto.");
  if(kind==="skill"&&norm(skill)==="percezione"&&wildCombatTraits(a).acuteSenses.includes(formSense)){
   const blockedSense=formSense==="hearing"&&hasCondition("assordato","assordata","deafened")||formSense==="sight"&&hasCondition("accecato","accecata","blinded");
@@ -168,7 +175,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -178,6 +185,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(!Object.hasOwn(aliases,key))throw Error("Scegli una caratteristica.");
  if(portent&&(String(roll??"").trim()||String(second??"").trim()||luckyRoll!==""||checkFeature))throw Error("Scegli Portento prima di tirare, senza altri ritiri o correzioni del d20.");
  const replacement=portent?spendPortent(a,{...portent,self:true,kind:kind==="save"?"save":"ability"},refs):null;
+ const fast=fastHandsCheck(a,{kind,skill,tool,purpose:fastHandsPurpose},refs,catalog);
+ const ear=earForDeceit(a,{kind,skill,lieDetection},refs),detail=eyeForDetail(a,{kind,skill,detailPurpose},refs);
  const d20=replacement?replacement.value:gameNumber(roll,20),s=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!d20||!s)throw Error("Inserisci il d20 e verifica la caratteristica in scheda.");
  const level=gameNumber(a.livello,20);if(!level)throw Error("Livello non valido.");
@@ -223,9 +232,9 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
  }
- let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,spellCasterType,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape},refs,dynamic);
+ let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,spellCasterType,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape,inquisitiveMovement,thiefMovement},refs,dynamic);
  if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
- let patch=replacement?.patch??{},selected=d20;
+ let patch={...detail,...fast,...(replacement?.patch??{})},selected=d20;
  if(drunkLuck===true){if(replacement)throw Error("Non combinare Portento e Fortuna dell’Ubriacone.");patch={...patch,...cancelDrunkenDisadvantage(a,rollRule.mode,refs)};rollRule={...rollRule,mode:"normal",drunkLuck:true};}
  if(!replacement&&rollRule.mode!=="normal"){
   const extra=gameNumber(second,20);if(!extra)throw Error("Inserisci entrambi i d20: "+(rollRule.mode==="advantage"?"vantaggio":"svantaggio")+".");
@@ -234,7 +243,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(luckyRoll!==""){if(!luckyAvailable(a,refs))throw Error("Punto fortuna o tiro aggiuntivo non disponibile.");selected=luckyDie({first:d20,second,extra:luckyRoll,mode:rollRule.mode,choice:luckyChoice??(keepOriginal?"original":"extra")});patch={...patch,...adjustClassPool({...a,...patch},classFeatures(a,refs).find(f=>f.id==="lucky"),1)};}
  const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11;
  const dragon=readStarryState(a)?.variant==="dragon"&&(kind!=="save"&&["int","sag"].includes(key)||kind==="save"&&key==="cos"&&concentration);
- const floorDie=n=>reliable||dragon||kind==="skill"&&silverTongue(a,skill,refs)?Math.max(10,n):n;
+ const floorDie=n=>reliable||dragon||kind==="skill"&&silverTongue(a,skill,refs)?Math.max(10,n):ear?Math.max(8,n):n;
  const minimumTotal=kind!=="save"&&key==="for"&&classLevel(a,"barbarian",refs)>=18?s:0;
  const totalFor=n=>Math.max(minimumTotal,n+parts.reduce((sum,r)=>sum+r.value,0));
  let die=floorDie(selected);
@@ -255,7 +264,11 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   patch={...patch,...applyClassFeature({...a,...patch},"flash",{},refs)};
  }
  if(elegantManeuverPending(a,kind,skill,refs))patch={...patch,...consumeElegantManeuver({...a,...patch})};
- if(kind==="initiative")patch={...patch,...initiativeRecovery({...a,...patch},catalog,refs)};
+ if(psychicKnack){const initial=totalFor(die),result=psiKnack({...a,...patch},{...psychicKnack,kind,proficient,initial},refs);parts.push({label:result.success?"Talento Psionico":"Talento Psionico (prova ancora fallita, dado non speso)",value:result.bonus});patch={...patch,...result.patch};}
+ if(kind==="initiative"){
+  patch={...patch,...thiefInitiative({...a,...patch},{total:die+parts.reduce((sum,r)=>sum+r.value,0),surprised:thiefSurprised},refs),...initiativeRecovery({...a,...patch},catalog,refs)};
+  if(!battleCombatActive(a)){const state=classState({...a,...patch});patch.privilegi_classe_gioco={...state,items:{...state.items,"battle-combat":["active"]}};}
+ }
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
  if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});
  return {die,rolled:d20,selected,rollRule,portent:Boolean(replacement),total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
