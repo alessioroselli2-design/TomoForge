@@ -1,10 +1,12 @@
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {normalizeRuleName as norm} from "./transformationState";
-import {elapsedActivityPatch} from "./characterLivingCards";
+import {elapsedActivityPatch,activeEffects} from "./characterLivingCards";
+import {gameVitals,changeVitals} from "./characterPlay";
+import {actionBlock,consumeTurnAction} from "./turnActions";
 const validName=v=>typeof v==="string"&&v.trim()&&v.length<=100;
 const bounded=(v,max)=>String(v??"").trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=max;
-const empty=()=>({version:1,stone:null,destroyed:false});
+const empty=()=>({version:1,stone:null,destroyed:false,last:null});
 const patch=s=>({trasmutatore_gioco:s});
 export const stoneBenefits={darkvision:"Scurovisione 18 m",speed:"Velocità +3 m se non ingombrato",constitution:"Competenza TS Costituzione",acido:"Resistenza acido",freddo:"Resistenza freddo",fulmine:"Resistenza fulmine",fuoco:"Resistenza fuoco",tuono:"Resistenza tuono"};
 const materials=["legno","pietra","ferro","rame","argento"];
@@ -13,7 +15,7 @@ export function transmuter(a,refs=[]){
 }
 export function transmuterState(a={}){
  const s=a.trasmutatore_gioco;if(s==null)return empty();
- if(s.version!==1||typeof s.destroyed!=="boolean"||s.stone!==null&&(!["self","other","unheld"].includes(s.stone?.holder)||s.stone.holder==="other"&&!validName(s.stone.name)||s.stone.holder!=="other"&&s.stone.name!==null||!Object.hasOwn(stoneBenefits,s.stone.benefit)||typeof s.stone.unencumbered!=="boolean"||s.destroyed))throw Error("Registro Scuola di Trasmutazione non riconosciuto.");
+ if(s.version!==1||typeof s.destroyed!=="boolean"||s.stone!==null&&(!["self","other","unheld"].includes(s.stone?.holder)||s.stone.holder==="other"&&!validName(s.stone.name)||s.stone.holder!=="other"&&s.stone.name!==null||!Object.hasOwn(stoneBenefits,s.stone.benefit)||typeof s.stone.unencumbered!=="boolean"||s.destroyed)||s.last!=null&&(!["panacea","youth","life","major"].includes(s.last.effect)||!validName(s.last.target)||typeof s.last.summary!=="string"||!s.last.summary||s.last.summary.length>500))throw Error("Registro Scuola di Trasmutazione non riconosciuto.");
  return s;
 }
 export function selfStoneBenefit(a,refs=[]){
@@ -83,4 +85,47 @@ export function restAlchemyEffects(rows){
  if(!Array.isArray(rows)||!rows.some(r=>r.alchemy_verified))return null;
  if(rows.some(r=>r.alchemy_verified&&!validAlchemyEffect(r)))throw Error("Registro Alchimia Minore non riconosciuto.");
  return rows.filter(r=>!r.alchemy_verified);
+}
+
+const int=(v,min,max)=>/^\d+$/.test(String(v??"").trim())&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+export function masterTransmuterAvailable(a,refs=[]){
+ return Boolean(transmuter(a,refs)?.level>=14&&transmuterState(a).stone?.holder==="self"&&!classIncapacitated(a)&&!actionBlock(a,"action"));
+}
+function panaceaCondition(row){
+ const n=norm(row.name);
+ return row.kind==="condition"&&(["avvelenato","avvelenata","poisoned","malattia","disease","maledizione","curse","veleno","poison"].includes(n)||/^(?:malattia|maledizione|veleno|disease|curse|poison)\s*[:–-]/.test(n));
+}
+export function masterTransmuter(a,input={},refs=[]){
+ const c=transmuter(a,refs),s=transmuterState(a);
+ if(!c||c.level<14||s.stone?.holder!=="self"||classIncapacitated(a)||!["panacea","youth","life","major"].includes(input.effect)||input.effect!=="major"&&actionBlock(a,"action"))throw Error("Maestro Trasmutatore richiede la pietra in tuo possesso e l’uso effettivo del privilegio.");
+ const self=input.target==="self",target=self?"Te stesso":String(input.name??"").trim();
+ if(input.effect!=="major"&&(!validName(target)||input.touched!==true))throw Error("Indica la creatura effettivamente toccata con la pietra.");
+ let p={},summary="",subject=target;
+ if(input.effect==="panacea"){
+  if(self){
+   const hp=gameVitals(a);if(!hp.max||hp.current===null||hp.current<1)throw Error("La Panacea non rianima una creatura morta.");
+   const rows=activeEffects(a),removed=rows.filter(panaceaCondition);
+   p={...changeVitals(a,"heal",hp.max-hp.current,{sourceRefs:refs}),effetti_attivi:rows.filter(r=>!panaceaCondition(r))};
+   summary="PF ripristinati: "+(hp.max-hp.current)+". Condizioni registrate rimosse: "+(removed.map(r=>r.name).join(", ").slice(0,320)||"nessuna")+". Malattie, maledizioni e veleni ulteriori: risolvi al tavolo.";
+  }else summary="Ripristina tutti i PF e rimuove maledizioni, malattie e veleni della creatura toccata. Nessun aggiornamento automatico a una scheda esterna.";
+ }else if(input.effect==="youth"){
+  const age=int(input.age,1,10000),rolls=input.rolls;
+  if(age===null||input.willing!==true||!Array.isArray(rolls)||rolls.length!==3||rolls.some(v=>int(v,1,10)===null))throw Error("Registra l’età apparente effettiva, il consenso della creatura e i tre d10 tirati.");
+  const reduced=rolls.reduce((n,v)=>n+Number(v),0),after=age<13?age:Math.max(13,age-reduced);
+  summary="Età apparente: "+age+" → "+after+" anni (3d10 = "+reduced+"). La vita non è prolungata.";
+ }else if(input.effect==="life"){
+  const days=int(input.days,0,9999);
+  if(self||days===null||!["success","failure"].includes(input.outcome)||input.diamond!==true)throw Error("Registra la creatura morta toccata, i giorni effettivi, il diamante da 500 mo realmente consumato e l’esito di Rianimare Morti.");
+  if(input.outcome==="success"&&(days>10||input.undead!==false||input.soul!==true||input.vitalParts!==true))throw Error("Rianimare Morti richiede una creatura morta da non più di 10 giorni, che non fosse non morta, anima libera e consenziente, parti vitali presenti.");
+  summary=input.outcome==="success"?"Rianimare Morti riuscito: 1 PF; veleni e malattie non magiche curati. Penalità −4 ad attacchi, TS e prove, ridotta di 1 a ogni riposo lungo; scheda esterna non modificata.":"Rianimare Morti tentato senza slot: esito effettivo fallito.";
+ }else{
+  const original=String(input.original??"").trim(),next=String(input.next??"").trim();
+  if(!validName(original)||!validName(next)||norm(original)===norm(next)||input.nonmagical!==true||input.completed!==true||!bounded(input.oldCm,150)||Number(input.oldCm)<=0||!bounded(input.newCm,Number(input.oldCm))||Number(input.newCm)<=0||!bounded(input.oldKg,999999)||!bounded(input.newKg,Number(input.oldKg)))throw Error("Registra un oggetto non magico entro un cubo di 1,5 m, il nuovo oggetto non magico di dimensioni/massa non superiori e i 10 minuti effettivi.");
+  subject=original;summary=original+" → "+next+"; dimensioni e massa non superiori alla fonte.";p=elapsedActivityPatch(a,100);
+ }
+ const last={effect:input.effect,target:subject,summary};
+ return {...(input.effect==="major"?{}:consumeTurnAction(a,"action")),...p,...patch({...s,stone:null,destroyed:true,last})};
+}
+export function transmuterPolymorphReference(card,catalog){
+ return ["metamorfosi","polymorph"].includes(norm(card?.name))&&verifiedTransmutation(card,catalog)&&/^4(?:\s*°)?(?:\s*livello)?$/.test(String(verifiedSpellMechanics(card,catalog)?.attributes?.livello??"").trim().toLowerCase());
 }

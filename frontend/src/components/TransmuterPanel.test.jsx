@@ -20,3 +20,16 @@ test("actual character sheet creates a stone after the eight-hour event and reco
   expect(updates.mock.calls[1][0].trasmutatore_gioco.stone).toMatchObject({holder:"other",name:"Compagno",benefit:"constitution"});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+test("Maestro Trasmutatore Panacea consumes the real stone and restores the character's HP",async()=>{
+ const {createTransmuterStone}=require("@/lib/transmuterRules");
+ const base={...sandboxCharacter("Mago",14,"Scuola di Trasmutazione"),punti_ferita:50,pf_attuali:17},attrs={...base,...createTransmuterStone(base,{holder:"self",benefit:"fuoco",completed:true})},updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <TransmuterPanel attrs={a} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=t=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(t));
+ try{
+  await act(async()=>root.render(<Harness/>));const detail=[...host.querySelectorAll("details")].find(d=>d.querySelector("summary").textContent.includes("Maestro Trasmutatore"));
+  await act(async()=>{const sel=detail.querySelector("select");Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(sel,"panacea");sel.dispatchEvent(new Event("change",{bubbles:true}));});
+  await act(async()=>detail.querySelector('input[type="checkbox"]').click());await act(async()=>button("CONSUMA PIETRA").click());
+  expect(updates.mock.calls[0][0]).toMatchObject({pf_attuali:"50",trasmutatore_gioco:{stone:null,destroyed:true}});
+  expect(detail.textContent).toContain("Pietra consumata");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

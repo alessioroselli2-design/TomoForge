@@ -51,3 +51,43 @@ test("Multiclass actual transmutation from another class reprograms self-held st
  a=add(a,activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}}));
  expect(stoneResistance(a)).toBe("acido");expect(activeEffects(a)).toMatchObject([{name:spell.name,concentration:true}]);
 });
+test("Master Transmuter Panacea restores actual self HP, removes classified curses/diseases/poisons, consumes stone once",()=>{
+ const {masterTransmuter}=require("./transmuterRules"),condition=(id,name)=>({id,kind:"condition",name,concentration:false,mode:"manual",remaining_rounds:null,note:"",duration_label:""});
+ let a=base(14);a=add(a,createTransmuterStone(a,stone));a={...a,pf_attuali:17,effetti_attivi:[condition("poison","Avvelenato"),condition("curse","Maledizione: antica"),condition("disease","Malattia: febbre"),condition("prone","Prono")]};
+ const p=masterTransmuter(a,{effect:"panacea",target:"self",touched:true});
+ expect(p).toMatchObject({pf_attuali:"50",turno_gioco:{action:true},trasmutatore_gioco:{stone:null,destroyed:true}});
+ expect(p.effetti_attivi.map(r=>r.id)).toEqual(["prone"]);
+ a=add(a,p);expect(()=>createTransmuterStone(a,stone)).toThrow(/riposo lungo/);
+ a=add(a,restGame(a,"breve"));expect(transmuterState(a).destroyed).toBe(true);
+ a=add(a,restGame(a,"lungo"));expect(transmuterState(a).destroyed).toBe(false);expect(createTransmuterStone(a,stone).trasmutatore_gioco.stone).toBeTruthy();
+});
+test("Master youth uses actual 3d10 and minimum apparent age, no chronological overwrite; major actual size, mass and ten minutes",()=>{
+ const {masterTransmuter}=require("./transmuterRules");
+ let a={...base(14),eta:20};a=add(a,createTransmuterStone(a,stone));
+ const youth=masterTransmuter(a,{effect:"youth",target:"self",touched:true,willing:true,age:20,rolls:[5,5,5]});
+ expect(youth.trasmutatore_gioco.last.summary).toContain("20 → 13");expect(youth).not.toHaveProperty("eta");
+ expect(()=>masterTransmuter(a,{effect:"youth",target:"self",touched:true,willing:true,age:20,rolls:[11,5,5]})).toThrow(/tre d10/);
+ const input={effect:"major",original:"Blocco",next:"Statua",oldCm:150,newCm:100,oldKg:100,newKg:70,nonmagical:true,completed:true};
+ expect(()=>masterTransmuter(a,{...input,newKg:120})).toThrow(/massa/);
+ const major=masterTransmuter(a,input);expect(major.turno_gioco.round).toBe(4901);expect(major.trasmutatore_gioco.destroyed).toBe(true);
+});
+test("Restore Life records the real external outcome and only standard required component, no fabricated external update or slot",()=>{
+ const {masterTransmuter}=require("./transmuterRules");
+ let a=base(14);a=add(a,createTransmuterStone(a,stone));
+ const input={effect:"life",target:"other",name:"Alleato",touched:true,days:2,diamond:true,undead:false,soul:true,vitalParts:true,outcome:"success"};
+ expect(()=>masterTransmuter(a,{...input,days:11})).toThrow(/10 giorni/);
+ expect(()=>masterTransmuter(a,{...input,diamond:false})).toThrow(/500 mo/);
+ const p=masterTransmuter(a,input);expect(p.trasmutatore_gioco.last.summary).toContain("1 PF");expect(p.trasmutatore_gioco.destroyed).toBe(true);expect(p).not.toHaveProperty("slot_incantesimi");expect(p).not.toHaveProperty("pf_attuali");
+});
+test("Shapechanger automatically grants the verified Metamorfosi entry without free Wizard choice or false preparation",()=>{
+ const {wizardBookPlan,wizardBookEntries}=require("./spellbookRules"),{knownSpell,prepareSpell}=require("./characterLivingCards");
+ const poly={...spell,id:"poly",name:"Metamorfosi",attributes:{...spell.attributes,livello:4,durata:"1 ora"}};
+ const cat={edition:"2014",baseSpells:[poly],baseSpellAccess:[{name:poly.name,spellLevel:4,classes:["wizard"],coreIndexed:true}]};
+ let a={...base(10),incantesimi:[]};
+ expect(wizardBookEntries(a,{catalog:cat})).toMatchObject([{name:poly.name,origin:"mutarforma",active:false}]);
+ expect(wizardBookPlan(a,poly,{catalog:cat}).freeUsed).toBe(0);
+ expect(knownSpell(a,poly,{catalog:cat})).toBe(false);
+ a=add(a,prepareSpell(a,poly,{catalog:cat,learningClass:"wizard"}));
+ expect(a.incantesimi).toMatchObject([{nome:poly.name,origine_libro:"mutarforma"}]);
+ expect(wizardBookPlan(a,poly,{catalog:cat}).freeUsed).toBe(0);
+});

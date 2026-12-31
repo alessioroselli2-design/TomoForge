@@ -1,3 +1,4 @@
+import {transmuter,transmuterPolymorphReference} from "./transmuterRules";
 // The 2014 Wizard's book is independent of the prepared list. Legacy spell
 // records stay intact; new book entries use the existing spell-list storage.
 import {classSpellcasting,spellClassCandidates,classState,subclassSpellAccess} from "./classFeatures";
@@ -29,7 +30,7 @@ function identities(a,options){
   const cls=explicit|| (possible.length===1?possible[0].id:null);
   if(!cls)continue;
   const id=key(name)+":"+level+":"+cls,old=result.get(id);
-  const origin=typeof r==="object"&&["livello","copiato","storico","servitori-non-morti"].includes(r.origine_libro)?r.origine_libro:"storico";
+  const origin=typeof r==="object"&&["livello","copiato","storico","servitori-non-morti","mutarforma"].includes(r.origine_libro)?r.origine_libro:"storico";
   if(!old||explicit&&!old.explicit)result.set(id,{name,level,cls,explicit:Boolean(explicit),origin,active:isActive(r),card});
   else if(old&&isActive(r))result.set(id,{...old,active:true});
  }
@@ -47,6 +48,8 @@ export function wizardBookEntries(a,options={}){
  const rows=identities(a,options).filter(r=>r.cls==="wizard");
  const granted=thrallWizard(a,options.sourceRefs)&&(options.catalog?.baseSpells??[]).find(c=>animateDeadReference(c,options.catalog));
  if(granted&&!rows.some(r=>animateDeadReference(r.card,options.catalog)))rows.push({name:granted.name,level:3,cls:"wizard",explicit:true,origin:"servitori-non-morti",active:false,card:granted});
+ const poly=(transmuter(a,options.sourceRefs)?.level??0)>=10&&(options.catalog?.baseSpells??[]).find(c=>transmuterPolymorphReference(c,options.catalog));
+ if(poly&&!rows.some(r=>transmuterPolymorphReference(r.card,options.catalog)))rows.push({name:poly.name,level:4,cls:"wizard",explicit:true,origin:"mutarforma",active:false,card:poly});
  return rows;
 }
 export function wizardBookContains(a,card,options={}){
@@ -57,7 +60,7 @@ export function wizardBookContains(a,card,options={}){
 // historical Wizard level slots; copied spells do not spend these choices.
 function fitsFreeChoices(rows,wizardLevel,extraLevel){
  const capacity=Array.from({length:wizardLevel},(_,i)=>({tier:Math.min(9,Math.ceil((i+1)/2)),count:i===0?6:2}));
- const spells=[...rows.filter(r=>!["copiato","servitori-non-morti"].includes(r.origin)).map(r=>r.level),...(extraLevel?[extraLevel]:[])].sort((a,b)=>b-a);
+ const spells=[...rows.filter(r=>!["copiato","servitori-non-morti","mutarforma"].includes(r.origin)).map(r=>r.level),...(extraLevel?[extraLevel]:[])].sort((a,b)=>b-a);
  for(const level of spells){
   const pos=capacity.find(c=>c.count>0&&c.tier>=level);
   if(!pos)return false;
@@ -73,7 +76,7 @@ export function wizardBookPlan(a,card,options={}){
  const verified=sources(options).find(r=>key(r.name)===key(card.name)&&cardLevel(r)===level&&r.attributes?.scuola);
  const school=key(verified?.attributes?.scuola),sub=key(wizard.sub);
  const discount=Boolean(school&&(sub==="scuola di "+school||sub==="scuola della "+school||sub==="scuola dell "+school));
- return {wizard,level,already:Boolean(existing),origin:existing?.origin,freeTotal:6+2*(wizard.level-1),freeUsed:rows.filter(r=>!["copiato","servitori-non-morti"].includes(r.origin)).length,canFree:fitsFreeChoices(rows,wizard.level,level),copyHours:level*(discount?1:2),copyGP:level*(discount?25:50)};
+ return {wizard,level,already:Boolean(existing),origin:existing?.origin,freeTotal:6+2*(wizard.level-1),freeUsed:rows.filter(r=>!["copiato","servitori-non-morti","mutarforma"].includes(r.origin)).length,canFree:fitsFreeChoices(rows,wizard.level,level),copyHours:level*(discount?1:2),copyGP:level*(discount?25:50)};
 }
 export function addWizardBookSpell(a,card,options={}){
  const plan=wizardBookPlan(a,card,options);
