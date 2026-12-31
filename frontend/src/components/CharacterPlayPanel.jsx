@@ -1,3 +1,4 @@
+import GlamourPanel from "@/components/GlamourPanel";
 import EloquencePanel from "@/components/EloquencePanel";
 import SunSoulPanel from "@/components/SunSoulPanel";
 import DrunkenMonkPanel from "@/components/DrunkenMonkPanel";
@@ -159,6 +160,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <DreamDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShepherdPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <EloquencePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <GlamourPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <SunSoulPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <DrunkenMonkPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ShadowMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
