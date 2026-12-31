@@ -1,4 +1,4 @@
-import {activeWildForm} from "./wildShapeRules";
+import {activeWildForm,wildCombatTraits} from "./wildShapeRules";
 import {liveCheckScore,mergedWildCheckBonus} from "./wildChecks";
 import {swashbuckler,elegantManeuverPending,consumeElegantManeuver} from "./swashbuckler";
 import {arcaneDeflectionAvailable,arcaneDeflectionPatch,durableMagicBonus,warMage} from "./warMagic";
@@ -62,10 +62,17 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,passive=false}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",passive=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
+ let automaticFailure="";
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
+ if(formSense&&!["hearing","smell","sight"].includes(formSense))throw Error("Senso della prova non riconosciuto.");
+ if(kind==="skill"&&norm(skill)==="percezione"&&wildCombatTraits(a).acuteSenses.includes(formSense)){
+  const blockedSense=formSense==="hearing"&&hasCondition("assordato","assordata","deafened")||formSense==="sight"&&hasCondition("accecato","accecata","blinded");
+  if(blockedSense)automaticFailure="La prova fallisce automaticamente: il senso richiesto non è disponibile.";
+  else advantage.push("Sensi acuti della forma");
+ }
  if(externalMode==="advantage")advantage.push("Circostanze al tavolo");
  if(externalMode==="disadvantage")disadvantage.push("Circostanze al tavolo");
  const heavy=!activeWildForm(a)&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
@@ -85,7 +92,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind!=="save"&&fearSourceVisible&&hasCondition("spaventato","spaventata","frightened"))disadvantage.push("Spaventato");
  const exhaustion=gameNumber(a.indebolimento??a.livello_indebolimento??0,6);
  if(exhaustion!==null&&(kind==="save"?exhaustion>=3:exhaustion>=1))disadvantage.push("Indebolimento");
- return {mode:advantage.length&&disadvantage.length?"normal":advantage.length?"advantage":disadvantage.length?"disadvantage":"normal",advantage,disadvantage};
+ return {mode:advantage.length&&disadvantage.length?"normal":advantage.length?"advantage":disadvantage.length?"disadvantage":"normal",advantage,disadvantage,...(automaticFailure?{automaticFailure}:{})};
 }
 export function checkFeatureOptions(a,kind,refs=[],catalog,skill){
  if(classIncapacitated(a))return [];
@@ -121,10 +128,11 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  }
  if(hasAdvanceFeat(a,"observant")&&["percezione","indagare"].includes(norm(skill)))parts.push({label:"Osservatore",value:5});
  const rule=checkRollMode(a,{...options,kind:"skill",skill,passive:true},refs,dynamic);
+ if(rule.automaticFailure)return null;
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,shroudTargets=[]},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",shroudTargets=[]},refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");
@@ -169,7 +177,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
  }
- const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants},refs,dynamic);
+ const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense},refs,dynamic);
+ if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
  let patch={},selected=d20;
  if(rollRule.mode!=="normal"){
   const extra=gameNumber(second,20);if(!extra)throw Error("Inserisci entrambi i d20: "+(rollRule.mode==="advantage"?"vantaggio":"svantaggio")+".");

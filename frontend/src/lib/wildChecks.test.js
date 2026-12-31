@@ -41,3 +41,21 @@ test("concentration save uses form Constitution while transforming, not the orig
  const result=resolveConcentrationSave(b,{roll:10});
  expect(result.total).toBe(11);expect(result.success).toBe(false);expect(result.patch.effetti_attivi).toEqual([]);
 });
+
+test("actual keen smell/hearing perception and passive value use advantage only for the chosen sense",()=>{
+ const wolf={...form,combatTraits:{packTactics:true,acuteSenses:["hearing","smell"]}};
+ const a=merge(base([]),applyClassFeature(base([]),"wild-shape",{catalog:{...catalog,records:[wolf]},recordId:wolf.id}));
+ const r=resolveCheck(a,{kind:"skill",skill:"Percezione",formSense:"smell",roll:2,second:15});
+ expect(r).toMatchObject({die:15,total:21,rollRule:{mode:"advantage",advantage:["Sensi acuti della forma"]}});
+ expect(passiveSkillCheck(a,"Percezione",{formSense:"hearing"}).total).toBe(21);
+ expect(passiveSkillCheck(a,"Percezione",{formSense:"sight"}).total).toBe(16);
+ expect(resolveCheck(a,{kind:"skill",skill:"Percezione",formSense:"smell",externalMode:"disadvantage",roll:10}).rollRule.mode).toBe("normal");
+});
+
+test("an explicitly hearing-based perception check automatically fails when the form is deafened",()=>{
+ const wolf={...form,combatTraits:{packTactics:false,acuteSenses:["hearing"]}};
+ let a=merge(base([]),applyClassFeature(base([]),"wild-shape",{catalog:{...catalog,records:[wolf]},recordId:wolf.id}));
+ a={...a,effetti_attivi:[{id:"d",kind:"condition",name:"Assordato",concentration:false,mode:"manual",remaining_rounds:null,note:"",duration_label:""}]};
+ expect(()=>resolveCheck(a,{kind:"skill",skill:"Percezione",formSense:"hearing",roll:20})).toThrow(/fallisce automaticamente/);
+ expect(passiveSkillCheck(a,"Percezione",{formSense:"hearing"})).toBeNull();
+});

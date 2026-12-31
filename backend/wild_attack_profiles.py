@@ -19,6 +19,44 @@ _HIT = re.compile(r"\b\d+\s*\(\s*(\d+)\s*d\s*(\d+)\s*([+-]\s*\d+)?\s*\)\s*(?:dan
                   "|".join(sorted(_DAMAGE, key=len, reverse=True)) + r")\b", re.I)
 
 
+_PRONE = re.compile(r"^TS\s+(Forza|Destrezza|Costituzione)\s+CD\s*(\d+)\s+o\s+(?:il\s+)?bersaglio\s+(?:cade\s+)?prono\b", re.I)
+_POISON = re.compile(r"^pi[uù]\s+\d+\s*\(\s*(\d+)\s*d\s*(\d+)\s*([+-]\s*\d+)?\s*\)\s*(?:danni\s+)?(?:da\s+)?veleno[,;]\s*TS\s+Costituzione\s+CD\s*(\d+)\s+per\s+met[aà]\s+veleno\b", re.I)
+_SAVE = {"forza": "for", "destrezza": "des", "costituzione": "cos"}
+
+
+def _rider(tail):
+    prone = _PRONE.match(tail)
+    if prone and 1 <= int(prone[2]) <= 30:
+        return {"kind": "prone", "ability": _SAVE[prone[1].lower()], "dc": int(prone[2])}, tail[prone.end():].strip(" .;,:")
+    poison = _POISON.match(tail)
+    if poison:
+        count, sides, fixed, dc = int(poison[1]), int(poison[2]), int((poison[3] or "0").replace(" ", "")), int(poison[4])
+        if 1 <= count <= 20 and sides in (4, 6, 8, 10, 12, 20) and -10 <= fixed <= 20 and 1 <= dc <= 30:
+            return {"kind": "poison", "ability": "cos", "dc": dc, "count": count, "sides": sides, "fixed": fixed}, tail[poison.end():].strip(" .;,:")
+    return None, tail
+
+
+def project_wild_traits(traits):
+    pack = False
+    senses = set()
+    for row in traits if isinstance(traits, list) else []:
+        if not isinstance(row, dict):
+            continue
+        raw_name = row.get("nome") or row.get("name")
+        raw_desc = row.get("descrizione") or row.get("description")
+        if not isinstance(raw_name, str) or not isinstance(raw_desc, str):
+            continue
+        name = normalize_reference_name(raw_name)
+        desc = raw_desc.lower()
+        if name in ("tattiche del branco", "tattiche di branco", "pack tactics") and all(t in desc for t in ("vantaggio", "colpire", "alleat", "non incapacit")) and re.search(r"1[,.]5\s*m", desc):
+            pack = True
+        if "acut" in name and "vantaggio" in desc and "percezione" in desc:
+            for word, key in (("olfatto", "smell"), ("udito", "hearing"), ("vista", "sight")):
+                if word in name and word in desc:
+                    senses.add(key)
+    return {"packTactics": pack, "acuteSenses": sorted(senses)}
+
+
 def _distance(raw):
     return float(raw.replace(",", "."))
 
@@ -47,10 +85,11 @@ def _attack(name, description, idx, scores, cr):
     str_mod, dex_mod = (scores["for"] - 10) // 2, (scores["des"] - 10) // 2
     strength = weapon and mode == "melee" and str_mod != dex_mod and attack == str_mod + pb and fixed == str_mod
     tail = description[hit.end():].strip(" .;,:")
+    rider, tail = _rider(tail)
     return {"id": str(idx), "name": name, "mode": mode, "attackBonus": attack, "range": distance,
             "longRange": long_range, "count": count, "sides": sides, "fixed": fixed,
             "damageType": _DAMAGE[hit[4].lower()], "weapon": weapon, "strengthBased": strength,
-            "manualRider": bool(tail)}
+            "manualRider": bool(tail), **({"rider": rider} if rider else {})}
 
 
 def project_wild_attacks(actions, scores, cr):

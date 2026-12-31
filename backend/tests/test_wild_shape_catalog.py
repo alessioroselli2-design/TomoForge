@@ -105,7 +105,8 @@ def test_wild_attack_projection_recognizes_compact_and_full_profiles_without_gue
     bite = got["attacks"][0]
     assert (bite["attackBonus"], bite["count"], bite["sides"], bite["fixed"], bite["damageType"]) == (6, 1, 8, 4, "perforante")
     assert bite["weapon"] and bite["strengthBased"] and not bite["manualRider"]
-    assert got["attacks"][2]["manualRider"]
+    assert got["attacks"][2]["rider"]["kind"] == "poison"
+    assert not got["attacks"][2]["manualRider"]
 
 
 def test_repeated_elemental_multiattack_and_primal_strike_projection():
@@ -118,3 +119,20 @@ def test_repeated_elemental_multiattack_and_primal_strike_projection():
     primal = reference("Colpo Primordiale", "class_feature", QA, "Attacchi magici contro resistenze e immunità.")
     assert wild_shape_rules([BASE, MOON, COMBAT, primal], "2014")["moon"]["primalStrike"]["level"] == 6
     assert "primalStrike" not in wild_shape_rules([BASE, MOON, COMBAT, {**primal, "review_status": "needs_review"}], "2014")["moon"]
+
+
+def test_wolf_prone_spider_poison_and_acute_senses_project_only_readable_rules():
+    from wild_attack_profiles import project_wild_attacks, project_wild_traits
+    wolf = project_wild_attacks([{"nome": "Morso", "descrizione": "+4, portata 1,5 m; 7 (2d4 + 2) perforanti; TS Forza CD 11 o bersaglio prono."}], {"for": 12, "des": 15}, .25)
+    assert wolf["attacks"][0]["rider"] == {"kind": "prone", "ability": "for", "dc": 11}
+    assert not wolf["attacks"][0]["manualRider"]
+    spider = project_wild_attacks([{"nome": "Morso", "descrizione": "+5, portata 1,5 m; 7 (1d8 + 3) perforanti più 9 (2d8) da veleno, TS Costituzione CD 11 per metà veleno. Se riduce a 0 PF, bersaglio stabile ma avvelenato e paralizzato per 1 ora."}], {"for": 14, "des": 16}, 1)
+    assert spider["attacks"][0]["rider"] == {"kind": "poison", "ability": "cos", "dc": 11, "count": 2, "sides": 8, "fixed": 0}
+    assert spider["attacks"][0]["manualRider"]
+    traits = [
+        {"nome": "Tattiche del branco", "descrizione": "Vantaggio ai tiri per colpire se un alleato non incapacitato è entro 1,5 m dal bersaglio."},
+        {"nome": "Olfatto e udito acuti", "descrizione": "Vantaggio a Percezione basata su olfatto o udito."},
+        {"nome": "Vista acuta", "descrizione": "Testo incompleto."},
+    ]
+    assert project_wild_traits(traits) == {"packTactics": True, "acuteSenses": ["hearing", "smell"]}
+    assert project_wild_traits([{"nome": "Tattiche del branco", "descrizione": "Testo incompleto"}])["packTactics"] is False

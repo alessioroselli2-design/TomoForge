@@ -8,12 +8,12 @@ import {turnState} from "./turnActions";
 const merge=(a,p)=>({...a,...p});
 const bite={id:"1",name:"Morso",mode:"melee",attackBonus:6,range:1.5,longRange:null,count:1,sides:8,fixed:4,damageType:"perforante",weapon:true,strengthBased:true,manualRider:false};
 const claws={...bite,id:"2",name:"Artigli",count:2,sides:6,damageType:"tagliente"};
-const bear={...catalog.records[3],scores:{for:19,des:10,cos:16,int:2,sag:13,car:7},attackProfiles:{attacks:[bite,claws],multiattack:["1","2"]}};
+const bear={...catalog.records[3],combatTraits:{packTactics:false,acuteSenses:[]},scores:{for:19,des:10,cos:16,int:2,sag:13,car:7},attackProfiles:{attacks:[bite,claws],multiattack:["1","2"]}};
 const book={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,primalStrike:{source,level:6}}},records:[bear]};
 const classes={edition:"2014",classes:[{name:"Druido",source,progression:[]},{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]},{name:"Paladino",source,progression:[{level:2,label:"Punizione Divina"},{level:5,label:"Attacco Extra"}]}]};
 const use=a=>merge(a,applyClassFeature(a,"wild-shape",{catalog:book,recordId:bear.id}));
 const next=a=>merge(a,nextRound(a));
-const result=(id,more={})=>({profileId:id,roll:12,ac:15,targetName:"Creatura A",targetCreature:true,hostileTarget:true,targetType:"other",...more});
+const result=(id,more={})=>({profileId:id,roll:12,ac:15,distance:"1.5",targetName:"Creatura A",targetCreature:true,hostileTarget:true,targetType:"other",...more});
 test("Moon multiattack exact sequence, one action, source attack and damage, magical, not Attack action",()=>{
  const a=next(use(sandboxCharacter("Druido",6,"Circolo della Luna")));
  const p=recordWildAttackAction(a,{kind:"multiattack",results:[result("1",{damageRolls:[5]}),result("2",{roll:20,damageRolls:[3,4,5,6]})],classCatalog:classes}),b=merge(a,p);
@@ -63,4 +63,38 @@ test("Zealot divine fury is only first actual weapon hit on own turn and physica
  expect(attackLedger(p)[0].formImprovedSmite).toEqual({dice:2,total:8});
  const sentinel=next(use({...sandboxCharacter("Druido",4,"Circolo della Luna"),talenti:["Sentinella"]}));
  expect(attackLedger(merge(sentinel,recordWildAttackAction(sentinel,{kind:"opportunity",results:[result("1",{reactionTrigger:"leave"})]})))[0].targetSpeedZero).toBe(true);
+});
+
+test("wolf pack tactics uses actual eligible ally and physical distance, bite's actual save records prone",()=>{
+ const profile={...bite,id:"w",attackBonus:4,damageType:"perforante",count:2,sides:4,fixed:2,strengthBased:false,rider:{kind:"prone",ability:"for",dc:11}};
+ const wolf={...catalog.records[0],combatTraits:{packTactics:true,acuteSenses:["hearing","smell"]},attackProfiles:{attacks:[profile],multiattack:null}};
+ const a=next(merge(sandboxCharacter("Druido",4,"Circolo delle Stelle"),applyClassFeature(sandboxCharacter("Druido",4,"Circolo delle Stelle"),"wild-shape",{catalog:{...catalog,records:[wolf]},recordId:wolf.id})));
+ const input=result("w",{packAlly:true,roll:2,second:16,riderSave:"failure",damageRolls:[3,4]});
+ const b=merge(a,recordWildAttackAction(a,{kind:"attack",results:[input]}));
+ expect(attackLedger(b)[0]).toMatchObject({roll:"advantage",naturalRoll:16,attackTotal:20,formRider:{kind:"prone",ability:"for",dc:11,save:"failure",prone:true},resolvedWeaponDamage:9,styleNotes:["Tattiche del branco"]});
+ expect(()=>recordWildAttackAction(a,{kind:"attack",results:[{...input,distance:2}]})).toThrow(/portata/);
+ expect(()=>recordWildAttackAction(a,{kind:"attack",results:[{...input,riderSave:""}]})).toThrow(/tiro salvezza/);
+ const canceled=merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,roll:15,rollMode:"disadvantage",second:"",riderSave:"success"}]}));
+ expect(attackLedger(canceled)[0]).toMatchObject({roll:"normal",formRider:{prone:false}});
+});
+test("spider poison after real Constitution save rolls separately from critical weapon damage",()=>{
+ const profile={...bite,id:"s",attackBonus:5,fixed:3,rider:{kind:"poison",ability:"cos",dc:11,count:2,sides:8,fixed:0},manualRider:true};
+ const spider={...bear,attackProfiles:{attacks:[profile],multiattack:null}};
+ const a=next(merge(sandboxCharacter("Druido",2,"Circolo della Luna"),applyClassFeature(sandboxCharacter("Druido",2,"Circolo della Luna"),"wild-shape",{catalog:{...book,records:[spider]},recordId:spider.id})));
+ const input=result("s",{roll:20,damageRolls:[5,4],riderSave:"success",riderRolls:[5,4]});
+ const r=attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[input]})))[0];
+ expect(r).toMatchObject({outcome:"critical",resolvedWeaponDamage:12,formRider:{kind:"poison",ability:"cos",dc:11,save:"success",total:4},formManualRider:true});
+ expect(()=>recordWildAttackAction(a,{kind:"attack",results:[{...input,riderRolls:[5,4,8,8]}]})).toThrow(/veleno/);
+ const immune=attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,riderSave:"immune",riderRolls:[]}]})))[0];
+ expect(immune.formRider.total).toBe(0);
+});
+test("actual ranged form attack long range and close threat impose disadvantage, beyond range blocked",()=>{
+ const ranged={...bite,id:"r",name:"Spine",mode:"ranged",range:9,longRange:18,strengthBased:false};
+ const creature={...bear,attackProfiles:{attacks:[ranged],multiattack:null}};
+ const a=next(merge(sandboxCharacter("Druido",2,"Circolo della Luna"),applyClassFeature(sandboxCharacter("Druido",2,"Circolo della Luna"),"wild-shape",{catalog:{...book,records:[creature]},recordId:creature.id})));
+ const input=result("r",{distance:12,roll:18,second:2,ac:15});
+ expect(attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[input]})))[0]).toMatchObject({roll:"disadvantage",naturalRoll:2,outcome:"miss"});
+ expect(()=>recordWildAttackAction(a,{kind:"attack",results:[{...input,distance:19}]})).toThrow(/gittata/);
+ expect(attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,distance:5,adjacentThreat:true}]})))[0].roll).toBe("disadvantage");
+ expect(attackLedger(merge(a,recordWildAttackAction(a,{kind:"attack",results:[{...input,rollMode:"advantage",second:""}]})))[0].roll).toBe("normal");
 });
