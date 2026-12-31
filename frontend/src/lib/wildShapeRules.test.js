@@ -42,3 +42,40 @@ test("exact zero reverts without damaging base, long rest restores base rather t
  const last={...wolf,privilegi_classe_gioco:{...classState(wolf),active:{wild:{...activeWildForm(wolf),rounds:1}}}};
  expect(activeWildForm({...last,...nextRound(last)})).toBeNull();
 });
+
+test("Moon 10 uses two actual Wild Shape uses for four elementals, including GS 5 before beast progression permits it",()=>{
+ const {classFeatures,featurePool,multiclassComposition}=require("./classFeatures");
+ const source=catalog.rules.source,air={...catalog.records[2],id:"air",name:"Elementale Dell'Aria",cr:5,crLabel:"5",formKind:"elemental",hp:90};
+ const newCatalog={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,elemental:{source,level:10,cost:2}}},records:[...catalog.records,air,{...air,id:"fake",name:"Elementale del Fango"}]};
+ const book=a=>wildOptions(classContext(a),newCatalog).map(r=>r.id);
+ expect(book(attrs(9,"Circolo della Luna"))).not.toContain("air");
+ expect(book(attrs(10,"Circolo delle Stelle"))).not.toContain("air");
+ const a=attrs(10,"Circolo della Luna");
+ expect(book(a)).toContain("air");expect(book(a)).not.toContain("fake");
+ const feature=classFeatures(a).find(f=>f.id==="wild-shape");
+ const p=applyClassFeature(a,"wild-shape",{catalog:newCatalog,recordId:"air"}),b={...a,...p};
+ expect(activeWildForm(b)).toMatchObject({name:air.name,hp:90,wildUses:2});expect(featurePool(b,feature).available).toBe(0);
+ expect(b.turno_gioco.bonus).toBe(true);
+ const c={...attrs(20,"Circolo della Luna"),...multiclassComposition([{classe:"Druido",livello:9,sottoclasse:"Circolo della Luna"},{classe:"Guerriero",livello:11}])};
+ expect(()=>applyClassFeature(c,"wild-shape",{catalog:newCatalog,recordId:"air"})).toThrow(/consentita/);
+ const used={...a,risorse_gioco:[{id:"tf:wild-shape",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]};
+ expect(()=>applyClassFeature(used,"wild-shape",{catalog:newCatalog,recordId:"air"})).toThrow(/2 utilizzi/);
+});
+
+test("elemental forms use verified immunities, conditional nonmagical resistance, vulnerability and actual form AC",()=>{
+ const {resolveDamageEvent,canResolveDamage,damageTypeRequired}=require("./advancedClassRules"),{combatArmorClass}=require("./warMagic"),{addCondition}=require("./characterLivingCards");
+ const source=catalog.rules.source,form={...catalog.records[2],id:"earth",name:"Elementale Della Terra",cr:5,crLabel:"5",formKind:"elemental",hp:90,ac:17,defenses:{resistance:[],immunity:["veleno"],vulnerability:["tuono"],nonmagicalPhysicalResistance:true,conditions:["privo di sensi","avvelenato"]}};
+ const c={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,elemental:{source,level:10,cost:2}}},records:[...catalog.records,form]};
+ const a={...attrs(10,"Circolo della Luna"),classe_armatura:12};
+ const b={...a,...applyClassFeature(a,"wild-shape",{catalog:c,recordId:"earth"})};
+ expect(combatArmorClass(b,[],{enabled:true,status:"ready",ac:20})).toBe(17);
+ expect(canResolveDamage(b)).toBe(true);expect(damageTypeRequired(b)).toBe(true);
+ const damage=(type,more={})=>resolveDamageEvent(b,{amount:12,type,...more});
+ expect(damage("Veleno").damage).toBe(0);
+ expect(damage("Contundente",{nonmagicalAttack:true}).damage).toBe(6);
+ expect(damage("Contundente").damage).toBe(12);
+ const thunder=damage("Tuono");expect(thunder.damage).toBe(24);expect(gameVitals({...b,...thunder.patch}).current).toBe(66);
+ const both=resolveDamageEvent({...b,resistenze:["tuono"]},{amount:11,type:"Tuono"});expect(both.damage).toBe(10);
+ expect(()=>addCondition(b,{id:"condition",name:"Incosciente",mode:"manual",note:"",duration_label:""})).toThrow(/immune/);
+ expect(combatArmorClass({...b,...classEndActive({...b,...nextRound(b)},"wild")})).toBe(12);
+});

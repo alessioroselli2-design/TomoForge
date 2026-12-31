@@ -1,0 +1,32 @@
+import {sandboxMultiCharacter} from "./classSandbox";
+import {catalog,source} from "./wildShapeFixtures";
+import {applyClassFeature} from "./classFeatures";
+import {nextRound} from "./characterLivingCards";
+import {gameVitals,changeVitals} from "./characterPlay";
+import {moonHealingPlan,moonCombatHeal} from "./moonWildShape";
+const merge=(a,p)=>({...a,...p});
+const verified={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,healing:{source,action:"bonus",sides:8,dicePerSlot:1}}}};
+test("Moon combat healing spends exactly one multiclass slot and bonus action, caps form HP, does not heal base or cast a spell",()=>{
+ let a=sandboxMultiCharacter([{classe:"Druido",livello:6,sottoclasse:"Circolo della Luna"},{classe:"Warlock",livello:3}]);
+ a={...a,punti_ferita:50,pf_attuali:35};
+ a=merge(a,applyClassFeature(a,"wild-shape",{catalog:verified,recordId:"Orso bruno"}));
+ a=merge(a,changeVitals(a,"damage",9));
+ const pact=moonHealingPlan(a).slots.find(r=>r.origin==="tf:pact");
+ expect(pact.level).toBe(2);expect(()=>moonCombatHeal(a,{slot:pact.i,dice:[4,5]})).toThrow(/bonus/);
+ a=merge(a,nextRound(a));
+ const p=moonCombatHeal(a,{slot:pact.i,dice:[7,7]});
+ expect(p.amount).toBe(9);const b=merge(a,p.patch);
+ expect(gameVitals(b)).toMatchObject({current:34,max:34,base:{current:35,max:50}});
+ expect(b.slot_incantesimi[pact.i].usati).toBe(pact.used+1);
+ expect(b.turno_gioco).toMatchObject({bonus:true,bonusSpell:false,slotSpell:false,action:false});
+ expect(p.patch).not.toHaveProperty("risorse_gioco");
+ expect(()=>moonCombatHeal(b,{slot:pact.i,dice:[7,7]})).toThrow();
+ expect(()=>moonCombatHeal(a,{slot:pact.i,dice:[9,7]})).toThrow();
+});
+test("old Moon form can verify the rule read-only, non-Moon and unverified shapes cannot use combat healing",()=>{
+ let a={...sandboxMultiCharacter([{classe:"Druido",livello:6,sottoclasse:"Circolo della Luna"},{classe:"Guerriero",livello:2}]),punti_ferita:50,pf_attuali:35};
+ a=merge(a,applyClassFeature(a,"wild-shape",{catalog,recordId:"Orso bruno"}));expect(moonHealingPlan(a)).toBeNull();
+ expect(moonHealingPlan(a,[],verified)).toBeTruthy();
+ const other={...sandboxMultiCharacter([{classe:"Druido",livello:6,sottoclasse:"Circolo delle Stelle"},{classe:"Guerriero",livello:2}]),punti_ferita:50,pf_attuali:35};
+ expect(moonHealingPlan(merge(other,applyClassFeature(other,"wild-shape",{catalog,recordId:"Lupo"})),[],verified)).toBeNull();
+});

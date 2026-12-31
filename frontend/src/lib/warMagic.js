@@ -1,3 +1,4 @@
+import {activeWildForm} from "./wildShapeRules";
 import {battleFootworkBonus,battleSwitchBonus} from "./battleMaster";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool,spellClassCandidates} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -35,7 +36,7 @@ export function durableMagicBonus(a,refs=[]){
  return warMage(a,refs)?.level>=10&&!classIncapacitated(a)&&a.effetti_attivi?.some?.(r=>r.kind==="spell"&&r.concentration===true)?2:0;
 }
 export function combatArmorClass(a,refs=[],dynamic){
- const raw=dynamic?.enabled?(dynamic.status==="ready"?dynamic.ac??(!dynamic.hasActive?a.classe_armatura:null):null):a.classe_armatura;
+ const raw=activeWildForm(a)?.form.ac??(dynamic?.enabled?(dynamic.status==="ready"?dynamic.ac??(!dynamic.hasActive?a.classe_armatura:null):null):a.classe_armatura);
  const ac=Number(raw);
  return Number.isInteger(ac)&&ac>0?ac+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs):null;
 }

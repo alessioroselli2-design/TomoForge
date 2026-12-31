@@ -5,7 +5,26 @@ from fractions import Fraction
 from reference_library import normalize_reference_name, reference_is_trusted
 
 BEAST_TYPES = ("Bestia", "bestia", "Bestia (Dinosauro)", "Bestia (Bestiame)")
-FEATURE_NAMES = ("forma selvatica", "forme del circolo", "forma selvatica da combattimento")
+ELEMENTAL_NAMES = ("elementale dell'acqua", "elementale dell'aria", "elementale dell acqua", "elementale dell aria", "elementale del fuoco", "elementale della terra")
+ELEMENTAL_KEYS = {normalize_reference_name(name) for name in ELEMENTAL_NAMES}
+# Canonical four MM 2014 records, crosschecked against the owner's verified
+# resistance/immunity/vulnerability fields. These are mechanics, not prose.
+_COMMON_ELEMENTAL_CONDITIONS = ["avvelenato", "indebolimento", "paralizzato", "pietrificato", "privo di sensi"]
+_EXTRA_ELEMENTAL_CONDITIONS = ["afferrato", "prono", "trattenuto"]
+_ELEMENTAL_DEFENSES = {
+    "elementale dell acqua": (["acido"], ["veleno"], [], _EXTRA_ELEMENTAL_CONDITIONS),
+    "elementale dell aria": (["fulmine", "tuono"], ["veleno"], [], _EXTRA_ELEMENTAL_CONDITIONS),
+    "elementale del fuoco": ([], ["fuoco", "veleno"], [], _EXTRA_ELEMENTAL_CONDITIONS),
+    "elementale della terra": ([], ["veleno"], ["tuono"], []),
+}
+
+
+def elemental_defenses(name):
+    resistance, immunity, vulnerability, extra_conditions = _ELEMENTAL_DEFENSES[normalize_reference_name(name)]
+    return {"resistance": resistance, "immunity": immunity, "vulnerability": vulnerability,
+            "nonmagicalPhysicalResistance": True, "conditions": _COMMON_ELEMENTAL_CONDITIONS + extra_conditions}
+
+FEATURE_NAMES = ("forma selvatica", "forme del circolo", "forma selvatica da combattimento", "forma selvatica elementale")
 STATS = ("for", "des", "cos", "int", "sag", "car")
 
 
@@ -73,6 +92,14 @@ def wild_shape_rules(records, edition):
                 and "un terzo" in desc and "arrotondato per difetto" in desc
                 and "azione bonus" in combat_desc):
             rule["moon"] = {"source": ms, "combatSource": cs, "initialMax": 1, "scalingFrom": 6, "divisor": 3}
+            if "slot" in combat_desc and re.search(r"\b1\s*d\s*8\b", combat_desc):
+                rule["moon"]["healing"] = {"source": cs, "dicePerSlot": 1, "sides": 8, "action": "bonus"}
+            elemental = found.get("forma selvatica elementale", [])
+            if len(elemental) == 1:
+                er, es = elemental[0]
+                text = str(er.get("description") or "").lower()
+                if "due utilizzi" in text and all(k in text for k in ("aria", "acqua", "terra", "fuoco")):
+                    rule["moon"]["elemental"] = {"source": es, "level": 10, "cost": 2}
     return rule
 
 
@@ -86,7 +113,12 @@ def wild_shape_catalog(records, edition):
     for row in records:
         attrs = row.get("attributes") or {}
         source = active_source(row, edition)
-        if not source or row.get("reference_type") != "monster" or attrs.get("tipo_creatura") not in BEAST_TYPES:
+        kind = attrs.get("tipo_creatura")
+        elemental = kind == "Elementale" and normalize_reference_name(row.get("name", "")) in ELEMENTAL_KEYS and any(
+            ref.get("logical_source_id") == "mm_2014_it" and ref.get("source_status") == "active"
+            for ref in row.get("source_refs") or [] if isinstance(ref, dict)
+        )
+        if not source or row.get("reference_type") != "monster" or kind not in BEAST_TYPES and not elemental:
             continue
         try:
             # Unknown or partially imported movement is not treated as walking.
@@ -99,6 +131,8 @@ def wild_shape_catalog(records, edition):
             if not cr_match:
                 continue
             cr = float(Fraction(cr_match.group(1)))
+            if elemental and cr != 5:
+                continue
             scores = {key: int(attrs["caratteristiche"][key]) for key in STATS}
             hp, ac = _leading_int(attrs["punti_ferita"]), _leading_int(attrs["classe_armatura"])
             if not hp or not ac or hp > 9999 or ac > 99 or not 0 <= cr <= 30 or any(not 1 <= v <= 30 for v in scores.values()):
@@ -112,6 +146,7 @@ def wild_shape_catalog(records, edition):
             "id": rid, "name": name, "source": source, "cr": cr, "crLabel": cr_match.group(1),
             "speed": speed, "flight": "volare" in text, "swim": "nuotare" in text,
             "hp": hp, "ac": ac, "scores": scores,
+            **({"formKind": "elemental", "defenses": elemental_defenses(name)} if elemental else {}),
             "size": attrs.get("taglia"), "actions": attrs.get("azioni") or [],
             "traits": attrs.get("tratti") or [], "senses": attrs.get("sensi"),
             "skills": attrs.get("abilita"), "saves": attrs.get("tiri_salvezza"),

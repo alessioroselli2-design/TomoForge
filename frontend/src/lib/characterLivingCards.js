@@ -1,3 +1,4 @@
+import {wildDefenseTraits} from "./wildShapeRules";
 import {masterDuelistAttack} from "./masterDuelist";
 import {wardCastProvenance,validWardProvenance} from "./deathWard";
 import {deathSaveOptions} from "./deathSaves";
@@ -471,7 +472,7 @@ export function activateSpell(attrs,card,options={}){
 }
 export function addCondition(attrs,options){
  const rows=activeEffects(attrs);
- if(classDefenseTraits(gameClassContexts(attrs),attrs).conditions.includes(cleanRule(options.name)))throw Error("Il personaggio è immune a questa condizione.");
+ if([...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(cleanRule(options.name)))throw Error("Il personaggio è immune a questa condizione.");
  const row=makeEffect({...options,kind:"condition",concentration:false});
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.

@@ -32,3 +32,18 @@ test("failed source request never permits manual approval or spending",async()=>
   expect(node.textContent).toContain("Biblioteca non raggiungibile");expect(node.querySelector('[data-testid="class-use-wild-shape"]')).toBeNull();
  }finally{await act(async()=>root.unmount());node.remove();}
 });
+test("Moon elemental chooser displays two-use cost and cannot spend an unavailable second use",async()=>{
+ const node=document.createElement("div");document.body.appendChild(node);
+ const root=createRoot(node),activate=jest.fn(),attrs={classe:"Druido",livello:10,sottoclasse:"Circolo della Luna",int:12,sag:18,car:12};
+ const source=catalog.rules.source,air={...catalog.records[2],id:"air",name:"Elementale Dell'Aria",cr:5,crLabel:"5",formKind:"elemental",hp:90};
+ const newCatalog={...catalog,rules:{...catalog.rules,moon:{...catalog.rules.moon,elemental:{source,level:10,cost:2}}},records:[...catalog.records,air]};
+ api.get.mockResolvedValue({data:newCatalog});
+ try{
+  await act(async()=>root.render(<WildShapePicker context={classContext(attrs)} attrs={attrs} availableUses={1} onActivate={activate} onCancel={()=>{}}/>));
+  const select=node.querySelector("select"),button=node.querySelector('[data-testid="class-use-wild-shape"]');
+  await act(async()=>{select.value="air";select.dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(node.textContent).toContain("90/90");expect(node.textContent).toContain("Servono 2 utilizzi");expect(button.disabled).toBe(true);
+  await act(async()=>root.render(<WildShapePicker context={classContext(attrs)} attrs={attrs} availableUses={2} onActivate={activate} onCancel={()=>{}}/>));
+  expect(button.disabled).toBe(false);await act(async()=>button.click());expect(activate).toHaveBeenCalledWith("air",newCatalog);
+ }finally{await act(async()=>root.unmount());node.remove();}
+});

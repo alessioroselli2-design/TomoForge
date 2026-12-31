@@ -1,3 +1,4 @@
+import {activeWildForm,wildDefenseTraits} from "./wildShapeRules";
 import {selfWard} from "./deathWard";
 import {hasSurvivalRules,survivalDamageOptions,resolveSurvivalChoice} from "./survivalRules";
 import {isZealotContext} from "./zealotRules";
@@ -35,10 +36,11 @@ export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
 }
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
- return Boolean(traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
+ const formTraits=wildDefenseTraits(a,{nonmagicalAttack:true});
+ return Boolean(formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||selfWard(a)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
 export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -97,15 +99,17 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  }
  // Use only exact damage types. Multiple resistances never stack.
  const res=Array.isArray(a.resistenze)?a.resistenze:typeof a.resistenze==="string"?a.resistenze.split(/[,;\n]/):[];
- const heavyArmor=dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
+ const wild=activeWildForm(a),formTraits=wildDefenseTraits(a,{nonmagicalAttack});
+ const heavyArmor=!wild&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
  const traits=classDefenseTraits(gameClassContexts(a,refs),a,{heavyArmor,nonmagicalAttack});
- const resistances=[...res.filter(r=>typeof r==="string"),...(dynamic?.status==="ready"?dynamic.resistances||[]:[]),...traits.resistance].map(norm);
+ const resistances=[...res.filter(r=>typeof r==="string"),...(!wild&&dynamic?.status==="ready"?dynamic.resistances||[]:[]),...traits.resistance,...formTraits.resistance].map(norm);
  if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
  const rage=Boolean(classState(a).active.rage)&&!heavyArmor;
- if(type&&traits.immunity.includes(norm(type))){damage=0;effects.push("Immunità");}
+ if(type&&(traits.immunity.includes(norm(type))||formTraits.immunity.includes(norm(type)))){damage=0;effects.push("Immunità");}
  else if(trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
+ if(damage&&type&&formTraits.vulnerability.includes(norm(type))){damage*=2;effects.push("Vulnerabilità");}
  if(returnMissile&&reaction!=="deflect")throw Error("Prima devia il proiettile.");
  const hp=gameVitals(a),net=Math.max(0,damage-hp.temporary);
  const activeRage=Boolean(classState(a).active.rage);

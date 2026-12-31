@@ -53,3 +53,36 @@ def test_only_verified_complete_beasts_with_exact_edition_and_explicit_movement(
     assert got["Aquila"]["flight"] and got["Pesce"]["swim"]
     assert got["Lupo"]["source"]["edition"] == "2014"
     assert "description" not in got["Lupo"]
+
+
+def test_moon_rule_projects_actual_slot_healing_and_elemental_cost_only_from_verified_records():
+    combat = reference("Forma Selvatica da Combattimento", "class_feature", QA, "Azione bonus. Cura di 1d8 per livello dello slot.")
+    elemental = reference("Forma Selvatica Elementale", "class_feature", QA, "Due utilizzi: aria, acqua, terra o fuoco.")
+    rules = wild_shape_rules([BASE, MOON, combat, elemental], "2014")
+    assert rules["moon"]["healing"]["sides"] == 8
+    assert rules["moon"]["elemental"]["cost"] == 2
+    assert rules["moon"]["elemental"]["level"] == 10
+    assert "healing" not in wild_shape_rules([BASE, MOON, COMBAT], "2014")["moon"]
+    assert "elemental" not in wild_shape_rules([BASE, MOON, combat, {**elemental, "review_status": "needs_review"}], "2014")["moon"]
+
+
+def test_catalog_adds_only_four_verified_canonical_elementals_not_other_creatures():
+    def elemental(name, cr=5):
+        row = beast(name, "9 m, nuotare 27 m", "Elementale")
+        row["attributes"]["grado_sfida"] = str(cr)
+        row["source_refs"][0]["logical_source_id"] = "mm_2014_it"
+        return row
+
+    water = elemental("Elementale Dell'Acqua")
+    air = elemental("Elementale Dell’Aria")
+    other = elemental("Elementale del Fango")
+    earth = elemental("Elementale della Terra", 6)
+    fire = elemental("Elementale del Fuoco")
+    fire["source_refs"][0]["logical_source_id"] = "other"
+    got = wild_shape_catalog([water, air, other, earth, fire, beast("Lupo", "12 m")], "2014")
+    assert {r["name"] for r in got} == {water["name"], air["name"], "Lupo"}
+    assert all(r["formKind"] == "elemental" and r["cr"] == 5 for r in got if r["name"] != "Lupo")
+    by_name = {r["name"]: r for r in got}
+    assert by_name[water["name"]]["defenses"]["resistance"] == ["acido"]
+    assert by_name[air["name"]]["defenses"]["nonmagicalPhysicalResistance"] is True
+    assert "veleno" in by_name[air["name"]]["defenses"]["immunity"]

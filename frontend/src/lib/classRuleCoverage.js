@@ -33,7 +33,8 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const spellTable=(catalog?.spellAccess||[]).some(a=>a.id===r.id&&a.source?.edition===c.edition&&a.classLevel<=c.level);
    const battlePartial=c.id==="fighter"&&c.sub==="maestro di battaglia"&&(n.includes("superiorit")&&n.includes("in combattimento")||["scambio","colpo afferrante"].includes(n));
    const rangerPartial=c.id==="ranger"&&c.edition==="2014"&&["nemico prescelto","nemico favorito","favored enemy","esploratore nato","esploratore naturale","natural explorer","andatura sul territorio","land s stride"].some(k=>n===k||n.startsWith(k+":"));
-   const partial=zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
+   const moonPartial=c.id==="druid"&&c.edition==="2014"&&c.sub==="circolo della luna"&&["forme del circolo","forma selvatica da combattimento","forma selvatica elementale"].some(k=>n===k||n.startsWith(k+":"));
+   const partial=moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
    return {...r,label,status:r.fromInventory&&!r.source?"source-pending":linked?"linked":partial?"partial":displayed?"displayed":"pending"};
   });

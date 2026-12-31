@@ -17,7 +17,7 @@ from reference_library import (
 )
 
 from reference_evolutions import evolution_projection
-from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES
+from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES, FEATURE_NAMES, ELEMENTAL_NAMES
 from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, ARTIFICER_TIER_NAMES
 from srd_2014_spell_classes import SRD_ATTRIBUTION
 from core.auth import get_current_user, require_premium
@@ -272,7 +272,7 @@ async def read_only_wild_shape_options(
     response.headers["Cache-Control"] = "private, no-store"
     references = await private_reference_records(
         user.user_id, db=db, reference_types={"class_feature"},
-        normalized_names={"forma selvatica", "forme del circolo", "forma selvatica da combattimento"},
+        normalized_names=set(FEATURE_NAMES),
     )
     rules = wild_shape_rules(references, edition)
     if rules is None:
@@ -285,6 +285,11 @@ async def read_only_wild_shape_options(
         )
         for creature_type in BEAST_TYPES
     ))
+    if (rules.get("moon") or {}).get("elemental"):
+        groups.append(await private_reference_records(
+            user.user_id, db=db, reference_types={"monster"},
+            normalized_names=set(ELEMENTAL_NAMES),
+        ))
     return {
         "edition": edition, "rules": rules,
         "records": wild_shape_catalog((row for group in groups for row in group), edition),

@@ -393,7 +393,9 @@ export function applyClassFeature(a,id,input={},refs=[]){
   if(zealotContext([c])){next.marks={...s.marks};delete next.marks["fanatical-focus"];}
   if(Array.isArray(a.effetti_attivi))patch.effetti_attivi=a.effetti_attivi.filter(r=>!r.concentration);
  }else if(mode==="wild"){
-  next.active={...s.active,wild:resolveWildForm(c,input.catalog,input.recordId)};
+  const form=resolveWildForm(c,input.catalog,input.recordId);cost=form.wildUses??1;
+  if(pool&&pool.available<cost)throw Error("La Forma Selvatica Elementale richiede 2 utilizzi disponibili.");
+  next.active={...s.active,wild:form};
  }else if(mode==="surge")Object.assign(patch,grantExtraAction(a,c.edition==="2024"));
  else if(mode==="heal-d10"){
   const roll=integer(input.amount,1,10);if(!roll)throw Error("Inserisci il risultato del d10 (1–10).");Object.assign(patch,heal(a,roll+l));
