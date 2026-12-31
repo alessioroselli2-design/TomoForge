@@ -1,3 +1,4 @@
+import {tashaOriginKnown} from "./tashaSorcery";
 import {clericGrantedCantrip} from "./clericDomainRules";
 import {arcaneTrickster,isMageHandName} from "./arcaneTricksterRules";
 import {magicalSecretsRecords} from "./magicalSecrets";
@@ -77,7 +78,7 @@ export function spellLearningChoices(a,card,level,options={}){
   let used=mandatoryHand?1:0,ambiguous=0,offSchool=0;
   const restricted=thirdCaster(c)&&level>0;
   for(const row of rows){
-   if(row.level===null||c.id==="cleric"&&row.level===0&&clericGrantedCantrip(a,row.card,options)||mandatoryHand&&row.level===0&&isMageHandName(row.name))continue;
+   if(row.level===null||c.id==="sorcerer"&&(!row.explicit||row.explicit==="sorcerer")&&tashaOriginKnown(a,row.card,options)||c.id==="cleric"&&row.level===0&&clericGrantedCantrip(a,row.card,options)||mandatoryHand&&row.level===0&&isMageHandName(row.name))continue;
    if(c.id==="bard"&&row.explicit==="bard"&&secrets.some(r=>spellKey(r.nome??r.name)===spellKey(row.name)&&r.livello_incantesimo===row.level))continue;
    if(c.id==="wizard"&&c.level===20&&row.level===3&&(!row.explicit||row.explicit==="wizard")&&a.privilegi_classe_gioco?.items?.["wizard-signature"]?.includes(spellKey(row.name)))continue;
    if(subclassSpellAccess(a,row.card,row.level,options).some(r=>r.mode==="prepared"&&spellKey(r.parent)===spellKey(c.name)&&spellKey(r.subclass)===spellKey(c.sub)))continue;

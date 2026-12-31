@@ -1,3 +1,7 @@
+import {wildSurgeActive} from "./wildSorcery";
+import {psychicDefense} from "./tashaSorcery";
+import {umbralActive} from "./shadowSorcery";
+import {draconicResistance} from "./sorcererOrigins";
 import {undeadPatron,dreadActive,projectionActive} from "./undeadPatrons";
 import {genieResistance} from "./geniePatron";
 import {psiWarrior} from "./psiWarrior";
@@ -131,9 +135,11 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
- const genie=genieResistance(attrs);if(genie)resistance.add(genie);
+ if(wildSurgeActive(attrs,"resist"))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","forza","necrotico","veleno","psichico","radioso","tuono"].forEach(x=>resistance.add(x));
+ if(umbralActive(attrs))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","necrotico","veleno","psichico","tuono"].forEach(x=>resistance.add(x));
+ const genie=genieResistance(attrs);if(genie)resistance.add(genie);const dragon=draconicResistance(attrs);if(dragon)resistance.add(dragon);
  const undead=undeadPatron(attrs);if(undead){if(dreadActive(attrs))["spaventato","spaventata","frightened"].forEach(x=>conditions.add(x));if(undead.level>=10)(dreadActive(attrs)?immunity:resistance).add("necrotico");if(projectionActive(attrs))physical.forEach(x=>resistance.add(x));}
- if(psiWarrior(attrs)?.level>=10)resistance.add("psichico");
+ if(psiWarrior(attrs)?.level>=10||psychicDefense(attrs))resistance.add("psichico");
  if(runeCarried(attrs,"hill"))resistance.add("veleno");if(runeHillResistance(attrs))physical.forEach(x=>resistance.add(x));
  if(racialTalent(attrs,"infernal-constitution"))["freddo","veleno"].forEach(x=>resistance.add(x));
  try{const soul=stormSoul(attrs);if(soul?.resistance)resistance.add(soul.resistance);}catch{/* invalid saved choice */}

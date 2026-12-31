@@ -1,3 +1,7 @@
+import {elapseTashaSorcery} from "./tashaSorcery";
+import {wildSorceryRest} from "./wildSorcery";
+import {elapseShadowSorcery} from "./shadowSorcery";
+import {elapseDragon,elapseStormSorcery} from "./sorcererOrigins";
 import {elapseUndead,elapseUndying} from "./undeadPatrons";
 import {elapseFathomless,fathomlessPatron} from "./fathomlessPatron";
 import {elapseGenie,genieSanctuaryEligible} from "./geniePatron";
@@ -238,7 +242,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
- Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,restRounds,rest),elapsePeace(attrs,restRounds,rest),elapseOrder(attrs,restRounds,rest),elapseTrickeryCleric(attrs,restRounds),elapseKnowledge(attrs,restRounds,rest),elapseGrave(attrs,restRounds,rest),elapseNatureLight(attrs,restRounds),elapseEldritch(attrs,restRounds),elapseArcher(attrs,restRounds,rest),elapseRunes(attrs,restRounds,rest),elapsePsiWarrior(attrs,restRounds,rest),elapseCavalier(attrs,restRounds,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,restRounds,rest),elapseCannons(attrs,restRounds,rest),elapseSmith(attrs,restRounds,rest),elapseArmorer(attrs,restRounds,rest),restStoredSpell(attrs,rest),elapseGenie(attrs,restRounds,rest,sanctuary),elapseFathomless(attrs,restRounds,rest),elapseUndead(attrs,restRounds,rest),elapseUndying(attrs,restRounds,rest));
+ Object.assign(patch,wildSorceryRest(attrs,rest,restRounds),classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,restRounds,rest),elapsePeace(attrs,restRounds,rest),elapseOrder(attrs,restRounds,rest),elapseTrickeryCleric(attrs,restRounds),elapseKnowledge(attrs,restRounds,rest),elapseGrave(attrs,restRounds,rest),elapseNatureLight(attrs,restRounds),elapseEldritch(attrs,restRounds),elapseArcher(attrs,restRounds,rest),elapseRunes(attrs,restRounds,rest),elapsePsiWarrior(attrs,restRounds,rest),elapseCavalier(attrs,restRounds,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,restRounds,rest),elapseCannons(attrs,restRounds,rest),elapseSmith(attrs,restRounds,rest),elapseArmorer(attrs,restRounds,rest),restStoredSpell(attrs,rest),elapseGenie(attrs,restRounds,rest,sanctuary),elapseFathomless(attrs,restRounds,rest),elapseUndead(attrs,restRounds,rest),elapseUndying(attrs,restRounds,rest),elapseDragon(attrs,restRounds),elapseStormSorcery(attrs,restRounds,rest),elapseShadowSorcery(attrs,restRounds),elapseTashaSorcery(attrs,restRounds,rest));
  const projection=(patch.effetti_attivi??attrs.effetti_attivi)?.find?.(r=>r.id==="tf:spirit-projection");
  if(projection&&projection.remaining_rounds<=restRounds){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>r!==projection);patch.prove_concentrazione=[];}
  else if(projection)patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).map(r=>r===projection?{...r,remaining_rounds:r.remaining_rounds-restRounds}:r);

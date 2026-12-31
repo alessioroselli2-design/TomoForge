@@ -1,3 +1,4 @@
+import {umbralActive} from "./shadowSorcery";
 import {ghostWalkActive} from "./phantomRules";
 import {thief,thiefJumpBonus} from "./thiefRules";
 import {tipsyStand} from "./drunkenMonk";
@@ -35,8 +36,8 @@ export function terrainMovementCost(a,{terrain,distance,climbing=false,phasing=f
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["normal","nonmagical","magical"].includes(terrain))throw Error("Terreno o movimento non disponibile.");
  const meters=decimal(distance);if(meters===null)throw Error("Indica la distanza effettiva.");
  const land=landStride(a,refs),ranger=gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8);
- if(phasing&&!ghostWalkActive(a,refs))throw Error("Attraversamento spettrale non disponibile.");
+ if(phasing&&!ghostWalkActive(a,refs)&&!umbralActive(a,refs))throw Error("Attraversamento spettrale non disponibile.");
  const t=turnState(a),mobile=hasAdvanceFeat(a,"mobile")&&Boolean(t.dashAction||t.bonusDash||t.windDash);
  const free=(!phasing&&(terrain==="normal"||terrain==="nonmagical"&&(ranger||land)))||mobile;
- return {meters,cost:round(meters*((free?1:2)+(climbing&&!thief(a,refs)&&!hasAdvanceFeat(a,"athlete")?1:0))),benefit:phasing?"Cammino Fantasma":climbing&&thief(a,refs)?"Lavoro al Secondo Piano":terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&(ranger||land)?"Andatura sul Territorio":""};
+ return {meters,cost:round(meters*((free?1:2)+(climbing&&!thief(a,refs)&&!hasAdvanceFeat(a,"athlete")?1:0))),benefit:phasing?(umbralActive(a,refs)?"Forma Umbratile":"Cammino Fantasma"):climbing&&thief(a,refs)?"Lavoro al Secondo Piano":terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&(ranger||land)?"Andatura sul Territorio":""};
 }

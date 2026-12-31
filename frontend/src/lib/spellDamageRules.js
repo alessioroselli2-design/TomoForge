@@ -1,3 +1,5 @@
+import {wildSurgeActive,wildBombardment} from "./wildSorcery";
+import {dragonAffinityPlan} from "./sorcererOrigins";
 import {graveTouchAvailable,graveTouchPlan} from "./undeadPatrons";
 import {genieWrath} from "./geniePatron";
 import {alchemicalBonus,firearmBonus} from "./artificerSpecialties";
@@ -42,6 +44,7 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  }
  let graveTouch=null,graveError="";
  if(input.graveTouch&&outcome!=="miss"&&outcome!==""){try{graveTouch=graveTouchPlan(a,{selected:true,outcome,outside,die:row.sides,creature:input.targetCreature!==false,conflicting:row.mode!=="attack"||!damageType||input.metamagic==="transmuted"},input.sourceRefs);damageType=graveTouch.type;if(graveTouch.extraDice)count+=graveTouch.extraDice/(outcome==="critical"?2:1);}catch(e){graveError=e.message;}}
+ const dragonAffinity=dragonAffinityPlan(a,card,damageType,input);
  const coronaPlan=coronaSpellPlan(a,card,damageType,input);let corona=null,coronaError="";try{corona=coronaSavingThrow(a,card,damageType,input);if(corona)outcome=corona.outcome;}catch(e){coronaError=e.message;}
  const necrotic=inescapableDestruction(a,card,base,damageType,input);
  const radiant=damageType?radiantSoulBonus(a,damageType,input.sourceRefs,input.dynamic):null;
@@ -49,10 +52,10 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const destructive=destructiveWrathPlan(a,card,damageType,input);
  const alchemical=["acido","fuoco","necrotico","veleno"].includes(damageType)?alchemicalBonus(a,card,base,input):null,firearm=firearmBonus(a,card,base,input);
  const tempestMaximized=input.destructiveWrath===true&&destructive?.pool.available>0;
- const maximized=input.overchannel===true&&overchannel?.validCaster===true||tempestMaximized;
+ const wildMaximized=wildSurgeActive(a,"maximize",input.sourceRefs),maximized=input.overchannel===true&&overchannel?.validCaster===true||tempestMaximized||wildMaximized;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,graveTouch,graveError,graveAvailable:row.mode==="attack"&&graveTouchAvailable(a,input.sourceRefs)&&Boolean(damageType)&&!outside,alchemical,firearm,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
+ return {...row,wildMaximized,dragonAffinity,graveTouch,graveError,graveAvailable:row.mode==="attack"&&graveTouchAvailable(a,input.sourceRefs)&&Boolean(damageType)&&!outside,alchemical,firearm,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
@@ -61,8 +64,8 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(p?.coronaError)throw Error(p.coronaError);
  if(input.radiantSoul===true&&(p?.radiantSoul==null||typeof input.radiantTarget!=="string"||!input.radiantTarget.trim()||input.radiantTarget.length>100))throw Error("Anima Radiosa richiede un bersaglio effettivo di un incantesimo da fuoco o radioso verificato.");
  if(!p||!p.outcomes.includes(p.outcome))throw Error("Scegli l’esito effettivo del tiro per colpire o del tiro salvezza.");
- if(input.destructiveWrath&&(!p.tempestMaximized||p.noDamage||input.overchannel))throw Error("Ira Distruttiva: un tiro effettivo di danno da fulmine o tuono, Incanalare Divinità disponibile; non combinare massimizzazioni.");
- if(input.overchannel&&!p.maximized)throw Error("Saturazione Magica richiede un incantesimo da Mago verificato, di livello effettivo 1–5, con un singolo calcolo di danno istantaneo.");
+ if(input.destructiveWrath&&(!p.tempestMaximized||p.noDamage||input.overchannel||p.wildMaximized))throw Error("Ira Distruttiva: un tiro effettivo di danno da fulmine o tuono, Incanalare Divinità disponibile; non combinare massimizzazioni.");
+ if(input.overchannel&&(!p.maximized||p.wildMaximized))throw Error("Saturazione Magica richiede un incantesimo da Mago verificato, di livello effettivo 1–5, con un singolo calcolo di danno istantaneo.");
  if(!p.noDamage&&p.necrotic&&!p.necrotic.valid)throw Error("Distruzione Inevitabile: scegli la classe effettiva del lancio.");
  if(!p.noDamage&&p.clericPotent&&!p.clericPotent.valid)throw Error("Incantesimi Potenti: scegli la classe effettiva del trucchetto e verifica la Saggezza.");
  if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
@@ -76,7 +79,10 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
  const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
  if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||!integer(rerolls[k],1,p.sides))||keys.length&&!empowered||empowered&&(!cha||keys.length===0||keys.length>cha))throw Error("Incantesimo Potenziato richiede da uno a "+(cha??"modificatore di Carisma (minimo uno)")+" dadi ritirati validi. Usa i nuovi risultati.");
- const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v),sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0)+specialtyBonus;
+ const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v);
+ let bombardment=null;
+ if(input.wildBombardment){if(/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true&&!String(input.wildBombardment.turnOwner??"").trim())throw Error("Indica la creatura nel cui turno avviene il danno.");if(p.noDamage||p.maximized)throw Error("Bombardamento Magico richiede un dado effettivamente tirato al massimo su un singolo calcolo.");bombardment=wildBombardment(a,{rolls:final,sides:p.sides,extra:input.wildBombardment.extra,turnOwner:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true?input.wildBombardment.turnOwner:"self"},input.sourceRefs);}
+ const sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+(bombardment?.extra??0)+p.fixed+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0)+specialtyBonus+(p.dragonAffinity&&!p.dragonAffinity.decline?p.dragonAffinity.bonus:0);
  let total=Math.max(0,p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum);
  const defense=input.elementalTargetDefense??"";
  if(defense&&!["normal","resistant","immune","vulnerable"].includes(defense)||defense&&!p.elementalAdept)throw Error("Difesa elementale non verificata per questo lancio.");
@@ -85,5 +91,5 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(deathDefense&&(!p.necrotic||!["normal","resistant","immune","vulnerable"].includes(deathDefense)))throw Error("Difesa necrotica non verificata per questo lancio.");
  if(deathDefense==="immune")total=0;else if(deathDefense==="vulnerable")total*=2;else if(deathDefense==="resistant"&&!p.necrotic.ignore)total=Math.floor(total/2);
  const wrath=p.mode==="attack"?genieWrath(a,{outcome:p.outcome,outside:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true,decline:input.genieWrathDecline===true},input.sourceRefs):null;
- return {total,...(p.graveTouch?{graveTouch:p.graveTouch}:{}),...(wrath?{genieWrath:wrath}:{}),...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
+ return {total,...(bombardment?{wildBombardment:{extra:bombardment.extra,state:bombardment.patch.magia_selvaggia_stregone_gioco.lastBombardment,turns:bombardment.patch.magia_selvaggia_stregone_gioco.bombardmentTurns}}:{}),...(p.graveTouch?{graveTouch:p.graveTouch}:{}),...(wrath?{genieWrath:wrath}:{}),...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

@@ -1,3 +1,7 @@
+import TashaSorceryPanel from "./TashaSorceryPanel";
+import WildSorceryPanel from "./WildSorceryPanel";
+import ShadowSorceryPanel from "./ShadowSorceryPanel";
+import SorcererOriginsPanel from "./SorcererOriginsPanel";
 import UndeadPatronsPanel from "./UndeadPatronsPanel";
 import FathomlessPatronPanel from "./FathomlessPatronPanel";
 import GeniePatronPanel from "./GeniePatronPanel";
@@ -221,6 +225,10 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <RuneKnightPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <ArcaneArcherPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <SorcererOriginsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <ShadowSorceryPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <WildSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <TashaSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadPatronsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <FathomlessPatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <GeniePatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>

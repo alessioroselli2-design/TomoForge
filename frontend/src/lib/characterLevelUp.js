@@ -1,3 +1,4 @@
+import {draconicLevel} from "./sorcererOrigins";
 import {newZealotChoice} from "./zealotMechanics";
 import {loreSkillGrant} from "./bardLore";
 import {abilityAdvancePatch} from "./abilityAdvance";
@@ -87,7 +88,7 @@ export function hitPointSuggestion(attrs, rules, refs=[]) {
   (!raw ? normalizeClassHitDie(rules?.hit_die) : "");
  const constitution = gameNumber(attrs.cos,30);
  if(!die || !constitution)return null;
- return {die, gain:Math.max(1,Number(die.slice(1))/2+1+Math.floor((constitution-10)/2))};
+ return {die, gain:Math.max(1,Number(die.slice(1))/2+1+Math.floor((constitution-10)/2))+(draconicLevel(attrs,refs)>0?1:0)};
 }
 
 // The player chooses how to increase maximum HP: physical roll, fixed class
@@ -102,13 +103,14 @@ export function levelUpHitPointGain(attrs, choices, rules={}) {
  }
  const suggestion=hitPointSuggestion(attrs,rules,choices.sourceRefs);
  if(!suggestion)throw Error("Dado vita o Costituzione non verificabili: usa l’incremento manuale.");
- if(mode==="fixed")return suggestion.gain;
+ const next={...attrs,livello:String(Number(attrs.livello)+1),...(choices.subclass?{sottoclasse:choices.subclass}:{})},extra=Math.max(0,draconicLevel(next,choices.sourceRefs)-draconicLevel(attrs,choices.sourceRefs));
+ if(mode==="fixed")return suggestion.gain-(draconicLevel(attrs,choices.sourceRefs)>0?1:0)+extra;
  if(mode!=="roll")throw Error("Scegli come calcolare l’aumento dei PF.");
  const sides=Number(suggestion.die.slice(1));
  const roll=gameNumber(choices.roll,sides);
  if(!roll)throw Error(`Inserisci il risultato del ${suggestion.die}, da 1 a ${sides}.`);
  const constitution=gameNumber(attrs.cos,30);
- return Math.max(1,roll+Math.floor((constitution-10)/2));
+ return Math.max(1,roll+Math.floor((constitution-10)/2))+extra;
 }
 
 export function manualSlotRows(attrs) {

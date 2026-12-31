@@ -1,3 +1,7 @@
+import {wildPlant} from "./wildSorcery";
+import {tashaDefaultActive,tashaOriginKnown,endTelepathyOnIncapacity,psionicGrant} from "./tashaSorcery";
+import {shadowDarknessKnown,endUmbralOnIncapacity} from "./shadowSorcery";
+import {divineAffinityKnown} from "./sorcererOrigins";
 import {undyingSpareKnown} from "./undeadPatrons";
 import {fathomlessEvard} from "./fathomlessPatron";
 import {samuraiConscious} from "./samuraiDeath";
@@ -142,7 +146,7 @@ export function subclassSpellAccess(a,card,level,options={}){
  const catalog=options.catalog;
  if(catalog?.edition!=="2014"||!Number.isInteger(level)||!card?.name)return [];
  const casters=classSpellcasting(a,options.sourceRefs);
- return (catalog.spellAccess||[]).filter(r=>r.source?.edition==="2014"&&r.spellLevel===level&&accessNorm(r.name)===accessNorm(card.name)&&
+ return (catalog.spellAccess||[]).filter(r=>r.source?.edition==="2014"&&r.spellLevel===level&&accessNorm(r.name)===accessNorm(card.name)&&tashaDefaultActive(a,r,{...options,originCard:card})&&
   (!r.terrain||accessNorm(r.terrain)===accessNorm(a.terreno_circolo))&&(!r.requires||r.requires==="star-map"&&a.carta_celeste_smarrita!==true)&&casters.some(c=>accessNorm(c.name)===accessNorm(r.parent)&&accessNorm(c.sub)===accessNorm(r.subclass)&&c.level>=r.classLevel&&c.maxSpellLevel>=level));
 }
 // The optional expansion is a campaign choice, not a per-cast rule check.
@@ -166,6 +170,7 @@ export function spellClassCandidates(a,card,level,options={}){
  const assigned=Array.isArray(a.incantesimi)?a.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&key(k.nome??k.name)===key(card?.name)&&Number(k.livello_incantesimo)===level&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
  const ordinary=casters.filter(c=>{
   const listId=thirdCaster(c)?"wizard":c.id;
+  if(c.id==="sorcerer"&&(divineAffinityKnown(a,card,options)||shadowDarknessKnown(a,card,options)||tashaOriginKnown(a,card,options)))return true;
   if(c.id==="warlock"&&(fathomlessEvard(a,card,options)||undyingSpareKnown(a,card,options)))return true;
   if(c.id==="rogue"&&!options.learning&&(stolenSpell(a,card,level,options)||arcaneMageHand(a,card,options)))return true;
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
@@ -186,6 +191,7 @@ export function spellClassCandidates(a,card,level,options={}){
   // indexed. New selections require reviewed class membership.
   return true;
  });
+ if(!options.learning&&options.specialCast&&options.freeFeature==="sorcery"&&psionicGrant(a,card,options))return ordinary.filter(c=>c.id==="sorcerer");
  const mentalBase=!options.learning?mentalFeatSpellPlan(a,card,options):null,initiateBase=!options.learning?magicInitiatePlan(a,card,options):null;
  const mental=options.specialCast&&options.freeFeature===initiateBase?.feature?.id?initiateBase:mentalBase||initiateBase;
  if(!mental)return ordinary;
@@ -328,7 +334,7 @@ const statePatch=s=>({privilegi_classe_gioco:s});
 export function rageBeyondDeathActive(a,refs=[]){try{classState(a);return rageBeyondDeathFromContexts(a,gameClassContexts(a,refs));}catch{return false;}}
 export function fanaticalFocusAvailable(a,refs=[]){try{const c=zealotContext(gameClassContexts(a,refs)),s=classState(a);return Boolean(c?.level>=6&&s.active.rage&&(s.active.rage.edition==="2014"||s.active.rage.edition===undefined)&&!s.marks["fanatical-focus"]&&!classIncapacitated(a));}catch{return false;}}
 export function spendFanaticalFocus(a,refs=[]){if(!fanaticalFocusAvailable(a,refs))throw Error("Concentrazione Fanatica già utilizzata in questa ira o non disponibile.");const s=classState(a);return statePatch({...s,marks:{...s.marks,"fanatical-focus":turnState(a).round}});}
-export function classIncapacitated(a){return integer(a.pf_attuali,0,9999)===0&&!rageBeyondDeathActive(a)&&!samuraiConscious(a)||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
+export function classIncapacitated(a){return wildPlant(a)||integer(a.pf_attuali,0,9999)===0&&!rageBeyondDeathActive(a)&&!samuraiConscious(a)||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
 export function classSpellBlock(a){
  if(activePolymorph(a))return "Metamorfosi: non puoi lanciare incantesimi né usare i privilegi della forma normale.";
  const s=classState(a),contexts=gameClassContexts(a);
@@ -341,7 +347,7 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- const eye={...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
+ const eye={...endTelepathyOnIncapacity(a),...endUmbralOnIncapacity(a),...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
  if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));

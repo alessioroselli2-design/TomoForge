@@ -1,3 +1,4 @@
+import {sorcererOrigin} from "./sorcererOrigins";
 import {specialtyTools,specialty} from "./artificerSpecialties";
 import {samuraiTraining} from "./samuraiDeath";
 import {cavalierSkill,cavalierLanguage} from "./cavalier";
@@ -41,7 +42,7 @@ export function trainingGroups(a={},refs=[]){
   {label:"Maestria",values:combine(a.maestria_abilita,skillExpertise(a),clericSkillTraining(a,refs).expertise,scoutSkills(a,refs).map(s=>s==="natura"?"Natura":"Sopravvivenza"))},
   {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,clericDomainTraining(a,refs).armor,specialty(a,"armorer",refs)?["Armature pesanti"]:[],bladesinger(a,refs)?["Armature leggere"]:[],hexblade(a,refs)||valorBard(a,refs)?["Armature medie","Scudi"]:[],swordsBard(a,refs)?["Armature medie"]:[])},
   {label:"Armi",values:combine(a.competenze_armi,clericDomainTraining(a,refs).weapons,specialty(a,"smith",refs)?["Armi da guerra"]:[],hexblade(a,refs)||valorBard(a,refs)?["Armi da guerra"]:[],swordsBard(a,refs)?["Scimitarra"]:[],kensei(a,refs)?kenseiState(a).weapons.slice(0,kenseiWeaponLimit(a,refs)).map(w=>w.name):[])},
-  ...(clericSkillTraining(a,refs).languages.length||runeKnight(a,refs)||cavalierLanguage(a,refs)||samuraiTraining(a,refs)?.kind==="language"?[{label:"Linguaggi",values:combine(a.linguaggi,clericSkillTraining(a,refs).languages,runeKnight(a,refs)?["Gigante"]:[],cavalierLanguage(a,refs)?[cavalierLanguage(a,refs)]:[],samuraiTraining(a,refs)?.kind==="language"?[samuraiTraining(a,refs).name]:[])}]:[]),
+  ...(clericSkillTraining(a,refs).languages.length||runeKnight(a,refs)||cavalierLanguage(a,refs)||samuraiTraining(a,refs)?.kind==="language"||sorcererOrigin(a,"draconic",refs)||sorcererOrigin(a,"storm",refs)?[{label:"Linguaggi",values:combine(a.linguaggi,sorcererOrigin(a,"draconic",refs)?["Draconico"]:[],sorcererOrigin(a,"storm",refs)?["Primordiale"]:[],clericSkillTraining(a,refs).languages,runeKnight(a,refs)?["Gigante"]:[],cavalierLanguage(a,refs)?[cavalierLanguage(a,refs)]:[],samuraiTraining(a,refs)?.kind==="language"?[samuraiTraining(a,refs).name]:[])}]:[]),
   {label:"Strumenti",values:combine(a.strumenti,specialtyTools(a,refs),runeKnight(a,refs)?["Strumenti da Fabbro"]:[],chefFeat(a)?["Utensili da Cuoco"]:[],assassinToolNames(a,refs),mastermindTrainingTools(a,refs),phantomTraining(a,refs)?.kind==="tool"?[phantomTraining(a,refs).name]:[],drunkenTool(a,refs).length?["Scorte da Mescitore"]:[],kenseiTool(a,refs)?[kenseiTool(a,refs)==="scorte da calligrafo"?"Scorte da Calligrafo":"Strumenti da Pittore"]:[])}
  ];
 }

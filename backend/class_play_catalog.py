@@ -126,6 +126,86 @@ def _patron_heading_identity_source(record, edition):
     return None
 
 
+# Independently re-read the owner's exact Italian Tasha scan (SHA below),
+# physical pages 72–73, printed pages 71–72. This is a narrow table review,
+# not a blanket promotion of heading-only records or spell descriptions.
+_TASHA_SORCERER_ORIGIN_TABLES = {
+    "magia meccanica": ("anima meccanica", 71, 72, {
+        1: ["Allarme", "Protezione dal Bene e dal Male"],
+        3: ["Aiuto", "Ristorare Inferiore"],
+        5: ["Dissolvi Magie", "Protezione dall'Energia"],
+        7: ["Evoca Costrutto", "Libertà di Movimento"],
+        9: ["Muro di Forza", "Ristorare Superiore"],
+    }),
+    "incantesimi psionici": ("mente aberrante", 73, 73, {
+        1: ["Braccia di Hadar", "Sussurri Dissonanti"],
+        3: ["Calmare Emozioni", "Individuazione dei Pensieri"],
+        5: ["Fame di Hadar", "Inviare"],
+        7: ["Evoca Aberrazione", "Tentacoli Neri di Evard"],
+        9: ["Legame Telepatico di Rary", "Telecinesi"],
+    }),
+}
+
+
+def _reviewed_sorcerer_table_source(record, edition):
+    if edition != "2014" or record.get("reference_type") != "class_feature":
+        return None
+    attrs = record.get("attributes") or {}
+    parent = record.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe") or ""
+    subclass = record.get("parent_subclass") or attrs.get("sottoclasse_genitore") or attrs.get("sottoclasse") or ""
+    name = normalize_reference_name(str(record.get("name", "")))
+    table = _TASHA_SORCERER_ORIGIN_TABLES.get(name)
+    if not table or normalize_reference_name(str(parent)) != "stregone" or normalize_reference_name(str(subclass)) != table[0] or str(record.get("level") or attrs.get("livello")) != "1":
+        return None
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014") for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+    if not any(r.get("sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+               and r.get("filename") == "Calderone-Omnicomprensivo-di-TASHA.pdf"
+               and r.get("source_role") == "original_owner_Italian_PDF_visual_verified"
+               and r.get("physical_page_start") == table[1] and r.get("physical_page_end") == table[1]
+               for r in refs):
+        return None
+    return {"title": "Calderone Omnicomprensivo di Tasha", "page": table[2], "printedPage": table[2] - 1,
+            "edition": "2014", "verification": "owner_table_visual_20261231"}
+
+
+# Three spell cards linked by the origin tables lacked the newer active flag
+# despite a full original review. Re-read the same owner scan on physical
+# pages 107, 110 and 115; accept only exact names, levels and source identity.
+_TASHA_ORIGIN_SPELLS = {
+    "evoca aberrazione": (4, 107, 108, "original_pdf_full_spell_visual_verified"),
+    "evoca costrutto": (4, 110, 110, "original_pdf_full_spell_visual_verified"),
+    "scheggia della mente": (0, 115, 115, "original_pdf_full_spell_checked"),
+}
+
+
+def _reviewed_tasha_origin_spell_source(record, edition):
+    if edition != "2014" or record.get("reference_type") != "spell":
+        return None
+    attrs = record.get("attributes") or {}
+    name = normalize_reference_name(str(record.get("name", "")))
+    entry = _TASHA_ORIGIN_SPELLS.get(name)
+    if not entry or str(attrs.get("livello")) != str(entry[0]) or normalize_reference_name(str(attrs.get("tempo_lancio", ""))) != "1 azione":
+        return None
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014") for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+    if not any(r.get("physical_sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+               and r.get("logical_source_id") == "tce_2020_it"
+               and r.get("filename") == "Calderone-Omnicomprensivo-di-TASHA.pdf"
+               and r.get("source_role") == entry[3] and r.get("physical_page_start") == entry[1]
+               and r.get("physical_page_end") == entry[2]
+               for r in refs):
+        return None
+    return {"title": "Calderone Omnicomprensivo di Tasha", "page": entry[1], "printedPage": entry[1] - 1,
+            "edition": "2014", "verification": "owner_spell_visual_20261231"}
+
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -186,7 +266,8 @@ def _source(record, edition):
     for ref in record.get("source_refs") or []:
         if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
             return legacy
-    return _patron_heading_identity_source(record, edition)
+    return (_reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
+            or _patron_heading_identity_source(record, edition))
 
 
 def _progression(attrs):
@@ -284,6 +365,16 @@ def _spell_access(row, source):
         tiers.append({"id": row["id"], "name": name, "parent": parent,
                       "subclass": sub, "classLevel": class_level, "spellLevel": level,
                       "mode": "prepared", "source": source, "tableKind": "reviewedFeature", **extra})
+    origin_table = _TASHA_SORCERER_ORIGIN_TABLES.get(name_key)
+    origin_source = _reviewed_sorcerer_table_source(row, "2014")
+    if origin_table and origin_source and p == "stregone" and s == origin_table[0]:
+        for class_level, names in origin_table[3].items():
+            for name in names:
+                grant(name, (class_level + 1) // 2, class_level, originBonus=True)
+                tiers[-1]["source"] = origin_source
+        if s == "mente aberrante":
+            grant("Scheggia della Mente", 0, 1, originBonus=True)
+            tiers[-1]["source"] = origin_source
     if p == "druido" and s == "circolo delle stelle" and row.get("reference_type") == "subclass":
         grant("Guida", 0, 2, requires="star-map")
         grant("Dardo Tracciante", 1, 2, requires="star-map", freeFeature="star-bolt")
@@ -457,7 +548,13 @@ def _verified_cast_components(value):
     exempt = None if material and not details else not bool(
         re.search(r"\b(?:mo|ma|mr|mp|me|gp|sp|cp|pp|ep|valore|costo|worth|cost|gold|monete)\b|consum|distrutt|destroy", details, re.I)
     )
-    return {"verbal": "V" in flags, "somatic": "S" in flags, "material": material, "materialExempt": exempt}
+    # Psionic Sorcery ignores material cost but still needs genuinely consumed
+    # components. Keep the two facts distinct; a bare "M" is not evidence.
+    consumed = bool(re.search(r"consum|distrutt|destroy", details, re.I)) if material and details else None
+    if consumed and re.search(r"(?:non|not)\s+(?:viene\s+|vengono\s+|è\s+|sono\s+|is\s+|are\s+)?(?:consum|distrutt|destroy)", details, re.I):
+        consumed = False
+    return {"verbal": "V" in flags, "somatic": "S" in flags, "material": material, "materialExempt": exempt,
+            **({"materialConsumed": consumed} if material and consumed is not None else {})}
 
 
 def subclass_spell_cards(records, access, edition):
@@ -497,8 +594,13 @@ def subclass_spell_cards(records, access, edition):
         primary = any(isinstance(r, dict) and r.get("logical_source_id") == "phb_2014_it" and r.get("source_status") == "active" for r in row.get("source_refs") or [])
         if primary:
             data.update(phb_spell_mechanics(key[0], level))
-        # Reviewed active 2014 source, not a heading-only association.
-        if any(isinstance(r, dict) and r.get("ruleset") == "2014" and r.get("source_status") == "active"
+        tasha_spell = _reviewed_tasha_origin_spell_source(row, edition)
+        if tasha_spell and key == ("scheggia della mente", 0):
+            data.update({"danno_dadi_verificati": {"count": 1, "sides": 6, "up": 0, "fixed": 0, "mode": "save", "saveSuccess": "none"},
+                         "tipi_danno": ["psichico"], "richiede_tiro_salvezza": True, "tiro_salvezza": "Intelligenza", "infligge_danno": True})
+        # Reviewed active 2014 source, not a heading-only association; or the
+        # exact source-checked spell from the local review above.
+        if tasha_spell or any(isinstance(r, dict) and r.get("ruleset") == "2014" and r.get("source_status") == "active"
                and r.get("source_text_scope") != "heading_only" for r in row.get("source_refs") or []):
             profile = _verified_cast_components(attrs.get("componenti"))
             if profile is not None:

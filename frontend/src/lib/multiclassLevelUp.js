@@ -1,3 +1,4 @@
+import {draconicLevel} from "./sorcererOrigins";
 import {newZealotChoice} from "./zealotMechanics";
 import {entryTrainingPatch} from "./multiclassTraining";
 import {loreSkillGrant} from "./bardLore";
@@ -41,7 +42,7 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  if(!con||!hp.max||hp.current===null)throw Error("Completa Costituzione e PF nella scheda prima di avanzare.");
  const sides=option.die,roll=choices.hpMode==="roll"?gameNumber(choices.roll,sides):sides/2+1;
  if(!roll)throw Error("Inserisci il risultato del d"+sides+".");
- const gain=Math.max(1,roll+Math.floor((con-10)/2));
+ const gain=Math.max(1,roll+Math.floor((con-10)/2))+Math.max(0,draconicLevel({...attrs,...patch},refs)-draconicLevel(attrs,refs));
  if(hp.max+gain>9999)throw Error("PF massimi non validi.");
  Object.assign(patch,{punti_ferita:String(hp.max+gain),pf_attuali:String(hp.current>0?hp.current+gain:0)});
  patch.slot_incantesimi=verifiedProgressionSlots(attrs,{...attrs,...patch},refs);

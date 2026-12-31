@@ -1,3 +1,4 @@
+import {tidesAvailable,wildPoisoned,wildInvisible} from "./wildSorcery";
 import {specialty} from "./artificerSpecialties";
 import {cavalier,holdLine} from "./cavalier";
 import {clericDomainTraining} from "./clericDomainRules";
@@ -124,7 +125,8 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  if(w?.twoHanded&&input.grip==="one")throw Error("L’arma richiede due mani.");
  const oneHanded=Boolean(w&&!w.twoHanded&&(!versatile||input.grip==="one"));
  const sharpshooter=has(a,"sharpshooter")&&mode==="ranged"&&Boolean(w),crossbow=has(a,"crossbow-expert");
- const advantage=externalRoll==="advantage"||extraAdvantage,disadvantage=externalRoll==="disadvantage"||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow;
+ if(input.tides===true&&!tidesAvailable(a))throw Error("Onde di Caos non disponibile.");
+ const advantage=externalRoll==="advantage"||extraAdvantage||input.tides===true||wildInvisible(a)&&input.shadowSeen!==true,disadvantage=externalRoll==="disadvantage"||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow;
  const notes=[];
  if(power)notes.push("−5 al tiro per colpire"+(outcome!=="miss"?" · +10 danni":""));
  if(sharpshooter&&range==="long")notes.push("Tiratore Scelto: nessuno svantaggio da gittata lunga");
@@ -133,7 +135,9 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  if(crossbow&&w&&name(w).startsWith("balestra")&&weaponProficient(a,w))notes.push("Ricarica ignorata");
  const targetDropped=input.targetDropped===true;
  if(targetDropped&&outcome==="miss")throw Error("Un attacco mancato non può ridurre il bersaglio a 0 PF.");
- const facts={oneHanded,roll:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
+ const baseRoll=advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal";
+ if(input.clockBalance===true&&baseRoll==="normal")throw Error("Ripristino dell’Equilibrio richiede vantaggio o svantaggio.");
+ const facts={oneHanded,roll:input.clockBalance===true?"normal":baseRoll,...(input.clockBalance===true?{balanceOriginal:baseRoll}:{}),...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
  return facts;
 }
 export function sentinelStops(a,trigger,outcome){return holdLine(a,trigger,outcome)||has(a,"sentinel")&&["leave","enter","disengage"].includes(trigger)&&outcome!=="miss";}

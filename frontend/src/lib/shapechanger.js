@@ -17,7 +17,7 @@ export function shapechangerState(a={}){
 }
 export function activePolymorph(a={}){
  const s=shapechangerState(a),r=s.active;
- return r&&(a.effetti_attivi??[]).some(e=>e.id===r.id&&e.concentration===true&&e.kind==="spell"&&e.name==="Metamorfosi")?r:null;
+ return r&&(a.effetti_attivi??[]).some(e=>e.id===r.id&&e.kind==="spell"&&e.name==="Metamorfosi"&&(e.concentration===true&&r.origin!=="wild-surge"||r.origin==="wild-surge"&&e.concentration===false&&e.wildSurgePolymorph===true))?r:null;
 }
 export function shapechangerAvailable(a,refs=[]){
  return Boolean(transmuter(a,refs)?.level>=10&&!shapechangerState(a).used&&!activePolymorph(a)&&!classIncapacitated(a)&&!classSpellBlock(a)&&!actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}));
@@ -30,9 +30,17 @@ export function activateShapechanger(a,card,beastCatalog,input={},options={}){
  const effect={id,kind:"spell",name:"Metamorfosi",source_card_id:card.id,concentration:true,mode:"rounds",remaining_rounds:600,note:"Mutarforma · "+form.name+" · nessuno slot",duration_label:"Concentrazione, fino a 1 ora"};
  return {...consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}),...patch({...s,used:true,active:{id,name:form.name,form:{...form},hp:form.hp},lastAttack:null}),effetti_attivi:[...rows,effect],prove_concentrazione:[]};
 }
+export function activateWildSurgePolymorph(a,card,form){
+ // Invoked only by an already rolled and resolved wild-surge 77–78.
+ if(![77,78].includes(a.magia_selvaggia_stregone_gioco?.awaiting?.result)||!validPolymorphForm(form)||!["pecora","sheep"].includes(norm(form.name))||!card?.id||norm(card.name)!=="metamorfosi")throw Error("Forma Pecora verificata non disponibile.");
+ const s=shapechangerState(a),id="tf:wild-sheep:"+turnState(a).round,rows=activeEffects(a);
+ if(activePolymorph(a)||rows.length>=50||rows.some(e=>e.id===id))throw Error("Metamorfosi già attiva o registro pieno.");
+ const effect={id,kind:"spell",name:"Metamorfosi",source_card_id:card.id,concentration:false,mode:"rounds",remaining_rounds:600,note:"Impulso di Magia Selvaggia · Pecora",duration_label:"1 ora",wildSurgePolymorph:true};
+ return {...patch({...s,active:{id,name:form.name,form:{...form},hp:form.hp,origin:"wild-surge"},lastAttack:null}),effetti_attivi:[...rows,effect]};
+}
 export function endShapechanger(a){
  const s=shapechangerState(a),r=s.active;if(!r)return {};
- return {...patch({...s,active:null}),effetti_attivi:activeEffects(a).filter(e=>e.id!==r.id),prove_concentrazione:[]};
+ return {...patch({...s,active:null}),effetti_attivi:activeEffects(a).filter(e=>e.id!==r.id),...(r.origin==="wild-surge"?{}:{prove_concentrazione:[]})};
 }
 export function restShapechanger(a,rest){
  if(a.mutarforma_gioco==null)return {};
@@ -50,8 +58,8 @@ export function shapechangerVitals(a,kind,n,options={}){
  if(kind!=="damage")throw Error("Operazione della forma non valida.");
  const temporary=gameNumber(a.pf_temporanei)??0,absorbed=Math.min(temporary,n),damage=n-absorbed,remaining=r.hp-damage;
  const tempPatch={pf_temporanei:String(temporary-absorbed)};
- if(remaining<=0){const end=endShapechanger(a),working={...a,...end,...tempPatch};return {...end,...tempPatch,...(remaining<0?changeVitals(working,"damage",-remaining,{...options,skipConcentration:true,skipArcaneWard:true}):{})};}
- return {...tempPatch,...patch({...s,active:{...r,hp:remaining}}),...(!options.skipConcentration&&n?{prove_concentrazione:[...pendingConcentration(a),{effect:r.id,dc:Math.max(10,Math.floor(n/2))}]}:{})};
+ if(remaining<=0){const end=endShapechanger(a),working={...a,...end,...tempPatch};return {...end,...tempPatch,...(remaining<0?changeVitals(working,"damage",-remaining,{...options,skipConcentration:r.origin!=="wild-surge",skipArcaneWard:true}):{})};}
+ return {...tempPatch,...patch({...s,active:{...r,hp:remaining}}),...(!options.skipConcentration&&n&&a.effetti_attivi?.some(e=>e.concentration)?{prove_concentrazione:[...pendingConcentration(a),{effect:a.effetti_attivi.find(e=>e.concentration).id,dc:Math.max(10,Math.floor(n/2))}]}:{})};
 }
 const abilities={for:"forza",des:"destrezza",cos:"costituzione",int:"intelligenza",sag:"saggezza",car:"carisma"};
 function listed(raw,key,short){
@@ -77,7 +85,7 @@ export function shapechangerConcentration(a,input={}){
  const r=activePolymorph(a),rows=pendingConcentration(a);
  if(!r||!rows.length)throw Error("Nessuna prova di concentrazione pendente per la forma.");
  const res=shapechangerCheck(a,{...input,kind:"save",ability:"cos",dc:rows[0].dc});
- return {...res,patch:res.success?{prove_concentrazione:rows.slice(1)}:endShapechanger(a)};
+ return {...res,patch:res.success?{prove_concentrazione:rows.slice(1)}:r.origin==="wild-surge"?{prove_concentrazione:[],effetti_attivi:activeEffects(a).filter(e=>e.id!==rows[0].effect)}:endShapechanger(a)};
 }
 export function shapechangerAttackPlan(a){
  const r=activePolymorph(a),p=r?.form?.attackProfiles;

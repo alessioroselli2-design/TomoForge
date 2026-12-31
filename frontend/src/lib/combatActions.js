@@ -1,3 +1,5 @@
+import {tidesAvailable,spendTides,endWildInvisibility} from "./wildSorcery";
+import {tranceActive,tranceDie,restoreBalance} from "./tashaSorcery";
 import {undyingPatron,undyingAggression,undeadPatron} from "./undeadPatrons";
 import {genieWrath} from "./geniePatron";
 import {armorHit,smithMagicWeapon} from "./artificerArmorSmith";
@@ -128,7 +130,7 @@ export function rapidStrikePending(a,context,catalog){
 export function attackRemaining(a,context,catalog){
  const turn=turnState(a),group=currentAttackGroup(a,context,catalog);
  if(group.left)return group.left;
- return !turn.action||turn.extraAction?attackCapacity(a,context,catalog):0;
+ return !turn.action||turn.extraAction||turn.wildExtraAction?attackCapacity(a,context,catalog):0;
 }
 // Tasha's Extra Attack replaces one attack, not the entire action, with
 // one known cantrip. If another class provides 3–4 attacks, choose the
@@ -240,6 +242,8 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const replacement=input.portent?spendPortent(a,{...input.portent,self:true,kind:"attack"}):null;
  let natural=replacement?replacement.value:input.naturalRoll===undefined||input.naturalRoll===""?null:Number(input.naturalRoll);
  if(natural!==null&&(!Number.isInteger(natural)||natural<1||natural>20))throw Error("Risultato del d20 non valido.");
+ if(tranceActive(a)&&natural===null)throw Error("Trance dell’Ordine: indica il d20 effettivo.");
+ if(natural!==null)natural=tranceDie(a,natural);
  let outcome=assassinateOutcome(assassination,natural===1?"miss":natural!==null&&natural>=critical?"critical":input.outcome);
  const turn=turnState(a);
  const taken=turn.attackActions??(turn.attackAction?1:0);
@@ -275,6 +279,20 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const effectiveRoll=grapplerPinned(a)?"disadvantage":input.roll;
  const initialInput=input.favoredDice!==undefined||input.duelistDice!==undefined?{...input,targetDropped:false}:input;
  let featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
+ let tidesPatch={},clockPatch={};
+ if(input.tides===true){
+  if(!tidesAvailable(a)||natural===null||replacement||input.elfAccuracy||input.luckyRoll!==undefined&&input.luckyRoll!==""||input.duelistDice!==undefined||input.kenseiReroll||input.rapidStrike===true||input.drunkLuck===true)throw Error("Onde di Caos: registra il tiro effettivo senza altri ritiri/correzioni del d20.");
+  const second=Number(input.tidesSecond);
+  if(featFacts.roll==="advantage"&&(!Number.isInteger(second)||second<1||second>20))throw Error("Onde di Caos richiede entrambi i d20 reali.");
+  if(featFacts.roll==="advantage")natural=Math.max(natural,second);
+  outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
+  featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
+  tidesPatch=spendTides(a);
+ }
+ if(input.clockBalance===true){
+  if(channel==="reaction"||replacement||natural===null||input.rapidStrike===true||input.drunkLuck===true)throw Error("Ripristino dell’Equilibrio: reazione distinta prima del tiro effettivo.");
+  clockPatch=restoreBalance(a,{self:true,mode:featFacts.balanceOriginal,beforeRoll:true});
+ }
  let guided=null;
  if(input.conquestGuided===true){
   if(input.elfAccuracy||input.luckyRoll!==undefined&&input.luckyRoll!==""||input.favoredDice!==undefined||input.duelistDice!==undefined||input.kenseiReroll||input.battleManeuver==="precision"||input.rapidStrike===true)throw Error("Registra Colpo Guidato separatamente da altre correzioni del tiro.");
@@ -296,7 +314,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   const base=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome},catalog,dynamic);
   elf=elvenAccuracy(a,{...input.elfAccuracy,ability:base?.ability,mode:featFacts.roll});
   if(natural!==null&&natural!==elf.initial)throw Error("Il d20 iniziale non corrisponde al vantaggio registrato.");
-  natural=elf.selected;outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
+  natural=tranceDie(a,elf.selected);outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
   featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
   featFacts.featNotes=[...(featFacts.featNotes??[]),"Precisione Elfica: d20 ritirato"];
  }
@@ -304,7 +322,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const luckyFeature=luckyRequested?classFeatures(a).find(f=>f.id==="lucky"):null;
  if(luckyRequested){
   if(!luckyFeature||featurePool(a,luckyFeature).available<1)throw Error("Punto fortuna non disponibile.");
-  natural=luckyDie({first:natural,second:input.luckySecond,extra:input.luckyRoll,mode:input.rapidStrike===true?"normal":featFacts.roll,choice:input.luckyChoice??"extra"});
+  natural=tranceDie(a,luckyDie({first:natural,second:input.luckySecond,extra:input.luckyRoll,mode:input.rapidStrike===true?"normal":featFacts.roll,choice:input.luckyChoice??"extra"}));
   outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
   featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
   if(drunkLuck)featFacts.roll="normal";
@@ -358,7 +376,9 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
  if(specialMark&&outcome!=="miss"){featFacts.damageBonus=(featFacts.damageBonus??0)+specialMark.extra;featFacts.featNotes=[...(featFacts.featNotes??[]),"Marchio Incrollabile: +"+specialMark.extra+" danni"]; }
- const patch={...redemptionPatch,...(specialMark?.patch??{}),...(peace?.patch??{}),...(homing?.patch??{}),...(guided??{}),...endTranquility(a),...endShadowCloak(a),...endTrickeryCloak(a),...endMistyEscape(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
+ const patch={...redemptionPatch,...tidesPatch,...clockPatch,...(specialMark?.patch??{}),...(peace?.patch??{}),...(homing?.patch??{}),...(guided??{}),...endTranquility(a),...endShadowCloak(a),...endTrickeryCloak(a),...endMistyEscape(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
+ if(input.clockBalance===true)patch.turno_gioco={...patch.turno_gioco,reaction:true};
+ Object.assign(patch,endWildInvisibility({...a,...patch}));
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
   if(remaining)patch.turno_gioco.bonusAttack={...turn.bonusAttack,key:bonus,remaining};

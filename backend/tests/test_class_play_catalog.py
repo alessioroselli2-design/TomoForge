@@ -449,3 +449,54 @@ def test_legacy_patron_heading_identity_unlocks_subclass_not_spell_access():
                                {**undying, "source_refs": [scan, {**identity, "physical_sha256": "invalid"}]}], "2014")["subclasses"] == []
     assert class_play_catalog([{**undead, "source_refs": [{**raven, "edition": "2024"}]}], "2014")["subclasses"] == []
     assert class_play_catalog([{**undead, "review_status": "needs_review"}], "2014")["subclasses"] == []
+
+
+def test_tasha_sorcerer_exact_owner_table_and_consumed_component_identity():
+    from class_play_catalog import class_play_catalog, _verified_cast_components
+    def feature(name, subclass, page):
+        return {"id": "test-" + name, "name": name, "reference_type": "class_feature",
+                "review_status": "verified", "parent_class": "Stregone", "parent_subclass": subclass,
+                "level": "1", "attributes": {"classe": "Stregone", "livello": 1, "sottoclasse": subclass},
+                "source_refs": [{"sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                                 "filename": "Calderone-Omnicomprensivo-di-TASHA.pdf",
+                                 "source_role": "original_owner_Italian_PDF_visual_verified",
+                                 "physical_page_start": page, "physical_page_end": page, "source_text_scope": "heading_only"}]}
+    mental = feature("Incantesimi Psionici", "Mente Aberrante", 73)
+    clock = feature("Magia Meccanica", "Anima Meccanica", 71)
+    rows = class_play_catalog([mental, clock], "2014")["spellAccess"]
+    assert len(rows) == 21 and all(r["originBonus"] and r["source"]["verification"] == "owner_table_visual_20261231" for r in rows)
+    assert any(r["name"] == "Scheggia della Mente" and r["spellLevel"] == 0 and r["classLevel"] == 1 for r in rows)
+    assert any(r["name"] == "Evoca Costrutto" and r["spellLevel"] == 4 and r["classLevel"] == 7 for r in rows)
+    assert class_play_catalog([mental, clock], "2024")["spellAccess"] == []
+    for field, value in [("sha256", "wrong"), ("physical_page_start", 74), ("source_role", "unverified")]:
+        forged = feature("Incantesimi Psionici", "Mente Aberrante", 73)
+        forged["source_refs"][0][field] = value
+        assert class_play_catalog([forged], "2014")["spellAccess"] == []
+    assert _verified_cast_components("V, S, M (gemma del valore di 300 mo)")["materialConsumed"] is False
+    assert _verified_cast_components("V, S, M (polvere che l'incantesimo consuma)")["materialConsumed"] is True
+
+
+def test_tasha_origin_spell_cards_restore_exact_owner_spell_sources():
+    from class_play_catalog import subclass_spell_cards
+    names = [("Evoca Aberrazione", 4, 107, 108, "original_pdf_full_spell_visual_verified"),
+             ("Evoca Costrutto", 4, 110, 110, "original_pdf_full_spell_visual_verified"),
+             ("Scheggia della Mente", 0, 115, 115, "original_pdf_full_spell_checked")]
+    rows = []
+    for name, level, start, end, role in names:
+        rows.append({"id": "test-" + name, "name": name, "reference_type": "spell", "review_status": "verified",
+                     "attributes": {"livello": level, "tempo_lancio": "1 azione",
+                                    "durata": "1 round" if level == 0 else "Concentrazione, fino a 1 ora",
+                                    "componenti": "V" if level == 0 else "V, S, M (gemma del valore di almeno 400 mo)"},
+                     "source_refs": [{"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf",
+                                      "source_role": role, "physical_sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                                      "logical_source_id": "tce_2020_it", "physical_page_start": start, "physical_page_end": end}]})
+    access = [{"name": n, "spellLevel": l} for n, l, *_ in names]
+    cards = subclass_spell_cards(rows, access, "2014")
+    assert len(cards) == 3
+    mind = next(r for r in cards if r["name"] == "Scheggia della Mente")
+    assert mind["attributes"]["danno_dadi_verificati"]["sides"] == 6 and mind["attributes"]["casting_components_verified"]["verbal"] is True
+    aberration = next(r for r in cards if r["name"] == "Evoca Aberrazione")
+    assert aberration["attributes"]["casting_components_verified"]["materialConsumed"] is False
+    rows[0]["source_refs"][0]["physical_sha256"] = "wrong"
+    assert len(subclass_spell_cards(rows, access, "2014")) == 2
+    assert subclass_spell_cards(rows, access, "2024") == []
