@@ -565,3 +565,35 @@ def test_exact_owner_drakewarden_identity_and_draconic_gift():
     assert class_play_catalog([sub, gift], "2024")["spellAccess"] == []
     gift["source_refs"][0]["sha256"] = "wrong"
     assert class_play_catalog([sub, gift], "2014")["spellAccess"] == []
+
+
+def test_monk_exact_reviewed_astral_and_elemental_owner_source():
+    from class_play_catalog import _source
+    astral = {"id": "ref_089a1df462a082618a61a8e98e03d4e9", "name": "Corpo del Sé Astrale", "reference_type": "class_feature",
+              "review_status": "verified", "parent_class": "Monaco", "parent_subclass": "Via del Sé Astrale", "level": "11",
+              "attributes": {"classe": "Monaco", "livello": 11},
+              "source_refs": [{"sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                               "filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "source_role": "original_owner_PDF_visual_verified",
+                               "physical_page_end": 58, "physical_page_start": 58, "source_text_scope": "heading_only"}]}
+    assert _source(astral, "2014")["verification"] == "owner_rule_visual_20261231"
+    assert _source(astral, "2024") is None
+    assert _source({**astral, "id": "unknown"}, "2014") is None
+    assert _source({**astral, "level": "6"}, "2014") is None
+    elemental = {"id": "ref_f7ae796187ff5d3a2bdead465145d238", "name": "Sintonia Elementale", "reference_type": "class_feature",
+                 "review_status": "verified", "parent_class": "Monaco", "parent_subclass": "Via dei Quattro Elementi", "level": "3",
+                 "attributes": {"livello": 3},
+                 "source_refs": [{"sha256": "22987ea29717120c7b3ec4650017faa9fb0c0e9e7542be1357eda6b780ae71ad",
+                                  "filename": "731764731-D-D-Manual-Del-Jugador-5e.pdf", "source_role": "Spanish_2014_original_PHB_source_checked",
+                                  "physical_page_end": 200, "physical_page_start": 200},
+                                 {"ruleset": "2014", "source_role": "catalog_association_only", "logical_source_id": "phb_2014_it",
+                                  "source_key": "Manuale_del_giocatore__1787259882002.pdf"}]}
+    assert _source(elemental, "2014")["page"] == 94
+    assert _source({**elemental, "source_refs": elemental["source_refs"][:1]}, "2014") is None
+    assert _source({**elemental, "parent_subclass": "Via della Mano Aperta"}, "2014") is None
+    additional = {**elemental, "id": "ref_5fe769467d694fb000c14b971246a750",
+                  "name": "Disciplina Elementale Aggiuntiva (11° livello)", "level": "11",
+                  "attributes": {"livello": 11},
+                  "source_refs": [{**elemental["source_refs"][0], "physical_page_start": 201, "physical_page_end": 201},
+                                  elemental["source_refs"][1]]}
+    assert _source(additional, "2014")["page"] == 93
+    assert _source({**additional, "level": "17"}, "2014") is None

@@ -337,6 +337,63 @@ def _reviewed_drake_source(record, edition):
     return {"title": "Il Tesoro dei Draghi di Fizban", "page": entry[1],
             "edition": "2014", "verification": "owner_rule_visual_20261231"}
 
+# Independent review: owner Tasha scan physical 57–59 and owner PHB
+# physical 93–94. Only the exact existing imported rule identities are
+# projected; no broad certification of unrelated heading-only sources.
+def _reviewed_monk_source(record, edition):
+    if edition != "2014" or record.get("reference_type") != "class_feature":
+        return None
+    attrs = record.get("attributes") or {}
+    parent = normalize_reference_name(str(record.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe") or ""))
+    sub = normalize_reference_name(str(record.get("parent_subclass") or attrs.get("sottoclasse") or attrs.get("sottoclasse_genitore") or ""))
+    name = normalize_reference_name(str(record.get("name", "")))
+    level = str(record.get("level") or attrs.get("livello"))
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if parent != "monaco" or any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014") for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+    astral = {
+        "ref_7b2d1c174d275f76bf6bbb429ae6682d": ("braccia del se astrale", "3", 57, 57),
+        "ref_9ba4f9d27ccf48193c99bb33a9923640": ("volto del se astrale", "6", 58, 58),
+        "ref_089a1df462a082618a61a8e98e03d4e9": ("corpo del se astrale", "11", 58, 58),
+        "ref_65bbd711da2257036baa2951a6466e58": ("se astrale risvegliato", "17", 58, 58),
+    }
+    entry = astral.get(record.get("id"))
+    if sub == "via del se astrale" and entry and (name, level) == entry[:2]:
+        legacy_arms = entry[1] == "3" and any(r.get("page") == 57 and r.get("filename") ==
+                                               "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf" for r in refs)
+        exact = any(r.get("sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+                    and r.get("filename") == "Calderone-Omnicomprensivo-di-TASHA.pdf"
+                    and r.get("source_role") == "original_owner_PDF_visual_verified"
+                    and r.get("physical_page_start") == entry[2] and r.get("physical_page_end") == entry[3] for r in refs)
+        if legacy_arms or exact:
+            return {"title": "Calderone Omnicomprensivo di Tasha", "page": entry[2],
+                    "printedPage": entry[2] - 1, "edition": "2014", "verification": "owner_rule_visual_20261231"}
+        return None
+    elemental = {
+        "ref_2809bc20d2ad8858d5ec30316debfed0": ("discepolo degli elementi", "3", 199, 93),
+        "ref_5fe769467d694fb000c14b971246a750": ("disciplina elementale aggiuntiva 11 livello", "11", 201, 93),
+        "ref_6ea0e58ad45c9df37be2e044b3ab1789": ("disciplina elementale aggiuntiva 6 livello", "6", 200, 93),
+        "ref_1b31c12be126784ff2d84cb7f7ca0941": ("disciplina elementale aggiuntiva 17 livello", "17", 201, 93),
+        "ref_f7ae796187ff5d3a2bdead465145d238": ("sintonia elementale", "3", 200, 94),
+    }
+    entry = elemental.get(record.get("id"))
+    if sub != "via dei quattro elementi" or not entry or (name, level) != entry[:2]:
+        return None
+    spanish = any(r.get("sha256") == "22987ea29717120c7b3ec4650017faa9fb0c0e9e7542be1357eda6b780ae71ad"
+                  and r.get("filename") == "731764731-D-D-Manual-Del-Jugador-5e.pdf"
+                  and r.get("source_role") == "Spanish_2014_original_PHB_source_checked"
+                  and r.get("physical_page_start") == entry[2] and r.get("physical_page_end") == entry[2] for r in refs)
+    owner_association = any(r.get("ruleset") == "2014" and r.get("logical_source_id") == "phb_2014_it"
+                            and r.get("source_key") == "Manuale_del_giocatore__1787259882002.pdf"
+                            and r.get("source_role") == "catalog_association_only" for r in refs)
+    if spanish and owner_association:
+        return {"title": "Manuale del Giocatore", "page": entry[3], "edition": "2014",
+                "verification": "owner_rule_visual_20261231"}
+    return None
+
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -397,7 +454,7 @@ def _source(record, edition):
     for ref in record.get("source_refs") or []:
         if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
             return legacy
-    return (_reviewed_drake_source(record, edition) or _reviewed_ranger_source(record, edition) or _reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
+    return (_reviewed_monk_source(record, edition) or _reviewed_drake_source(record, edition) or _reviewed_ranger_source(record, edition) or _reviewed_druid_circle_table_source(record, edition) or _reviewed_sorcerer_table_source(record, edition) or _reviewed_tasha_origin_spell_source(record, edition)
             or _patron_heading_identity_source(record, edition))
 
 

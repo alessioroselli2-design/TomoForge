@@ -1,3 +1,5 @@
+import ElementalMonkPanel from "./ElementalMonkPanel";
+import AstralMonkPanel from "./AstralMonkPanel";
 import TotemBarbarianPanel from "./TotemBarbarianPanel";
 import GiantBarbarianPanel from "./GiantBarbarianPanel";
 import RangerCompanionsPanel from "./RangerCompanionsPanel";
@@ -240,6 +242,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <ShadowSorceryPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TashaSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <ElementalMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <AstralMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TotemBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GiantBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <RangerCompanionsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
@@ -288,7 +292,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
   </div>
   <div id="play-section-spells" hidden={tab!=="spells"} className="space-y-3">
    {casting.length>0&&<div className="space-y-1 border border-gold-deep/40 p-2 text-sm"><h4 className="font-heading text-gold">Magia per classe</h4>{casting.map(c=><p key={c.id}>{c.name} · {c.ability.toUpperCase()} · CD {c.dc??"—"} · Attacco {c.attack==null?"—":c.attack>=0?"+"+c.attack:c.attack} · Incantesimi fino al liv. {c.maxKnownLevel}</p>)}</div>}
-   <LivingCardsPanel catalog={catalog} embedded active={tab==="spells"} demoCards={demo?demoSpells:undefined} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <LivingCardsPanel catalog={catalog} dynamic={dynamic} embedded active={tab==="spells"} demoCards={demo?demoSpells:undefined} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   </div>
   <div id="play-section-equipment" hidden={tab!=="equipment"} className="space-y-3">
    {demo?<div className="border border-gold-deep/40 p-3"><h3 className="font-heading text-gold">Equipaggiamento dimostrativo</h3><ul className="list-disc ml-5 mt-2 text-sm">{(attributes.equipaggiamento||[]).map((item,i)=><li key={i}>{item}</li>)}</ul></div>:<EquipmentPlayPanel attributes={attributes} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>}

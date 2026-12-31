@@ -1,3 +1,4 @@
+import {astralCheckAbility,astralSpiritAdvantage} from "./astralMonk";
 import {totemSkills,totemBearCheck,totemEagleDim} from "./totemBarbarian";
 import {otherworldlyBonus,feySkill,beguilingAdvantage,swarmCover} from "./tashaRanger";
 import {tidesAvailable,spendTides,wildSurgeActive,wildPoisoned} from "./wildSorcery";
@@ -122,6 +123,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
   if(blockedSense)automaticFailure="La prova fallisce automaticamente: il senso richiesto non è disponibile.";
   else advantage.push("Sensi acuti della forma");
  }
+ if(astralSpiritAdvantage(a,kind,skill,refs))advantage.push("Saggezza dello Spirito");
  if(kind==="skill"&&norm(skill)==="acrobazia"&&bladesongBonus(a,refs,dynamic))advantage.push("Melodia della Lama");
  const spiritAdvantage=spiritCheckAdvantage(a,{kind,ability:key,skill,detectCreature},refs);if(spiritAdvantage)advantage.push(spiritAdvantage);
  if(wildSight===true&&kind==="skill"&&norm(skill)==="percezione"&&wildSurgeActive(a,"thirdEye",refs))advantage.push("Terzo occhio dell’impulso");
@@ -208,7 +210,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false,astralWisdom=false},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -220,10 +222,10 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const replacement=portent?spendPortent(a,{...portent,self:true,kind:kind==="save"?"save":"ability"},refs):null;
  const fast=fastHandsCheck(a,{kind,skill,tool,purpose:fastHandsPurpose},refs,catalog);
  const ear=earForDeceit(a,{kind,skill,lieDetection},refs),detail=eyeForDetail(a,{kind,skill,detailPurpose},refs);
- const d20=replacement?replacement.value:gameNumber(roll,20),s=gameNumber(liveCheckScore(a,key,dynamic),30);
+ const d20=replacement?replacement.value:gameNumber(roll,20),s=gameNumber(liveCheckScore(a,astralCheckAbility(a,kind,key,astralWisdom,refs),dynamic),30);
  if(!d20||!s)throw Error("Inserisci il d20 e verifica la caratteristica in scheda.");
  const level=gameNumber(a.livello,20);if(!level)throw Error("Livello non valido.");
- const prof=2+Math.floor((level-1)/4),parts=[{label:aliases[key],value:mod(s)}];
+ const prof=2+Math.floor((level-1)/4),parts=[{label:astralCheckAbility(a,kind,key,astralWisdom,refs)!==key?"Saggezza (Braccia Astrali)":aliases[key],value:mod(s)}];
  let proficient=false,expert=false;
  if(abjurationCheck&&!(kind==="ability"&&abjurer(a,refs)?.level>=10))throw Error("Abiurazione Migliorata richiede una prova di caratteristica durante un incantesimo di Abiurazione.");
  if(kind==="save"){

@@ -1,3 +1,5 @@
+import {elementalFangsStrike} from "./elementalMonk";
+import {astralAttackAvailable} from "./astralMonk";
 import {giantThrownRage} from "./giantBarbarian";
 import {graveTouchPlan} from "./undeadPatrons";
 import {smithMagicWeapon} from "./artificerArmorSmith";
@@ -18,15 +20,16 @@ const level=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.editi
 const mod=(a,key,dynamic)=>{const s=Number(dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key]);return Number.isInteger(s)&&s>=1&&s<=30?Math.floor((s-10)/2):null;};
 const dice=v=>{const m=String(v??"").match(/^([1-9]\d?)d([1-9]\d?)$/);return m?{count:Number(m[1]),sides:Number(m[2])}:null;};
 const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
-export function attackAbilityChoices(a,w,mode,catalog,refs=[],dynamic){
+export function attackAbilityChoices(a,w,mode,catalog,refs=[],dynamic,astral=false){
  const martial=level(a,"monk",refs)>0&&canUseMartialArts(a,w,mode,catalog);
  const result=w?.finesse||martial?["for","des"]:[w&&isWeaponRanged(w)&&mode==="ranged"?"des":"for"];
+ if(astralAttackAvailable(a,w,mode,astral,refs)){result.push("sag");}
  if(hexWeaponCharisma(a,w,refs))result.push("car");
  if(w?.armorWeapon||smithMagicWeapon(a,w,refs,dynamic))result.push("int");
  return result;
 }
-export function attackAbility(a,w,mode,catalog,dynamic,requested,refs=[]){
- const choices=attackAbilityChoices(a,w,mode,catalog,refs,dynamic);
+export function attackAbility(a,w,mode,catalog,dynamic,requested,refs=[],astral=false){
+ const choices=attackAbilityChoices(a,w,mode,catalog,refs,dynamic,astral);
  if(requested&&!choices.includes(requested))throw Error("Caratteristica non consentita per questa arma.");
  return requested||choices.reduce((best,k)=>(mod(a,k,dynamic)??-99)>(mod(a,best,dynamic)??-99)?k:best,choices[0]);
 }
@@ -37,11 +40,11 @@ function heavyArmor(a,catalog,dynamic){
 }
 export function recklessAdvantage(a,w,input,catalog,dynamic,refs=[]){
  const own=input.channel!=="reaction"||input.reactionOutside===false;
- return level(a,"barbarian",refs)>=2&&own&&input.mode==="melee"&&(!w||isWeaponMelee(w))&&attackAbility(a,w,input.mode,catalog,dynamic,input.ability,refs)==="for"&&classState(a).marks.reckless===turnState(a).round;
+ return level(a,"barbarian",refs)>=2&&own&&input.mode==="melee"&&(!w||isWeaponMelee(w))&&attackAbility(a,w,input.mode,catalog,dynamic,input.ability,refs,input.astralArms)==="for"&&classState(a).marks.reckless===turnState(a).round;
 }
 export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const {mode,grip="one",outcome="hit",bonusFeature="",attackExtra=0,damageExtra=0,targetCreature=true}=input;
- const ability=attackAbility(a,w,mode,catalog,dynamic,input.ability,refs),abilityBonus=mod(a,ability,dynamic);
+ const ability=attackAbility(a,w,mode,catalog,dynamic,input.ability,refs,input.astralArms),abilityBonus=mod(a,ability,dynamic);
  if(abilityBonus===null)return null;
  const n=Number(a.livello);if(!bounded(n,1,20))return null;
  const prof=!w||weaponProficient(a,w,refs)?2+Math.floor((n-1)/4):0;
@@ -57,6 +60,8 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  if(bonusFeature==="polearm-master"){base="1d4";type="contundente";}
  if(w?.psychicBlade&&bonusFeature==="psychic-blade")base="1d4";
  if(w?.giantInfused)type=w.damageType;
+ if(astralAttackAvailable(a,w,mode,input.astralArms,refs)){type="forza";}
+ if(elementalFangsStrike(a,w,input,refs))type="fuoco";
  if(monk&&canUseMartialArts(a,w,mode,catalog)&&bonusFeature!=="polearm-master"){
   const die=monk>=17?10:monk>=11?8:monk>=5?6:4,old=dice(base);
   if(!old||die>old.sides*old.count)base="1d"+die;

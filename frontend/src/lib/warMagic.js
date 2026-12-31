@@ -1,3 +1,4 @@
+import {astralAC} from "./astralMonk";
 import {swarmCover} from "./tashaRanger";
 import {wildSurgeActive} from "./wildSorcery";
 import {elixirAC} from "./artificerSpecialties";
@@ -46,7 +47,7 @@ export function durableMagicBonus(a,refs=[]){
 export function combatArmorClass(a,refs=[],dynamic){
  const raw=activeWildForm(a)?.form.ac??(dynamic?.enabled?(dynamic.status==="ready"?dynamic.ac??(!dynamic.hasActive?a.classe_armatura:null):null):a.classe_armatura);
  const ac=Number(raw);
- return Number.isInteger(ac)&&ac>0?ac+(wildSurgeActive(a,"shield",refs)?2:0)+elixirAC(a,refs)+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs)+bladesongBonus(a,refs,dynamic)+defensiveFlourishBonus(a,refs)+agileParryBonus(a,refs)+Math.max(twilightCover(a,refs),psiWarriorCover(a,refs),swarmCover(a,refs)):null;
+ return Number.isInteger(ac)&&ac>0?ac+astralAC(a,refs)+(wildSurgeActive(a,"shield",refs)?2:0)+elixirAC(a,refs)+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs)+bladesongBonus(a,refs,dynamic)+defensiveFlourishBonus(a,refs)+agileParryBonus(a,refs)+Math.max(twilightCover(a,refs),psiWarriorCover(a,refs),swarmCover(a,refs)):null;
 }
 export function arcaneDeflectionDefense(a,refs=[],dynamic){
  if(!arcaneDeflectionAvailable(a,refs))return null;
