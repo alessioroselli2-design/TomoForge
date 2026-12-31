@@ -23,6 +23,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("faithful-summons","Evocazioni Fedeli",14,1,"lungo","Se scendi a 0 PF o diventi incapacitato contro la tua volontà, quattro bestie GS ≤2 protettrici per un’ora senza concentrazione.",{mode:"damage-event",aliases:["Faithful Summons"]}));
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("spirit-totem","Totem Spirituale",2,1,"breve","Spirito Orso, Falco o Unicorno; aura 9 m, un minuto, azione bonus.",{mode:"attack-event",action:"bonus",aliases:["Spirit Totem"]}));
  if(c.id==="druid"&&named(c,"Circolo della Terra","Circle of the Land"))out.push(row("natural-recovery","Recupero Naturale",2,1,"lungo","Recupera slot spesi durante un riposo breve, per complessivi "+Math.ceil(l/2)+" livelli, senza slot sopra il 5°.",{mode:"arcane"}));
+ if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("hidden-paths","Sentieri Nascosti",10,wi,"lungo","Teletrasporto: te stesso entro 18 m con azione bonus oppure creatura toccata consenziente entro 9 m con un’azione.",{mode:"attack-event",aliases:["Hidden Paths"]}),row("dream-walker","Viandante dei Sogni",14,1,"lungo","Dopo riposo breve, Sogno, Scrutare o Cerchio di Teletrasporto senza slot né materiali.",{mode:"spell-event",aliases:["Walker in Dreams"]}));
  if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("dreams-balm","Balsamo della Corte dell’Estate",2,l,"lungo","Cura a distanza con una riserva di d6 (al massimo metà del livello da druido, arrotondato per difetto, per utilizzo); 1 PF temporaneo per dado impiegato.",{action:"bonus",input:"healing-dice",diceLimit:Math.floor(l/2),tempPerDie:true}));
  if(c.id==="fighter"&&named(c,"Samurai"))out.push(row("fighting-spirit","Spirito Combattivo",3,3,"lungo","Vantaggio agli attacchi con arma per questo turno e "+(l>=15?15:l>=10?10:5)+" PF temporanei.",{action:"bonus",input:"none",temporary:l>=15?15:l>=10?10:5}));
  if(c.id==="monk"&&named(c,"Via della Mano Aperta","Way of the Open Hand"))out.push(row("wholeness","Integrità del Corpo",6,1,"lungo","Recupera "+3*l+" PF.",{action:"action",input:"none",healing:3*l}));
@@ -46,6 +47,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(f.id==="hidden-paths")return "Disponibile nel pannello Circolo dei Sogni.";
  if(f.id==="spirit-totem")return "Disponibile nel pannello Circolo del Pastore.";
  if(f.id==="entropic-ward")return "Disponibile nel pannello Grande Antico.";
  if(f.id==="hurl-hell")return "Disponibile nel pannello Patrono Immondo.";
@@ -72,7 +74,8 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
   cost=integer(input.dice,1,f.diceLimit??0);
   const amount=cost&&integer(input.amount,cost,6*cost);
   if(!cost||!amount)throw Error("Indica numero di d6 e somma dei risultati (da "+(cost||1)+" a "+6*(cost||1)+").");
-  if(input.target!=="ally"){
+  if(input.target==="ally"){const label=String(input.allyName??"").trim(),meters=Number(input.allyDistance),max=f.id==="dreams-balm"?36:18;if(!label||label.length>100||String(input.allyDistance??"").trim()===""||!Number.isFinite(meters)||meters<0||meters>max||input.allyVisible!==true)throw Error("Indica una creatura visibile entro "+max+" m.");patch.ultimo_soccorso_classe={feature:f.label,target:label,amount,temporary:f.tempPerDie?cost:0};}
+  else{
    const hp=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??hp;
    if(current<hp)Object.assign(patch,heal(a,amount));
    if(f.tempPerDie)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,cost));

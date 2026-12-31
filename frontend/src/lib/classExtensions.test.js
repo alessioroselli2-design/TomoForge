@@ -43,7 +43,7 @@ test("Life domain uses spell-slot level for healing and heals itself when the ta
 });
 test("Celestial healing pool and long-rest recovery use warlock level; temporary HP uses max",()=>{
  let a=sandboxCharacter("Warlock",10,"Il Celestiale");
- a=merge(a,applyClassFeature(a,"healing-light",{target:"ally",dice:2,amount:7}));expect(pool(a,"healing-light").available).toBe(9);
+ a=merge(a,applyClassFeature(a,"healing-light",{target:"ally",allyName:"Compagno",allyDistance:6,allyVisible:true,dice:2,amount:7}));expect(pool(a,"healing-light").available).toBe(9);
  a=merge(a,restGame(a,"breve"));expect(pool(a,"healing-light").available).toBe(9);expect(a.pf_temporanei).toBe("13");
  a=merge(a,restGame(a,"lungo"));expect(pool(a,"healing-light").available).toBe(11);
 });

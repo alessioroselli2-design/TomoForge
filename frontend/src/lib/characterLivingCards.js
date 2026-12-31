@@ -1,3 +1,4 @@
+import {dreamWalkerPlan,dreamWalkerBlock,recordDreamWalker} from "./dreamDruid";
 import {recordUnicornCast} from "./shepherd";
 import {entropicSpellAttack} from "./greatOldOne";
 import {bladesingerCantripAttack} from "./combatActions";
@@ -62,6 +63,7 @@ export function availableSpellSlots(attrs,level){
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card,options={}){
+ if(!options.ignoreDreamWalker&&dreamWalkerPlan(attrs,card,options))return true;
  if(wizardSignatureSpell(attrs,card,options)||isTomeCantrip(attrs,card,options)||illusionBonusCantrip(attrs,card,options))return true;
  if(subclassSpellAccess(attrs,card,cardSpellLevel(card),options).some(r=>r.mode==='prepared'))return true;
  const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
@@ -261,6 +263,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
 export function grantedFreeSpell(attrs,card,options={}){
+ const dream=dreamWalkerPlan(attrs,card,options);if(dream)return {feature:dream.feature,total:dream.pool.total,available:dream.available,dream:true};
  const wizard=wizardCapstonePlan(attrs,card,options);
  if(wizard?.selected&&(wizard.kind==="signature"||wizard.entry.active))return {feature:{id:wizard.kind==="mastery"?"wizard-mastery":"wizard-signature-"+wizard.index},wizard:true,total:wizard.kind==="mastery"?Infinity:1,available:wizard.free?(wizard.kind==="mastery"?Infinity:1):0};
  const row=subclassSpellAccess(attrs,card,cardSpellLevel(card),options).find(r=>r.freeFeature==="star-bolt");
@@ -275,6 +278,7 @@ function freeCastBlock(attrs,card,options){
  const contexts=gameClassContexts(attrs,options.sourceRefs);
  if(!contexts.some(c=>c.edition==="2014"))return "";
  const grant=grantedFreeSpell(attrs,card,options);
+ if(grant?.dream&&options.freeFeature===grant.feature.id){const block=dreamWalkerBlock(attrs,card,options);if(block)return block;}
  if(!grant||options.freeFeature!==grant.feature.id)return "Nessun privilegio verificato consente questo lancio senza slot.";
  return grant.available>0?"":"Utilizzi senza slot esauriti.";
 }
@@ -400,6 +404,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
+ if(dreamWalkerPlan(attrs,card,options)&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso Viandante dei Sogni, finché non viene imparato normalmente.";
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
  if(arcaneDeflectionBlocked(attrs,level,options.sourceRefs))return "Deviazione Arcana: puoi lanciare soltanto trucchetti fino alla fine del prossimo turno.";
  if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
@@ -525,7 +530,7 @@ export function activateSpell(attrs,card,options={}){
   if(options.arcanum)Object.assign(patch,castArcanum({...attrs,...patch},card,level,options.sourceRefs));
   else if(options.invocation===true){}else if(options.slot==="free"&&options.specialCast===true){
    const grant=grantedFreeSpell(attrs,card,options);
-   if(grant&&options.freeFeature===grant.feature.id)Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,1));
+   if(grant&&options.freeFeature===grant.feature.id){Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,1));if(grant.dream)Object.assign(patch,recordDreamWalker({...attrs,...patch},card,options));}
   }else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");

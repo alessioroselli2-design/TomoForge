@@ -1,3 +1,4 @@
+import {hearthCheckBonus} from "./dreamDruid";
 import {spiritCheckAdvantage} from "./shepherd";
 import {gloomStalker} from "./gloomStalker";
 import {bladesinger,bladesongBonus} from "./bladesinger";
@@ -142,6 +143,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
   if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});
  }
  if(hasAdvanceFeat(a,"observant")&&["percezione","indagare"].includes(norm(skill)))parts.push({label:"Osservatore",value:5});
+ const hearth=hearthCheckBonus(a,"skill",skill,refs);if(hearth)parts.push({label:"Focolare",value:hearth});
  const rule=checkRollMode(a,{...options,kind:"skill",skill,passive:true},refs,dynamic);
  if(rule.automaticFailure)return null;
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
@@ -194,6 +196,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
  if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(liveCheckScore(a,"sag",dynamic),30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
+ const hearth=hearthCheckBonus(a,kind,skill,refs);if(hearth)parts.push({label:"Focolare",value:hearth});
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
