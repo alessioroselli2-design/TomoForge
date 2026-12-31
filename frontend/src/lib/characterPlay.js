@@ -1,3 +1,6 @@
+import {elapseTwilight} from "./twilightCleric";
+import {forgeRest,forgeDeath} from "./clericForge";
+import {clericReactionsRest} from "./clericReactions";
 import {elapseSoulknife} from "./soulknifeRules";
 import {elapsePhantom} from "./phantomRules";
 import {elapseTrickster} from "./arcaneTricksterRules";
@@ -129,7 +132,8 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   const ward=!preserveOne&&hp.current>0&&n-absorbed>=hp.current&&selfWard(attrs);
   const next=Math.max((preserveOne||ward)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...(ward?consumeSelfWard(attrs):{})};
+  const forgeEnd=deathUpdate.tiri_salvezza_morte?.status==="dead"?forgeDeath(attrs):{};
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...deathUpdate,...forgeEnd,...(ward?consumeSelfWard(attrs):{})};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -146,7 +150,7 @@ export function instantDeathEvent(attrs,refs=[]){
  if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.concentration!=="boolean"||typeof r.id!=="string"))throw Error("Effetti salvati non riconosciuti.");
  const hp=gameVitals(attrs);
  if(hp.max===null||hp.current===null||hp.max<1)throw Error("Imposta prima i PF massimi.");
- return {negated:false,patch:{...classIncapacityPatch(attrs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration),prove_concentrazione:[]}};
+ return {negated:false,patch:{...classIncapacityPatch(attrs),...forgeDeath(attrs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration),prove_concentrazione:[]}};
 }
 const recoverType=value=>["breve","lungo","manuale"].includes(value)?value:"manuale";
 export function gameSlots(attrs={}){
@@ -213,7 +217,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
- Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
+ Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,rest==="lungo"?4800:600,rest));
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}

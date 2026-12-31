@@ -1,3 +1,4 @@
+import ClericDomainPanel from "@/components/ClericDomainPanel";
 import SoulknifePanel from "@/components/SoulknifePanel";
 import PhantomPanel from "@/components/PhantomPanel";
 import ArcaneTricksterPanel from "@/components/ArcaneTricksterPanel";
@@ -204,6 +205,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <BerserkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <PaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <ClericDomainPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic} catalog={catalog}/>
    <SoulknifePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <PhantomPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ArcaneTricksterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

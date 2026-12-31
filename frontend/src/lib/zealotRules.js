@@ -10,7 +10,7 @@ export function rageBeyondDeathFromContexts(a,contexts){
 export function rageEndsAtZero(a,contexts){
  if(String(a.pf_attuali)!=="0"||!rageBeyondDeathFromContexts(a,contexts))return {};
  const row=a.tiri_salvezza_morte,patch={};
- if(row?.status==="deferred"&&row.version===1&&row.failures===3&&row.cause==="failed")patch.tiri_salvezza_morte={...row,status:"dead"};
+ if(row?.status==="deferred"&&row.version===1&&row.failures===3&&row.cause==="failed"){patch.tiri_salvezza_morte={...row,status:"dead"};if(a.benedizione_forgia_gioco!=null)patch.benedizione_forgia_gioco=null;}
  if(validTransformation(a.trasformazione_attiva))patch.trasformazione_attiva=null;
  return patch;
 }

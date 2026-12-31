@@ -1,3 +1,4 @@
+import {vigilAdvantage,consumeVigil,twilightCover} from "./twilightCleric";
 import {psiKnack} from "./soulknifeRules";
 import {phantomTraining,phantomTokenAdvantage} from "./phantomRules";
 import {fastHandsCheck,supremeSneak,thiefInitiative} from "./thiefRules";
@@ -113,6 +114,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  const barb=classLevel(a,"barbarian",refs),active=classState(a).active;
  if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
+ if(kind==="initiative"&&vigilAdvantage(a,refs))advantage.push("Benedizione Vigile");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
  if(kind==="initiative"&&scoutRogue(a,refs)?.level>=13)advantage.push("Maestro di Imboscate");
  if(kind==="save"&&against==="poison"&&racialTalent(a,"infernal-constitution",refs))advantage.push("Costituzione Infernale");
@@ -220,6 +222,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
  if(kind==="save"&&key==="cos"&&concentration&&bladesongBonus(a,refs,dynamic))parts.push({label:"Melodia della Lama",value:bladesongBonus(a,refs,dynamic)});
+ if(kind==="save"&&key==="des"&&twilightCover(a,refs))parts.push({label:"Sudario Crepuscolare",value:2});
  if(kind==="save"&&durableMagicBonus(a,refs))parts.push({label:"Magia Durevole",value:2});
  const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
@@ -266,7 +269,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(elegantManeuverPending(a,kind,skill,refs))patch={...patch,...consumeElegantManeuver({...a,...patch})};
  if(psychicKnack){const initial=totalFor(die),result=psiKnack({...a,...patch},{...psychicKnack,kind,proficient,initial},refs);parts.push({label:result.success?"Talento Psionico":"Talento Psionico (prova ancora fallita, dado non speso)",value:result.bonus});patch={...patch,...result.patch};}
  if(kind==="initiative"){
-  patch={...patch,...thiefInitiative({...a,...patch},{total:die+parts.reduce((sum,r)=>sum+r.value,0),surprised:thiefSurprised},refs),...initiativeRecovery({...a,...patch},catalog,refs)};
+  patch={...patch,...(vigilAdvantage(a,refs)?consumeVigil(a,{self:true},refs):{}),...thiefInitiative({...a,...patch},{total:die+parts.reduce((sum,r)=>sum+r.value,0),surprised:thiefSurprised},refs),...initiativeRecovery({...a,...patch},catalog,refs)};
   if(!battleCombatActive(a)){const state=classState({...a,...patch});patch.privilegi_classe_gioco={...state,items:{...state.items,"battle-combat":["active"]}};}
  }
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);

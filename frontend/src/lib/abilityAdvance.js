@@ -1,3 +1,4 @@
+import {clericDomainTraining} from "./clericDomainRules";
 import {spellTrainingKey,spellTrainingClassOptions,spellTrainingSelection} from "./spellTrainingFeats";
 import {racialFeatEligible} from "./racialTalentRules";
 import {fighterStyleOptions,fightingStyleSelections} from "./fightingStyles";
@@ -63,7 +64,7 @@ export function armorProficiencies(a){
  const classes=gameClassContexts(a),first=classes[0]?.id;
  const light=first==="barbarian"||classes.some(c=>["bard","cleric","druid","fighter","paladin","ranger","rogue","warlock","artificer"].includes(c.id)||c.id==="wizard"&&c.sub==="canto della lama"&&c.level>=2)||tokens.some(v=>/legger|tutte/.test(v))||hasAdvanceFeat(a,"light-armor")||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
  const medium=first==="barbarian"||classes.some(c=>["cleric","druid","fighter","paladin","ranger","artificer"].includes(c.id)||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="bard"&&c.level>=3&&["collegio del valore","collegio delle spade"].includes(c.sub))||tokens.some(v=>/medi|tutte/.test(v))||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
- const heavy=["fighter","paladin"].includes(first)||classes.some(c=>c.id==="cleric"&&["dominio della vita","dominio della guerra","dominio della natura","dominio della tempesta","dominio della forgia"].includes(c.sub)||c.id==="artificer"&&c.sub==="armaiolo"&&c.level>=3)||tokens.some(v=>/pesant|tutte/.test(v))||hasAdvanceFeat(a,"heavy-armor");
+ const heavy=["fighter","paladin"].includes(first)||clericDomainTraining(a).armor.includes("Armature pesanti")||classes.some(c=>c.id==="cleric"&&["dominio della vita","dominio della guerra","dominio della natura","dominio della tempesta","dominio della forgia"].includes(c.sub)||c.id==="artificer"&&c.sub==="armaiolo"&&c.level>=3)||tokens.some(v=>/pesant|tutte/.test(v))||hasAdvanceFeat(a,"heavy-armor");
  return {light,medium,heavy};
 }
 function featEligible(a,key){

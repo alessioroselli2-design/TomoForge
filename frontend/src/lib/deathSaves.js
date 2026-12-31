@@ -67,6 +67,7 @@ export function resolveDeathSave(a,input={},refs=[],dynamic){
  if(die===20){result="revived";patch.pf_attuali="1";patch.tiri_salvezza_morte=null;}
  else if(die===1||total<10){const failures=Math.min(3,row.failures+(die===1?2:1));patch.tiri_salvezza_morte=failures===3?failedDeath(a,row,refs):{...row,failures};result=failures===3?patch.tiri_salvezza_morte.status:"failure";}
  else {const successes=row.successes+1;result=successes===3?"stable":"success";patch.tiri_salvezza_morte=successes===3?{...blank(round),status:"stable"}:{...row,successes};}
+ if(result==="dead"&&a.benedizione_forgia_gioco!=null)patch.benedizione_forgia_gioco=null;
  return {die,total,result,patch};
 }
 export function stabilizeDeathSave(a,refs=[]){

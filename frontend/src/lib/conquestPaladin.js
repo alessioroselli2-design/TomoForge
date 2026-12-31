@@ -1,3 +1,4 @@
+import {clericDomain} from "./clericDomainRules";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -25,7 +26,7 @@ export function conquestFearSave(a,{target,save,endTurn}={},refs=[]){
  if(!s.fear.some(r=>norm(r.target)===norm(target))||n===null||dc===null||endTurn!==true)throw Error("Presenza Conquistatrice: nuovo TS Saggezza alla fine del turno della creatura impaurita.");
  return {conquista_gioco:{...s,fear:n>=dc?s.fear.filter(r=>norm(r.target)!==norm(target)):s.fear,lastFearSave:{target:target.trim(),save:n,dc,success:n>=dc}}};
 }
-export function guidedStrikeAvailable(a,refs=[]){return Boolean(conquest(a,refs)&&able(a)&&conquestPool(a,"channel",refs)?.pool.available);}
+export function guidedStrikeAvailable(a,refs=[]){const c=clericDomain(a,refs);return Boolean((conquest(a,refs)||c?.domain==="war"&&c.level>=2)&&able(a)&&conquestPool(a,"channel",refs)?.pool.available);}
 export function conquestGuidedStrike(a,{actualRoll,beforeOutcome}={},refs=[]){
  const p=conquestPool(a,"channel",refs);
  if(!guidedStrikeAvailable(a,refs)||actualRoll!==true||beforeOutcome!==true)throw Error("Colpo Guidato: tiro effettivo registrato, scegli dopo il tiro e prima dell’esito, consumo Incanalare Divinità.");

@@ -1,3 +1,4 @@
+import {forgeBlessedItem} from "./clericForge";
 import {hasFightingStyle} from "./fightingStyles";
 import {attunementCapacity,infusionAttunedCount,equippedInfusion,infusionBonus} from "./artificerInfusions";
 import {gameClassContexts} from "./classFeatures";
@@ -151,6 +152,10 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
    if(kind==="shield"&&["difesa potenziata","scudo repellente"].includes(infusion.key))row.extraAc=Math.max(row.extraAc||0,bonus);
    if(kind==="armor"&&infusion.resistance)result.resistances.push(infusion.resistance);
   }
+  // Ordinary card identity must also match a verified generic manual record at selection.
+  const rarity=norm(a.rarita??a.rarity);
+  row.mundaneCandidate=["weapon","armor"].includes(kind)&&card.type===kind&&!evolution&&!Object.keys(custom).length&&!requiresAttunement&&!infusion&&!row.weaponBonus&&!row.armorBonus&&!row.extraAc&&a.magico!==true&&a.magical!==true&&["","non magico","non magica","nonmagical","mundane","nessuna"].includes(rarity);
+  if(row.mundaneCandidate&&forgeBlessedItem(attrs,entry,kind)){if(kind==="weapon")row.weaponBonus=1;else row.armorBonus=1;row.forgeBlessed=true;row.mundaneCandidate=false;}
   if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
   if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";
   if(kind==="armor"){

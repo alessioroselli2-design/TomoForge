@@ -1,3 +1,4 @@
+import {clericDomainTraining} from "./clericDomainRules";
 import {soulVengeanceAvailable} from "./paladinOathRules";
 import {grappleTalent} from "./grappleMountFeats";
 import {retaliationAvailable} from "./berserkerRules";
@@ -34,6 +35,7 @@ export function weaponProficient(a,w,refs=[]){
  const tokens=list(a.competenze_armi).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name).replace(/[’']/g," "));
  if(tokens.some(t=>t===n||t==="tutte le armi"||t==="tutte"||simple&&/armi semplici/.test(t)||martial&&/\b(?:da guerra|marziali)\b/.test(t)))return true;
  const contexts=gameClassContexts(a,refs),first=contexts[0]?.id;
+ if(martial&&clericDomainTraining(a,refs).weapons.includes("Armi da guerra"))return true;
  // A later class grants its multiclass proficiencies, not its starting list.
  // PHB 2014 multiclass table and the Artificer multiclass rule in Tasha.
  if(contexts.some(c=>["barbarian","fighter","paladin","ranger"].includes(c.id)||c.id==="bard"&&c.edition==="2014"&&c.level>=3&&c.sub==="collegio del valore"||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="cleric"&&["dominio della guerra","dominio della tempesta"].includes(c.sub)))return true;

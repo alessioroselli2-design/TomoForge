@@ -1,3 +1,5 @@
+import {endTwilightAura} from "./twilightCleric";
+import {clericGrantedCantrip} from "./clericDomainRules";
 import {stolenSpell,arcaneMageHand} from "./arcaneTricksterRules";
 import {elapseOath} from "./paladinOathRules";
 import {clearGrapples} from "./grappleMountFeats";
@@ -162,6 +164,7 @@ export function spellClassCandidates(a,card,level,options={}){
   if(c.id==="rogue"&&!options.learning&&(stolenSpell(a,card,level,options)||arcaneMageHand(a,card,options)))return true;
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(c.id==="warlock"&&isTomeCantrip(a,card,options))return true;
+  if(level===0&&clericGrantedCantrip(a,card,options)){if(c.id==="cleric")return true;if(!options.learning&&!assigned.includes(c.id)&&!granted.length)return false;}
   if(!options.learning&&level===0&&illusionBonusCantrip(a,card,options)){if(c.id==="wizard")return true;if(!assigned.includes(c.id)&&!granted.length)return false;}
   if(!options.learning&&assigned.length&&!assigned.includes(c.id)&&!granted.some(r=>r.mode==="prepared"))return false;
   if(granted.length)return true;
@@ -187,7 +190,7 @@ export function spellClassCandidates(a,card,level,options={}){
  const named=v=>key(typeof v==="string"?v:v?.nome??v?.name)===key(card?.name);
  const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/).filter(Boolean):[];
  const explicit=[...list(a.incantesimi),...list(a.incantesimi_preparati),...list(a.trucchetti)].filter(v=>named(v)&&(!v||typeof v!=="object"||v.preparato!==false&&v.prepared!==false));
- const classKnown=ordinary.filter(c=>c.maxKnownLevel>=level&&(explicit.some(v=>typeof v!=="object"||!v.classe_incantatrice||v.classe_incantatrice===c.id)||access.some(r=>r.mode==="prepared"&&accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub))||c.id==="bard"&&isMagicalSecret(a,card,level,options)||c.id==="warlock"&&isTomeCantrip(a,card,options)));
+ const classKnown=ordinary.filter(c=>c.maxKnownLevel>=level&&(explicit.some(v=>typeof v!=="object"||!v.classe_incantatrice||v.classe_incantatrice===c.id)||access.some(r=>r.mode==="prepared"&&accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub))||c.id==="bard"&&isMagicalSecret(a,card,level,options)||c.id==="warlock"&&isTomeCantrip(a,card,options)||c.id==="cleric"&&level===0&&clericGrantedCantrip(a,card,options)));
  if(options.specialCast&&options.freeFeature===mental.feature?.id)return [featCaster];
  if(options.specialCast)return ordinary;
  const initiate=mental.row.key==="magic-initiate";
@@ -332,7 +335,7 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- const eye={...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
+ const eye={...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
  if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));

@@ -1,3 +1,4 @@
+import {forgeBlessingState} from "./clericForge";
 import {actionBlock,consumeTurnAction} from "./turnActions";
 import {gameNumber} from "./characterPlay";
 import {classIncapacitated} from "./classFeatures";
@@ -82,6 +83,8 @@ export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[]){
  if(!option||!s.known.includes(key))throw Error("Infusione non conosciuta.");
  const target=infusionTargets(attrs,catalog).find(r=>r.id===targetId);
  if(!compatibleTarget(option,target))throw Error("Oggetto non compatibile, non verificato o materiale mancante.");
+ const forge=forgeBlessingState(attrs);
+ if(forge&&(forge.cardId===targetId||targetId.startsWith("inventory:")&&norm(forge.name)===norm(target.name)))throw Error("Oggetto già magico per la Benedizione della Forgia.");
  if(s.active.some(r=>r.target===targetId))throw Error("Oggetto già infuso: ogni oggetto può contenere una sola infusione.");
  if(option.key==="armatura resistente"&&!resistanceTypes.includes(choice))throw Error("Scegli il tipo di danno resistito.");
  const active=s.active.filter(r=>r.key!==key);

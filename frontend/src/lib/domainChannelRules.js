@@ -3,7 +3,7 @@ import {canonicalClassName} from "./classPlayCatalog";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {skillAbilities} from "./checkRules";
 import {gameNumber,gameVitals,changeVitals} from "./characterPlay";
-import {actionBlock,consumeTurnAction} from "./turnActions";
+import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
 // Only mechanics with a specific implemented trigger and verified subclass
 // progression become buttons. External target rolls and positioning remain
@@ -67,7 +67,14 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
   const count=gameNumber(input.dice,40),sides=gameNumber(input.sides,20);
   if(!count||![4,6,8,10,12,20].includes(sides)||!["Fulmine","Tuono"].includes(input.type))throw Error("Indica il danno da fulmine o tuono e i dadi effettivi.");
   message="Dadi massimizzati: "+count*sides+" danni "+input.type.toLowerCase()+" (modificatori separati).";
- }else if(r.mode==="attack")message="+10 al tiro per colpire registrato al tavolo.";
+ }else if(r.mode==="attack"){
+  const integer=(v,min,max)=>/^-?\d+$/.test(String(v??"").trim())&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+  const natural=integer(input.natural,1,20),before=integer(input.total,-30,99),target=String(input.target??"").trim(),distance=Number(input.distance);
+  if(natural===null||before===null||!target||target.length>100||input.pending!==true||key==="war-ally"&&(String(input.distance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>9))throw Error("Registra il tiro per colpire effettivo dopo il d20 e prima dell’esito; per un’altra creatura entro 9 m.");
+  const total=before+10;
+  patch.turno_gioco={...((patch.turno_gioco)||turnState(a)),lastWarGuidance:{target,natural,before,total,ally:key==="war-ally"}};
+  message=target+": tiro "+before+" + 10 = "+total+(natural===1?" · 1 naturale, mancato":natural===20?" · 20 naturale, critico":"")+".";
+ }
  else if(r.mode==="sacred-weapon"){const cha=gameNumber(a.car,30);if(!cha)throw Error("Carisma non valido.");const effects=a.effetti_attivi??[];if(effects.some(e=>e.id==="tf:sacred-weapon"))throw Error("Arma Consacrata già attiva.");patch.effetti_attivi=[...effects,{id:"tf:sacred-weapon",kind:"spell",name:r.label,concentration:false,mode:"rounds",remaining_rounds:10,note:"Bonus ai tiri per colpire: "+Math.max(1,Math.floor((cha-10)/2)),duration_label:"1 minuto"}];message="Arma Consacrata attiva.";}else if(r.mode==="knowledge"){
   const skill=String(input.skill??"").trim();if(!Object.hasOwn(skillAbilities,skill))throw Error("Scegli una competenza.");
   const effects=a.effetti_attivi??[];if(effects.some(e=>e.id==="tf:knowledge-skill"))throw Error("Conoscenze Secolari già attivo.");

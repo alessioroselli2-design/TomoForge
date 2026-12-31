@@ -1,0 +1,32 @@
+import {blessForgeItem,forgeTargets} from "./clericForge";
+import {deriveEquipment} from "./dynamicEquipment";
+import {restGame,changeVitals} from "./characterPlay";
+import {weaponAttackProfile} from "./weaponAttackRules";
+import {recordClassAttack} from "./combatActions";
+import {classContext} from "./classFeatures";
+const sword={id:"card-sword",name:"Mazza",type:"weapon",attributes:{categoria:"Arma semplice da mischia",danno:"1d6",tipo_danno:"contundente"}},armor={id:"card-armor",name:"Armatura di piastre",type:"armor",attributes:{categoria_armatura:"pesante",classe_armatura:"18"}};
+const slot=c=>({card_id:c.id,name:c.name,type:c.type});
+const w={id:"ref-sword",name:"Mazza",category:"semplice_mischia",damageDice:"1d6",damageType:"contundente",source:{edition:"2014"}};
+const catalog={edition:"2014",weapons:[w],gear:[{id:"ref-armor",name:"Piastre",kind:"armor",armorCategory:"heavy",source:{edition:"2014"}}],classes:[{name:"Chierico",source:{edition:"2014"},progression:[]}]};
+const a={classe:"Chierico",sottoclasse:"Dominio della Forgia",regolamento:"2014",livello:6,for:16,des:12,sag:16,punti_ferita:50,pf_attuali:50,equipaggiamento:["Mazza","Armatura di piastre"],equipaggiamento_attivo:{main:slot(sword),armor:slot(armor)}};
+const project=(a,s=sword)=>deriveEquipment(a,{[s.id]:{card:s},[armor.id]:{card:armor}});
+test("Forge blesses exact mundane armor once at end of long rest, stacks with soul of forge, expires next long rest",()=>{
+ expect(()=>blessForgeItem(a,armor.id,project(a),catalog)).toThrow();
+ const b={...a,...restGame(a,"lungo")};expect(forgeTargets(b,project(b),catalog)).toHaveLength(2);
+ expect(project(b).ac).toBe(19);
+ const c={...b,...blessForgeItem(b,armor.id,project(b),catalog)};
+ expect(project(c).ac).toBe(20);
+ expect(()=>blessForgeItem(c,sword.id,project(c),catalog)).toThrow();
+ const d={...c,...restGame(c,"breve")};expect(project(d).ac).toBe(20);
+ expect(project({...d,...restGame(d,"lungo")}).ac).toBe(19);
+ expect(project({...c,...changeVitals(c,"damage",150)}).ac).toBe(19);
+});
+test("Forge weapon bonus affects both numerics and actual attack, never magic item",()=>{
+ const b={...a,...restGame(a,"lungo")},magic={...sword,attributes:{...sword.attributes,rarita:"raro"}};
+ expect(forgeTargets(b,project(b,magic),catalog).some(r=>r.card_id===sword.id)).toBe(false);
+ const c={...b,...blessForgeItem(b,sword.id,project(b),catalog)},d=project(c);
+ const p=weaponAttackProfile(c,w,{mode:"melee",outcome:"hit"},catalog,d);
+ expect(p).toMatchObject({attackModifier:7,damageModifier:4,forgeBlessed:true});
+ const attack=recordClassAttack(c,classContext(c),catalog,{weaponId:w.id,mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false},d);
+ expect(attack.turno_gioco.attacks[0]).toMatchObject({magicalAttack:true,damageTotalModifier:4});
+});

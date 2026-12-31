@@ -1,3 +1,4 @@
+import {clericDomainTraining} from "./clericDomainRules";
 import {phantomTraining} from "./phantomRules";
 import {mastermindTrainingTools} from "./mastermindRules";
 import {skillExpertise,chefFeat} from "./skillChefFeats";
@@ -33,8 +34,8 @@ export function trainingGroups(a={},refs=[]){
   {label:"Abilità",values:combine(a.competenze,a.abilita,a.competenze_abilita,phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).name]:[],scoutSkills(a,refs).map(s=>s==="natura"?"Natura":"Sopravvivenza"),drunkenSkill(a,refs).length?["Intrattenere"]:[],bladesinger(a,refs)?["Intrattenere"]:[])},
   {label:"Tiri salvezza",values:combine(a.tiri_salvezza)},
   {label:"Maestria",values:combine(a.maestria_abilita,skillExpertise(a),scoutSkills(a,refs).map(s=>s==="natura"?"Natura":"Sopravvivenza"))},
-  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,bladesinger(a,refs)?["Armature leggere"]:[],hexblade(a,refs)||valorBard(a,refs)?["Armature medie","Scudi"]:[],swordsBard(a,refs)?["Armature medie"]:[])},
-  {label:"Armi",values:combine(a.competenze_armi,hexblade(a,refs)||valorBard(a,refs)?["Armi da guerra"]:[],swordsBard(a,refs)?["Scimitarra"]:[],kensei(a,refs)?kenseiState(a).weapons.slice(0,kenseiWeaponLimit(a,refs)).map(w=>w.name):[])},
+  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,clericDomainTraining(a,refs).armor,bladesinger(a,refs)?["Armature leggere"]:[],hexblade(a,refs)||valorBard(a,refs)?["Armature medie","Scudi"]:[],swordsBard(a,refs)?["Armature medie"]:[])},
+  {label:"Armi",values:combine(a.competenze_armi,clericDomainTraining(a,refs).weapons,hexblade(a,refs)||valorBard(a,refs)?["Armi da guerra"]:[],swordsBard(a,refs)?["Scimitarra"]:[],kensei(a,refs)?kenseiState(a).weapons.slice(0,kenseiWeaponLimit(a,refs)).map(w=>w.name):[])},
   {label:"Strumenti",values:combine(a.strumenti,chefFeat(a)?["Utensili da Cuoco"]:[],assassinToolNames(a,refs),mastermindTrainingTools(a,refs),phantomTraining(a,refs)?.kind==="tool"?[phantomTraining(a,refs).name]:[],drunkenTool(a,refs).length?["Scorte da Mescitore"]:[],kenseiTool(a,refs)?[kenseiTool(a,refs)==="scorte da calligrafo"?"Scorte da Calligrafo":"Strumenti da Pittore"]:[])}
  ];
 }
