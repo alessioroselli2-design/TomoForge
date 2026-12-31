@@ -1,3 +1,4 @@
+import {landStride} from "./landDruid";
 import {liveCheckScore} from "./wildChecks";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,gameRuleset} from "./turnActions";
@@ -29,8 +30,8 @@ export function standUpCost(a,speed,refs=[]){
 export function terrainMovementCost(a,{terrain,distance}={},refs=[]){
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["normal","nonmagical","magical"].includes(terrain))throw Error("Terreno o movimento non disponibile.");
  const meters=decimal(distance);if(meters===null)throw Error("Indica la distanza effettiva.");
- const ranger=gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8);
+ const land=landStride(a,refs),ranger=gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8);
  const t=turnState(a),mobile=hasAdvanceFeat(a,"mobile")&&Boolean(t.dashAction||t.bonusDash||t.windDash);
- const free=terrain==="normal"||terrain==="nonmagical"&&ranger||mobile;
- return {meters,cost:round(meters*(free?1:2)),benefit:terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&ranger?"Andatura sul Territorio":""};
+ const free=terrain==="normal"||terrain==="nonmagical"&&(ranger||land)||mobile;
+ return {meters,cost:round(meters*(free?1:2)),benefit:terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&(ranger||land)?"Andatura sul Territorio":""};
 }

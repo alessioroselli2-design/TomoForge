@@ -1,3 +1,4 @@
+import LandDruidPanel from "@/components/LandDruidPanel";
 import DreamDruidPanel from "@/components/DreamDruidPanel";
 import {dreamDruid} from "@/lib/dreamDruid";
 import FaithfulSummonsPanel from "@/components/FaithfulSummonsPanel";
@@ -141,6 +142,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <DurableSummonsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <LandDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <DreamDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShepherdPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GloomStalkerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

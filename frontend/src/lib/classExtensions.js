@@ -94,6 +94,7 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  try{const type=stoneResistance(attrs);if(type)resistance.add(type);}catch{/* invalid saved stone not applied */}
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
  if(has("druid",14,"Circolo delle Stelle","Circle of Stars","Circle of the Stars")){try{if(readStarryState(attrs))physical.forEach(x=>resistance.add(x));}catch{/* invalid transformation is not a resistance */}}
+ if(has("druid",10,"Circolo della Terra","Circle of the Land")){immunity.add("veleno");["avvelenato","avvelenata","malattia","disease"].forEach(x=>conditions.add(x));}
  if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
  if(has("paladin",10)&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts))&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
  if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts)))conditions.add("affascinato");

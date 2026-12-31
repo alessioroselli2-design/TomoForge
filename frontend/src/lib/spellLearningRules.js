@@ -22,7 +22,7 @@ const cantripLimit=c=>{
  if(c.id==="rogue")return l>=10?4:3;
  if(c.id==="fighter")return l>=10?3:2;
  if(c.id==="artificer")return l>=14?4:l>=10?3:2;
- if(["bard","druid","warlock"].includes(c.id))return l>=10?4:l>=4?3:2;
+ if(["bard","druid","warlock"].includes(c.id))return (l>=10?4:l>=4?3:2)+(c.id==="druid"&&c.sub==="circolo della terra"&&l>=2?1:0);
  return 0;
 };
 export function spellSelectionCapacity(a,c,level){

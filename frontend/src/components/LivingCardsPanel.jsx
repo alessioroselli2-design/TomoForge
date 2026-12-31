@@ -1,3 +1,4 @@
+import {natureWard} from "@/lib/landDruid";
 import {dreamWalkerPlan} from "@/lib/dreamDruid";
 import {entropicInfo,entropicSpellAttack} from "@/lib/greatOldOne";
 import {activeHexCurse} from "@/lib/hexblade";
@@ -349,6 +350,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
    {view==="condition"&&<div className="space-y-3">
     <label className="block text-sm text-gold">Condizione<select aria-label="Condizione" className={field} value={condition} onChange={e=>setCondition(e.target.value)} disabled={blocked}><option value="">Scegli condizione</option>{conditions.map(name=><option key={name}>{name}</option>)}<option value="custom">Effetto personalizzato</option></select></label>
     {condition==="custom"&&<label className="block text-sm text-gold">Nome effetto<input className={field} value={custom} disabled={blocked} maxLength={160} onChange={e=>setCustom(e.target.value)}/></label>}
+    {natureWard(attributes,sourceRefs)&&["Affascinato","Spaventato"].includes(condition)&&<label className="block text-sm">Origine effettiva della condizione<select className={field} value={form.conditionSourceType??""} onChange={e=>patchForm({conditionSourceType:e.target.value})}><option value="">Altra origine</option><option value="fey">Folletto</option><option value="elemental">Elementale</option></select></label>}
     <Duration value={form} set={patchForm} disabled={blocked}/>
     <Button type="button" className="w-full bg-gold text-obsidian" disabled={blocked||!condition||(condition==="custom"&&!custom.trim())} onClick={add}>AGGIUNGI EFFETTO</Button>
    </div>}

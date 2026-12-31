@@ -1,3 +1,4 @@
+import {landStride} from "@/lib/landDruid";
 import {thoughtShield} from "@/lib/greatOldOne";
 import {fiendResilience} from "@/lib/fiendPatron";
 import {activeHexCurse} from "@/lib/hexblade";
@@ -36,6 +37,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  const [spellDamage,setSpellDamage]=React.useState(false);
  const [deflectRoll,setDeflectRoll]=React.useState(""),[catchable,setCatchable]=React.useState(false),[returnMissile,setReturnMissile]=React.useState(false),[returnOutcome,setReturnOutcome]=React.useState("");
  const [attackTotal,setAttackTotal]=React.useState(""),[critical,setCritical]=React.useState(false),[parryRoll,setParryRoll]=React.useState("");
+ const [mundanePlantMovement,setMundanePlantMovement]=React.useState(false);
  const [thoughtSource,setThoughtSource]=React.useState("");
  const [fiendOrigin,setFiendOrigin]=React.useState("other");
  const [hexAttacker,setHexAttacker]=React.useState(""),[hexArmorRoll,setHexArmorRoll]=React.useState("");
@@ -47,7 +49,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  let choices=[],preview=null,offer=null,beforeSurvival=null,error="";
  try{
   choices=damageReactionOptions(attrs,kind,refs,dynamic,catalog);
-  const event={amount,kind,type,reaction,nonmagicalAttack,trap,spellDamage:spellResistance(attrs,refs)&&spellDamage,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,songSlot,hexAttacker,hexArmorRoll,fiendOrigin,thoughtSource,critical,shroudTargets:reaction==="arcane-deflection"?shroudTargets:[]};
+  const event={amount,kind,type,reaction,nonmagicalAttack,trap,spellDamage:spellResistance(attrs,refs)&&spellDamage,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,songSlot,hexAttacker,hexArmorRoll,fiendOrigin,thoughtSource,mundanePlantMovement:kind==="other"&&mundanePlantMovement,critical,shroudTargets:reaction==="arcane-deflection"?shroudTargets:[]};
   offer=resolveDamageEvent(attrs,event,refs,dynamic,catalog);
   const baseEvent={...event,returnMissile:returnMissile&&offer.caught,returnOutcome,relentlessRoll:attempt&&offer.relentless?relentlessRoll:"",relentlessSecond};
   beforeSurvival=resolveDamageEvent(attrs,baseEvent,refs,dynamic,catalog);
@@ -68,6 +70,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  {["Contundente","Perforante","Tagliente"].includes(type)&&<label className="block"><input type="checkbox" checked={nonmagicalAttack} onChange={e=>{setNonmagicalAttack(e.target.checked);if(e.target.checked)setSpellDamage(false);}}/> Danno da attacco non magico</label>}
  <label className="block"><input type="checkbox" checked={trap} onChange={e=>setTrap(e.target.checked)}/> Danno da trappola</label>
  {spellResistance(attrs,refs)&&kind!=="fall"&&<label className="block"><input type="checkbox" checked={spellDamage} onChange={e=>{setSpellDamage(e.target.checked);if(e.target.checked)setNonmagicalAttack(false);resetSurvival();}}/> Danno causato da un incantesimo (non da altro effetto magico)</label>}
+ {landStride(attrs,refs)&&kind==="other"&&<label className="block"><input type="checkbox" checked={mundanePlantMovement} onChange={e=>setMundanePlantMovement(e.target.checked)}/> Danno provocato soltanto dall’attraversamento di piante non magiche</label>}
  {thoughtShield(attrs,refs)&&type==="Psichico"&&<label className="block">Creatura che infligge il danno psichico (se applicabile)<input className={field} maxLength="100" value={thoughtSource} onChange={e=>setThoughtSource(e.target.value)}/></label>}
  {fiendResilience(attrs,refs)&&<label className="block">Origine effettiva del danno (Resilienza Immonda)<select className={field} value={fiendOrigin} onChange={e=>setFiendOrigin(e.target.value)}><option value="other">Incantesimo o altra fonte</option><option value="mundane">Arma non magica e non argentata</option><option value="magical">Arma magica</option><option value="silvered">Arma argentata</option></select></label>}
  {choices.length>0&&<label className="block">Reazione<select data-testid="damage-reaction" className={field} value={reaction} onChange={e=>{resetReaction();setReaction(e.target.value);}}><option value="">Non usare la reazione</option>{choices.map(r=><option key={r.key} value={r.key}>{r.label}</option>)}</select></label>}

@@ -1,3 +1,4 @@
+import {landStride} from "./landDruid";
 import {hearthCheckBonus} from "./dreamDruid";
 import {spiritCheckAdvantage} from "./shepherd";
 import {gloomStalker} from "./gloomStalker";
@@ -101,7 +102,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind==="save"&&mageSlayerWithin(a,spellCasterDistance))advantage.push("Sterminatore di Maghi");
  if(gameClassContexts(a,refs).some(c=>c.edition==="2014")&&hasAdvanceFeat(a,"dungeon-delver")&&(kind==="save"&&trap===true||kind==="skill"&&secretDoor===true&&["percezione","indagare"].includes(norm(skill))))advantage.push("Esperto di Dungeon");
  if(rangerFavoredEnemy(a,{kind,key,skill,rangerPurpose,rangerEnemyType,rangerEnemyRace},refs))advantage.push("Nemico Prescelto");
- if(kind==="save"&&magicalPlants===true&&gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8))advantage.push("Andatura sul Territorio");
+ if(kind==="save"&&magicalPlants===true&&(landStride(a,refs)||gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8)))advantage.push("Andatura sul Territorio");
  if(kind==="save"&&concentration&&hasAdvanceFeat(a,"war-caster"))advantage.push("Incantatore da Guerra");
  if(kind==="save"&&key==="des"&&hasCondition("trattenuto","trattenuta","restrained"))disadvantage.push("Trattenuto");
  if(kind!=="save"&&hasCondition("avvelenato","avvelenata","poisoned"))disadvantage.push("Avvelenato");
