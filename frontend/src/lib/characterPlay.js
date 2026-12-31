@@ -1,3 +1,6 @@
+import {elapseUndead,elapseUndying} from "./undeadPatrons";
+import {elapseFathomless,fathomlessPatron} from "./fathomlessPatron";
+import {elapseGenie,genieSanctuaryEligible} from "./geniePatron";
 import {restStoredSpell} from "./artificerBase";
 import {elapseSmith,elapseArmorer,armorerState} from "./artificerArmorSmith";
 import {elapseAlchemist,elapseCannons} from "./artificerSpecialties";
@@ -97,7 +100,7 @@ export function pendingConcentration(attrs){
 }
 function concentrationDamagePatch(attrs,damage,sourceRefs=[]){
  const current=attrs.effetti_attivi?.find?.(r=>r.concentration===true);
- if(!current||!damage||focusedConjuration(attrs,current,sourceRefs))return {};
+ if(!current||!damage||focusedConjuration(attrs,current,sourceRefs)||current.fathomlessEvard===true&&fathomlessPatron(attrs,sourceRefs)?.level>=10&&/tentacoli neri di evard|evard.*black tentacles/i.test(current.name))return {};
  const rows=pendingConcentration(attrs);
  return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
 }
@@ -214,6 +217,9 @@ export function removeGameResource(attrs,index){
 }
 export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
+ const shortSanctuary=options.genieSanctuary===true;if(shortSanctuary&&(rest!=="breve"||!genieSanctuaryEligible(attrs,sourceRefs)))throw Error("Santuario del Genio non disponibile.");
+ const sanctuary=rest==="breve"&&genieSanctuaryEligible(attrs,sourceRefs);
+ const restRounds=rest==="lungo"?4800:shortSanctuary?100:600;
  if(deathSaveState(attrs,sourceRefs))throw Error("A 0 PF occorre prima stabilizzare e recuperare almeno 1 PF.");
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
  const normalized=normalizeClassResources(attrs,sourceRefs);
@@ -232,12 +238,15 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
- Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,rest==="lungo"?4800:600,rest),elapsePeace(attrs,rest==="lungo"?4800:600,rest),elapseOrder(attrs,rest==="lungo"?4800:600,rest),elapseTrickeryCleric(attrs,rest==="lungo"?4800:600),elapseKnowledge(attrs,rest==="lungo"?4800:600,rest),elapseGrave(attrs,rest==="lungo"?4800:600,rest),elapseNatureLight(attrs,rest==="lungo"?4800:600),elapseEldritch(attrs,rest==="lungo"?4800:600),elapseArcher(attrs,rest==="lungo"?4800:600,rest),elapseRunes(attrs,rest==="lungo"?4800:600,rest),elapsePsiWarrior(attrs,rest==="lungo"?4800:600,rest),elapseCavalier(attrs,rest==="lungo"?4800:600,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,rest==="lungo"?4800:600,rest),elapseCannons(attrs,rest==="lungo"?4800:600,rest),elapseSmith(attrs,rest==="lungo"?4800:600,rest),elapseArmorer(attrs,rest==="lungo"?4800:600,rest),restStoredSpell(attrs,rest));
+ Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,restRounds,rest),elapsePeace(attrs,restRounds,rest),elapseOrder(attrs,restRounds,rest),elapseTrickeryCleric(attrs,restRounds),elapseKnowledge(attrs,restRounds,rest),elapseGrave(attrs,restRounds,rest),elapseNatureLight(attrs,restRounds),elapseEldritch(attrs,restRounds),elapseArcher(attrs,restRounds,rest),elapseRunes(attrs,restRounds,rest),elapsePsiWarrior(attrs,restRounds,rest),elapseCavalier(attrs,restRounds,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,restRounds,rest),elapseCannons(attrs,restRounds,rest),elapseSmith(attrs,restRounds,rest),elapseArmorer(attrs,restRounds,rest),restStoredSpell(attrs,rest),elapseGenie(attrs,restRounds,rest,sanctuary),elapseFathomless(attrs,restRounds,rest),elapseUndead(attrs,restRounds,rest),elapseUndying(attrs,restRounds,rest));
+ const projection=(patch.effetti_attivi??attrs.effetti_attivi)?.find?.(r=>r.id==="tf:spirit-projection");
+ if(projection&&projection.remaining_rounds<=restRounds){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>r!==projection);patch.prove_concentrazione=[];}
+ else if(projection)patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).map(r=>r===projection?{...r,remaining_rounds:r.remaining_rounds-restRounds}:r);
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
- if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
+ if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,restRounds);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}
- const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,rest==="lungo"?4800:600);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
- Object.assign(patch,elapseSoulknife(attrs,rest==="lungo"?4800:600),elapsePhantom(attrs,rest==="lungo"?4800:600,rest,sourceRefs),elapseTrickster(attrs,rest==="lungo"?4800:600),resetThiefReflex(attrs),elapseInquisitive(attrs,rest==="lungo"?4800:600),elapseRedemption(attrs,rest==="lungo"?4800:600,rest),elapseConquest(attrs,rest==="lungo"?4800:600),elapseOath(attrs,rest==="lungo"?4800:600),chefRest(attrs,rest),elapseBerserker(attrs,rest==="lungo"?4800:600),elapseBeast(attrs,rest==="lungo"?4800:600,true),elapseStorm(attrs,rest==="lungo"?4800:600),elapseAncestral(attrs,rest==="lungo"?4800:600),elapseArchfey(attrs,rest==="lungo"?4800:600),elapseCreation(attrs,rest==="lungo"?4800:600),elapseGlamour(attrs,rest==="lungo"?4800:600,true),elapseEloquence(attrs,rest==="lungo"?4800:600,true),elapseKensei(attrs,rest==="lungo"?4800:600,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,rest==="lungo"?4800:600,rest==="lungo"),elapseBardInspiration(attrs,rest==="lungo"?4800:600),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,rest==="lungo"?4800:600),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
+ const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
+ Object.assign(patch,elapseSoulknife(attrs,restRounds),elapsePhantom(attrs,restRounds,rest,sourceRefs),elapseTrickster(attrs,restRounds),resetThiefReflex(attrs),elapseInquisitive(attrs,restRounds),elapseRedemption(attrs,restRounds,rest),elapseConquest(attrs,restRounds),elapseOath(attrs,restRounds),chefRest(attrs,rest),elapseBerserker(attrs,restRounds),elapseBeast(attrs,restRounds,true),elapseStorm(attrs,restRounds),elapseAncestral(attrs,restRounds),elapseArchfey(attrs,restRounds),elapseCreation(attrs,restRounds),elapseGlamour(attrs,restRounds,true),elapseEloquence(attrs,restRounds,true),elapseKensei(attrs,restRounds,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,restRounds,rest==="lungo"),elapseBardInspiration(attrs,restRounds),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,restRounds),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,restRounds),restEnchantment(attrs,rest),elapseConjuration(attrs,restRounds,rest),elapseDurableSummons(attrs,restRounds,rest),elapseIllusion(attrs,restRounds,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
  if(rest==="lungo"&&options.foodAndWater===true&&gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)>0&&gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)<6)patch.indebolimento=String(gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)-1);
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;

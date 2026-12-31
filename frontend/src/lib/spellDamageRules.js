@@ -1,3 +1,5 @@
+import {graveTouchAvailable,graveTouchPlan} from "./undeadPatrons";
+import {genieWrath} from "./geniePatron";
 import {alchemicalBonus,firearmBonus} from "./artificerSpecialties";
 import {destructiveWrathPlan} from "./tempestCleric";
 import {coronaSpellPlan,coronaSavingThrow} from "./clericNatureLight";
@@ -20,7 +22,7 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const row=card?.attributes?.danno_dadi_verificati,base=levelOf(card),total=Number(a.livello);
  if(!row||base===null||!integer(slotLevel,base,9)||!integer(total,1,20)||!integer(row.count,1,40)||![4,6,8,10,12].includes(row.sides)||!integer(row.up,0,4)||!integer(row.fixed,0,100)||!["attack","save","direct"].includes(row.mode)||row.mode==="save"&&!["half","none"].includes(row.saveSuccess)||row.per&&!["beam","ray"].includes(row.per))return null;
  const scale=base===0&&!row.per?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):1;
- const count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0);let outcome=input.damageOutcome??"";
+ let count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0);let outcome=input.damageOutcome??"";const outside=/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true;
  const cursed=hexCurseMatches(a,input.hexTarget,input.sourceRefs);
  let hexError=input.hexTarget&&!cursed?"Il bersaglio indicato non è quello maledetto.":"";
  if(cursed&&row.mode==="attack"&&String(input.hexNatural??"").trim()!==""){const n=Number(input.hexNatural);if(!integer(n,1,20))hexError="Registra il d20 effettivo contro la creatura maledetta.";else if(n===1)outcome="miss";else if(n>=19)outcome="critical";else if(outcome==="critical"&&!input.assassinSpell)hexError="Il d20 non è un critico della Maledizione.";}
@@ -38,6 +40,8 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
   const to=norm(input.transmuteTo),from=norm(input.transmuteFrom||damageType);
   damageType=damageType&&from===damageType&&to!==from&&transmutableDamageTypes.includes(from)&&transmutableDamageTypes.includes(to)&&knownMetamagic(a,input.sourceRefs).includes("transmuted")?to:null;
  }
+ let graveTouch=null,graveError="";
+ if(input.graveTouch&&outcome!=="miss"&&outcome!==""){try{graveTouch=graveTouchPlan(a,{selected:true,outcome,outside,die:row.sides,creature:input.targetCreature!==false,conflicting:row.mode!=="attack"||!damageType||input.metamagic==="transmuted"},input.sourceRefs);damageType=graveTouch.type;if(graveTouch.extraDice)count+=graveTouch.extraDice/(outcome==="critical"?2:1);}catch(e){graveError=e.message;}}
  const coronaPlan=coronaSpellPlan(a,card,damageType,input);let corona=null,coronaError="";try{corona=coronaSavingThrow(a,card,damageType,input);if(corona)outcome=corona.outcome;}catch(e){coronaError=e.message;}
  const necrotic=inescapableDestruction(a,card,base,damageType,input);
  const radiant=damageType?radiantSoulBonus(a,damageType,input.sourceRefs,input.dynamic):null;
@@ -48,11 +52,12 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const maximized=input.overchannel===true&&overchannel?.validCaster===true||tempestMaximized;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,alchemical,firearm,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
+ return {...row,graveTouch,graveError,graveAvailable:row.mode==="attack"&&graveTouchAvailable(a,input.sourceRefs)&&Boolean(damageType)&&!outside,alchemical,firearm,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
  if(p?.hexError)throw Error(p.hexError);
+ if(p?.graveError)throw Error(p.graveError);
  if(p?.coronaError)throw Error(p.coronaError);
  if(input.radiantSoul===true&&(p?.radiantSoul==null||typeof input.radiantTarget!=="string"||!input.radiantTarget.trim()||input.radiantTarget.length>100))throw Error("Anima Radiosa richiede un bersaglio effettivo di un incantesimo da fuoco o radioso verificato.");
  if(!p||!p.outcomes.includes(p.outcome))throw Error("Scegli l’esito effettivo del tiro per colpire o del tiro salvezza.");
@@ -79,5 +84,6 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const deathDefense=input.deathTargetDefense??"";
  if(deathDefense&&(!p.necrotic||!["normal","resistant","immune","vulnerable"].includes(deathDefense)))throw Error("Difesa necrotica non verificata per questo lancio.");
  if(deathDefense==="immune")total=0;else if(deathDefense==="vulnerable")total*=2;else if(deathDefense==="resistant"&&!p.necrotic.ignore)total=Math.floor(total/2);
- return {total,...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
+ const wrath=p.mode==="attack"?genieWrath(a,{outcome:p.outcome,outside:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true,decline:input.genieWrathDecline===true},input.sourceRefs):null;
+ return {total,...(p.graveTouch?{graveTouch:p.graveTouch}:{}),...(wrath?{genieWrath:wrath}:{}),...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

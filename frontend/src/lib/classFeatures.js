@@ -1,3 +1,5 @@
+import {undyingSpareKnown} from "./undeadPatrons";
+import {fathomlessEvard} from "./fathomlessPatron";
 import {samuraiConscious} from "./samuraiDeath";
 import {endCavalierMarks} from "./cavalier";
 import {endPsiBulwark} from "./psiWarrior";
@@ -164,6 +166,7 @@ export function spellClassCandidates(a,card,level,options={}){
  const assigned=Array.isArray(a.incantesimi)?a.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&key(k.nome??k.name)===key(card?.name)&&Number(k.livello_incantesimo)===level&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
  const ordinary=casters.filter(c=>{
   const listId=thirdCaster(c)?"wizard":c.id;
+  if(c.id==="warlock"&&(fathomlessEvard(a,card,options)||undyingSpareKnown(a,card,options)))return true;
   if(c.id==="rogue"&&!options.learning&&(stolenSpell(a,card,level,options)||arcaneMageHand(a,card,options)))return true;
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(c.id==="warlock"&&isTomeCantrip(a,card,options))return true;

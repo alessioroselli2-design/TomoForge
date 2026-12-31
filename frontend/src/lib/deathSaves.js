@@ -1,3 +1,6 @@
+import {defyDeath,defyDeathAvailable} from "./undeadPatrons";
+import {soulArtificeSave} from "./artificerBase";
+import {elixirSelf,elixirBoldness} from "./artificerSpecialties";
 import {phantomTokenAdvantage} from "./phantomRules";
 // D&D 2014 Basic Rules, Combat: death saves, stabilization and massive damage.
 // https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat
@@ -43,14 +46,15 @@ export function deathSaveOptions(a,refs=[],dynamic){
   const f=features.find(r=>r.id===resource);try{const pool=f&&featurePool(a,f);if(pool?.available>0)options.push({id,label,feature:f,available:pool.available});}catch{}
  }
  if(fanaticalFocusAvailable(a,refs))options.push({id:"fanatical-focus",label:"Concentrazione Fanatica",available:1});
- return {state,proficiency,aura,options,phantomAdvantage:phantomTokenAdvantage(a,refs),ready:state.lastRound<turnState(a).round};
+ return {state,proficiency,aura,soul:soulArtificeSave(a,refs),boldness:elixirSelf(a,"boldness",refs),defyAvailable:defyDeathAvailable(a,refs),options,phantomAdvantage:phantomTokenAdvantage(a,refs),ready:state.lastRound<turnState(a).round};
 }
 export function resolveDeathSave(a,input={},refs=[],dynamic){
  const info=deathSaveOptions(a,refs,dynamic);if(!info?.ready)throw Error("Il tiro contro morte è disponibile solo all'inizio del prossimo turno, a 0 PF e non stabilizzato.");
- const {state,proficiency,aura,options}=info,round=turnState(a).round;
+ const {state,proficiency,aura,soul,boldness,options}=info,round=turnState(a).round;
  const external=input.mode??"normal",mode=info.phantomAdvantage?(external==="disadvantage"?"normal":"advantage"):external,first=integer(input.roll,1,20),second=integer(input.second,1,20),bonus=String(input.bonus??"").trim()===""?0:integer(input.bonus,-20,30);
  if(!["normal","advantage","disadvantage"].includes(external)||!["normal","advantage","disadvantage"].includes(mode)||first===null||mode!=="normal"&&second===null||bonus===null)throw Error("Registra i risultati dei d20 e gli eventuali modificatori effettivi.");
- let die=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=die+proficiency+aura+bonus,patch={};
+ const elixir=boldness?elixirBoldness(a,input.elixirDie,refs):0;if(boldness&&!elixir)throw Error("Elisir di Audacia: indica il d4 del tiro contro morte.");
+ let die=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=die+proficiency+aura+soul+elixir+bonus,patch={};
  const option=input.feature&&options.find(o=>o.id===input.feature);
  if(input.feature&&!option)throw Error("Privilegio o risorsa non disponibile.");
  if(option){
@@ -60,13 +64,14 @@ export function resolveDeathSave(a,input={},refs=[],dynamic){
   else if(option.id==="favored-gods"){
    if(!failed)throw Error("Il tiro iniziale non è fallito.");const x=integer(input.featureRoll,1,4),y=integer(input.extraRoll,1,4);if(x===null||y===null)throw Error("Registra entrambi i d4.");total+=x+y;
   }else if(option.id==="dark-luck"){const x=integer(input.featureRoll,1,10);if(x===null)throw Error("Registra il d10.");total+=x;}
-  if(["lucky","indomitable","diamond-soul","fanatical-focus"].includes(option.id))total=die+proficiency+aura+bonus;
+  if(["lucky","indomitable","diamond-soul","fanatical-focus"].includes(option.id))total=die+proficiency+aura+soul+elixir+bonus;
   patch=option.id==="fanatical-focus"?spendFanaticalFocus(a,refs):adjustClassPool(a,option.feature,1);
  }
  const row={...state,lastRound:round};let result;
  if(die===20){result="revived";patch.pf_attuali="1";patch.tiri_salvezza_morte=null;}
  else if(die===1||total<10){const failures=Math.min(3,row.failures+(die===1?2:1));patch.tiri_salvezza_morte=failures===3?failedDeath(a,row,refs):{...row,failures};result=failures===3?patch.tiri_salvezza_morte.status:"failure";}
  else {const successes=row.successes+1;result=successes===3?"stable":"success";patch.tiri_salvezza_morte=successes===3?{...blank(round),status:"stable"}:{...row,successes};}
+ if(input.defyRoll!==undefined&&String(input.defyRoll).trim()!==""){if(!["success","stable","revived"].includes(result))throw Error("Sfidare la Morte richiede un tiro contro morte riuscito.");Object.assign(patch,defyDeath({...a,...patch},{roll:input.defyRoll,trigger:"save",successful:true},refs));result="defy";}
  if(result==="dead"&&a.benedizione_forgia_gioco!=null)patch.benedizione_forgia_gioco=null;
  return {die,total,result,patch};
 }

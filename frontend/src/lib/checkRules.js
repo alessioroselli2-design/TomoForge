@@ -1,3 +1,4 @@
+import {undyingPatron} from "./undeadPatrons";
 import {soulArtificeSave} from "./artificerBase";
 import {armorStealth} from "./artificerArmorSmith";
 import {elixirSelf,elixirBoldness} from "./artificerSpecialties";
@@ -127,6 +128,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind==="save"&&against==="fall-from-mount"&&cavalier(a,refs))advantage.push("Nato in Sella");
  if(kind==="skill"&&norm(skill)==="furtivita"){if(armorStealth(a,refs))advantage.push("Armatura Infiltratore");if(!activeWildForm(a)&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.stealthDisadvantage===true))disadvantage.push("Armatura indossata");}
  if(kind==="skill"&&runeSkillAdvantage(a,skill,refs))advantage.push("Runa del Gigante");
+ if(kind==="save"&&against==="disease"&&undyingPatron(a,refs))advantage.push("In Mezzo ai Morti");
  if(kind==="save"&&against==="poison"&&runeCarried(a,"hill",refs))advantage.push("Runa della Collina");
  if(kind!=="initiative"&&key==="for"&&runeGiantActive(a,refs))advantage.push("Potenza del Gigante");
  if(kind==="initiative"&&vigilAdvantage(a,refs))advantage.push("Benedizione Vigile");

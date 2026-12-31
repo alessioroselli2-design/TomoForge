@@ -421,3 +421,31 @@ def test_mental_half_feats_project_only_with_verified_source():
     result = class_play_catalog(rows, "2014")
     assert set(r["name"] for r in result["feats"]) == set(names)
     assert all(r["id"] != "unverified-mental" for r in result["feats"])
+
+
+def test_legacy_patron_heading_identity_unlocks_subclass_not_spell_access():
+    raven = {"logical_source_id": "vrgr_2021_it", "source_role": "owner_original_italian_scanned_manual",
+             "sha256": "7d8e6479f592df1630fc3abb02d3612a1d8514b3faff8d558288005185980209",
+             "physical_page_start": 30, "physical_page_end": 31, "source_text_scope": "section_headings_only"}
+    scan = {"source_role": "owner_original_scan_visual_source_2014", "filename": "owner-scag.pdf",
+            "sha256": "a0fabb873bc91ad528f542400c4764b03d82ffa3f3b497491b240570d3ef2dc2",
+            "physical_page_start": 144, "physical_page_end": 145, "source_text_scope": "headings_only"}
+    identity = {"logical_source_id": "scag_2015_it", "source_role": "owner_original_source_identity_only",
+                "filename": scan["filename"], "physical_sha256": scan["sha256"]}
+    attrs = {"classe_genitore": "Warlock", "progressione_privilegi": {"1": ["Privilegio"]},
+             "incantesimi_ampliati_per_livello": {"1": ["Benedizione"]}}
+    undead = base("Il Non Morto", "subclass", attrs, [raven])
+    undying = base("L'Imperituro", "subclass", attrs, [scan, identity])
+    feature = {**base("Vita Indistruttibile", "class_feature", {"classe": "Warlock", "sottoclasse": "L'Imperituro", "livello": 14},
+                      [{**scan, "source_role": "original_owner_pdf_visual_verified", "source_text_scope": "heading_only", "physical_page_end": 144}, identity]),
+               "parent_subclass": "L'Imperituro"}
+    projected = class_play_catalog([undead, undying, feature], "2014")
+    assert [r["name"] for r in projected["subclasses"]] == ["Il Non Morto", "L'Imperituro"]
+    assert all(r["source"]["verification"] == "heading_only" for r in projected["subclasses"])
+    assert projected["featureInventory"][0]["source"]["page"] == 144
+    assert projected["spellAccess"] == []
+    assert class_play_catalog([undead, undying], "2024")["subclasses"] == []
+    assert class_play_catalog([{**undead, "source_refs": [{**raven, "sha256": "invalid"}]},
+                               {**undying, "source_refs": [scan, {**identity, "physical_sha256": "invalid"}]}], "2014")["subclasses"] == []
+    assert class_play_catalog([{**undead, "source_refs": [{**raven, "edition": "2024"}]}], "2014")["subclasses"] == []
+    assert class_play_catalog([{**undead, "review_status": "needs_review"}], "2014")["subclasses"] == []

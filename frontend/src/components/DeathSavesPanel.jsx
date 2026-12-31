@@ -3,8 +3,8 @@ import React from "react";
 import {Button} from "@/components/ui/button";
 import {deathSaveState,deathSaveOptions,resolveDeathSave,stabilizeDeathSave,recoverStableDeathSave} from "@/lib/deathSaves";
 const field="w-full min-h-11 bg-input border border-border px-2 py-1 text-base";
-const blank={roll:"",second:"",mode:"normal",bonus:"",feature:"",featureRoll:"",extraRoll:"",luckyChoice:"extra"};
-const resultText={deferred:"Tre fallimenti: morte rinviata finché dura l’ira",revived:"20 naturale: recuperi 1 PF",stable:"Tre successi: stabilizzato",dead:"Tre fallimenti: personaggio morto",success:"Tiro riuscito",failure:"Tiro fallito"};
+const blank={roll:"",second:"",mode:"normal",bonus:"",feature:"",featureRoll:"",extraRoll:"",luckyChoice:"extra",elixirDie:"",defyRoll:""};
+const resultText={defy:"Sfidare la Morte: recuperi PF",deferred:"Tre fallimenti: morte rinviata finché dura l’ira",revived:"20 naturale: recuperi 1 PF",stable:"Tre successi: stabilizzato",dead:"Tre fallimenti: personaggio morto",success:"Tiro riuscito",failure:"Tiro fallito"};
 export default function DeathSavesPanel({attrs,refs,dynamic,disabled,onChange}){
  const [form,setForm]=React.useState(blank),[healRoll,setHealRoll]=React.useState(""),[hours,setHours]=React.useState(""),[notice,setNotice]=React.useState("");
  const set=(key,value)=>setForm(old=>({...old,[key]:value}));
@@ -27,6 +27,9 @@ export default function DeathSavesPanel({attrs,refs,dynamic,disabled,onChange}){
  {feature&&<label className="block">Dado {feature.id==="favored-gods"?"d4":feature.id==="dark-luck"?"d10":"d20"}<input className={field} type="number" min="1" max={feature.id==="favored-gods"?4:feature.id==="dark-luck"?10:20} value={form.featureRoll} onChange={e=>set("featureRoll",e.target.value)}/></label>}
  {feature?.id==="favored-gods"&&<label className="block">Secondo d4<input className={field} type="number" min="1" max="4" value={form.extraRoll} onChange={e=>set("extraRoll",e.target.value)}/></label>}
  {feature?.id==="lucky"&&<label className="block">Dado scelto<select className={field} value={form.luckyChoice} onChange={e=>set("luckyChoice",e.target.value)}><option value="extra">Fortunato</option><option value="first">Primo d20</option>{effectiveMode!=="normal"&&<option value="second">Secondo d20</option>}</select></label>}
+ {info.boldness&&<label className="block">Audacia · d4<input className={field} type="number" min="1" max="4" value={form.elixirDie} onChange={e=>set("elixirDie",e.target.value)}/></label>}
+ {info.soul>0&&<p>Anima dell’Artificio: +{info.soul} al tiro.</p>}
+ {info.defyAvailable&&(form.defyRoll!==""||preview&&["success","stable","revived"].includes(preview.result))&&<label className="block">Sfidare la Morte (facoltativo) · d8<input className={field} type="number" min="1" max="8" value={form.defyRoll} onChange={e=>set("defyRoll",e.target.value)}/></label>}
  {preview&&<p className="text-gold">d20 {preview.die} · totale {preview.total} · {resultText[preview.result]}</p>}
  <Button type="button" className="w-full" disabled={disabled||!preview} onClick={()=>{apply(preview.patch);setNotice(resultText[preview.result]);}}>REGISTRA TIRO CONTRO MORTE</Button></>}
  <Button type="button" variant="outline" className="w-full" disabled={disabled} onClick={()=>{try{apply(stabilizeDeathSave(attrs,refs));setNotice("Stabilizzazione registrata.");}catch(e){setNotice(e.message);}}}>REGISTRA STABILIZZAZIONE AVVENUTA AL TAVOLO</Button><p className="text-xs">Solo se Medicina CD 10, magia o un altro effetto ti ha realmente stabilizzato.</p>

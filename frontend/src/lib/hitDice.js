@@ -1,3 +1,4 @@
+import {sanctuaryHitDieBonus} from "./geniePatron";
 // D&D 2014 hit dice belong to the classes that contributed levels.
 // When recovering only some dice at a long rest the player chooses the pools.
 import {classHitDie,gameClassContexts,classState} from "./classFeatures";
@@ -35,7 +36,7 @@ export function spendHitDie(a,{classId,roll,songRoll=""},refs=[]){
  if(!die||!cos)throw Error("Risultato del Dado Vita o Costituzione non validi.");
  if(hp.current===null||hp.max===null||hp.current>=hp.max)throw Error("PF già al massimo o non compilati.");
  const con=Math.floor((cos-10)/2),normal=Math.max(0,die+con),floor=hasAdvanceFeat(a,"durable")?Math.max(2,2*con):0;
- let healing=Math.max(normal,floor),extra={};
+ let healing=Math.max(normal,floor)+sanctuaryHitDieBonus(a,refs),extra={};
  if(songRoll!==""){
   const song=songOfRestDie(a,refs),rolled=gameNumber(songRoll,song);
   if(!song||!rolled||a.canto_riposo_usato===true)throw Error("Canto di Riposo non disponibile o risultato non valido.");

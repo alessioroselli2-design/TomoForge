@@ -1,3 +1,5 @@
+import {undeadPatron,dreadActive,projectionActive} from "./undeadPatrons";
+import {genieResistance} from "./geniePatron";
 import {psiWarrior} from "./psiWarrior";
 import {runeHillResistance,runeCarried} from "./runeKnight";
 import {racialTalent} from "./racialTalentRules";
@@ -55,6 +57,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="wizard"&&named(c,"Canto della Lama","Bladesinging"))out.push(row("bladesong","Melodia della Lama",2,2+Math.floor((Number(a.livello)-1)/4),"lungo","Un minuto: CA e concentrazione + Int (minimo +1), velocità +3 m e vantaggio ad Acrobazia.",{mode:"attack-event",action:"bonus",aliases:["Bladesong"]}));
  if(c.id==="wizard"&&named(c,"Magia della Guerra","War Magic"))out.push(row("power-surge","Impulso di Potere",6,minimumMod(a,"int"),"manuale","Una riserva iniziale di 1; aumenta con Controincantesimo o Dissolvi Magie riusciti, aggiunge "+Math.floor(l/2)+" danni da forza a un bersaglio di un incantesimo da mago per turno.",{mode:"spell-event",initialAvailable:1,preserveRemaining:true,aliases:["Power Surge"]}));
  if(c.id==="warlock"&&named(c,"Lama del Sortilegio","Hexblade"))out.push(row("hexblade-curse","Maledizione della Lama del Sortilegio",1,1,"breve","Un minuto contro una creatura visibile entro 9 m: bonus competenza ai danni, critico 19–20, recupero PF alla morte.",{mode:"attack-event",action:"bonus",aliases:["Hexblade's Curse"]}));
+ if(c.id==="warlock"&&named(c,"L’Insondabile","L'Insondabile","The Fathomless"))out.push(row("grasping-tentacles","Presa dei Tentacoli",10,1,"lungo","Tentacoli neri di Evard conosciuto; lancio gratuito una volta per riposo lungo; PF temporanei e concentrazione protetta dai danni.",{mode:"spell-event"}));
  if(c.id==="warlock"&&named(c,"Il Celestiale","Celestial"))out.push(row("searing-vengeance","Vendetta Incandescente",14,1,"lungo","Sostituisce un tiro salvezza contro morte all’inizio del turno: metà PF massimi, rialzarsi, 2d8 + Carisma radiosi e accecamento delle creature scelte entro 9 m.",{mode:"damage-event",aliases:["Searing Vengeance"]}));
  if(c.id==="warlock"&&named(c,"Il Celestiale","Celestial"))out.push(row("healing-light","Luce Guaritrice",1,1+l,"lungo","Dadi d6 di cura, massimo "+(ch??"—")+" per utilizzo.",{action:"bonus",input:"healing-dice",diceLimit:ch}));
  if(c.id==="warlock"&&named(c,"Il Grande Antico","Great Old One"))out.push(row("entropic-ward","Interdizione Entropica",6,1,"breve","Reazione: svantaggio all’attacco contro di te; se manca, vantaggio al tuo prossimo attacco contro la stessa creatura.",{mode:"attack-event",aliases:["Entropic Ward"]}));
@@ -128,6 +131,8 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ const genie=genieResistance(attrs);if(genie)resistance.add(genie);
+ const undead=undeadPatron(attrs);if(undead){if(dreadActive(attrs))["spaventato","spaventata","frightened"].forEach(x=>conditions.add(x));if(undead.level>=10)(dreadActive(attrs)?immunity:resistance).add("necrotico");if(projectionActive(attrs))physical.forEach(x=>resistance.add(x));}
  if(psiWarrior(attrs)?.level>=10)resistance.add("psichico");
  if(runeCarried(attrs,"hill"))resistance.add("veleno");if(runeHillResistance(attrs))physical.forEach(x=>resistance.add(x));
  if(racialTalent(attrs,"infernal-constitution"))["freddo","veleno"].forEach(x=>resistance.add(x));
@@ -140,6 +145,7 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  if(has("paladin",10)&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts))&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
  if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts)))conditions.add("affascinato");
  if(has("artificer",15,"Alchimista","Alchemist")){["acido","veleno"].forEach(x=>resistance.add(x));["avvelenato","avvelenata","poisoned"].forEach(x=>conditions.add(x));}
+ if(has("warlock",6,"L’Insondabile","L'Insondabile","The Fathomless"))resistance.add("freddo");
  if(has("warlock",6,"Il Celestiale","Celestial"))resistance.add("radioso");
  if(has("warlock",10,"Il Signore Fatato","Archfey"))["affascinato","affascinata","charmed"].forEach(x=>conditions.add(x));
  if(has("warlock",10,"Il Grande Antico","Great Old One"))resistance.add("psichico");

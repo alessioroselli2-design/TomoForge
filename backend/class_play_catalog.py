@@ -80,6 +80,52 @@ def _legacy_2014_source(record, ref, edition):
     return {"title": ref.get("source_title") or entry[0], "page": page, "edition": "2014"}
 
 
+def _patron_heading_identity_source(record, edition):
+    """Identify two reviewed legacy patron options, not verified spell tables.
+
+    These original owner scans have separate page and book-identity records.
+    A checked heading suffices for selecting a subclass, not for granting a
+    spell or claiming its mechanics are source-reviewed.
+    """
+    if edition != "2014" or record.get("reference_type") not in ("subclass", "class_feature"):
+        return None
+    attrs = record.get("attributes") or {}
+    parent = record.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe") or ""
+    subclass = record.get("name") if record.get("reference_type") == "subclass" else record.get("parent_subclass") or attrs.get("sottoclasse") or ""
+    if normalize_reference_name(str(parent)) != "warlock":
+        return None
+    name = normalize_reference_name(str(subclass))
+    refs = [r for r in record.get("source_refs") or [] if isinstance(r, dict)]
+    if any(r.get("source_status") not in (None, "active") or any(
+        str(r[k]).strip().casefold() not in ("2014", "5e 2014")
+        for k in ("edition", "ruleset") if r.get(k)
+    ) for r in refs):
+        return None
+    if name == "il non morto":
+        for ref in refs:
+            if (ref.get("logical_source_id") == "vrgr_2021_it"
+                    and ref.get("source_role") == "owner_original_italian_scanned_manual"
+                    and ref.get("sha256") == "7d8e6479f592df1630fc3abb02d3612a1d8514b3faff8d558288005185980209"
+                    and ref.get("physical_page_start") == 30
+                    and ref.get("physical_page_end") == 31
+                    and ref.get("source_text_scope") == "section_headings_only"):
+                return {"title": "Guida di Van Richten a Ravenloft", "page": 30, "edition": "2014", "verification": "heading_only"}
+    if name == "l imperituro":
+        for ref in refs:
+            if (ref.get("source_role") not in ("owner_original_scan_visual_source_2014", "original_owner_pdf_visual_verified")
+                    or ref.get("source_text_scope") not in ("heading_only", "headings_only")
+                    or ref.get("sha256") != "a0fabb873bc91ad528f542400c4764b03d82ffa3f3b497491b240570d3ef2dc2"
+                    or ref.get("physical_page_start") != 144
+                    or ref.get("physical_page_end") not in (144, 145)):
+                continue
+            if any(identity.get("logical_source_id") == "scag_2015_it"
+                   and identity.get("source_role") == "owner_original_source_identity_only"
+                   and identity.get("physical_sha256") == ref["sha256"]
+                   and identity.get("filename") == ref.get("filename") for identity in refs):
+                return {"title": "Guida degli Avventurieri alla Costa della Spada", "page": 144, "edition": "2014", "verification": "heading_only"}
+    return None
+
+
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
@@ -140,7 +186,7 @@ def _source(record, edition):
     for ref in record.get("source_refs") or []:
         if isinstance(ref, dict) and (legacy := _legacy_2014_source(record, ref, edition)):
             return legacy
-    return None
+    return _patron_heading_identity_source(record, edition)
 
 
 def _progression(attrs):
@@ -194,7 +240,7 @@ REVIEWED_SPELL_TABLES = {
 
 
 def _spell_access(row, source):
-    if source["edition"] != "2014" or row.get("reference_type") not in ("subclass", "class_feature"):
+    if source["edition"] != "2014" or source.get("verification") == "heading_only" or row.get("reference_type") not in ("subclass", "class_feature"):
         return []
     attrs = row.get("attributes") or {}
     parent = row.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe")
