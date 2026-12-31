@@ -105,3 +105,16 @@ test("acquiring Lore Bard level 3 forces three distinct newly chosen skill profi
  const later=multiclassLevelUpPatch({...a,...p},{name:"Guerriero",subclass:"Campione"},data);
  expect(later).not.toHaveProperty("competenze");
 });
+
+test("adding a Bard, Rogue or Ranger asks only for valid first-level multiclass training and never repeats it",()=>{
+ const a={...base,classe:"Mago",livello:4,sottoclasse:"Scuola di Invocazione",competenze:["Arcano"],strumenti:"Flauto",tiri_salvezza:["Intelligenza","Saggezza"]};
+ expect(()=>multiclassLevelUpPatch(a,{name:"Bardo"},catalog)).toThrow(/competenza/);
+ const p=multiclassLevelUpPatch(a,{name:"Bardo",training:{skill:"Persuasione",instrument:"Liuto"}},catalog);
+ expect(p).toMatchObject({competenze:["Arcano","Persuasione"],strumenti:"Flauto, Liuto",competenze_armature:["Armature leggere"]});
+ expect(p).not.toHaveProperty("tiri_salvezza");expect(p).not.toHaveProperty("equipaggiamento");expect(p).not.toHaveProperty("competenze_armi");
+ const next=multiclassLevelUpPatch({...a,...p},{name:"Bardo"},catalog);
+ expect(next).not.toHaveProperty("competenze");expect(next).not.toHaveProperty("strumenti");
+ expect(()=>multiclassLevelUpPatch(a,{name:"Ranger",training:{skill:"Arcano"}},catalog)).toThrow(/competenza/);
+ expect(multiclassLevelUpPatch(a,{name:"Ranger",training:{skill:"Natura"}},catalog)).toMatchObject({competenze:["Arcano","Natura"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenze_armi:["Armi semplici","Armi da guerra"]});
+ expect(multiclassLevelUpPatch(a,{name:"Ladro",training:{skill:"Furtività"}},catalog)).toMatchObject({competenze:["Arcano","Furtività"],strumenti:"Flauto, Arnesi da scasso"});
+});

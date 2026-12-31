@@ -1,3 +1,4 @@
+import {entryTrainingPatch} from "./multiclassTraining";
 import {loreSkillGrant} from "./bardLore";
 import {abilityAdvancePatch} from "./abilityAdvance";
 import {gameNumber,gameVitals} from "./characterPlay";
@@ -44,6 +45,7 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  Object.assign(patch,{punti_ferita:String(hp.max+gain),pf_attuali:String(hp.current>0?hp.current+gain:0)});
  patch.slot_incantesimi=verifiedProgressionSlots(attrs,{...attrs,...patch},refs);
  const result=abilityAdvancePatch(attrs,patch,{name:option.name,level:option.level,choice:choices.asi,catalog});
+ if(option.newClass)Object.assign(result,entryTrainingPatch(attrs,option.name,choices.training,catalog,refs));
  // The saved summary is only unambiguous when every caster uses the same
  // ability. Preserve explicit house-rule overrides instead of selecting the
  // starting class's DC for spells learned in another class.
