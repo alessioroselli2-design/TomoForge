@@ -1,3 +1,4 @@
+import {swashbuckler,avoidMeleeRetaliation,rakishDuel} from "./swashbuckler";
 import {combatArmorClass} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
@@ -22,7 +23,7 @@ const outcomes=["miss","hit","critical"];
 const targetKinds=["other","fiend","undead"];
 export function attackLedger(a){
  const entries=turnState(a).attacks??[];
- if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.pactWeapon!==undefined&&typeof r.pactWeapon!=="boolean")||(r.magicalAttack!==undefined&&typeof r.magicalAttack!=="boolean")||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.luckyUsed!==undefined&&typeof r.luckyUsed!=="boolean")||(r.favoredBonus!==undefined&&(!Number.isInteger(r.favoredBonus)||r.favoredBonus<2||r.favoredBonus>8))||(r.mobileTarget!==undefined&&(typeof r.mobileTarget!=="string"||!r.mobileTarget.trim()||r.mobileTarget.length>100||r.mode!=="melee"||r.channel==="reaction"&&r.reactionOutside===true))||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||((r.rapidStrike===true||r.rapidExtra===true)&&(r.channel!=="action"||typeof r.rapidTarget!=="string"||!r.rapidTarget||r.rapidTarget.length>100||r.rapidStrike&&r.rapidExtra))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked","riposte","mage-slayer","brace"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.mageSlayerConcentration!==undefined&&(!Number.isInteger(r.mageSlayerConcentration?.dc)||r.mageSlayerConcentration.dc<10||r.mageSlayerConcentration.dc>4999||r.mageSlayerConcentration.mode!=="disadvantage"||r.outcome==="miss"))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
+ if(!Array.isArray(entries)||entries.length>12||entries.some(r=>!r||typeof r.weapon!=="string"||!attackKinds.includes(r.mode)||!rollModes.includes(r.roll)||!outcomes.includes(r.outcome)||!targetKinds.includes(r.target)||typeof r.finesse!=="boolean"||typeof r.rangedWeapon!=="boolean"||typeof r.meleeWeapon!=="boolean"||typeof r.monkWeapon!=="boolean"||typeof r.nearbyEnemy!=="boolean"||typeof r.smite!=="boolean"||(r.pactWeapon!==undefined&&typeof r.pactWeapon!=="boolean")||(r.magicalAttack!==undefined&&typeof r.magicalAttack!=="boolean")||(r.oneHanded!==undefined&&typeof r.oneHanded!=="boolean")||(r.targetDropped!==undefined&&typeof r.targetDropped!=="boolean")||(r.luckyUsed!==undefined&&typeof r.luckyUsed!=="boolean")||(r.favoredBonus!==undefined&&(!Number.isInteger(r.favoredBonus)||r.favoredBonus<2||r.favoredBonus>8))||(r.rakishDuel!==undefined&&typeof r.rakishDuel!=="boolean")||(r.mobileTarget!==undefined&&(typeof r.mobileTarget!=="string"||!r.mobileTarget.trim()||r.mobileTarget.length>100||r.mode!=="melee"||r.channel==="reaction"&&r.reactionOutside===true))||(r.attackActionIndex!==undefined&&(!Number.isInteger(r.attackActionIndex)||r.attackActionIndex<1||r.attackActionIndex>2))||((r.rapidStrike===true||r.rapidExtra===true)&&(r.channel!=="action"||typeof r.rapidTarget!=="string"||!r.rapidTarget||r.rapidTarget.length>100||r.rapidStrike&&r.rapidExtra))||(r.reactionTrigger!==undefined&&!["leave","enter","disengage","ally-attacked","riposte","mage-slayer","brace"].includes(r.reactionTrigger))||(r.powerAttack!==undefined&&!["great-weapon-master","sharpshooter"].includes(r.powerAttack))||(r.mageSlayerConcentration!==undefined&&(!Number.isInteger(r.mageSlayerConcentration?.dc)||r.mageSlayerConcentration.dc<10||r.mageSlayerConcentration.dc>4999||r.mageSlayerConcentration.mode!=="disadvantage"||r.outcome==="miss"))||(r.featNotes!==undefined&&(!Array.isArray(r.featNotes)||r.featNotes.some(v=>typeof v!=="string")))))throw Error("Attacchi del turno non riconosciuti.");
  return entries;
 }
 function ordinaryAttackCapacity(a,context,catalog){
@@ -86,16 +87,18 @@ export function bonusAttackOptions(a,context,catalog){
  return opts;
 }
 export function mobileTargets(a){
- if(!hasAdvanceFeat(a,"mobile"))return [];
+ if(!avoidMeleeRetaliation(a))return [];
  const byName=new Map();
  for(const row of attackLedger(a))if(row.mobileTarget&&row.mode==="melee"&&!(row.channel==="reaction"&&row.reactionOutside===true))byName.set(norm(row.mobileTarget),row.mobileTarget);
+ for(const name of turnState(a).mobileSpellTargets??[])byName.set(norm(name),name);
  return [...byName.values()];
 }
 export function recordClassAttack(a,context,catalog,input,dynamic){
  if(String(a.pf_attuali)==="0"||a.effetti_attivi?.some?.(r=>r.kind==="condition"&&isIncapacitating(r.name)))throw Error("Personaggio incapacitato o a 0 PF.");
  const channel=input.channel??"action",bonus=input.bonusFeature??"";
  const mobileTarget=String(input.mobileTarget??"").trim();
- if(mobileTarget&&(!hasAdvanceFeat(a,"mobile")||input.mode!=="melee"||channel==="reaction"&&input.reactionOutside===true||mobileTarget.length>100))throw Error("Mobilità richiede un bersaglio dell’attacco in mischia nel tuo turno.");
+ if(mobileTarget&&(!avoidMeleeRetaliation(a)||input.mode!=="melee"||channel==="reaction"&&input.reactionOutside===true||mobileTarget.length>100))throw Error("Mobilità o Gioco di Gambe richiede un bersaglio dell’attacco in mischia nel tuo turno.");
+ const duel=rakishDuel(a,{distance:input.rakishDistance,otherCreatures:input.rakishOtherCreatures});
  if(!["action","bonus","reaction"].includes(channel))throw Error("Tipo di attacco non riconosciuto.");
  if(channel==="action"&&!attackRemaining(a,context,catalog))throw Error("Nessun attacco rimanente nell’azione.");
  const bonusOption=channel==="bonus"?bonusAttackOptions(a,context,catalog).find(r=>r.key===bonus):null;
@@ -184,7 +187,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(battle?.row.id==="precision"&&!profile)throw Error("Completa le caratteristiche per calcolare il tiro per colpire.");
  const concentration=input.targetConcentrating===true&&outcome!=="miss"?mageSlayerConcentration(a,input.targetDamage):null;
  if(input.targetConcentrating===true&&(!hasAdvanceFeat(a,"mage-slayer")||outcome==="miss"||!concentration&&Number(input.targetDamage)!==0||String(input.targetDamage??"").trim()===""))throw Error("Registra i danni effettivi inflitti alla creatura concentrata.");
- const row={...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const row={...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,outcome,target:input.target,nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool({...a,...patch},classFeatures(a).find(f=>f.id==="war-priest"),1));
  if(luckyFeature)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,1));
@@ -218,12 +221,12 @@ export function stunningStrike(a,index,save,refs=[]){
  const dc=8+2+Math.floor((total-1)/4)+Math.floor((wis-10)/2);
  return {dc,patch:{...adjustClassPool(a,ki,1),turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===Number(index)?{...r,stunning:{save,dc}}:r)}}};
 }
-const sneakEligible=r=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy);
+const sneakEligible=(a,r)=>r.outcome!=="miss"&&(r.finesse||r.rangedWeapon)&&r.roll!=="disadvantage"&&(r.roll==="advantage"||r.nearbyEnemy||r.rakishDuel&&swashbuckler(a));
 const sneakKey=r=>r.channel==="reaction"&&r.reactionOutside?"sneak-reaction":"sneak";
-export function eligibleSneak(a){return attackLedger(a).some(sneakEligible);}
+export function eligibleSneak(a){return attackLedger(a).some(r=>sneakEligible(a,r));}
 export function sneakCandidates(a){
  const marks=classState(a).marks,round=turnState(a).round;
- return attackLedger(a).map((r,index)=>({...r,index,key:sneakKey(r)})).filter(r=>sneakEligible(r)&&marks[r.key]!==round);
+ return attackLedger(a).map((r,index)=>({...r,index,key:sneakKey(r)})).filter(r=>sneakEligible(a,r)&&marks[r.key]!==round);
 }
 export function eligibleSmite(a){
  return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&r.meleeWeapon&&r.mode==="melee"&&!r.smite);
@@ -237,7 +240,7 @@ export function smiteDice(hit,slotLevel){
  return (Math.min(5,slotLevel+1)+(["fiend","undead"].includes(hit.target)?1:0))*(hit.outcome==="critical"?2:1);
 }
 export function sneakDice(a,level,index){
- const r=index===undefined?attackLedger(a).find(sneakEligible):attackLedger(a)[Number(index)];
+ const r=index===undefined?attackLedger(a).find(r=>sneakEligible(a,r)):attackLedger(a)[Number(index)];
  return Math.ceil(level/2)*(r?.outcome==="critical"?2:1);
 }
 

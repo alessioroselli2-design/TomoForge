@@ -1,3 +1,4 @@
+import {swashbuckler,elegantManeuverPending,consumeElegantManeuver} from "./swashbuckler";
 import {arcaneDeflectionAvailable,arcaneDeflectionPatch,durableMagicBonus,warMage} from "./warMagic";
 import {loreBard,inspirationDie} from "./bardLore";
 import {rangerFavoredEnemy,rangerTerrainExpertise} from "./rangerExploration";
@@ -59,7 +60,7 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,passive=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
@@ -68,6 +69,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  const heavy=dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
  const barb=classLevel(a,"barbarian",refs),active=classState(a).active;
  if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
+ if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
  if(barb>=2&&kind==="save"&&key==="des"&&visibleDanger&&!classIncapacitated(a)&&!hasCondition("accecato","accecata","assordato","assordata","blinded","deafened"))advantage.push("Percezione del Pericolo");
  if(kind==="save"&&["charm","fear"].includes(against)&&active.countercharm&&!hasCondition("assordato","assordata","deafened"))advantage.push("Controfascino");
@@ -114,7 +116,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
   if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});
  }
  if(hasAdvanceFeat(a,"observant")&&["percezione","indagare"].includes(norm(skill)))parts.push({label:"Osservatore",value:5});
- const rule=checkRollMode(a,{...options,kind:"skill",skill},refs,dynamic);
+ const rule=checkRollMode(a,{...options,kind:"skill",skill,passive:true},refs,dynamic);
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
@@ -159,7 +161,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(dynamic?.status==="ready"?dynamic.scores?.sag??a.sag:a.sag,30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
  if(kind==="initiative"){
-  for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[ability]??a[ability]:a[ability],30);if(value)parts.push({label,value:mod(value)});}
+  for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[ability]??a[ability]:a[ability],30);if(value)parts.push({label,value:mod(value)});}
  }
  const rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants},refs,dynamic);
  let patch={},selected=d20;
@@ -189,6 +191,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   parts.push({label:"Lampo di Genio",value:mod(intelligence)});
   patch={...patch,...applyClassFeature({...a,...patch},"flash",{},refs)};
  }
+ if(elegantManeuverPending(a,kind,skill,refs))patch={...patch,...consumeElegantManeuver({...a,...patch})};
  if(kind==="initiative")patch={...patch,...initiativeRecovery({...a,...patch},catalog,refs)};
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
  if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});

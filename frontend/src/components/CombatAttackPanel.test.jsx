@@ -76,3 +76,22 @@ it('records the actual failed weapon attack after Divine Soul 2d4 recovery',asyn
   expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{naturalRoll:7,outcome:'hit',favoredBonus:5,attackTotal:18}]},risorse_gioco:[{nome:'Prescelto dagli Dèi',usati:1,totale:1}]});
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('records Swashbuckler actual isolation and Fancy Footwork from a melee attack',async()=>{
+ const attrs=sandboxCharacter('Ladro',5,'Spadaccino'),onChange=jest.fn();
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(element,value)=>{expect(element).toBeTruthy();await act(async()=>{const proto=element.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,value);element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={catalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(byLabel('Arma','select'),'stocco');
+  await set(byLabel('Esito del tiro','select'),'hit');
+  await set(byLabel('Distanza del bersaglio da te','input'),'1.5');
+  await set(byLabel('Altre creature','select'),'no');
+  await set(byLabel('Creatura attaccata in mischia','input'),'Goblin');
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');
+  expect(button.disabled).toBe(false);await act(async()=>button.click());expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{mobileTarget:'Goblin',rakishDuel:true,outcome:'hit',roll:'normal'}]}});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

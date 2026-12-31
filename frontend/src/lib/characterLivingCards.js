@@ -1,3 +1,4 @@
+import {avoidMeleeRetaliation} from "./swashbuckler";
 import {arcaneDeflectionBlocked,powerSurgeSpellEvent,powerSurgeSpellPatch} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
@@ -279,6 +280,21 @@ export function favoredSpellAttack(attrs,card,options={}){
  if(options.damageOutcome&&options.damageOutcome!==result.outcome)throw Error("L’esito dei danni deve corrispondere al tiro per colpire dopo Prescelto dagli Dèi.");
  return {...result,name:String(card.name).slice(0,200),caster:caster.name,natural:Number(options.favoredNatural)};
 }
+export function meleeSpellRetaliationAvailable(attrs,card,mechanics,options={},time){
+ if(!card||!mechanics||!avoidMeleeRetaliation(attrs,options.sourceRefs))return false;
+ const level=cardSpellLevel(card),catalog=options.catalog,key=v=>normalize(v).replace(/[^a-z0-9]+/g," ").trim();
+ const verified=catalog?.edition==="2014"&&[...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].some(r=>key(r.name)===key(card.name)&&cardSpellLevel(r)===level&&r.attributes?.attacco_incantesimo==="melee"&&r.attributes?.tempo_lancio&&r.attributes?.durata);
+ const initialAttack=spellDefaults(mechanics).mode==="instant"||["arma spirituale","spiritual weapon","tocco del vampiro","vampiric touch"].includes(key(card.name));
+ return Boolean(verified&&initialAttack&&mechanics.attributes?.attacco_incantesimo==="melee"&&!(time?.kind==="reaction"&&options.reactionOutside===true)&&!options.ritual);
+}
+export function meleeSpellRetaliationTarget(attrs,card,mechanics,options={},time){
+ const target=String(options.mobileSpellTarget??"").trim(),outcome=options.mobileSpellOutcome??"";
+ if(!target&&!outcome)return null;
+ if(!meleeSpellRetaliationAvailable(attrs,card,mechanics,options,time))throw Error("Gioco di Gambe o Mobilità richiede un attacco in mischia realmente effettuato nel tuo turno.");
+ const actual=options.damageOutcome||outcome;
+ if(!target||target.length>100||!["hit","miss","critical"].includes(actual)||outcome&&actual!==outcome)throw Error("Indica creatura ed esito effettivo del tiro per colpire in mischia.");
+ return target;
+}
 export function spellCastBlock(attrs,card=null,options={}){
  const hp=gameVitals(attrs);
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0))return "Il personaggio è a 0 PF.";
@@ -302,7 +318,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...options,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...options,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -416,6 +432,9 @@ export function activateSpell(attrs,card,options={}){
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
  const surgeEvent=powerSurgeSpellEvent(attrs,card,mechanics,healingLevel,{...options,powerSurgeOutside:time.kind==="reaction"&&options.reactionOutside===true});
  if(surgeEvent)Object.assign(patch,powerSurgeSpellPatch({...attrs,...patch},surgeEvent,card));
+ const meleeTarget=meleeSpellRetaliationTarget(attrs,card,mechanics,options,time);
+ if(meleeTarget){const previous=patch.turno_gioco.mobileSpellTargets??[],names=[...new Map([...previous,meleeTarget].map(n=>[normalize(n),n])).values()];if(names.length>20)throw Error("Troppi bersagli di attacchi in mischia registrati.");patch.turno_gioco={...patch.turno_gioco,mobileSpellTargets:names};}
+
  if(options.damageOutcome){const result=resolveSpellDamage(attrs,mechanics,healingLevel,options);patch.turno_gioco={...patch.turno_gioco,lastSpellDamage:{name:card.name,total:result.total,outcome:result.outcome,per:result.per,rerolled:result.rerolled}};}
  const chalice=starryChalicePlan(attrs,card,healingLevel,options);
  if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");

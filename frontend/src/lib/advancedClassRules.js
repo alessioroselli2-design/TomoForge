@@ -1,3 +1,4 @@
+import {swashbuckler} from "./swashbuckler";
 import {warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus,powerSurgeInfo} from "./warMagic";
 import {resolveSpellDamage} from "./spellDamageRules";
 import {metamagicDefinitions,transmutableDamageTypes} from "./metamagicOptions";
@@ -153,6 +154,10 @@ export function passiveClassRules(a,refs=[]){
   }
   if(id==="ranger"&&l>=8)put(id,8,"Andatura sul Territorio","Terreno difficile non magico: nessuna penalità al movimento");
   if(id==="rogue"){
+   if(swashbuckler(a,refs)){
+    put(id,3,"Gioco di Gambe","I bersagli che attacchi in mischia non possono effettuare attacchi di opportunità contro di te per questo turno.");
+    const charisma=ability("car");put(id,3,"Audacia del Fanfarone",(charisma===null?"—":sign(charisma))+" all'iniziativa; furtivo in duello se nessuno è vicino e non hai svantaggio");
+   }
    if(l>=5)put(id,5,"Schivata Prodigiosa","Dimezza il danno di un attacco di un aggressore visibile · reazione");
    if(l>=7)put(id,7,"Evasione","TS DES: nessun danno se riuscito; metà se fallito");
    if(l>=11)put(id,11,"Dote Affidabile","Minimo 10 sul d20 nelle prove con competenza");
