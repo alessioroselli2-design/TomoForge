@@ -1,3 +1,4 @@
+import {illusionBonusCantrip} from "./illusionistRules";
 import {endThirdEye} from "./divinationState";
 import {zealotContext,rageBeyondDeathFromContexts,rageEndsAtZero} from "./zealotRules";
 import {rangerAwarenessRange} from "./rangerExploration";
@@ -145,6 +146,7 @@ export function spellClassCandidates(a,card,level,options={}){
   const listId=thirdCaster(c)?"wizard":c.id;
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(c.id==="warlock"&&isTomeCantrip(a,card,options))return true;
+  if(!options.learning&&level===0&&illusionBonusCantrip(a,card,options)){if(c.id==="wizard")return true;if(!assigned.includes(c.id)&&!granted.length)return false;}
   if(!options.learning&&assigned.length&&!assigned.includes(c.id)&&!granted.some(r=>r.mode==="prepared"))return false;
   if(granted.length)return true;
   if(c.id==="bard"&&isMagicalSecret(a,card,level,options))return true;

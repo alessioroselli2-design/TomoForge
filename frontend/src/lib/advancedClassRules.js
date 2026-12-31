@@ -1,3 +1,4 @@
+import {illusorySelfAvailable,illusorySelf} from "./illusionistRules";
 import {absorbArcaneWard,abjurationWard,spellResistance} from "./abjuration";
 import {activeWildForm,wildDefenseTraits} from "./wildShapeRules";
 import {selfWard} from "./deathWard";
@@ -33,7 +34,7 @@ export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
 export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
  if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
- return [...(["visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&arcaneDeflectionDefense(a,refs,dynamic)?[{key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&battleManeuverAvailable(a,catalog,"parry",refs)?[{key:"battle-parry",label:"Parata · dado di superiorità"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
+ return [...(typeof kind==="string"&&kind.includes("hit")&&illusorySelfAvailable(a,refs)?[{key:"illusory-self",label:"Sosia Illusorio · attacco mancato automaticamente"}]:[]),...(["visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&arcaneDeflectionDefense(a,refs,dynamic)?[{key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&battleManeuverAvailable(a,catalog,"parry",refs)?[{key:"battle-parry",label:"Parata · dado di superiorità"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
 }
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
@@ -41,7 +42,7 @@ export function damageTypeRequired(a,refs=[],dynamic){
  return Boolean(formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
 export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
  if(typeof spellDamage!=="boolean"||spellDamage&&(nonmagicalAttack||kind==="fall"))throw Error("Origine del danno non valida.");
@@ -61,7 +62,8 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   const valid=damageReactionOptions(a,kind,refs,dynamic,catalog).find(r=>r.key===reaction);
   if(!valid)throw Error("Questa reazione non è disponibile per il danno registrato.");
   turn=consumeTurnAction(a,"reaction");
-  if(reaction==="dodge")damage=Math.floor(damage/2);
+  if(reaction==="illusory-self"){turn=illusorySelf(a,kind,refs);damage=0;}
+  else if(reaction==="dodge")damage=Math.floor(damage/2);
   else if(reaction==="shield-master")damage=0;
   else if(reaction==="arcane-deflection"){
    const defense=arcaneDeflectionDefense(a,refs,dynamic),hit=gameNumber(attackTotal,99);

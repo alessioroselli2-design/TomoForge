@@ -1,3 +1,5 @@
+import {MinorIllusionInputs,IllusionEffectPanel} from "@/components/IllusionistPanel";
+import {illusionSpellProvenance,illusionBonusPlan} from "@/lib/illusionistRules";
 import {DurableSummonInputs} from "@/components/DurableSummonsPanel";
 import {durableSummonPlan,resolveDurableSummons} from "@/lib/durableSummons";
 import {MemoryCharmInputs,MemoryActionPanel,memoryTime} from "@/components/AlterMemoriesInputs";
@@ -107,6 +109,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
  const land=gameClassContexts(attributes,sourceRefs).find(c=>c.id==="druid"&&c.sub==="circolo della terra"&&c.level>=3);
  const terrains=Array.from(new Set((catalog?.spellAccess||[]).filter(r=>r.terrain&&r.source?.edition==="2014").map(r=>r.terrain))).sort((a,b)=>a.localeCompare(b,"it"));
  const mechanics=verifiedSpellMechanics(selected,catalog);
+ const illusionBonus=selected?illusionBonusPlan(attributes,selected,{catalog,sourceRefs}):null;
  const level=cardSpellLevel(selected),slots=availableSpellSlots(attributes,level),rules=spellDefaults(mechanics),prepared=selected&&knownSpell(attributes,selected,{catalog,sourceRefs});
  const counters=gameSlots(attributes),summary=gameSlotSummary(attributes);
  const slotChoices=Array.from(slots.reduce((map,row)=>{const key=row.level+":"+(row.pact?"pact":"ordinary");const entry=map.get(key);if(entry)entry.available+=row.total-row.used;else map.set(key,{...row,available:row.total-row.used});return map;},new Map()).values());
@@ -234,6 +237,7 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
      <div className="flex items-start gap-2">{row.kind==="spell"||isStarryEffect(row)?<Sparkles className="w-5 h-5 text-gold shrink-0"/>:<Shield className="w-5 h-5 text-gold shrink-0"/>}<div className="flex-1 min-w-0"><h4 className="font-heading text-lg text-gold break-words">{row.name}</h4><p className="text-xs text-muted-foreground">{isStarryEffect(row)?"Trasformazione · "+STARRY_VARIANTS[row.variant]:row.kind==="spell"?"Incantesimo":"Condizione"}{row.concentration?" · Concentrazione":""}</p></div><Button type="button" size="sm" variant="outline" aria-label={"Termina "+row.name} disabled={blocked} onClick={()=>apply(a=>endEffect(a,row.id))}><X className="w-4 h-4"/></Button></div>
      <p className="mt-2 text-sm"><Hourglass className="inline w-4 h-4 text-gold mr-1"/>{row.mode==="rounds"?row.remaining_rounds+" round rimanenti":"Termine manuale"}</p>
      {row.duration_label&&<p className="text-xs text-muted-foreground break-words">{row.duration_label}</p>}{row.note&&<p className="mt-1 text-sm break-words">{row.note}</p>}
+     {row.illusion_verified&&<IllusionEffectPanel attrs={attributes} row={row} refs={sourceRefs} disabled={blocked} onChange={onChange}/>}
      {row.alter_memory&&<MemoryActionPanel attrs={attributes} row={row} refs={sourceRefs} disabled={blocked} onChange={onChange}/>}
      {row.split_enchantment&&<p className="text-sm text-gold">Ammaliamento Condiviso: {row.split_enchantment.targets.map(t=>t.name+" · "+({failure:"TS fallito",success:"TS riuscito",immune:"immune",pending:"esito non noto",targeted:"bersaglio",damage:"danno diretto"})[t.outcome]).join(" / ")}</p>}
      {row.death_ward&&<p className="text-sm text-gold">Bersagli: {[...(row.death_ward.self?["Tu"]:[]),...row.death_ward.others].join(" · ")}. {row.death_ward.self?"Protezione automatica sui tuoi PF.":"Gli effetti degli alleati si gestiscono al tavolo."}</p>}{row.periodic_spell&&<PeriodicSpellPanel attrs={attributes} effect={row} catalog={catalog} refs={sourceRefs} disabled={blocked} onChange={onChange}/>}
@@ -288,8 +292,9 @@ export default function LivingCardsPanel({attributes,sourceRefs,catalog,disabled
      {turn&&castingBlock&&!rules.concentration&&time.kind!=="reaction"&&turn[time.kind]&&<p className="text-xs text-muted-foreground">Attendi il tuo turno successivo.</p>}
 
      {level>0&&!slots.length&&!arcanum&&<p className="text-sm text-amber-200">Nessuno slot disponibile.</p>}
-     {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.</p>}
+     {level===0&&<p className="text-sm text-gold">Il trucchetto non consuma slot.{illusionBonus?.granted?" · Appreso grazie all’Illusionista, non occupa una scelta.":""}</p>}
 
+     {selected&&illusionSpellProvenance(attributes,selected,catalog,rules,{sourceRefs})?.minor&&<MinorIllusionInputs value={form.minorIllusion} onChange={v=>patchForm({minorIllusion:v})} disabled={blocked}/>}
      <details><summary className="cursor-pointer text-sm text-muted-foreground">Nota (facoltativa)</summary><input className={field} maxLength={300} disabled={blocked} value={form.note} onChange={e=>patchForm({note:e.target.value})} placeholder="Bersaglio o promemoria"/></details>
      {rules.concentration&&concentration&&gameRuleset(attributes,sourceRefs)==="2014"&&<p className="text-sm text-gold">Il nuovo lancio termina automaticamente la concentrazione su {concentration.name}.</p>}
      {invNote&&<p className="text-sm text-gold">{invNote}</p>}

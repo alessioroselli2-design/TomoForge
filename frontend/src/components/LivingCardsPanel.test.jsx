@@ -566,3 +566,27 @@ test("Evocazioni Perduranti attaches 30 temporary HP to a real creature cast and
   expect(p.evocazioni_perduranti_gioco.rows[0]).toMatchObject({name:"Elementale A",hp:100,temp:30,slotLevel:5});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Illusionist's automatic Minor Illusion appears in the actual grimoire and records sound and image in a single cast",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"minor",name:"Illusione Minore",attributes:{livello:0,scuola:"Illusione",tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"No",classi:"Mago",gittata:"9 m"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:0,classes:["wizard"],coreIndexed:true}]};
+ const attrs={...sandboxCharacter("Mago",6,"Scuola di Illusione"),incantesimi:[]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} catalog={catalog} demoCards={[]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const click=async title=>{const b=button(title);expect(b).toBeTruthy();await act(async()=>b.click());};
+ const change=async(el,value)=>await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,value);el.dispatchEvent(new Event("input",{bubbles:true}));});
+ try{
+  await act(async()=>root.render(<Harness/>));await click("Carte viventi");await click("GRIMORIO");await click("Illusione Minore");
+  expect(host.textContent).toContain("Appreso grazie all’Illusionista");
+  const section=host.querySelector('[data-testid="minor-illusion-inputs"]');await act(async()=>section.querySelector('input[type="checkbox"]').click());
+  await change(section.querySelectorAll('input[type="text"], input:not([type])')[0],"Cassa");
+  await change(section.querySelector('input[type="number"]'),"90");
+  await change(section.querySelectorAll('input[type="text"], input:not([type])')[1],"Tintinnio");
+  await click("LANCIA INCANTESIMO");
+  const p=updates.mock.calls[0][0];expect(p).not.toHaveProperty("slot_incantesimi");expect(p.illusione_gioco.bonus).toBe(card.name);
+  expect(p.effetti_attivi[0].illusion_verified.depiction).toEqual({image:"Cassa",sound:"Tintinnio",cm:90});
+  expect(host.textContent).toContain("Cassa · Tintinnio");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

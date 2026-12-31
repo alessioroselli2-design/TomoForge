@@ -77,7 +77,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  {preview?.patch?.turno_gioco?.lastDeflectingShroud&&<p className="text-gold">Sudario di Deviazione: {preview.patch.turno_gioco.lastDeflectingShroud.damage} danni da forza a ciascuna creatura scelta.</p>}
  {preview&&<p data-testid="resolved-damage" className="text-gold">{preview.damage} danni effettivi{preview.effects.length?" · "+preview.effects.join(" · "):""}</p>}
  {error&&<p className="text-xs text-amber-200">{error}</p>}
- <Button type="button" className="w-full bg-red-900 text-white" data-testid="apply-resolved-damage" disabled={disabled||!preview||typeRequired&&!type||attempt&&offer?.relentless&&!relentlessRoll} onClick={()=>{if(!preview)return;onChange(preview.patch);onClose?.();}}>APPLICA DANNI</Button><Button type="button" variant="outline" className="w-full" onClick={onClose}>ANNULLA</Button></section>;
+ <Button type="button" className="w-full bg-red-900 text-white" data-testid="apply-resolved-damage" disabled={disabled||!preview||typeRequired&&!type&&reaction!=="illusory-self"||attempt&&offer?.relentless&&!relentlessRoll} onClick={()=>{if(!preview)return;onChange(preview.patch);onClose?.();}}>APPLICA DANNI</Button><Button type="button" variant="outline" className="w-full" onClick={onClose}>ANNULLA</Button></section>;
 }
 
 export function InvocationPanel({attrs,refs,catalog,disabled,apply}){
