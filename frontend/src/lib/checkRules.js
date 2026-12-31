@@ -1,3 +1,4 @@
+import {scoutRogue,scoutSkills,scoutExpertise} from "./scoutRogue";
 import {supernaturalDefense} from "./monsterSlayer";
 import {landStride} from "./landDruid";
 import {hearthCheckBonus} from "./dreamDruid";
@@ -50,18 +51,19 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=a=>[...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=(a,refs=[])=>[...scoutSkills(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
 }
-export function expertiseOptions(a,refs=[]){
- const prof=checkProfs(a);
+function rawExpertiseOptions(a,refs=[]){
+ const prof=checkProfs(a,refs);
  return [...Object.keys(skillAbilities).filter(s=>has(prof,s)),...(classLevel(a,"rogue",refs)>=1&&knownToolKeys(a,refs).includes("arnesi da scasso")?["Arnesi da Scasso"]:[])];
 }
+export function expertiseOptions(a,refs=[]){return rawExpertiseOptions(a,refs).filter(s=>!scoutExpertise(a,s,refs));}
 export function learnedExpertise(a,refs=[]){
  const values=names(a.maestria_abilita);
- return [...new Set(values)].filter(s=>expertiseOptions(a,refs).some(k=>norm(k)===s)).slice(0,expertiseLimit(a,refs));
+ return [...new Set(values)].filter(s=>rawExpertiseOptions(a,refs).some(k=>norm(k)===s)).slice(0,expertiseLimit(a,refs));
 }
 export function learnExpertise(a,skill,refs=[]){
  const current=learnedExpertise(a,refs);
@@ -96,6 +98,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(barb&&active.rage&&!heavy&&key==="for"&&kind!=="initiative")advantage.push("Ira");
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
+ if(kind==="initiative"&&scoutRogue(a,refs)?.level>=13)advantage.push("Maestro di Imboscate");
  if(barb>=2&&kind==="save"&&key==="des"&&visibleDanger&&!classIncapacitated(a)&&!hasCondition("accecato","accecata","assordato","assordata","blinded","deafened"))advantage.push("Percezione del Pericolo");
  if(kind==="save"&&["charm","fear"].includes(against)&&active.countercharm&&!hasCondition("assordato","assordata","deafened"))advantage.push("Controfascino");
  if(impostorAdvantage(a,{kind,skill,impostorDetection},refs))advantage.push("Impostore");
@@ -131,7 +134,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs),key=skillAbilities[skill];
  const level=gameNumber(a.livello,20),score=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!key||!level||!score||!contexts.length||contexts.some(c=>c.edition!=="2014"))return null;
- const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a),skill),expert=own&&learnedExpertise(a,refs).includes(norm(skill));
+ const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a,refs),skill),expert=own&&(scoutExpertise(a,skill,refs)||learnedExpertise(a,refs).includes(norm(skill)));
  const terrain=own&&rangerTerrainExpertise(a,{kind:"skill",key,rangerTerrain:options.rangerTerrain},refs);
  const parts=[{label:aliases[key],value:mod(score)}];
  const merged=mergedWildCheckBonus(a,"skill",key,skill,{own,ownBonus:own?prof*(expert||terrain?2:1):0,abilityModifier:mod(score)});
@@ -171,8 +174,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   const list=names(a.tiri_salvezza);
   proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||ironMindSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
-  proficient=has(checkProfs(a),skill);
-  expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));
+  proficient=has(checkProfs(a,refs),skill);
+  expert=proficient&&(scoutExpertise(a,skill,refs)||learnedExpertise(a,refs).includes(norm(skill)));
  }else if(kind==="tool"){
   const row=catalog?.edition==="2014"&&catalog.tools?.find(r=>r.id===tool&&r.source?.edition==="2014");
   if(!row)throw Error("Scegli uno strumento verificato.");

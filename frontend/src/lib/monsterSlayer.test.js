@@ -1,6 +1,6 @@
 import {selectSlayerPrey,slayerPrey,useSlayerSense,slayerSenseInfo,useMagicNemesis,slayerNemesisInfo} from "./monsterSlayer";
 import {classContext} from "./classFeatures";
-import {recordClassAttack} from "./combatActions";
+import {recordClassAttack,attackLedger} from "./combatActions";
 import {resolveCheck} from "./checkRules";
 import {nextRound} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
@@ -40,7 +40,7 @@ test("Magic Nemesis reacts to actual visible caster and computes WIS save DC",()
 test("Slayer Counter is actual weapon reaction before prey-imposed save, hit auto-success",()=>{
  const b=marked(),opts={channel:"reaction",reactionOutside:true,reactionTrigger:"slayer-counter",slayerTarget:"A",slayerSavePending:true,slayerDice:[4]};
  expect(()=>atk(b,{...opts,slayerSavePending:false})).toThrow(/prima del tiro/);
- const c=atk(b,opts);expect(c.turno_gioco.reaction).toBe(true);expect(c.turno_gioco.attacks[0].slayerCounter.saveSuccess).toBe(true);
+ const c=atk(b,opts);expect(c.turno_gioco.reaction).toBe(true);expect(c.turno_gioco.attacks[0].slayerCounter.saveSuccess).toBe(true);expect(attackLedger(c)[0].reactionTrigger).toBe("slayer-counter");
  expect(atk(b,{...opts,outcome:"miss"}).turno_gioco.attacks[0].slayerCounter.saveSuccess).toBe(false);
 });
 test("Counter can resolve the actual queued concentration event on a hit",()=>{

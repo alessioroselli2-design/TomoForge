@@ -432,7 +432,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
   const name=shortText(input.name);if(!name)throw Error("Indica il bersaglio.");
   patch.effetti_attivi=[...rows,{id:"tf:hunter-mark:"+t.round,kind:"spell",name:"Marchio del Cacciatore",concentration:true,mode:"rounds",remaining_rounds:600,note:name,duration_label:"Concentrazione, fino a 1 ora"}];
  }else if(mode==="sneak"){
-  const hit=sneakCandidates(a).find(r=>r.index===Number(input.attack??sneakCandidates(a)[0]?.index));if(!hit)throw Error("Nessun colpo idoneo disponibile.");next.marks={...s.marks,[hit.key]:t.round};
+  const hit=sneakCandidates(a).find(r=>r.index===Number(input.attack??sneakCandidates(a)[0]?.index));if(!hit)throw Error("Nessun colpo idoneo disponibile.");next.marks={...s.marks,[hit.key]:t.round};patch.turno_gioco={...t,attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,sneakApplied:hit.key}:r)};
  }else if(mode==="once"){
   next.marks={...s.marks,[id]:t.round};
  }else if(mode==="smite"||mode==="awareness"){
