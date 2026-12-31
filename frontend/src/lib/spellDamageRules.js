@@ -1,3 +1,4 @@
+import {inescapableDestruction} from "./deathCleric";
 import {clericPotentCantrip} from "./clericDomainRules";
 import {radiantSoulBonus} from "./celestialPatron";
 import {hexCurseBonus,hexCurseMatches} from "./hexblade";
@@ -34,12 +35,13 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
   const to=norm(input.transmuteTo),from=norm(input.transmuteFrom||damageType);
   damageType=damageType&&from===damageType&&to!==from&&transmutableDamageTypes.includes(from)&&transmutableDamageTypes.includes(to)&&knownMetamagic(a,input.sourceRefs).includes("transmuted")?to:null;
  }
+ const necrotic=inescapableDestruction(a,card,base,damageType,input);
  const radiant=damageType?radiantSoulBonus(a,damageType,input.sourceRefs,input.dynamic):null;
  const element=gameRuleset(a,input.sourceRefs)==="2014"&&elementalAdeptLearned(a).includes(damageType)?damageType:null;
  const maximized=input.overchannel===true&&overchannel?.validCaster===true;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
+ return {...row,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
@@ -47,6 +49,7 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(input.radiantSoul===true&&(p?.radiantSoul==null||typeof input.radiantTarget!=="string"||!input.radiantTarget.trim()||input.radiantTarget.length>100))throw Error("Anima Radiosa richiede un bersaglio effettivo di un incantesimo da fuoco o radioso verificato.");
  if(!p||!p.outcomes.includes(p.outcome))throw Error("Scegli l’esito effettivo del tiro per colpire o del tiro salvezza.");
  if(input.overchannel&&!p.maximized)throw Error("Saturazione Magica richiede un incantesimo da Mago verificato, di livello effettivo 1–5, con un singolo calcolo di danno istantaneo.");
+ if(!p.noDamage&&p.necrotic&&!p.necrotic.valid)throw Error("Distruzione Inevitabile: scegli la classe effettiva del lancio.");
  if(!p.noDamage&&p.clericPotent&&!p.clericPotent.valid)throw Error("Incantesimi Potenti: scegli la classe effettiva del trucchetto e verifica la Saggezza.");
  if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
  const empowered=input.metamagic==="empowered"||input.empowered===true,rolls=input.damageRolls??{},rerolls=input.damageRerolls??{};
@@ -61,5 +64,8 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const defense=input.elementalTargetDefense??"";
  if(defense&&!["normal","resistant","immune","vulnerable"].includes(defense)||defense&&!p.elementalAdept)throw Error("Difesa elementale non verificata per questo lancio.");
  if(defense==="immune")total=0;else if(defense==="vulnerable")total*=2;
- return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
+ const deathDefense=input.deathTargetDefense??"";
+ if(deathDefense&&(!p.necrotic||!["normal","resistant","immune","vulnerable"].includes(deathDefense)))throw Error("Difesa necrotica non verificata per questo lancio.");
+ if(deathDefense==="immune")total=0;else if(deathDefense==="vulnerable")total*=2;else if(deathDefense==="resistant"&&!p.necrotic.ignore)total=Math.floor(total/2);
+ return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

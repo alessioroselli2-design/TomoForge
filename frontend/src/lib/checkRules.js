@@ -1,3 +1,5 @@
+import {clericSkillTraining} from "./clericDomainRules";
+import {peaceSelfRoll} from "./peaceCleric";
 import {vigilAdvantage,consumeVigil,twilightCover} from "./twilightCleric";
 import {psiKnack} from "./soulknifeRules";
 import {phantomTraining,phantomTokenAdvantage} from "./phantomRules";
@@ -65,7 +67,7 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=(a,refs=[])=>[...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=(a,refs=[])=>[...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
@@ -74,7 +76,7 @@ function rawExpertiseOptions(a,refs=[]){
  const prof=checkProfs(a,refs);
  return [...Object.keys(skillAbilities).filter(s=>has(prof,s)),...(classLevel(a,"rogue",refs)>=1&&knownToolKeys(a,refs).includes("arnesi da scasso")?["Arnesi da Scasso"]:[])];
 }
-export function expertiseOptions(a,refs=[]){return rawExpertiseOptions(a,refs).filter(s=>!scoutExpertise(a,s,refs)&&!skillExpertise(a).some(k=>norm(k)===norm(s)));}
+export function expertiseOptions(a,refs=[]){return rawExpertiseOptions(a,refs).filter(s=>!scoutExpertise(a,s,refs)&&!clericSkillTraining(a,refs).expertise.some(k=>norm(k)===norm(s))&&!skillExpertise(a).some(k=>norm(k)===norm(s)));}
 export function learnedExpertise(a,refs=[]){
  const values=names(a.maestria_abilita);
  return [...new Set(values)].filter(s=>rawExpertiseOptions(a,refs).some(k=>norm(k)===s)).slice(0,expertiseLimit(a,refs));
@@ -156,7 +158,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs),key=skillAbilities[skill];
  const level=gameNumber(a.livello,20),score=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!key||!level||!score||!contexts.length||contexts.some(c=>c.edition!=="2014"))return null;
- const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a,refs),skill),expert=own&&(scoutExpertise(a,skill,refs)||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
+ const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a,refs),skill),expert=own&&(scoutExpertise(a,skill,refs)||clericSkillTraining(a,refs).expertise.some(s=>norm(s)===norm(skill))||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
  const terrain=own&&rangerTerrainExpertise(a,{kind:"skill",key,rangerTerrain:options.rangerTerrain},refs);
  const parts=[{label:aliases[key],value:mod(score)}];
  const merged=mergedWildCheckBonus(a,"skill",key,skill,{own,ownBonus:own?prof*(expert||terrain?2:1):0,abilityModifier:mod(score)});
@@ -177,7 +179,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -200,7 +202,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||ironMindSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a,refs),skill);
-  expert=proficient&&(scoutExpertise(a,skill,refs)||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
+  expert=proficient&&(scoutExpertise(a,skill,refs)||clericSkillTraining(a,refs).expertise.some(s=>norm(s)===norm(skill))||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
  }else if(kind==="tool"){
   const row=catalog?.edition==="2014"&&catalog.tools?.find(r=>r.id===tool&&r.source?.edition==="2014");
   if(!row)throw Error("Scegli uno strumento verificato.");
@@ -250,6 +252,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const minimumTotal=kind!=="save"&&key==="for"&&classLevel(a,"barbarian",refs)>=18?s:0;
  const totalFor=n=>Math.max(minimumTotal,n+parts.reduce((sum,r)=>sum+r.value,0));
  let die=floorDie(selected);
+ if(peaceRoll){const bond=peaceSelfRoll({...a,...patch},peaceRoll,kind,refs);parts.push({label:"Legame Incoraggiante",value:bond.bonus});patch={...patch,...bond.patch};}
  if(checkFeature){
   const working={...a,...patch},f=checkFeatureOptions(working,kind,refs,catalog,skill).find(r=>r.id===checkFeature);
   if(!f)throw Error("Privilegio non disponibile per questo tiro.");
@@ -277,10 +280,10 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  return {die,rolled:d20,selected,rollRule,portent:Boolean(replacement),total:die+parts.reduce((n,r)=>n+r.value,0),parts,patch};
 }
 
-export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false},refs=[],dynamic){
+export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
  const first=portent?roll:gameNumber(roll,20);if(!portent&&!first)throw Error("Indica il risultato del d20.");
- const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck},refs,dynamic);
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll},refs,dynamic);
  const success=result.total>=event.dc;
  return {...result,dc:event.dc,success,patch:{...result.patch,prove_concentrazione:success?rows.slice(1):[],...(!success?{effetti_attivi:a.effetti_attivi.filter(r=>r.id!==event.effect)}:{})}};
 }

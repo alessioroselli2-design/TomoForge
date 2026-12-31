@@ -1,3 +1,7 @@
+import {elapseKnowledge} from "./knowledgeCleric";
+import {elapseTrickeryCleric} from "./trickeryCleric";
+import {elapseOrder} from "./orderCleric";
+import {elapsePeace} from "./peaceCleric";
 import {elapseTwilight} from "./twilightCleric";
 import {forgeRest,forgeDeath} from "./clericForge";
 import {clericReactionsRest} from "./clericReactions";
@@ -217,7 +221,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
- Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,rest==="lungo"?4800:600,rest));
+ Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,rest==="lungo"?4800:600,rest),elapsePeace(attrs,rest==="lungo"?4800:600,rest),elapseOrder(attrs,rest==="lungo"?4800:600,rest),elapseTrickeryCleric(attrs,rest==="lungo"?4800:600),elapseKnowledge(attrs,rest==="lungo"?4800:600,rest));
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}

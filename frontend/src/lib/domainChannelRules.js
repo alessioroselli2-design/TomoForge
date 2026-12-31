@@ -1,3 +1,4 @@
+import {invokeDuplicity,trickeryCloak} from "./trickeryCleric";
 import {vowEnmity,abjureEnemy,sacredWeapon,turnOath,natureWrath} from "./paladinOathRules";
 import {canonicalClassName} from "./classPlayCatalog";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
@@ -10,8 +11,8 @@ import {normalizeRuleName as norm} from "./transformationState";
 // table facts, not guessed combat outcomes.
 const registry=[
  {key:"knowledge",classId:"cleric",sub:["dominio della conoscenza"],aliases:["conoscenze secolari"],label:"Conoscenze Secolari",action:"action",mode:"knowledge",level:2},
- {key:"trickery-cloak",classId:"cleric",sub:["dominio dell'inganno"],aliases:["manto di ombre"],label:"Manto di Ombre",action:"action",mode:"external",level:6},
- {key:"trickery-double",classId:"cleric",sub:["dominio dell'inganno"],aliases:["invocare duplicato"],label:"Invocare Duplicato",action:"action",mode:"external",level:2},
+ {key:"trickery-cloak",classId:"cleric",sub:["dominio dell'inganno"],aliases:["manto di ombre"],label:"Manto di Ombre",action:"action",mode:"trickery-event",level:6},
+ {key:"trickery-double",classId:"cleric",sub:["dominio dell'inganno"],aliases:["invocare duplicato"],label:"Invocare Duplicato",action:"action",mode:"trickery-event",level:2},
  {key:"nature",classId:"cleric",sub:["dominio della natura"],aliases:["charme su animali e vegetali"],label:"Charme su Animali e Vegetali",action:"action",mode:"external",level:2},
  {key:"grave",classId:"cleric",sub:["dominio della tomba"],aliases:["verso la tomba"],label:"Verso la Tomba",action:"action",mode:"external",level:2},
  {key:"ancients-wrath",classId:"paladin",sub:["giuramento degli antichi"],aliases:["collera della natura"],label:"Collera della Natura",action:"action",mode:"oath-event",level:3},
@@ -46,6 +47,7 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
  const r=channelOptions(a,catalog,refs).find(r=>r.key===key);
  if(!r)throw Error("Privilegio del dominio o giuramento non verificato per questo livello.");
  const block=channelBlock(a,r,refs);if(block)throw Error(block);
+ if(r.mode==="trickery-event")return {patch:key==="trickery-double"?invokeDuplicity(a,input,refs):trickeryCloak(a,refs),message:r.label+" attivato."};
  if(r.mode==="oath-event"){
   const patch=key==="vengeance-vow"?vowEnmity(a,input,refs):key==="vengeance-abjure"?abjureEnemy(a,input,refs):key==="devotion-weapon"?sacredWeapon(a,input,catalog,refs):key==="devotion-turn"?turnOath(a,"devotion",input,refs):key==="ancients-turn"?turnOath(a,"ancients",input,refs):key==="ancients-wrath"?natureWrath(a,input,refs):null;
   if(!patch)throw Error("Opzione del giuramento non riconosciuta.");
@@ -76,9 +78,10 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
   message=target+": tiro "+before+" + 10 = "+total+(natural===1?" · 1 naturale, mancato":natural===20?" · 20 naturale, critico":"")+".";
  }
  else if(r.mode==="sacred-weapon"){const cha=gameNumber(a.car,30);if(!cha)throw Error("Carisma non valido.");const effects=a.effetti_attivi??[];if(effects.some(e=>e.id==="tf:sacred-weapon"))throw Error("Arma Consacrata già attiva.");patch.effetti_attivi=[...effects,{id:"tf:sacred-weapon",kind:"spell",name:r.label,concentration:false,mode:"rounds",remaining_rounds:10,note:"Bonus ai tiri per colpire: "+Math.max(1,Math.floor((cha-10)/2)),duration_label:"1 minuto"}];message="Arma Consacrata attiva.";}else if(r.mode==="knowledge"){
-  const skill=String(input.skill??"").trim();if(!Object.hasOwn(skillAbilities,skill))throw Error("Scegli una competenza.");
-  const effects=a.effetti_attivi??[];if(effects.some(e=>e.id==="tf:knowledge-skill"))throw Error("Conoscenze Secolari già attivo.");
-  patch.effetti_attivi=[...effects,{id:"tf:knowledge-skill",kind:"spell",name:r.label,concentration:false,mode:"rounds",remaining_rounds:100,note:skill,duration_label:"10 minuti"}];message="Competenza temporanea: "+skill+".";
+  const skill=String(input.skill??"").trim(),tool=(catalog.tools||[]).find(t=>t.id===input.tool&&t.source?.edition==="2014");
+  const training=input.kind==="tool"?tool?.name:Object.hasOwn(skillAbilities,skill)?skill:null;if(!training)throw Error("Scegli una competenza in abilità o strumento verificati.");
+  const effects=a.effetti_attivi??[];if(effects.some(e=>["tf:knowledge-skill","tf:knowledge-tool"].includes(e.id)))throw Error("Conoscenze Secolari già attivo.");
+  patch.effetti_attivi=[...effects,{id:input.kind==="tool"?"tf:knowledge-tool":"tf:knowledge-skill",kind:"spell",name:r.label,concentration:false,mode:"rounds",remaining_rounds:100,note:training,duration_label:"10 minuti"}];message="Competenza temporanea: "+training+".";
  }else message=r.label+" attivato; registra il bersaglio e la risoluzione al tavolo.";
  Object.assign(patch,adjustClassPool(a,f,1));
  return {patch,message};

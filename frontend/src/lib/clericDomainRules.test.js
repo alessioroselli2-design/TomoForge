@@ -50,3 +50,18 @@ test("Divine Strike cannot trigger on an unarmed strike",()=>{
  const b={...a,...recordClassAttack(a,classContext(a),catalog,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false})};
  expect(clericStrikeCandidates(b)).toHaveLength(0);
 });
+test("Knowledge domain permanent two skills with expertise and languages, Nature and Death verified bonus cantrip",()=>{
+ const {chooseClericTraining,clericGrantedCantrip,clericTrainingOptions}=require("./clericDomainRules"),{resolveCheck}=require("./checkRules"),{trainingGroups}=require("./proficiencyRules");
+ const b={...a,sottoclasse:"Dominio della Conoscenza",livello:8,competenze:["Medicina"],linguaggi:["Comune"]};
+ const p=chooseClericTraining(b,{skills:["Arcano","Storia"],languages:["Elfico","Nanico"]},catalog),c={...b,...p};
+ expect(resolveCheck(c,{kind:"skill",skill:"Arcano",roll:10}).total).toBe(17);
+ expect(trainingGroups(c).find(x=>x.label==="Maestria").values).toContain("Arcano");
+ expect(trainingGroups(c).find(x=>x.label==="Linguaggi").values).toContain("Elfico");
+ expect(()=>chooseClericTraining(c,{skills:["Natura","Religione"],languages:["Gigante","Silvano"]},catalog)).toThrow();
+ const cantrip={id:"d",type:"spell",name:"Frusta di Spine",attributes:{livello:0,scuola:"Trasmutazione",tempo_lancio:"1 azione",durata:"Istantanea"}},death={id:"n",type:"spell",name:"Rintocco dei Morti",attributes:{livello:0,scuola:"Necromanzia",tempo_lancio:"1 azione",durata:"Istantanea"}};
+ const cat={...catalog,baseSpells:[cantrip,death],baseSpellAccess:[{name:cantrip.name,spellLevel:0,classes:["druid"]},{name:death.name,spellLevel:0,classes:["wizard"]}]};
+ const n={...a,sottoclasse:"Dominio della Natura"},d={...a,sottoclasse:"Dominio della Morte"};
+ expect(clericTrainingOptions(n,cat).cantrips.map(x=>x.name)).toEqual([cantrip.name]);
+ expect(clericGrantedCantrip({...n,...chooseClericTraining(n,{skills:["Natura"],cantrip:cantrip.name},cat)},cantrip,{catalog:cat})).toBe(true);
+ expect(clericGrantedCantrip({...d,...chooseClericTraining(d,{cantrip:death.name},cat)},death,{catalog:cat})).toBe(true);
+});

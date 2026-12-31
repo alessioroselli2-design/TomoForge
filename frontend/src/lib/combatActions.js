@@ -1,3 +1,5 @@
+import {duplicateAdvantage,trickeryInvisible,endTrickeryCloak} from "./trickeryCleric";
+import {peaceSelfRoll} from "./peaceCleric";
 import {psychicBonusAvailable,validatePsychicBlade,homingStrike,psychicVeilActive,endPsychicVeil} from "./soulknifeRules";
 import {phantom} from "./phantomRules";
 import {tricksterDistracted,tricksterAdvantage} from "./arcaneTricksterRules";
@@ -253,7 +255,8 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(scoutTarget&&(!scout||scoutTarget.length>100||input.targetCreature===false)||scoutNamed&&input.targetCreature!==false&&!scoutTarget)throw Error("Indica la creatura effettivamente attaccata per i privilegi dell’Esploratore.");
  if(scoutTarget&&hunterTarget&&norm(scoutTarget)!==norm(hunterTarget))throw Error("Il bersaglio dell’attacco deve coincidere per entrambi i privilegi.");
  const shadowAdv=shadowStepAdvantage(a,input.mode,channel,input.reactionOutside),cloakAdv=shadowCloakAdvantage(a,input.shadowSeen)||mistyInvisible(a)&&input.shadowSeen!==true;
- const automaticAdvantage=psychicVeilActive(a)&&input.shadowSeen!==true||tricksterAdvantage(a,tricksterTarget)||vowAdvantage(a,input.oathTarget)||angelAdvantage(a,input.oathTarget)||grapplerAdvantage(a,input.grappleFeatTarget)||mountedAdvantage(a,{mode:input.mode,targetSize:input.mountedTargetSize,unmounted:input.mountedTargetUnmounted})||crusherAdvantage(a,input.damageFeatTarget)||shadowAdv||cloakAdv||scoutAmbushAdvantage(a,scoutTarget)||Boolean(hawk)||entropic||Boolean(assassination?.advantage)||feintHit||Boolean(classState(a).active["fighting-spirit"])||recklessAdvantage(a,weapon,input,catalog,dynamic);
+ if(input.trickeryDuplicate&&input.targetCreature===false)throw Error("Il vantaggio del duplicato richiede una creatura.");
+ const automaticAdvantage=duplicateAdvantage(a,input.trickeryDuplicate)||trickeryInvisible(a)&&input.shadowSeen!==true||psychicVeilActive(a)&&input.shadowSeen!==true||tricksterAdvantage(a,tricksterTarget)||vowAdvantage(a,input.oathTarget)||angelAdvantage(a,input.oathTarget)||grapplerAdvantage(a,input.grappleFeatTarget)||mountedAdvantage(a,{mode:input.mode,targetSize:input.mountedTargetSize,unmounted:input.mountedTargetUnmounted})||crusherAdvantage(a,input.damageFeatTarget)||shadowAdv||cloakAdv||scoutAmbushAdvantage(a,scoutTarget)||Boolean(hawk)||entropic||Boolean(assassination?.advantage)||feintHit||Boolean(classState(a).active["fighting-spirit"])||recklessAdvantage(a,weapon,input,catalog,dynamic);
  const effectiveRoll=grapplerPinned(a)?"disadvantage":input.roll;
  const initialInput=input.favoredDice!==undefined||input.duelistDice!==undefined?{...input,targetDropped:false}:input;
  let featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
@@ -323,6 +326,8 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   featFacts=combatFeatAttackFacts(a,weapon,input,outcome,effectiveRoll,automaticAdvantage);
   featFacts.featNotes=[...(featFacts.featNotes??[]),"Precisione Infallibile: nuovo tiro"];
  }
+ const peace=input.peaceRoll?peaceSelfRoll(a,{...input.peaceRoll,outside:channel==="reaction"&&input.reactionOutside===true},"attack"):null;
+ if(peace){if(natural===null)throw Error("Legame Incoraggiante: registra il d20 effettivo prima del d4.");featFacts.attackModifier=(featFacts.attackModifier??0)+peace.bonus;featFacts.featNotes=[...(featFacts.featNotes??[]),"Legame Incoraggiante: +"+peace.bonus];}
  const deathStrike=deathStrikeEvent(a,assassination,outcome,input.deathStrike,[],dynamic);
  const pendingRapid=channel==="action"?rapidStrikePending(a,context,catalog):null,rapidChoice=input.rapidStrike===true,rapidExtra=input.rapidExtra===true,targetName=String(input.rapidTarget??"").trim();
  if(rapidChoice&&(channel!=="action"||!rapidStrikeAvailable(a,context,catalog)||featFacts.roll!=="advantage"||!targetName||targetName.length>100||rapidExtra))throw Error("Colpo Rapido richiede vantaggio su un attacco dell’azione Attacco, una creatura precisa e non può essere usato due volte nello stesso turno.");
@@ -336,7 +341,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  // If the player used the polearm bonus before finishing that Attack action,
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
- const patch={...redemptionPatch,...(homing?.patch??{}),...(guided??{}),...endTranquility(a),...endShadowCloak(a),...endMistyEscape(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
+ const patch={...redemptionPatch,...(peace?.patch??{}),...(homing?.patch??{}),...(guided??{}),...endTranquility(a),...endShadowCloak(a),...endTrickeryCloak(a),...endMistyEscape(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
   if(remaining)patch.turno_gioco.bonusAttack={...turn.bonusAttack,key:bonus,remaining};
@@ -472,7 +477,7 @@ export function recordSunBolt(a,context,catalog,input={},dynamic,refs=[]){
  const fact=sunBoltFacts(a,input,refs,dynamic),p=channel==="bonus"||continuing?{turno_gioco:{...t}}:consumeTurnAction(a,"action"),taken=channel==="action"?(continuing?group.taken:group.taken+1):group.taken;
  if(channel==="bonus"){const remaining=t.bonusAttack.remaining-1;if(remaining)p.turno_gioco.bonusAttack={key:"sun-bolts",remaining};else delete p.turno_gioco.bonusAttack;}
  const row={weapon:"Dardo del Sole Radioso",mode:"ranged",roll:fact.mode,outcome:fact.outcome,target:"other",targetCreature:true,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,sunBolt:true,sunTarget:fact.target,sunDamage:fact.damage,weaponDamageType:"radioso",naturalRoll:fact.selected,attackTotal:fact.total,channel,...(channel==="action"?{attackActionIndex:taken}:{bonusFeature:"sun-bolts"})};
- const state={...endTranquility(a,refs),...endShadowCloak(a,refs),...endMistyEscape(a,refs),...scoutAmbushHit(a,{target:fact.target,outcome:fact.outcome,creature:true},refs)};
+ const state={...endTranquility(a,refs),...endShadowCloak(a,refs),...endTrickeryCloak(a,refs),...endMistyEscape(a,refs),...scoutAmbushHit(a,{target:fact.target,outcome:fact.outcome,creature:true},refs)};
  if(classState(a).active.rage)Object.assign(state,sustainRage(a));
  return {...state,...p,turno_gioco:{...p.turno_gioco,attackAction:channel==="action"||Boolean(t.attackAction),...(taken?{attackActions:taken}:{}),attacks:[...attackLedger(a),row]}};
 }
