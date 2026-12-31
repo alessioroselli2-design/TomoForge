@@ -1,0 +1,58 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {hypnoticGaze,maintainHypnoticGaze,endHypnoticGaze,instinctiveCharm,enchantmentInfo,enchantmentState} from "./enchantmentRules";
+import {nextRound,elapsedActivityPatch} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+import {grantExtraAction} from "./turnActions";
+const add=(a,p)=>({...a,...p}),base=(level=6)=>sandboxMultiCharacter([{classe:"Mago",livello:level,sottoclasse:"Scuola di Ammaliamento"},{classe:"Guerriero",livello:3}]);
+const gaze={target:"Goblin",distance:1.5,visible:true,senses:true,mode:"normal",roll:7,modifier:1};
+const charm={target:"Aggressore",redirect:"Orco",distance:9,visible:true,beforeResult:true,inAttackRange:true,mode:"normal",roll:10,modifier:2};
+test("Gaze unlocks at actual Wizard 2, DC uses total level, action/expiration and target lock are shared",()=>{
+ let a=base(2);
+ expect(enchantmentInfo(a).dc).toBe(14);
+ expect(hypnoticGaze(a,gaze)).toMatchObject({total:8,success:false});
+ a=add(a,hypnoticGaze(a,gaze).patch);
+ expect(a.turno_gioco.action).toBe(true);
+ expect(enchantmentState(a).active).toEqual([{name:"Goblin",expiresRound:2}]);
+ expect(()=>maintainHypnoticGaze(a,"Goblin",{distance:1.5,senses:true,damaged:false})).toThrow();
+ a=add(a,nextRound(a));
+ expect(()=>hypnoticGaze(a,gaze)).toThrow(/già stato usato/);
+ a=add(a,maintainHypnoticGaze(a,"Goblin",{distance:1,senses:true,damaged:false}));
+ expect(enchantmentState(a).active[0].expiresRound).toBe(3);
+ a=add(a,nextRound(a));expect(enchantmentState(a).active).toHaveLength(1);
+ a=add(a,nextRound(a));expect(enchantmentState(a).active).toHaveLength(0);
+ a=add(a,restGame(a,"breve"));expect(()=>hypnoticGaze(a,gaze)).toThrow(/già stato usato/);
+ a=add(a,restGame(a,"lungo"));expect(hypnoticGaze(a,gaze).success).toBe(false);
+});
+test("Gaze real range, senses and immune outcomes, actual successful save bars retry; breaking early doesn't reopen it",()=>{
+ let a=sandboxCharacter("Mago",2,"Scuola di Ammaliamento");
+ expect(()=>hypnoticGaze(a,{...gaze,distance:2})).toThrow(/1,5 m/);
+ expect(()=>hypnoticGaze(a,{...gaze,senses:false})).toThrow(/vederti/);
+ const succeeded=hypnoticGaze(a,{...gaze,mode:"advantage",second:19});
+ expect(succeeded.success).toBe(true);expect(succeeded.patch.ammaliamento_gioco.active).toEqual([]);
+ const immune=hypnoticGaze(a,{...gaze,roll:"",reported:"immune"});
+ expect(immune.immune).toBe(true);expect(immune.patch.ammaliamento_gioco.active).toEqual([]);
+ a=add(a,hypnoticGaze(a,gaze).patch);
+ a=add(a,endHypnoticGaze(a,"Goblin","damage"));
+ a=add(a,nextRound(a));expect(()=>hypnoticGaze(a,gaze)).toThrow(/già stato usato/);
+});
+test("Action Surge can start two distinct gazes, maintenance is a separate action; prolonged time expires both",()=>{
+ let a=base(2);a=add(a,hypnoticGaze(a,gaze).patch);
+ a=add(a,grantExtraAction(a));a=add(a,hypnoticGaze(a,{...gaze,target:"Orco"}).patch);
+ expect(enchantmentState(a).active.map(x=>x.name)).toEqual(["Goblin","Orco"]);
+ a=add(a,elapsedActivityPatch(a,10));expect(enchantmentState(a).active).toEqual([]);
+ expect(enchantmentState(a).gazeUsed).toEqual(["Goblin","Orco"]);
+});
+test("Instinctive Charm actual trigger, alternate reachable target, WIS save and reaction; success lock persists until long rest",()=>{
+ let a=base(6);
+ expect(enchantmentInfo(a).dc).toBe(15);
+ expect(()=>instinctiveCharm(base(5),charm)).toThrow(/6 livelli/);
+ expect(()=>instinctiveCharm(a,{...charm,beforeResult:false})).toThrow(/prima dell.esito/);
+ expect(()=>instinctiveCharm(a,{...charm,inAttackRange:false})).toThrow(/raggiungibile/);
+ const failed=instinctiveCharm(a,charm);
+ expect(failed).toMatchObject({success:false,total:12,redirect:"Orco",patch:{turno_gioco:{reaction:true}}});
+ a=add(a,failed.patch);expect(()=>instinctiveCharm(a,charm)).toThrow(/Reazione/);
+ a=add(a,nextRound(a));a=add(a,instinctiveCharm(a,{...charm,roll:18}).patch);
+ expect(enchantmentState(a).charmBlocked).toEqual(["Aggressore"]);
+ a=add(a,restGame(a,"breve"));expect(()=>instinctiveCharm(a,charm)).toThrow(/già superato/);
+ a=add(a,restGame(a,"lungo"));expect(instinctiveCharm(a,charm).redirect).toBe("Orco");
+});
