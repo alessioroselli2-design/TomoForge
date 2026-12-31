@@ -1,3 +1,4 @@
+import {absorbArcaneWard,abjurationWard,spellResistance} from "./abjuration";
 import {activeWildForm,wildDefenseTraits} from "./wildShapeRules";
 import {selfWard} from "./deathWard";
 import {hasSurvivalRules,survivalDamageOptions,resolveSurvivalChoice} from "./survivalRules";
@@ -40,9 +41,10 @@ export function damageTypeRequired(a,refs=[],dynamic){
  return Boolean(formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
+ if(typeof spellDamage!=="boolean"||spellDamage&&(nonmagicalAttack||kind==="fall"))throw Error("Origine del danno non valida.");
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
  if(raw===null||typeof critical!=="boolean"||typeof kind!=="string"||critical&&!kind.includes("hit")||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
@@ -97,6 +99,11 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   }
   effects.push(valid.label);
  }
+ // The ward is a separate entity. Only personal overflow reaches the
+ // wizard's resistance, immunity, temporary HP and concentration.
+ const arcane=absorbArcaneWard(a,damage,refs);
+ damage=arcane.damage;
+ if(arcane.absorbed)effects.push("Interdizione Arcana: "+arcane.absorbed+" danni assorbiti");
  // Use only exact damage types. Multiple resistances never stack.
  const res=Array.isArray(a.resistenze)?a.resistenze:typeof a.resistenze==="string"?a.resistenze.split(/[,;\n]/):[];
  const wild=activeWildForm(a),formTraits=wildDefenseTraits(a,{nonmagicalAttack});
@@ -106,7 +113,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
  const rage=Boolean(classState(a).active.rage)&&!heavyArmor;
  if(type&&(traits.immunity.includes(norm(type))||formTraits.immunity.includes(norm(type)))){damage=0;effects.push("Immunità");}
- else if(trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
+ else if(spellDamage&&spellResistance(a,refs)||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
  if(damage&&type&&formTraits.vulnerability.includes(norm(type))){damage*=2;effects.push("Vulnerabilità");}
@@ -129,7 +136,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  const survivalOffer=survives?{options:[],needsType:false,wild:false}:survivalDamageOptions(working,{damage,type,critical,hp},refs,dynamic);
  const survival=resolveSurvivalChoice(working,survivalOffer,{survivalChoice,survivalRoll,survivalSecond,survivalExternal,survivalBonus,survivalFallback},refs,dynamic,catalog);
  effects.push(...survival.effects);survives=survives||survival.survives;
- const patch={...turn,...spent,...survival.patch,...(damage?changeVitals({...working,...survival.patch},"damage",damage,{preserveOne:survives,critical,sourceRefs:refs}):{})};
+ const patch={...turn,...spent,...arcane.patch,...survival.patch,...(damage?changeVitals({...working,...survival.patch},"damage",damage,{preserveOne:survives,critical,sourceRefs:refs,skipArcaneWard:true}):{})};
  if(relentlessRoll!==""){
   const state=classState({...a,...patch});
   patch.privilegi_classe_gioco={...state,marks:{...state.marks,"relentless-rage-attempts":(state.marks["relentless-rage-attempts"]??0)+1}};

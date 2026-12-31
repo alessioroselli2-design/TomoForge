@@ -1,0 +1,78 @@
+import {sandboxMultiCharacter,sandboxCharacter} from "./classSandbox";
+import {abjurationWard,abjurationCastPatch,reviewedAbjuration,projectArcaneWard,projectedWardAvailable} from "./abjuration";
+import {activateSpell,nextRound} from "./characterLivingCards";
+import {changeVitals,restGame,pendingConcentration} from "./characterPlay";
+import {canResolveDamage,resolveDamageEvent} from "./advancedClassRules";
+import {checkRollMode,resolveCheck} from "./checkRules";
+const spell=(name,livello,scuola,classi,extra={})=>({id:name,type:"spell",name,attributes:{livello,scuola,classi,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",...extra}});
+const aid=spell("Aiuto",2,"Abiurazione","Chierico"),shield=spell("Scudo",1,"Abiurazione","Mago",{tempo_lancio:"1 reazione",durata:"1 round"}),missile=spell("Dardo Incantato",1,"Invocazione","Mago"),alarm=spell("Allarme",1,"Abiurazione","Mago",{tempo_lancio:"1 minuto",durata:"8 ore",rituale:true});
+const catalog={edition:"2014",baseSpells:[aid,shield,missile,alarm]};
+const base=()=>({...sandboxMultiCharacter([{classe:"Chierico",livello:3},{classe:"Mago",livello:6,sottoclasse:"Scuola di Abiurazione"}]),punti_ferita:50,pf_attuali:50,pf_temporanei:4,int:16,incantesimi:[{nome:aid.name,classe_incantatrice:"cleric",livello_incantesimo:2},{nome:shield.name,classe_incantatrice:"wizard",livello_incantesimo:1},{nome:missile.name,classe_incantatrice:"wizard",livello_incantesimo:1}]});
+const merge=(a,p)=>({...a,...p}),cast=(a,card,extra={})=>merge(a,activateSpell(a,card,{catalog,id:card.id,...extra}));
+const stored=hp=>({interdizione_arcana_gioco:{version:1,hp}});
+test("verified actual cleric abjuration creates wizard ward using individual wizard level, not total; upcast refills but never above max",()=>{
+ let a=base();expect(abjurationWard(a)).toMatchObject({hp:0,max:15,created:false});
+ a=cast(a,aid);expect(abjurationWard(a)).toMatchObject({hp:15,created:true});
+ expect(a.slot_incantesimi.find(r=>r.livello===2).usati).toBe(1);
+ a=merge(a,changeVitals(a,"damage",14));expect(abjurationWard(a).hp).toBe(1);expect(a.pf_attuali).toBe(50);
+ a=merge(a,nextRound(a));a=cast(a,shield,{slot:2,reactionOutside:true});expect(abjurationWard(a).hp).toBe(7);expect(a.slot_incantesimi[2].usati).toBe(1);
+ a=merge(a,nextRound(a));a=cast(a,missile);expect(abjurationWard(a).hp).toBe(7);
+ a=merge(a,changeVitals(a,"damage",7));expect(abjurationWard(a)).toMatchObject({hp:0,created:true});
+ a=merge(a,nextRound(a));a=cast(a,aid,{slot:1});expect(abjurationWard(a).hp).toBe(4);
+ expect(abjurationWard(merge(a,restGame(a,"breve"))).hp).toBe(4);
+ a=merge(a,restGame(a,"lungo"));expect(abjurationWard(a)).toMatchObject({created:false,hp:0});
+ expect(abjurationWard(cast(a,aid)).hp).toBe(15);
+});
+test("ward first, personal resistance next, temp HP last; concentration only personal damage and no double absorption",()=>{
+ const concentration={id:"bless",name:"Benedizione",kind:"spell",concentration:true,mode:"rounds",remaining_rounds:10,note:"",duration_label:"1 minuto"};
+ let a={...base(),...stored(15),resistenze:["Fuoco"],effetti_attivi:[concentration]};
+ expect(canResolveDamage(a)).toBe(true);
+ const all=resolveDamageEvent(a,{amount:12,type:"Fuoco"});expect(all.damage).toBe(0);expect(all.patch).toEqual(stored(3));
+ a=merge(a,all.patch);const r=resolveDamageEvent(a,{amount:47,type:"Fuoco"});
+ expect(r.damage).toBe(22);expect(r.patch).toMatchObject({...stored(0),pf_attuali:"32",pf_temporanei:"0",prove_concentrazione:[{effect:"bless",dc:11}]});
+ const direct=changeVitals({...a,...stored(10)},"damage",30);expect(direct).toMatchObject({...stored(0),pf_attuali:"34",pf_temporanei:"0"});expect(pendingConcentration(merge(a,direct))[0].dc).toBe(10);
+ const immune={...a,...stored(3)};expect(resolveDamageEvent(immune,{amount:3,type:"Fuoco"}).patch).toEqual(stored(0));
+});
+test("foreign school, ambiguous sources, source-less editable labels, 2024 rules and unrelated subclasses cannot create ward",()=>{
+ expect(reviewedAbjuration(aid,catalog)).toBe(true);
+ expect(reviewedAbjuration(aid,{edition:"2014",baseSpells:[]})).toBe(false);
+ expect(reviewedAbjuration(aid,{edition:"2024",baseSpells:[aid]})).toBe(false);
+ expect(reviewedAbjuration(aid,{...catalog,subclassSpells:[{...aid,attributes:{...aid.attributes,scuola:"Evocazione"}}]})).toBe(false);
+ expect(abjurationCastPatch(base(),{...missile,attributes:{...missile.attributes,scuola:"Abiurazione"}},1,catalog)).toEqual({});
+ expect(abjurationCastPatch(sandboxCharacter("Mago",10,"Scuola di Invocazione"),aid,2,catalog)).toEqual({});
+});
+test("Projected Ward at Wizard 6 consumes one reaction, not personal HP, and only the actual remaining damage goes to table",()=>{
+ const a={...base(),...stored(6)};
+ expect(projectedWardAvailable(a)).toBe(true);
+ expect(()=>projectArcaneWard(a,{target:"Alleato",distance:10,visible:true,amount:8})).toThrow(/9 m/);
+ expect(()=>projectArcaneWard(a,{target:"Alleato",distance:5,visible:false,amount:8})).toThrow(/visibile/);
+ const r=projectArcaneWard(a,{target:"Alleato",distance:9,visible:true,amount:8});
+ expect(r).toMatchObject({target:"Alleato",absorbed:6,damage:2,patch:{...stored(0),turno_gioco:{reaction:true}}});
+ expect(r.patch).not.toHaveProperty("pf_attuali");
+ expect(projectedWardAvailable({...a,turno_gioco:r.patch.turno_gioco})).toBe(false);
+ expect(projectedWardAvailable({...sandboxCharacter("Mago",5,"Scuola di Abiurazione"),...stored(4)})).toBe(false);
+});
+test("Wizard 14 resists real spell damage only after ward, does not stack resistance, gains advantage on saving throws against spells not concentration",()=>{
+ const a={...sandboxMultiCharacter([{classe:"Guerriero",livello:1},{classe:"Mago",livello:14,sottoclasse:"Scuola di Abiurazione"}]),...stored(10),resistenze:["Fuoco"]};
+ expect(resolveDamageEvent(a,{amount:40,type:"Fuoco",spellDamage:true}).damage).toBe(15);
+ expect(resolveDamageEvent(a,{amount:40,type:"Forza",spellDamage:false}).damage).toBe(30);
+ expect(resolveDamageEvent(a,{amount:40,type:"Forza",spellDamage:true}).damage).toBe(15);
+ const check={kind:"save",ability:"des",againstSpell:true};
+ expect(checkRollMode(a,check).mode).toBe("advantage");
+ expect(checkRollMode(a,{...check,externalMode:"disadvantage"}).mode).toBe("normal");
+ expect(checkRollMode(a,{...check,concentration:true}).mode).toBe("normal");
+ expect(resolveCheck(a,{...check,roll:2,second:16}).die).toBe(16);
+ expect(checkRollMode({...base(),livello:9},check).mode).toBe("normal");
+});
+test("completed ritual restores without a slot, and at-will verified mastery can restore with its actual level",()=>{
+ const catalog={edition:"2014",baseSpells:[alarm,shield],baseSpellAccess:[{name:alarm.name,spellLevel:1,classes:["wizard"],coreIndexed:true},{name:shield.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ let a={...sandboxCharacter("Mago",6,"Scuola di Abiurazione"),...stored(0),incantesimi:[{nome:alarm.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:false,origine_libro:"livello"}]};
+ const ritual={catalog,id:"alarm",ritual:true,ritualClass:"wizard",completedLongCast:true};
+ expect(()=>activateSpell(a,alarm,{...ritual,completedLongCast:false})).toThrow(/prolungato/);
+ const r=activateSpell(a,alarm,ritual);expect(r).toMatchObject(stored(2));expect(r).not.toHaveProperty("slot_incantesimi");
+ const {selectWizardCapstone}=require("./spellbookRules");
+ let master={...sandboxCharacter("Mago",18,"Scuola di Abiurazione"),...stored(1),incantesimi:[{nome:shield.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:true,origine_libro:"livello"}]};
+ master=merge(master,selectWizardCapstone(master,shield,{catalog}));
+ const actual=activateSpell(master,shield,{catalog,id:"mastery",slot:"free",specialCast:true,freeFeature:"wizard-mastery",reactionOutside:true});
+ expect(actual).toMatchObject(stored(3));expect(actual).not.toHaveProperty("slot_incantesimi");
+});

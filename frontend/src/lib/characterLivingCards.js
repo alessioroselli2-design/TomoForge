@@ -1,3 +1,4 @@
+import {abjurationCastPatch} from "./abjuration";
 import {beastSpellBlock} from "./beastSpellRules";
 import {wildDefenseTraits} from "./wildShapeRules";
 import {masterDuelistAttack} from "./masterDuelist";
@@ -451,6 +452,7 @@ export function activateSpell(attrs,card,options={}){
  if(options.favoredSpell){const {feature,...attack}=favoredSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastFavoredSpellAttack:attack};}
  if(options.duelistSpell){const {feature,...attack}=masterDuelistSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastDuelistSpellAttack:attack};}
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
+ Object.assign(patch,abjurationCastPatch({...attrs,...patch},card,healingLevel,options.catalog,options.sourceRefs));
  const surgeEvent=powerSurgeSpellEvent(attrs,card,mechanics,healingLevel,{...options,powerSurgeOutside:time.kind==="reaction"&&options.reactionOutside===true});
  if(surgeEvent)Object.assign(patch,powerSurgeSpellPatch({...attrs,...patch},surgeEvent,card));
  const meleeTarget=meleeSpellRetaliationTarget(attrs,card,mechanics,options,time);

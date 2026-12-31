@@ -1,3 +1,4 @@
+import {spellResistance} from "@/lib/abjuration";
 import {checkRollMode} from "@/lib/checkRules";
 import DeflectingShroudPicker from "@/components/DeflectingShroudPicker";
 import {battleMasterInfo} from "@/lib/battleMaster";
@@ -28,6 +29,7 @@ export function PassiveRulesPanel({attrs,refs}){
 }
 export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onChange,onClose}){
  const [kind,setKind]=React.useState("other"),[type,setType]=React.useState(""),[reaction,setReaction]=React.useState(""),[nonmagicalAttack,setNonmagicalAttack]=React.useState(false),[trap,setTrap]=React.useState(false);
+ const [spellDamage,setSpellDamage]=React.useState(false);
  const [deflectRoll,setDeflectRoll]=React.useState(""),[catchable,setCatchable]=React.useState(false),[returnMissile,setReturnMissile]=React.useState(false),[returnOutcome,setReturnOutcome]=React.useState("");
  const [attackTotal,setAttackTotal]=React.useState(""),[critical,setCritical]=React.useState(false),[parryRoll,setParryRoll]=React.useState("");
  const [shroudTargets,setShroudTargets]=React.useState([]);
@@ -37,7 +39,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  let choices=[],preview=null,offer=null,beforeSurvival=null,error="";
  try{
   choices=damageReactionOptions(attrs,kind,refs,dynamic,catalog);
-  const event={amount,kind,type,reaction,nonmagicalAttack,trap,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,critical,shroudTargets:reaction==="arcane-deflection"?shroudTargets:[]};
+  const event={amount,kind,type,reaction,nonmagicalAttack,trap,spellDamage:spellResistance(attrs,refs)&&spellDamage,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,critical,shroudTargets:reaction==="arcane-deflection"?shroudTargets:[]};
   offer=resolveDamageEvent(attrs,event,refs,dynamic,catalog);
   const baseEvent={...event,returnMissile:returnMissile&&offer.caught,returnOutcome,relentlessRoll:attempt&&offer.relentless?relentlessRoll:"",relentlessSecond};
   beforeSurvival=resolveDamageEvent(attrs,baseEvent,refs,dynamic,catalog);
@@ -53,10 +55,11 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  let survivalMode="normal";try{survivalMode=checkRollMode(attrs,{kind:"save",ability:"car",externalMode:survivalExternal},refs,dynamic).mode;}catch{}
  return <section className="space-y-2 border border-gold-deep/35 p-2 text-sm" data-testid="damage-rules-panel"><h4 className="font-heading text-gold">Registra danni</h4>
  <p className="text-xs text-muted-foreground">Danno prima delle riduzioni: {amount}.</p>
- <label className="block">Evento<select data-testid="damage-kind" className={field} value={kind} onChange={e=>{setKind(e.target.value);if(e.target.value==="fall")setType("Contundente");resetReaction();}}><option value="other">Altri danni</option><option value="visible-hit">Attacco che ti colpisce · aggressore visibile</option><option value="unseen-hit">Altro attacco che ti colpisce · aggressore non visibile</option><option value="melee-hit">Attacco in mischia · aggressore visibile</option><option value="melee-hit-unseen">Attacco in mischia · aggressore non visibile</option><option value="ranged-weapon-hit">Attacco con arma a distanza · aggressore visibile</option><option value="ranged-weapon-hit-unseen">Attacco con arma a distanza · aggressore non visibile</option><option value="dex-success">TS Destrezza riuscito · normalmente metà danni</option><option value="dex-failure">TS Destrezza fallito · normalmente metà se riuscito</option><option value="fall">Caduta</option></select></label>
+ <label className="block">Evento<select data-testid="damage-kind" className={field} value={kind} onChange={e=>{setKind(e.target.value);setSpellDamage(false);if(e.target.value==="fall")setType("Contundente");resetReaction();}}><option value="other">Altri danni</option><option value="visible-hit">Attacco che ti colpisce · aggressore visibile</option><option value="unseen-hit">Altro attacco che ti colpisce · aggressore non visibile</option><option value="melee-hit">Attacco in mischia · aggressore visibile</option><option value="melee-hit-unseen">Attacco in mischia · aggressore non visibile</option><option value="ranged-weapon-hit">Attacco con arma a distanza · aggressore visibile</option><option value="ranged-weapon-hit-unseen">Attacco con arma a distanza · aggressore non visibile</option><option value="dex-success">TS Destrezza riuscito · normalmente metà danni</option><option value="dex-failure">TS Destrezza fallito · normalmente metà se riuscito</option><option value="fall">Caduta</option></select></label>
  <label className="block">Tipo di danno<select data-testid="damage-type" className={field} value={type} onChange={e=>{setType(e.target.value);setNonmagicalAttack(false);resetSurvival();}}><option value="">{typeRequired?"Scegli tipo di danno":"Non specificato"}</option>{damageTypes.map(t=><option key={t}>{t}</option>)}</select></label>
- {["Contundente","Perforante","Tagliente"].includes(type)&&<label className="block"><input type="checkbox" checked={nonmagicalAttack} onChange={e=>setNonmagicalAttack(e.target.checked)}/> Danno da attacco non magico</label>}
+ {["Contundente","Perforante","Tagliente"].includes(type)&&<label className="block"><input type="checkbox" checked={nonmagicalAttack} onChange={e=>{setNonmagicalAttack(e.target.checked);if(e.target.checked)setSpellDamage(false);}}/> Danno da attacco non magico</label>}
  <label className="block"><input type="checkbox" checked={trap} onChange={e=>setTrap(e.target.checked)}/> Danno da trappola</label>
+ {spellResistance(attrs,refs)&&kind!=="fall"&&<label className="block"><input type="checkbox" checked={spellDamage} onChange={e=>{setSpellDamage(e.target.checked);if(e.target.checked)setNonmagicalAttack(false);resetSurvival();}}/> Danno causato da un incantesimo (non da altro effetto magico)</label>}
  {choices.length>0&&<label className="block">Reazione<select data-testid="damage-reaction" className={field} value={reaction} onChange={e=>{resetReaction();setReaction(e.target.value);}}><option value="">Non usare la reazione</option>{choices.map(r=><option key={r.key} value={r.key}>{r.label}</option>)}</select></label>}
  {(["defensive-duelist","arcane-deflection"].includes(reaction)||(String(attrs.pf_attuali)==="0"||shadow)&&kind.includes("hit"))&&<><label className="block"><input type="checkbox" checked={critical} onChange={e=>{setCritical(e.target.checked);resetSurvival();}}/> Colpo critico</label>{!critical&&["defensive-duelist","arcane-deflection"].includes(reaction)&&<label className="block">Totale del tiro per colpire<input className={field} type="number" inputMode="numeric" min="1" max="99" value={attackTotal} onChange={e=>setAttackTotal(e.target.value)}/></label>}</>}
  {reaction==="arcane-deflection"&&<DeflectingShroudPicker attrs={attrs} refs={refs} targets={shroudTargets} onChange={setShroudTargets} disabled={disabled}/>}

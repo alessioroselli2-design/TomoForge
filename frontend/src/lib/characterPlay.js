@@ -1,3 +1,4 @@
+import {absorbArcaneWard,resetArcaneWard} from "./abjuration";
 import {clearOwnLeadership} from "./inspiringLeaderState";
 import {selfWard,consumeSelfWard,elapseWards} from "./deathWard";
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
@@ -35,10 +36,15 @@ function concentrationDamagePatch(attrs,damage){
  const rows=pendingConcentration(attrs);
  return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
 }
-export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false,critical=false,sourceRefs=[]}={}){
+export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false,critical=false,sourceRefs=[],skipArcaneWard=false}={}){
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
+ if(kind==="damage"&&n>0&&!skipArcaneWard&&attrs.interdizione_arcana_gioco!=null){
+  const ward=absorbArcaneWard(attrs,n,sourceRefs);
+  if(ward.absorbed&&deathSaveState(attrs,sourceRefs)?.status==="dead")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
+  if(ward.absorbed)return {...ward.patch,...(ward.damage?changeVitals({...attrs,...ward.patch},kind,ward.damage,{skipConcentration,preserveOne,critical,sourceRefs,skipArcaneWard:true}):{})};
+ }
  if(kind==="temporary")return {pf_temporanei:String(n)};
  const wild=activeWildForm(attrs);
  if(wild){
@@ -53,7 +59,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
   const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
-  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs})}:patch;
+  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true})}:patch;
  }
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
  const death=deathSaveState(attrs,sourceRefs);
@@ -161,7 +167,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  Object.assign(patch,classRestPatch({...attrs,...patch},rest,sourceRefs));
  const wardRows=patch.effetti_attivi??attrs.effetti_attivi;
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
- Object.assign(patch,clearOwnLeadership(attrs));
+ Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }
