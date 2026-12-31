@@ -1,15 +1,17 @@
+import {martialTalent} from "./martialTalentRules";
 // The 2014 PHB choices are independent class-level grants, not a
 // single total-level slot. Duplicate styles never stack.
 import {gameClassContexts,classState,classIncapacitated} from "./classFeatures";
 import {equipmentState} from "./characterEquipment";
 import {normalizeRuleName as norm} from "./transformationState";
-import {actionBlock,consumeTurnAction} from "./turnActions";
+import {gameRuleset,actionBlock,consumeTurnAction} from "./turnActions";
 import {pactBlade} from "./warlockPacts";
 const options={
  archery:{name:"Tiro con l’Arco"},defense:{name:"Difesa"},dueling:{name:"Duellare"},
  greatweapon:{name:"Combattere con Armi Possenti"},protection:{name:"Protezione"},twoWeapon:{name:"Combattere con Due Armi"}
 };
 const all=Object.keys(options);
+export const fighterStyleOptions=()=>all.map(id=>({id,name:options[id].name}));
 export const fightingStyleLabel=id=>options[id]?.name??id;
 export function fightingStyleGrants(a,refs=[]){
  const rows=[];
@@ -19,12 +21,13 @@ export function fightingStyleGrants(a,refs=[]){
   if(c.id==="ranger"&&c.level>=2)rows.push({id:"ranger-2",name:"Ranger · livello 2",choices:["archery","defense","dueling","twoWeapon"]});
   if(c.id==="bard"&&c.level>=3&&c.sub==="collegio delle spade")rows.push({id:"bard-3",name:"Collegio delle Spade · livello 3",choices:["dueling","twoWeapon"]});
  }
+ if(gameRuleset(a,refs)==="2014"&&martialTalent(a,"fighting-initiate"))rows.push({id:"feat-fighting-initiate",name:"Rudimenti da Guerriero",choices:all});
  return rows;
 }
 export function fightingStyleSelections(a,refs=[]){
  const grants=fightingStyleGrants(a,refs);
  if(!grants.length)return [];
- const saved=classState(a).items["fighting-styles"]??[],used=new Set(),styles=new Set(),result=[];
+ const stored=classState(a).items["fighting-styles"]??[],feat=martialTalent(a,"fighting-initiate"),saved=feat?.stile&&!stored.some(x=>x.startsWith("feat-fighting-initiate:"))?[...stored,"feat-fighting-initiate:"+feat.stile]:stored,used=new Set(),styles=new Set(),result=[];
  for(const r of saved){
   const [grant,style,...rest]=r.split(":");
   if(rest.length||used.has(grant)||styles.has(style)||!grants.some(g=>g.id===grant&&g.choices.includes(style)))continue;

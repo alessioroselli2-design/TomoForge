@@ -1,3 +1,4 @@
+import {grappleTalent} from "./grappleMountFeats";
 import {retaliationAvailable} from "./berserkerRules";
 import {opportunistAvailable} from "./shadowMonk";
 import {kenseiWeapon} from "./kensei";
@@ -25,6 +26,7 @@ const polearmReach=new Set([...polearmBonus,"picca"]);
 const handCrossbow=w=>["balestra a mano","balestra leggera a mano","balestra da mano"].includes(name(w));
 export function weaponProficient(a,w,refs=[]){
  if(!w)return false;
+ if(w.improvised)return grappleTalent(a,"tavern-brawler",refs);
  if(w.pactWeapon)return pactBladeIsHeld(a,w,refs);
  if(kenseiWeapon(a,w,refs))return true;
  const n=name(w),category=w.category||"",simple=category.startsWith("semplice_"),martial=category.startsWith("guerra_");

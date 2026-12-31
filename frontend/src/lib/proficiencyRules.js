@@ -1,3 +1,4 @@
+import {skillExpertise,chefFeat} from "./skillChefFeats";
 import {drunkenSkill,drunkenTool} from "./drunkenMonk";
 import {kensei,kenseiState,kenseiTool,kenseiWeaponLimit} from "./kensei";
 import {scoutSkills} from "./scoutRogue";
@@ -16,7 +17,7 @@ export function knownToolKeys(a,refs=[]){
  const list=Array.isArray(a.strumenti)?a.strumenti:typeof a.strumenti==="string"?a.strumenti.split(/[,;\n]/):[];
  const contexts=gameClassContexts(a,refs).filter(c=>c.edition==="2014");
  const granted=[...(contexts.some(c=>["rogue","artificer"].includes(c.id))?["arnesi da scasso"]:[]),...(contexts.some(c=>c.id==="artificer")?["strumenti da inventore"]:[])];
- return [...new Set([...list.map(v=>toolKey(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean),...granted,...assassinToolNames(a,refs).map(toolKey),...(kenseiTool(a,refs)?[kenseiTool(a,refs)]:[]),...drunkenTool(a,refs)])];
+ return [...new Set([...list.map(v=>toolKey(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean),...granted,...(chefFeat(a)?["utensili da cuoco"]:[]),...assassinToolNames(a,refs).map(toolKey),...(kenseiTool(a,refs)?[kenseiTool(a,refs)]:[]),...drunkenTool(a,refs)])];
 }
 
 export function permanentSkillKeys(a){const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];return [...new Set([a.competenze,a.abilita,a.competenze_abilita,scoutSkills(a),drunkenSkill(a),bladesinger(a)?["Intrattenere"]:[]].flatMap(list).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];}
@@ -29,9 +30,9 @@ export function trainingGroups(a={},refs=[]){
  return [
   {label:"Abilità",values:combine(a.competenze,a.abilita,a.competenze_abilita,scoutSkills(a,refs).map(s=>s==="natura"?"Natura":"Sopravvivenza"),drunkenSkill(a,refs).length?["Intrattenere"]:[],bladesinger(a,refs)?["Intrattenere"]:[])},
   {label:"Tiri salvezza",values:combine(a.tiri_salvezza)},
-  {label:"Maestria",values:combine(a.maestria_abilita,scoutSkills(a,refs).map(s=>s==="natura"?"Natura":"Sopravvivenza"))},
+  {label:"Maestria",values:combine(a.maestria_abilita,skillExpertise(a),scoutSkills(a,refs).map(s=>s==="natura"?"Natura":"Sopravvivenza"))},
   {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,bladesinger(a,refs)?["Armature leggere"]:[],hexblade(a,refs)||valorBard(a,refs)?["Armature medie","Scudi"]:[],swordsBard(a,refs)?["Armature medie"]:[])},
   {label:"Armi",values:combine(a.competenze_armi,hexblade(a,refs)||valorBard(a,refs)?["Armi da guerra"]:[],swordsBard(a,refs)?["Scimitarra"]:[],kensei(a,refs)?kenseiState(a).weapons.slice(0,kenseiWeaponLimit(a,refs)).map(w=>w.name):[])},
-  {label:"Strumenti",values:combine(a.strumenti,assassinToolNames(a,refs),drunkenTool(a,refs).length?["Scorte da Mescitore"]:[],kenseiTool(a,refs)?[kenseiTool(a,refs)==="scorte da calligrafo"?"Scorte da Calligrafo":"Strumenti da Pittore"]:[])}
+  {label:"Strumenti",values:combine(a.strumenti,chefFeat(a)?["Utensili da Cuoco"]:[],assassinToolNames(a,refs),drunkenTool(a,refs).length?["Scorte da Mescitore"]:[],kenseiTool(a,refs)?[kenseiTool(a,refs)==="scorte da calligrafo"?"Scorte da Calligrafo":"Strumenti da Pittore"]:[])}
  ];
 }

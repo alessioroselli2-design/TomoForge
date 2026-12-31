@@ -412,3 +412,12 @@ def test_monster_slayer_magic_grants_one_spell_per_ranger_tier_in_2014():
         (9, 3, "Cerchio Magico", "prepared"), (13, 4, "Esilio", "prepared"), (17, 5, "Blocca Mostri", "prepared")
     ]
     assert class_play_catalog([row], "2024")["spellAccess"] == []
+
+
+def test_mental_half_feats_project_only_with_verified_source():
+    names = ["Contaminazione Fatata", "Contaminazione Ombrosa", "Telecinesi", "Telepatia", "Abilità Impeccabile", "Cuoco", "Adepto Marziale", "Rudimenti da Guerriero", "Adepto Occulto", "Martello Vivente", "Stile Penetrante", "Bisturi da Battaglia", "Costituzione Infernale", "Tempra Nanica", "Precisione Elfica", "Seconda Possibilità", "Agilità Tarchiata", "Prodigio", "Iniziato Alla Magia", "Incantatore Rituale", "Lottatore Da Taverna", "Lottatore", "Combattente In Sella"]
+    rows = [base(name, "feat", {}) for name in names]
+    rows.append({**base("Contaminazione Fatata", "feat", {}), "id": "unverified-mental", "source_refs": [], "review_status": "needs_review"})
+    result = class_play_catalog(rows, "2014")
+    assert set(r["name"] for r in result["feats"]) == set(names)
+    assert all(r["id"] != "unverified-mental" for r in result["feats"])

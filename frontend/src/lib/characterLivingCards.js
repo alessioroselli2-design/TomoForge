@@ -1,3 +1,6 @@
+import {magicInitiatePlan,ritualTrainingPlan} from "./spellTrainingFeats";
+import {elapseChef} from "./skillChefFeats";
+import {mentalFeatSpellPlan} from "./mentalFeats";
 import {elapseBerserker,frenzyEnding} from "./berserkerRules";
 import {elapseBeast} from "./beastBarbarian";
 import {elapseStorm} from "./stormBarbarian";
@@ -81,7 +84,7 @@ export function availableSpellSlots(attrs,level){
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card,options={}){
- if(shadowCantrip(attrs,card,options)||!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options)))return true;
+ if(magicInitiatePlan(attrs,card,options)||mentalFeatSpellPlan(attrs,card,options)||shadowCantrip(attrs,card,options)||!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options)))return true;
  if(wizardSignatureSpell(attrs,card,options)||isTomeCantrip(attrs,card,options)||illusionBonusCantrip(attrs,card,options))return true;
  if(subclassSpellAccess(attrs,card,cardSpellLevel(card),options).some(r=>r.mode==='prepared'))return true;
  const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
@@ -244,6 +247,7 @@ export function ritualCastPlan(attrs,card,options={}){
   if(!["bard","cleric","druid","artificer"].includes(c.id))return false;
   return grants.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub))||known.some(k=>typeof k==="object"&&k.classe_incantatrice===c.id)||candidates.length===1&&known.some(k=>typeof k==="string"||!k.classe_incantatrice);
  });
+ const book=ritualTrainingPlan(attrs,reference,options);if(book?.known)eligible.push({id:"feat-ritual-caster",name:"Incantatore Rituale · "+book.className,edition:"2014",ability:book.ability,dc:book.dc,attack:book.attack,maxKnownLevel:book.cap,maxSpellLevel:book.cap});
  if(pactRitualAvailable(attrs,reference,options)){const warlock=classSpellcasting(attrs,options.sourceRefs).find(c=>c.id==="warlock"&&c.edition==="2014");if(warlock&&!eligible.some(c=>c.id==="warlock"))eligible.push(warlock);}
  return eligible.length?{casters:eligible,rounds:rounds+100,reference}:null;
 }
@@ -269,7 +273,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
  const current=turnState(attrs),next=current.round+rounds;
  if(!Number.isSafeInteger(rounds)||rounds<1||!Number.isSafeInteger(next)||next>999999)throw Error("Tempo trascorso oltre il limite del registro.");
  const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,rounds),rounds));
- const patch={...advanceTurn(attrs),...elapseBardInspiration(attrs,rounds),...elapseWhispers(attrs,rounds),...elapseOpenHand(attrs,rounds),...elapseKensei(attrs,rounds),...elapseEloquence(attrs,rounds),...elapseGlamour(attrs,rounds),...elapseCreation(attrs,rounds),...elapseArchfey(attrs,rounds),...elapseAncestral(attrs,rounds),...elapseStorm(attrs,rounds),...elapseBeast(attrs,rounds),...elapseBerserker(attrs,rounds),...elapseLand(attrs,rounds),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),...elapseDurableSummons(attrs,rounds),...elapseIllusion(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
+ const patch={...advanceTurn(attrs),...elapseBardInspiration(attrs,rounds),...elapseWhispers(attrs,rounds),...elapseOpenHand(attrs,rounds),...elapseKensei(attrs,rounds),...elapseEloquence(attrs,rounds),...elapseGlamour(attrs,rounds),...elapseCreation(attrs,rounds),...elapseArchfey(attrs,rounds),...elapseAncestral(attrs,rounds),...elapseStorm(attrs,rounds),...elapseBeast(attrs,rounds),...elapseBerserker(attrs,rounds),...elapseChef(attrs,rounds),...elapseLand(attrs,rounds),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),...elapseDurableSummons(attrs,rounds),...elapseIllusion(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
  patch.turno_gioco.round=next;
  if(patch.turno_gioco.arcaneDeflectionUntil<next)delete patch.turno_gioco.arcaneDeflectionUntil;
  if(patch.turno_gioco.panacheTargets){const remaining=patch.turno_gioco.panacheTargets.filter(t=>t.expiresRound>next);if(remaining.length)patch.turno_gioco.panacheTargets=remaining;else delete patch.turno_gioco.panacheTargets;}
@@ -282,6 +286,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
 export function grantedFreeSpell(attrs,card,options={}){
+ const mental=mentalFeatSpellPlan(attrs,card,options),initiate=magicInitiatePlan(attrs,card,options);if(initiate&&!initiate.cantrip&&options.freeFeature===initiate.feature?.id)return {...initiate,mentalFeat:true};if(mental&&!mental.cantrip&&(mental.available>0||!initiate?.available||options.freeFeature===mental.feature?.id))return {...mental,mentalFeat:true};if(initiate&&!initiate.cantrip)return {...initiate,mentalFeat:true};
  const consult=consultSpiritsPlan(attrs,card,options);if(consult)return {...consult,consult:true};
  const arc=sunArcPlan(attrs,card,options);if(arc)return {feature:arc.feature,total:arc.total,available:arc.available,cost:arc.cost,sunArc:true};
  const shadow=shadowArtsPlan(attrs,card,options);if(shadow)return {feature:shadow.feature,total:shadow.total,available:shadow.available,cost:shadow.cost,shadowArts:true};
@@ -430,6 +435,13 @@ export function spellCastBlock(attrs,card=null,options={}){
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
  if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
+ const mental=mentalFeatSpellPlan(attrs,card,options)||magicInitiatePlan(attrs,card,options);
+ if(mental&&!options.specialCast&&!options.ritual&&!options.arcanum&&!options.invocation){
+  const sources=spellClassCandidates(attrs,card,level,{...options,mentalCastSource:""});
+  if(mental.row.key==="magic-initiate"&&!mental.cantrip&&sources.length===0)return "Iniziato alla Magia: usa il lancio gratuito; con slot soltanto tramite la classe effettiva che può lanciare questo incantesimo.";
+  if(options.mentalCastSource&&!sources.some(c=>c.id===options.mentalCastSource)||!options.mentalCastSource&&sources.length>1)return "Scegli la fonte effettiva del lancio: talento o classe che conosce l’incantesimo.";
+ }
+
  if(arcaneDeflectionBlocked(attrs,level,options.sourceRefs))return "Deviazione Arcana: puoi lanciare soltanto trucchetti fino alla fine del prossimo turno.";
  if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
  if(ritual&&(options.arcanum||options.specialCast||options.invocation))return "I rituali non combinano utilizzi speciali.";
@@ -626,7 +638,7 @@ export function addCondition(attrs,options){
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
  const patch={effetti_attivi:appendEffect(isIncapacitating(row.name)?rows.filter(r=>!r.concentration):rows,row)};
- if(isIncapacitating(row.name)){patch.prove_concentrazione=[];if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs,row.name));}
+ if(isIncapacitating(row.name)){patch.prove_concentrazione=[];if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs,row.name));if(attrs.prese_gioco?.targets?.some(r=>r.pinned))patch.effetti_attivi=patch.effetti_attivi.filter(r=>r.id!=="tf:grappler-pin");}
  return patch;
 }
 export function endEffect(attrs,id){
@@ -635,7 +647,7 @@ export function endEffect(attrs,id){
 }
 export function nextRound(attrs,refs=[],dynamic){
  if(deathSaveOptions(attrs,refs)?.ready)throw Error("Registra il tiro salvezza contro morte di questo turno prima di avanzare.");
- const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseBardInspiration(attrs,1),...elapseWhispers(attrs,1),...elapseOpenHand(attrs,1),...elapseKensei(attrs,1),...elapseEloquence(attrs,1),...elapseGlamour(attrs,1),...elapseCreation(attrs,1),...elapseArchfey(attrs,1),...elapseAncestral(attrs,1),...elapseStorm(attrs,1),...elapseBeast(attrs,1),...elapseBerserker(attrs,1),...elapseLand(attrs,1),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),...elapseDurableSummons(attrs,1),...elapseIllusion(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,1),1))};
+ const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseBardInspiration(attrs,1),...elapseWhispers(attrs,1),...elapseOpenHand(attrs,1),...elapseKensei(attrs,1),...elapseEloquence(attrs,1),...elapseGlamour(attrs,1),...elapseCreation(attrs,1),...elapseArchfey(attrs,1),...elapseAncestral(attrs,1),...elapseStorm(attrs,1),...elapseBeast(attrs,1),...elapseBerserker(attrs,1),...elapseChef(attrs,1),...elapseLand(attrs,1),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),...elapseDurableSummons(attrs,1),...elapseIllusion(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,1),1))};
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  return {...patch,...championTurnStart({...attrs,...patch},refs,dynamic)};

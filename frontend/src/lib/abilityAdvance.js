@@ -1,3 +1,12 @@
+import {spellTrainingKey,spellTrainingClassOptions,spellTrainingSelection} from "./spellTrainingFeats";
+import {racialFeatEligible} from "./racialTalentRules";
+import {fighterStyleOptions,fightingStyleSelections} from "./fightingStyles";
+import {featInvocationOptions} from "./warlockInvocations";
+import {availableBattleManeuvers,battleMasterInfo} from "./battleMaster";
+import {weaponProficient} from "./combatFeats";
+import {scoutSkills} from "./scoutRogue";
+import {skillExpertise} from "./skillChefFeats";
+import {mentalFeatKey,mentalFeatOptions,mentalFeatFixed} from "./mentalFeats";
 import {metamagicDefinitions} from "./metamagicOptions";
 import {skillAbilities,permanentSkillKeys,knownToolKeys} from "./proficiencyRules";
 import {gameNumber} from "./characterPlay";
@@ -14,8 +23,8 @@ export function abilityAdvanceDue(name,level,edition="2014"){
 const talentList=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/).filter(Boolean):[];
 const featKey=v=>norm(v).replace(/[’\x27]/g," ");
 const talentName=t=>featKey(typeof t==="string"?t:t?.nome||t?.name);
-const supportedFeats={"guaritore":"healer","adepto elementale":"elemental-adept","linguista":"linguist","condottiero ispiratore":"inspiring-leader","leader ispiratore":"inspiring-leader","inspiring leader":"inspiring-leader","robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled","sterminatore di maghi":"mage-slayer","adepto di metamagia":"metamagic-adept"};
-const featStats={linguist:["int"],resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
+const supportedFeats={"lottatore da taverna":"tavern-brawler","tavern brawler":"tavern-brawler","lottatore":"grappler","grappler":"grappler","combattente in sella":"mounted-combatant","mounted combatant":"mounted-combatant","iniziato alla magia":"magic-initiate","magic initiate":"magic-initiate","incantatore rituale":"ritual-caster","ritual caster":"ritual-caster","costituzione infernale":"infernal-constitution","infernal constitution":"infernal-constitution","tempra nanica":"dwarven-fortitude","dwarven fortitude":"dwarven-fortitude","precisione elfica":"elven-accuracy","elven accuracy":"elven-accuracy","seconda possibilita":"second-chance","second chance":"second-chance","agilita tarchiata":"squat-nimbleness","squat nimbleness":"squat-nimbleness","prodigio":"prodigy","prodigy":"prodigy","martello vivente":"crusher","crusher":"crusher","stile penetrante":"piercer","piercer":"piercer","bisturi da battaglia":"slasher","slasher":"slasher","adepto marziale":"martial-adept","martial adept":"martial-adept","rudimenti da guerriero":"fighting-initiate","fighting initiate":"fighting-initiate","adepto occulto":"eldritch-adept","eldritch adept":"eldritch-adept","abilita impeccabile":"skill-expert","skill expert":"skill-expert","cuoco":"chef","chef":"chef","contaminazione fatata":"fey-touched","fey touched":"fey-touched","contaminazione ombrosa":"shadow-touched","shadow touched":"shadow-touched","telecinesi":"telekinetic","telekinetic":"telekinetic","telepatia":"telepathic","telepathic":"telepathic","guaritore":"healer","adepto elementale":"elemental-adept","linguista":"linguist","condottiero ispiratore":"inspiring-leader","leader ispiratore":"inspiring-leader","inspiring leader":"inspiring-leader","robusto":"tough","tough":"tough","allerta":"alert","alert":"alert","resiliente":"resilient","osservatore":"observant","atleta":"athlete","mente acuta":"keen","attore":"actor","fortunato":"lucky","combattente a due armi":"dual-wielder","esperto di dungeon":"dungeon-delver","maestro delle armature pesanti":"heavy-armor-master","maestro delle armature medie":"medium-armor-master","mobilita":"mobile","tenace":"durable","incantatore da guerra":"war-caster","corazze leggere":"light-armor","corazze medie":"medium-armor","corazze pesanti":"heavy-armor","maestro d armi possenti":"great-weapon-master","maestro in armi pesanti":"great-weapon-master","tiratore scelto":"sharpshooter","tiratore di prima":"sharpshooter","maestro delle armi su asta":"polearm-master","esperto di balestre":"crossbow-expert","esperto in balestre":"crossbow-expert","sentinella":"sentinel","duellante difensivo":"defensive-duelist","maestro degli scudi":"shield-master","aggressore selvaggio":"savage-attacker","attaccante selvaggio":"savage-attacker","carica":"charger","maestro d armi":"weapon-master","abile":"skilled","sterminatore di maghi":"mage-slayer","adepto di metamagia":"metamagic-adept"};
+const featStats={"tavern-brawler":["for","cos"],"infernal-constitution":["cos"],"dwarven-fortitude":["cos"],"elven-accuracy":["des","int","sag","car"],"second-chance":["des","cos","car"],"squat-nimbleness":["for","des"],crusher:["for","cos"],piercer:["for","des"],slasher:["for","des"],"skill-expert":validAbilities,chef:["cos","sag"],"fey-touched":["int","sag","car"],"shadow-touched":["int","sag","car"],telekinetic:["int","sag","car"],telepathic:["int","sag","car"],linguist:["int"],resilient:validAbilities,observant:["int","sag"],athlete:["for","des"],keen:["int"],actor:["car"],"heavy-armor-master":["for"],"light-armor":["for","des"],"medium-armor":["for","des"],"heavy-armor":["for"],durable:["cos"],"weapon-master":["for","des"]};
 export const elementalAdeptTypes=["acido","freddo","fuoco","fulmine","tuono"];
 export function elementalAdeptLearned(a){return [...new Set(talentList(a).filter(t=>supportedFeats[talentName(t)]==="elemental-adept"&&elementalAdeptTypes.includes(t?.elemento)).map(t=>t.elemento))];}
 export const elementalAdeptChoices=a=>elementalAdeptTypes.filter(t=>!elementalAdeptLearned(a).includes(t));
@@ -34,6 +43,15 @@ export function advanceFeatSkillChoices(a,feat,catalog,refs=[]){
  return [...Object.keys(skillAbilities).filter(name=>!skills.includes(norm(name))).map(name=>({id:"skill:"+norm(name),name,kind:"skill"})),
   ...(catalog.tools??[]).filter(r=>r.id&&r.name&&r.source?.edition==="2014"&&!tools.includes(r.key??norm(r.name))&&!seen.has(r.key??norm(r.name))&&seen.add(r.key??norm(r.name))).map(r=>({id:"tool:"+r.id,name:r.name,kind:"tool"}))];
 }
+export function prodigyToolOptions(a,catalog){
+ const known=knownToolKeys(a);
+ return (catalog?.tools??[]).filter(r=>r.source?.edition==="2014"&&r.id&&r.name&&!known.includes(r.key??norm(r.name)));
+}
+export function skillExpertChoices(a,selected=""){
+ const prof=permanentSkillKeys(a),raw=Array.isArray(a.maestria_abilita)?a.maestria_abilita:typeof a.maestria_abilita==="string"?a.maestria_abilita.split(/[,;\n]/):[],known=new Set([...raw,...skillExpertise(a),...scoutSkills(a)].map(norm));
+ const skills=Object.keys(skillAbilities),newSkill=skills.filter(v=>!prof.includes(norm(v)));
+ return {newSkill,expert:skills.filter(v=>(prof.includes(norm(v))||v===selected)&&!known.has(norm(v)))};
+}
 export const advanceFeatAbilities=feat=>featStats[supportedFeats[featKey(feat?.name)]]||[];
 export function resilientAbility(a){const t=talentList(a).find(row=>supportedFeats[talentName(row)]==="resilient"&&validAbilities.includes(row?.caratteristica));return t?.caratteristica??null;}
 export const advanceFeatKey=name=>supportedFeats[featKey(name)]??null;
@@ -49,6 +67,9 @@ export function armorProficiencies(a){
  return {light,medium,heavy};
 }
 function featEligible(a,key){
+ if(!racialFeatEligible(a,key))return false;
+ if(key==="grappler"&&!(Number(a.for)>=13))return false;
+ if(key==="ritual-caster"&&!(Number(a.int)>=13||Number(a.sag)>=13))return false;
  const armor=armorProficiencies(a);
  if(key==="inspiring-leader"&&!(Number(a.car)>=13))return false;
  if(key==="defensive-duelist"&&!(Number(a.des)>=13))return false;
@@ -56,12 +77,27 @@ function featEligible(a,key){
  if(key==="metamagic-adept"&&!classSpellcasting(a).some(c=>c.maxSpellLevel>0))return false;
  if(key==="elemental-adept"&&!(classSpellcasting(a).length||a.trucchetti?.length||a.incantesimi?.length))return false;
  if(key==="linguist"&&linguistLanguageOptions(a).length<3)return false;
+ if(["skill-expert","prodigy"].includes(key)&&!skillExpertChoices(a).newSkill.length)return false;
  if(key==="war-caster"&&!classSpellcasting(a).length&&!a.trucchetti?.length&&!a.incantesimi?.length)return false;
  return true;
 }
+export function featCombatChoices(a,catalog,key){
+ if(catalog?.edition!=="2014")return [];
+ if(key==="fighting-initiate"){
+  const known=fightingStyleSelections(a).map(r=>r.style);
+  if(!(catalog.weapons||[]).some(w=>w.source?.edition==="2014"&&w.category?.startsWith("guerra_")&&weaponProficient(a,w)))return [];
+  return fighterStyleOptions().filter(r=>!known.includes(r.id));
+ }
+ if(key==="eldritch-adept")return featInvocationOptions(a,catalog).map(r=>({id:r.key,name:r.name}));
+ if(key==="martial-adept"){
+  const known=battleMasterInfo(a,catalog)?.known??[];
+  return availableBattleManeuvers(catalog).filter(r=>!known.includes(r.id));
+ }
+ return [];
+}
 export function verifiedAdvanceFeats(a,catalog){
  if(catalog?.edition!=="2014")return [];
- return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&(!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])||supportedFeats[featKey(f.name)]==="elemental-adept"&&elementalAdeptChoices(a).length>0)&&featEligible(a,supportedFeats[featKey(f.name)])&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4)&&(supportedFeats[featKey(f.name)]!=="skilled"||advanceFeatSkillChoices(a,f,catalog).length>=3));
+ return (catalog.feats||[]).filter(f=>f.source?.edition==="2014"&&supportedFeats[featKey(f.name)]&&(!hasAdvanceFeat(a,supportedFeats[featKey(f.name)])||supportedFeats[featKey(f.name)]==="elemental-adept"&&elementalAdeptChoices(a).length>0)&&featEligible(a,supportedFeats[featKey(f.name)])&&(!spellTrainingKey(f.name)||spellTrainingClassOptions(catalog,spellTrainingKey(f.name)).length>0)&&(supportedFeats[featKey(f.name)]!=="prodigy"||prodigyToolOptions(a,catalog).length>0&&linguistLanguageOptions(a).length>0)&&(!["fighting-initiate","eldritch-adept","martial-adept"].includes(supportedFeats[featKey(f.name)])||featCombatChoices(a,catalog,supportedFeats[featKey(f.name)]).length>=(supportedFeats[featKey(f.name)]==="martial-adept"?2:1))&&(!mentalFeatKey(f.name)||Boolean(mentalFeatFixed(f.name,catalog))&&(!["fey-touched","shadow-touched"].includes(mentalFeatKey(f.name))||mentalFeatOptions(f.name,catalog).length>0))&&(supportedFeats[featKey(f.name)]!=="weapon-master"||advanceFeatWeapons(f,catalog).length>=4)&&(supportedFeats[featKey(f.name)]!=="skilled"||advanceFeatSkillChoices(a,f,catalog).length>=3));
 }
 const mod=value=>Math.floor((Number(value)-10)/2);
 const numeric=value=>/^[-+]?\d+$/.test(String(value??"").trim())?Number(value):null;
@@ -91,6 +127,42 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
   const eligible=advanceFeatAbilities(item),ability=eligible.length===1?eligible[0]:choice.ability;
   if(eligible.length&&(!eligible.includes(ability)||!gameNumber(a[ability],19)))throw Error("Scegli una caratteristica valida per il talento (massimo 20).");
   result.talenti=[...talentList(a),{nome:item.name,reference_id:item.id,automazione:key,...(eligible.length?{caratteristica:ability}:{})}];
+  if(["magic-initiate","ritual-caster"].includes(key))Object.assign(result.talenti[result.talenti.length-1],spellTrainingSelection(key,catalog,choice));
+  if(["fighting-initiate","eldritch-adept","martial-adept"].includes(key)){
+   const choices=featCombatChoices(a,catalog,key),picked=choice.combatChoices;
+   if(!Array.isArray(picked)||picked.length!==(key==="martial-adept"?2:1)||new Set(picked).size!==picked.length||picked.some(id=>!choices.some(r=>r.id===id)))throw Error("Scegli le opzioni consentite e distinte del talento.");
+   const talent=result.talenti[result.talenti.length-1];
+   if(key==="fighting-initiate")talent.stile=picked[0];
+   if(key==="eldritch-adept"){talent.supplica=picked[0];talent.supplica_livello=newTotal;}
+   if(key==="martial-adept")talent.manovre=picked;
+  }
+  if(key==="skill-expert"){
+   const choices=skillExpertChoices(a,choice.skillExpertNew);
+   if(!choices.newSkill.includes(choice.skillExpertNew)||!choices.expert.includes(choice.skillExpertMaestria))throw Error("Abilità Impeccabile: scegli una nuova competenza e una maestria in abilità competente, non già raddoppiata.");
+   const previous=Array.isArray(a.competenze)?a.competenze:typeof a.competenze==="string"?a.competenze.split(/[,;\n]/).filter(Boolean):[];
+   result.competenze=[...previous,choice.skillExpertNew];result.talenti[result.talenti.length-1].competenza=choice.skillExpertNew;result.talenti[result.talenti.length-1].maestria=choice.skillExpertMaestria;
+  }
+  if(key==="squat-nimbleness"){
+   const choices=["Atletica","Acrobazia"].filter(v=>!permanentSkillKeys(a).includes(norm(v)));
+   if(choices.length&&!choices.includes(choice.racialSkill))throw Error("Scegli Atletica o Acrobazia tra le competenze non possedute.");
+   if(choices.length){const prior=Array.isArray(a.competenze)?a.competenze:typeof a.competenze==="string"?a.competenze.split(/[,;\n]/).filter(Boolean):[];result.competenze=[...prior,choice.racialSkill];result.talenti[result.talenti.length-1].competenza=choice.racialSkill;}
+   const speed=String(a.velocita??"").match(/^(\d+(?:[.,]\d+)?)\s*(m|metri)?$/i);if(speed)result.velocita=String(Number(speed[1].replace(",","."))+1.5)+(speed[2]?" "+speed[2]:"");
+  }
+  if(key==="prodigy"){
+   const choices=skillExpertChoices(a,choice.skillExpertNew),tools=prodigyToolOptions(a,catalog),language=linguistLanguageOptions(a);
+   if(!choices.newSkill.includes(choice.skillExpertNew)||!choices.expert.includes(choice.skillExpertMaestria)||!tools.some(r=>r.id===choice.prodigyTool)||!language.includes(choice.prodigyLanguage))throw Error("Prodigio: nuova competenza, maestria, strumento e lingua verificati.");
+   const previous=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/).filter(Boolean):[];
+   const tool=tools.find(r=>r.id===choice.prodigyTool).name,talent=result.talenti[result.talenti.length-1];result.competenze=[...previous(a.competenze),choice.skillExpertNew];result.strumenti=[...previous(a.strumenti),tool].map(v=>typeof v==="string"?v:v?.nome??v?.name).filter(Boolean).join(", ");result.linguaggi=[...languageList(a),choice.prodigyLanguage];Object.assign(talent,{competenza:choice.skillExpertNew,maestria:choice.skillExpertMaestria,strumento:tool,lingua:choice.prodigyLanguage});
+  }
+  if(key==="chef"){
+   const list=Array.isArray(a.strumenti)?a.strumenti:typeof a.strumenti==="string"?a.strumenti.split(/[,;\n]/).filter(Boolean):[];
+   if(!knownToolKeys(a).some(v=>v.includes("cuoco")))result.strumenti=[...list,"Utensili da Cuoco"].join(", ");
+  }
+  if(["fey-touched","shadow-touched"].includes(key)){
+   const spell=mentalFeatOptions(item.name,catalog).find(r=>r.id===choice.featSpell);
+   if(!spell)throw Error("Scegli un incantesimo di 1° livello appartenente a una scuola consentita dal talento.");
+   result.talenti[result.talenti.length-1].incantesimo_talento={reference_id:spell.id,name:spell.name,school:spell.school};
+  }
   if(key==="elemental-adept"){
    if(!elementalAdeptChoices(a).includes(choice.element))throw Error("Scegli un tipo di danno elementale non già scelto.");
    result.talenti[result.talenti.length-1].elemento=choice.element;

@@ -1,3 +1,5 @@
+import {racialTalent} from "./racialTalentRules";
+import {skillExpertise} from "./skillChefFeats";
 import {mindlessRage} from "./berserkerRules";
 import {silverTongue} from "./eloquenceBard";
 import {drunkenSkill,cancelDrunkenDisadvantage} from "./drunkenMonk";
@@ -65,7 +67,7 @@ function rawExpertiseOptions(a,refs=[]){
  const prof=checkProfs(a,refs);
  return [...Object.keys(skillAbilities).filter(s=>has(prof,s)),...(classLevel(a,"rogue",refs)>=1&&knownToolKeys(a,refs).includes("arnesi da scasso")?["Arnesi da Scasso"]:[])];
 }
-export function expertiseOptions(a,refs=[]){return rawExpertiseOptions(a,refs).filter(s=>!scoutExpertise(a,s,refs));}
+export function expertiseOptions(a,refs=[]){return rawExpertiseOptions(a,refs).filter(s=>!scoutExpertise(a,s,refs)&&!skillExpertise(a).some(k=>norm(k)===norm(s)));}
 export function learnedExpertise(a,refs=[]){
  const values=names(a.maestria_abilita);
  return [...new Set(values)].filter(s=>rawExpertiseOptions(a,refs).some(k=>norm(k)===s)).slice(0,expertiseLimit(a,refs));
@@ -83,7 +85,7 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,passive=false}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  let automaticFailure="";
@@ -104,6 +106,8 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(!passive&&elegantManeuverPending(a,kind,skill,refs))advantage.push("Manovra Elegante");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
  if(kind==="initiative"&&scoutRogue(a,refs)?.level>=13)advantage.push("Maestro di Imboscate");
+ if(kind==="save"&&against==="poison"&&racialTalent(a,"infernal-constitution",refs))advantage.push("Costituzione Infernale");
+ if(kind==="skill"&&grappleEscape&&["atletica","acrobazia"].includes(norm(skill))&&racialTalent(a,"squat-nimbleness",refs))advantage.push("Agilità Tarchiata");
  if(kind==="save"&&against==="fear"&&hunterChoice(a,"steel",refs))advantage.push("Volontà d’Acciaio");
  if(barb>=2&&kind==="save"&&key==="des"&&visibleDanger&&!classIncapacitated(a)&&!hasCondition("accecato","accecata","assordato","assordata","blinded","deafened"))advantage.push("Percezione del Pericolo");
  if(kind==="save"&&["charm","fear"].includes(against)&&active.countercharm&&!hasCondition("assordato","assordata","deafened"))advantage.push("Controfascino");
@@ -140,7 +144,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  const contexts=gameClassContexts(a,refs),key=skillAbilities[skill];
  const level=gameNumber(a.livello,20),score=gameNumber(liveCheckScore(a,key,dynamic),30);
  if(!key||!level||!score||!contexts.length||contexts.some(c=>c.edition!=="2014"))return null;
- const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a,refs),skill),expert=own&&(scoutExpertise(a,skill,refs)||learnedExpertise(a,refs).includes(norm(skill)));
+ const prof=2+Math.floor((level-1)/4),own=has(checkProfs(a,refs),skill),expert=own&&(scoutExpertise(a,skill,refs)||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
  const terrain=own&&rangerTerrainExpertise(a,{kind:"skill",key,rangerTerrain:options.rangerTerrain},refs);
  const parts=[{label:aliases[key],value:mod(score)}];
  const merged=mergedWildCheckBonus(a,"skill",key,skill,{own,ownBonus:own?prof*(expert||terrain?2:1):0,abilityModifier:mod(score)});
@@ -160,7 +164,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,whisperDetection=false,drunkLuck=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -181,7 +185,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||ironMindSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a,refs),skill);
-  expert=proficient&&(scoutExpertise(a,skill,refs)||learnedExpertise(a,refs).includes(norm(skill)));
+  expert=proficient&&(scoutExpertise(a,skill,refs)||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));
  }else if(kind==="tool"){
   const row=catalog?.edition==="2014"&&catalog.tools?.find(r=>r.id===tool&&r.source?.edition==="2014");
   if(!row)throw Error("Scegli uno strumento verificato.");
@@ -214,7 +218,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
  }
- let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature},refs,dynamic);
+ let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape},refs,dynamic);
  if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
  let patch=replacement?.patch??{},selected=d20;
  if(drunkLuck===true){if(replacement)throw Error("Non combinare Portento e Fortuna dell’Ubriacone.");patch={...patch,...cancelDrunkenDisadvantage(a,rollRule.mode,refs)};rollRule={...rollRule,mode:"normal",drunkLuck:true};}
@@ -267,6 +271,7 @@ export function initiativeRecovery(a,catalog,refs=[]){
  if(battleCombatActive(a))return {};
  const contexts=gameClassContexts(a,refs).filter(c=>c.edition==="2014");
  const grants=[
+  [racialTalent(a,"second-chance",refs),"second-chance",1],
   [contexts.some(c=>c.id==="bard"&&c.level>=20),"inspiration",1],
   [contexts.some(c=>c.id==="monk"&&c.level>=20),"ki",4],
   [contexts.some(c=>c.id==="fighter"&&c.level>=10&&c.sub==="samurai"),"fighting-spirit",1],

@@ -1,3 +1,9 @@
+import GrappleMountPanel from "@/components/GrappleMountPanel";
+import SpellTrainingFeatsPanel from "@/components/SpellTrainingFeatsPanel";
+import RacialTalentsPanel from "@/components/RacialTalentsPanel";
+import DamageTalentsPanel from "@/components/DamageTalentsPanel";
+import ChefPanel from "@/components/ChefPanel";
+import MentalFeatsPanel from "@/components/MentalFeatsPanel";
 import BerserkerPanel from "@/components/BerserkerPanel";
 import BeastBarbarianPanel from "@/components/BeastBarbarianPanel";
 import StormBarbarianPanel from "@/components/StormBarbarianPanel";
@@ -191,6 +197,12 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <AccursedSpecterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <HexbladePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <FeatUtilityPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <DamageTalentsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <RacialTalentsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <GrappleMountPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <MentalFeatsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <SpellTrainingFeatsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <ChefPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BladesingerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShapechangerActivation attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <TransmuterPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>

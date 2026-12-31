@@ -1,3 +1,8 @@
+import {clearGrapples} from "./grappleMountFeats";
+import {magicInitiateResource,magicInitiatePlan,magicInitiateSlotAllowed} from "./spellTrainingFeats";
+import {racialTalent} from "./racialTalentRules";
+import {martialTalent} from "./martialTalentRules";
+import {mentalFeatResources,mentalFeatSpellPlan} from "./mentalFeats";
 import {berserker,frenzyEnding} from "./berserkerRules";
 import {beastRageStart} from "./beastBarbarian";
 import {stormRageBlock,stormRageStart} from "./stormBarbarian";
@@ -150,7 +155,7 @@ export function spellClassCandidates(a,card,level,options={}){
  const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
  const row=indexed&&options.catalog.baseSpellAccess.find(r=>r.spellLevel===level&&key(r.name)===key(card?.name));
  const assigned=Array.isArray(a.incantesimi)?a.incantesimi.filter(k=>k&&typeof k==="object"&&k.classe_incantatrice&&key(k.nome??k.name)===key(card?.name)&&Number(k.livello_incantesimo)===level&&k.preparato!==false&&k.prepared!==false).map(k=>k.classe_incantatrice):[];
- return casters.filter(c=>{
+ const ordinary=casters.filter(c=>{
   const listId=thirdCaster(c)?"wizard":c.id;
   const granted=access.filter(r=>accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub));
   if(c.id==="warlock"&&isTomeCantrip(a,card,options))return true;
@@ -169,9 +174,28 @@ export function spellClassCandidates(a,card,level,options={}){
   // indexed. New selections require reviewed class membership.
   return true;
  });
+ const mentalBase=!options.learning?mentalFeatSpellPlan(a,card,options):null,initiateBase=!options.learning?magicInitiatePlan(a,card,options):null;
+ const mental=options.specialCast&&options.freeFeature===initiateBase?.feature?.id?initiateBase:mentalBase||initiateBase;
+ if(!mental)return ordinary;
+ const featId="feat-"+mental.row.key;
+ const featCaster={id:featId,name:mental.row.label,level:1,edition:"2014",sub:"",ability:mental.ability,maxSpellLevel:level,maxKnownLevel:level,dc:mental.dc,attack:mental.attack,feat:true};
+ // A feat grants knowledge independently; merely appearing on a class list
+ // does not mean this character learned it through that class.
+ const named=v=>key(typeof v==="string"?v:v?.nome??v?.name)===key(card?.name);
+ const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/).filter(Boolean):[];
+ const explicit=[...list(a.incantesimi),...list(a.incantesimi_preparati),...list(a.trucchetti)].filter(v=>named(v)&&(!v||typeof v!=="object"||v.preparato!==false&&v.prepared!==false));
+ const classKnown=ordinary.filter(c=>c.maxKnownLevel>=level&&(explicit.some(v=>typeof v!=="object"||!v.classe_incantatrice||v.classe_incantatrice===c.id)||access.some(r=>r.mode==="prepared"&&accessNorm(r.parent)===accessNorm(c.name)&&accessNorm(r.subclass)===accessNorm(c.sub))||c.id==="bard"&&isMagicalSecret(a,card,level,options)||c.id==="warlock"&&isTomeCantrip(a,card,options)));
+ if(options.specialCast&&options.freeFeature===mental.feature?.id)return [featCaster];
+ if(options.specialCast)return ordinary;
+ const initiate=mental.row.key==="magic-initiate";
+ const matching=initiate&&!mental.cantrip&&magicInitiateSlotAllowed(a,card,options)?ordinary.filter(c=>c.id===mental.classId&&c.maxKnownLevel>=level):[];
+ const actual=[...new Map([...classKnown,...matching].map(c=>[c.id,c])).values()];
+ const available=initiate&&!mental.cantrip?actual:[...actual,featCaster];
+ if(options.mentalCastSource)return available.filter(c=>c.id===options.mentalCastSource);
+ return available;
 }
 export function multiclassSpellBlock(a,card,level,options={}){
- if(level==null||options.specialCast||shadowCantrip(a,card,options))return "";
+ if(level==null||options.specialCast||shadowCantrip(a,card,options)||!options.learning&&mentalFeatSpellPlan(a,card,options))return "";
  const contexts=gameClassContexts(a,options.sourceRefs);
  if(!hasMulticlass(a)&&(!contexts.length||contexts.some(c=>c.edition!=="2014")))return "";
  const candidates=spellClassCandidates(a,card,level,options);
@@ -238,6 +262,10 @@ export function halfOrc2014(a,refs=[]){const contexts=gameClassContexts(a,refs);
 export function classFeatures(a,refs=[]){
  const contexts=gameClassContexts(a,refs),features=contexts.flatMap(c=>featuresFor(a,c));
  if(halfOrc2014(a,refs))features.push({...resource("relentless-endurance","Resistenza Implacabile",1,1,"lungo","Tratto del Mezzorco: quando scendi a 0 PF e non sei ucciso sul colpo, puoi restare a 1 PF.",{mode:"damage-event",aliases:["Relentless Endurance"]}),classId:contexts[0].id});
+ if(contexts[0]?.edition==="2014"){const f=magicInitiateResource(a,refs);if(f)features.push({...f,classId:contexts[0].id});}
+ if(contexts[0]?.edition==="2014"&&racialTalent(a,"second-chance",refs))features.push({...resource("second-chance","Seconda Possibilità",1,1,"breve","Reazione: costringi un aggressore visibile a ritirare il colpo; recupero a iniziativa o riposo.",{mode:"attack-event"}),classId:contexts[0].id});
+ if(contexts[0]?.edition==="2014"&&martialTalent(a,"martial-adept"))features.push({...resource("superiority-adept","Dado di Adepto Marziale",1,1,"breve","Dado d6 per due manovre conosciute.",{mode:"battle-event"}),classId:contexts[0].id});
+ if(contexts[0]?.edition==="2014")features.push(...mentalFeatResources(a,refs).map(f=>({...f,classId:contexts[0].id})));
  const talents=Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[];
  if(contexts[0]?.edition==="2014"&&talents.some(t=>["fortunato","lucky"].includes(norm(typeof t==="string"?t:t?.nome||t?.name))))features.push({...resource("lucky","Fortunato",1,3,"lungo","Spendi un punto fortuna per tirare un altro d20 e scegliere quale risultato usare.",{mode:"check-event"}),classId:contexts[0].id});
  if(contexts[0]?.edition==="2014"&&talents.some(t=>norm(typeof t==="string"?t:t?.nome||t?.name)==="adepto di metamagia"))features.push({...resource("metamagic-adept","Punti di Adepto di Metamagia",1,2,"lungo","Due punti utilizzabili esclusivamente per la Metamagia, mai per creare slot.",{mode:"spell-event"}),classId:contexts[0].id});
@@ -301,7 +329,7 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- const eye={...endThirdEye(a),...endTotem(a)};
+ const eye={...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
  if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));

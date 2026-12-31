@@ -1,3 +1,4 @@
+import {martialTalent} from "@/lib/martialTalentRules";
 import {landStride} from "@/lib/landDruid";
 import {thoughtShield} from "@/lib/greatOldOne";
 import {fiendResilience} from "@/lib/fiendPatron";
@@ -9,7 +10,7 @@ import DeflectingShroudPicker from "@/components/DeflectingShroudPicker";
 import {battleMasterInfo} from "@/lib/battleMaster";
 import {fightingStyleGrants,fightingStyleSelections,fightingStyleLabel,selectFightingStyle,protectionAvailable,recordProtection} from "@/lib/fightingStyles";
 import {pactDefinitions,pactOptions,warlockPact,tomeCantrips,chooseWarlockPact,warlockPactLevel,talismanWearer,setTalismanWearer,resolveExternalTalisman,pactBladeOptions,pactBlade,conjurePactBlade,dismissPactBlade} from "@/lib/warlockPacts";
-import {knownInvocations,invocationLimit,invocationOptions,learnInvocation,invocationLabel} from "@/lib/warlockInvocations";
+import {knownInvocations,invocationLimit,invocationClassLimit,classKnownInvocations,featInvocationOptions,knownFeatInvocation,selectFeatInvocation,invocationOptions,learnInvocation,invocationLabel} from "@/lib/warlockInvocations";
 import React from "react";
 import {shieldMasterShoveAvailable,shieldMasterShove} from "@/lib/combatFeats";
 import {turnState} from "@/lib/turnActions";
@@ -96,12 +97,13 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
 }
 
 export function InvocationPanel({attrs,refs,catalog,disabled,apply}){
- const limit=invocationLimit(attrs,refs),[key,setKey]=React.useState("");
+ const limit=invocationLimit(attrs,refs),[key,setKey]=React.useState(""),[featKey,setFeatKey]=React.useState("");
  let known=[],options=[],error="";try{known=knownInvocations(attrs,refs);options=invocationOptions(attrs,catalog,refs);}catch(e){error=e.message;}
  if(!limit)return null;
  return <section className="space-y-2 border border-gold-deep/40 p-2" data-testid="invocation-panel"><h4 className="font-heading text-gold">Suppliche Occulte · {known.length}/{limit}</h4>
  {known.length>0&&<p className="text-sm">{known.map(invocationLabel).join(" · ")}</p>}
- {known.length<limit&&<><select aria-label="Supplica Occulta" className={field} value={key} disabled={disabled||Boolean(error)} onChange={e=>setKey(e.target.value)}><option value="">Scegli supplica verificata</option>{options.filter(r=>!known.includes(r.key)).map(r=><option key={r.key} value={r.key}>{r.name}</option>)}</select><Button type="button" disabled={disabled||!key} className="w-full" onClick={()=>{if(apply(a=>learnInvocation(a,catalog,key,refs)))setKey("");}}>IMPARA SUPPLICA</Button></>}
+ {classKnownInvocations(attrs,refs).length<invocationClassLimit(attrs,refs)&&<><select aria-label="Supplica Occulta" className={field} value={key} disabled={disabled||Boolean(error)} onChange={e=>setKey(e.target.value)}><option value="">Scegli supplica verificata</option>{options.filter(r=>!known.includes(r.key)).map(r=><option key={r.key} value={r.key}>{r.name}</option>)}</select><Button type="button" disabled={disabled||!key} className="w-full" onClick={()=>{if(apply(a=>learnInvocation(a,catalog,key,refs)))setKey("");}}>IMPARA SUPPLICA</Button></>}
+ {martialTalent(attrs,"eldritch-adept")&&<div className="space-y-2"><p>Adepto Occulto: {knownFeatInvocation(attrs,refs)?invocationLabel(knownFeatInvocation(attrs,refs)):"scegli supplica"}</p>{(!knownFeatInvocation(attrs,refs)||Number(attrs.livello)>Number(martialTalent(attrs,"eldritch-adept")?.supplica_livello))&&<><select aria-label="Supplica del talento" className={field} value={featKey} onChange={e=>setFeatKey(e.target.value)}><option value="">Scegli supplica</option>{featInvocationOptions(attrs,catalog,refs).filter(r=>r.key!==knownFeatInvocation(attrs,refs)).map(r=><option key={r.key} value={r.key}>{r.name}</option>)}</select><Button type="button" disabled={disabled||!featKey} onClick={()=>{if(apply(a=>selectFeatInvocation(a,catalog,featKey,refs)))setFeatKey("");}}>CONFERMA SUPPLICA TALENTO</Button></>}</div>}
  {error&&<p role="alert">{error}</p>}<p className="text-xs text-muted-foreground">Le suppliche di lancio senza slot si usano dal grimorio. Le altre modificano l’incantesimo o riportano il beneficio attivo.</p></section>;
 }
 

@@ -1,3 +1,5 @@
+import {grappleTalent} from "./grappleMountFeats";
+import {piercerCriticalDie} from "./damageTalentRules";
 import {sharpenBonus} from "./kensei";
 import {hexWeaponCharisma,hexCurseBonus} from "./hexblade";
 import {songOfVictory} from "./bladesinger";
@@ -44,7 +46,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const style=fightingStyleAttack(a,w,mode,grip,catalog,bonusFeature,refs);
  const barbarian=level(a,"barbarian",refs),monk=level(a,"monk",refs);
  const rage=barbarian&&classState(a).active.rage&&!heavyArmor(a,catalog,dynamic)&&ability==="for"&&mode==="melee"&&(!w||isWeaponMelee(w))?(barbarian>=16?4:barbarian>=9?3:2):0;
- let base=w?.damageDice??equipped?.dice??(!w?"1":null),type=w?.damageType??equipped?.damageType??(!w?"contundente":null);
+ let base=w?.damageDice??equipped?.dice??(!w?(grappleTalent(a,"tavern-brawler",refs)?"1d4":"1"):null),type=w?.damageType??equipped?.damageType??(!w?"contundente":null);
  const versatile=norm(w?.properties).match(/versatile\s*\(([1-9]\d?d[1-9]\d?)\)/);
  if(versatile&&grip==="two"&&mode==="melee")base=versatile[1];
  if(bonusFeature==="polearm-master"){base="1d4";type="contundente";}
@@ -54,13 +56,13 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  }
  const weaponDice=dice(base),critical=outcome==="critical";
  const meleeWeaponCrit=critical&&mode==="melee"&&Boolean(w&&isWeaponMelee(w)),savage=meleeWeaponCrit&&halfOrc2014(a,refs);
- const count=weaponDice?weaponDice.count*(critical?2:1)+(meleeWeaponCrit&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0)+(savage?1:0):0;
+ const count=weaponDice?weaponDice.count*(critical?2:1)+(meleeWeaponCrit&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0)+(savage?1:0)+(piercerCriticalDie(a,input.damageTypeOverride??type,critical)?1:0):0;
  const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);
  const damageModifier=offhand+magic+style.damage+rage+damageExtra+songOfVictory(a,w,input,refs,dynamic)+hexCurseBonus(a,input.hexTarget,refs);
  const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;
- return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(sharpen?["Affilare la Lama: +"+sharpen+" al tiro e ai danni"]:[]),...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[])],rageBonus:rage,improvedSmite:smite};
+ return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(sharpen?["Affilare la Lama: +"+sharpen+" al tiro e ai danni"]:[]),...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[]),...(weaponDice&&piercerCriticalDie(a,input.damageTypeOverride??type,critical)?["Stile Penetrante: +1 dado al critico"]:[])],rageBonus:rage,improvedSmite:smite};
 }
 export function resolveWeaponDice(profile,rolls,rerolls={}){
  if(!profile||Array.isArray(rerolls)||!rerolls||typeof rerolls!=="object"||!Array.isArray(rolls)||rolls.length!==profile.diceCount||rolls.some(n=>!bounded(n,1,profile.die)))throw Error("Indica tutti i dadi effettivi dell’arma.");

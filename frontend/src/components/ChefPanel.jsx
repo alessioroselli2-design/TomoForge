@@ -1,0 +1,21 @@
+import React from "react";
+import {Button} from "@/components/ui/button";
+import {toast} from "sonner";
+import {chefFeat,chefState,chefMeal,chefTreats,chefEat} from "@/lib/skillChefFeats";
+const field="w-full bg-input border p-2 min-h-11",blank={name:"",self:false,ate:false,hitDieSpent:false,roll:""},eatBlank={index:"",target:"",self:false,eats:false,usesBonus:false};
+const input=(label,value,update,type="text")=><label className="block">{label}<input className={field} type={type} value={value} onChange={e=>update(e.target.value)}/></label>,check=(label,value,update)=><label className="block"><input type="checkbox" checked={value} onChange={e=>update(e.target.checked)}/> {label}</label>;
+export default function ChefPanel({attrs,refs,disabled,onChange}){
+ const [targets,setTargets]=React.useState([blank]),[meal,setMeal]=React.useState({ingredients:false,tools:false}),[treat,setTreat]=React.useState({ingredients:false,tools:false,hourCompleted:false}),[eat,setEat]=React.useState(eatBlank);
+ if(!chefFeat(attrs))return null;
+ let state;try{state=chefState(attrs);}catch(e){return <p role="alert">{e.message}</p>;}
+ const apply=fn=>{try{onChange(fn());return true;}catch(e){toast.error(e.message);return false;}};
+ const limit=2+Math.floor((Number(attrs.livello)-1)/4),edit=(i,k,v)=>setTargets(o=>o.map((r,j)=>i===j?{...r,[k]:v}:r));
+ return <section className="space-y-2 border border-gold-deep/35 p-2 text-sm" data-testid="chef-feat"><h3 className="font-heading text-gold">Cuoco</h3><p>Competenza negli utensili da cuoco.</p>
+ <details><summary>Pasto speciale · riposo breve</summary><p>Fino a {4+limit} creature che mangiano e spendono almeno un Dado Vita recuperano ciascuna 1d8 PF aggiuntivi. Registra dopo il riposo e i Dadi Vita.</p>{check("Ingredienti disponibili",meal.ingredients,v=>setMeal(o=>({...o,ingredients:v})))}{check("Utensili disponibili",meal.tools,v=>setMeal(o=>({...o,tools:v})))}
+ {targets.map((r,i)=><div className="border p-2" key={i}>{input("Creatura",r.name,v=>edit(i,"name",v))}{check("Sono io",r.self,v=>edit(i,"self",v))}{check("Ha mangiato",r.ate,v=>edit(i,"ate",v))}{check("Ha speso almeno un Dado Vita",r.hitDieSpent,v=>edit(i,"hitDieSpent",v))}{input("d8 effettivo",r.roll,v=>edit(i,"roll",v),"number")}{targets.length>1&&<Button type="button" variant="outline" onClick={()=>setTargets(o=>o.filter((_,j)=>i!==j))}>RIMUOVI</Button>}</div>)}<Button type="button" variant="outline" disabled={targets.length>=4+limit} onClick={()=>setTargets(o=>[...o,blank])}>AGGIUNGI</Button>
+ <Button type="button" disabled={disabled||!state.shortReady} onClick={()=>{if(apply(()=>chefMeal(attrs,{...meal,targets},refs)))setTargets([blank]);}}>REGISTRA PASTO</Button>{state.groups.map(r=><p key={r.name}>{r.name}: +{r.healing} PF.</p>)}</details>
+ <details><summary>Dolcetti del Cuoco</summary><p>{limit} dolcetti dopo riposo lungo o un’ora di lavoro; durano 8 ore. Chi mangia con azione bonus ottiene {limit} PF temporanei.</p>{check("Ingredienti",treat.ingredients,v=>setTreat(o=>({...o,ingredients:v})))}{check("Utensili",treat.tools,v=>setTreat(o=>({...o,tools:v})))}{check("Ora di lavoro completata",treat.hourCompleted,v=>setTreat(o=>({...o,hourCompleted:v})))}<Button type="button" disabled={disabled||!state.longReady&&!treat.hourCompleted} onClick={()=>{if(apply(()=>chefTreats(attrs,treat,refs)))setTreat({ingredients:false,tools:false,hourCompleted:false});}}>PREPARA DOLCETTI</Button>
+ {state.treats.length>0&&<><label className="block">Lotto<select className={field} value={eat.index} onChange={e=>setEat(o=>({...o,index:e.target.value}))}><option value="">Scegli</option>{state.treats.map((r,i)=><option key={i} value={i}>{r.count} rimasti · {r.remaining} round</option>)}</select></label>{input("Chi lo mangia",eat.target,v=>setEat(o=>({...o,target:v})))}{check("Sono io",eat.self,v=>setEat(o=>({...o,self:v})))}{check("Dolcetto mangiato",eat.eats,v=>setEat(o=>({...o,eats:v})))}{check("Usa la propria azione bonus",eat.usesBonus,v=>setEat(o=>({...o,usesBonus:v})))}<Button type="button" disabled={disabled||eat.index===""} onClick={()=>{if(apply(()=>chefEat(attrs,eat,refs)))setEat(eatBlank);}}>USA DOLCETTO</Button></>}
+ {state.lastTreat&&<p>{state.lastTreat.target}: {state.lastTreat.temporary} PF temporanei.</p>}</details>
+ </section>;
+}

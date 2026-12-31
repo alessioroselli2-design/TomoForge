@@ -1,3 +1,4 @@
+import {improvisedWeapon} from "./grappleMountFeats";
 import {beastWeapon} from "./beastBarbarian";
 import {kenseiWeapon} from "./kensei";
 import {pactBlade} from "./warlockPacts";
@@ -19,8 +20,8 @@ export function ownedWeapons(attrs,catalog,context){
  const names=new Set(equipmentInventory(attrs).flatMap(e=>typeof e==="string"?[norm(e)]:e&&typeof e==="object"?[norm(e.nome||e.name)]:[]));
  const linked=new Set(equipmentInventory(attrs).flatMap(e=>e&&typeof e==="object"&&e.reference_id?[e.reference_id]:[]));
  try{for(const r of Object.values(equipmentState(attrs)))if(r.type==="weapon")names.add(norm(r.name));}catch{return [];}
- const blade=context.edition==="2014"?pactBlade(attrs,catalog):null,beast=context.edition==="2014"?beastWeapon(attrs):null;
- return [...(catalog.weapons||[]).filter(w=>w.source?.edition===context.edition&&(names.has(norm(w.name))||linked.has(w.id))),...(blade?[blade]:[]),...(beast?[beast]:[])];
+ const blade=context.edition==="2014"?pactBlade(attrs,catalog):null,beast=context.edition==="2014"?beastWeapon(attrs):null,improvised=context.edition==="2014"?improvisedWeapon(attrs):null;
+ return [...(catalog.weapons||[]).filter(w=>w.source?.edition===context.edition&&(names.has(norm(w.name))||linked.has(w.id))),...(blade?[blade]:[]),...(beast?[beast]:[]),...(improvised?[improvised]:[])];
 }
 const monkWeapon=(a,w)=>Boolean(w&&(w.category==="semplice_mischia"&&!w.heavy&&!w.twoHanded||norm(w.name)==="spada corta"||kenseiWeapon(a,w)));
 export function canUseMartialArts(attrs,weapon,mode,catalog){

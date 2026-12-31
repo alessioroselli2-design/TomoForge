@@ -1,0 +1,48 @@
+import {spellTrainingOptions,spellTrainingClassOptions,magicInitiatePlan,ritualTrainingPlan,copyRitualTraining} from "./spellTrainingFeats";
+import {abilityAdvancePatch,verifiedAdvanceFeats} from "./abilityAdvance";
+import {knownSpell,grantedFreeSpell,spellCastBlock,activateSpell,ritualCastPlan} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+import {spellClassCandidates} from "./classFeatures";
+const a={classe:"Guerriero",livello:5,regolamento:"2014",for:16,des:16,cos:14,int:13,sag:15,car:14,punti_ferita:40,pf_attuali:30,bonus_competenza:"+3"};
+const base={livello:6,punti_ferita:"48",pf_attuali:"38",bonus_competenza:3};
+const source={edition:"2014"},spell=(id,name,livello,rituale=false,durata="Istantanea")=>({id,name,type:"spell",source,attributes:{livello,tempo_lancio:"1 azione",durata,concentrazione:"No",rituale}});
+const spark=spell("s","Dardo di Fuoco",0),light=spell("l","Luce",0),druidCantrip=spell("d","Artificio Druidico",0),burn=spell("b","Mani Brucianti",1),detect=spell("m","Individuazione del Magico",1,true,"10 minuti"),identify=spell("i","Identificare",1,true),alarm=spell("a","Allarme",1,true,"8 ore"),high=spell("h","Legame Telepatico",5,true,"1 ora");
+const feats=["Iniziato Alla Magia","Incantatore Rituale"].map((name,i)=>({name,id:"f"+i,source}));
+const catalog={edition:"2014",feats,baseSpells:[spark,light,druidCantrip,burn,detect,identify,alarm,high],baseSpellAccess:[...([spark,light,burn,detect,identify,alarm,high].map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:["wizard"]}))),{name:druidCantrip.name,spellLevel:0,classes:["druid"]}]};
+const advance=(feat,choice)=>({...a,...abilityAdvancePatch(a,base,{name:"Guerriero",level:6,catalog,choice:{mode:"feat",feat,...choice}})});
+test("Magic Initiate exact selected list, two unique cantrips and first-level spell, caster ability separate",()=>{
+ expect(spellTrainingClassOptions(catalog,"magic-initiate").map(c=>c.id)).toEqual(["wizard"]);
+ expect(spellTrainingOptions(catalog,"wizard",0).map(r=>r.id)).toEqual(["s","l"]);
+ expect(()=>advance("f0",{trainingClass:"wizard",trainingCantrips:["s","d"],trainingSpell:"b"})).toThrow();
+ const b=advance("f0",{trainingClass:"wizard",trainingCantrips:["s","l"],trainingSpell:"b"});
+ expect(knownSpell(b,spark,{catalog})).toBe(true);expect(knownSpell(b,burn,{catalog})).toBe(true);
+ expect(magicInitiatePlan(b,burn,{catalog})).toMatchObject({ability:"int",dc:12,attack:4,available:1});
+ expect(spellClassCandidates(b,spark,0,{catalog})[0].id).toBe("feat-magic-initiate");
+ expect(spellClassCandidates(b,spark,0,{catalog,learning:true})).toEqual([]);
+ expect(spellCastBlock(b,burn,{catalog,slot:"0"})).toMatch(/gratuito/);
+ const opts={catalog,slot:"free",specialCast:true,freeFeature:"magic-initiate",id:"burn"};
+ expect(grantedFreeSpell(b,burn,{catalog}).available).toBe(1);
+ const c={...b,...activateSpell(b,burn,opts)};
+ expect(grantedFreeSpell(c,burn,{catalog}).available).toBe(0);
+ expect(grantedFreeSpell({...c,...restGame(c,"lungo")},burn,{catalog}).available).toBe(1);
+});
+test("Magic Initiate wizard normal slots only if the spell is separately prepared",()=>{
+ const b=advance("f0",{trainingClass:"wizard",trainingCantrips:["s","l"],trainingSpell:"b"});
+ const mage={...b,classe:"Mago",slot_incantesimi:[{livello:1,totale:4,usati:0}]};
+ expect(spellCastBlock(mage,burn,{catalog,slot:"0"})).toMatch(/gratuito/);
+ const prepared={...mage,incantesimi:[{nome:"Mani Brucianti",classe_incantatrice:"wizard",livello_incantesimo:1,preparato:true}]};
+ expect(spellCastBlock(prepared,burn,{catalog,slot:"0"})).toBe("");
+ expect(activateSpell(prepared,burn,{catalog,slot:"0",id:"b"}).slot_incantesimi[0].usati).toBe(1);
+});
+test("Ritual Caster independent book, prerequisite, verified list, actual time/cost, no slot normal cast",()=>{
+ expect(verifiedAdvanceFeats({...a,int:10,sag:10},catalog).some(r=>r.id==="f1")).toBe(false);
+ const b=advance("f1",{trainingClass:"wizard",trainingRituals:["m","i"]});
+ expect(knownSpell(b,detect,{catalog})).toBe(false);
+ expect(ritualCastPlan(b,detect,{catalog}).casters[0]).toMatchObject({id:"feat-ritual-caster",ability:"int",dc:12});
+ const c={...b,...activateSpell(b,detect,{catalog,ritual:true,ritualClass:"feat-ritual-caster",completedLongCast:true,id:"ritual"})};expect(c).not.toHaveProperty("slot_incantesimi");
+ expect(ritualTrainingPlan(b,alarm,{catalog})).toMatchObject({known:false,hours:2,cost:50});
+ expect(ritualTrainingPlan(b,high,{catalog})).toBeNull();
+ expect(()=>copyRitualTraining(b,alarm,{catalog,hours:1,cost:50,copyCompleted:true})).toThrow();
+ const d={...b,...copyRitualTraining(b,alarm,{catalog,hours:2,cost:50,copyCompleted:true})};expect(ritualTrainingPlan(d,alarm,{catalog}).known).toBe(true);
+ expect(ritualCastPlan(d,alarm,{catalog})).not.toBeNull();
+});

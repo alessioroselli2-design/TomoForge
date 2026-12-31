@@ -1,3 +1,6 @@
+import {grappleContest,grapplerAdvantage,grapplerPinned,mountedAdvantage,grappleTalent} from "./grappleMountFeats";
+import {elvenAccuracy} from "./racialTalentRules";
+import {damageTalentType,damageTalentCritical,crusherAdvantage} from "./damageTalentRules";
 import {frenzyAvailable,retaliationAttack} from "./berserkerRules";
 import {beastForm} from "./beastBarbarian";
 import {ancestralAttack} from "./ancestralBarbarian";
@@ -228,17 +231,28 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(scoutTarget&&(!scout||scoutTarget.length>100||input.targetCreature===false)||scoutNamed&&input.targetCreature!==false&&!scoutTarget)throw Error("Indica la creatura effettivamente attaccata per i privilegi dell’Esploratore.");
  if(scoutTarget&&hunterTarget&&norm(scoutTarget)!==norm(hunterTarget))throw Error("Il bersaglio dell’attacco deve coincidere per entrambi i privilegi.");
  const shadowAdv=shadowStepAdvantage(a,input.mode,channel,input.reactionOutside),cloakAdv=shadowCloakAdvantage(a,input.shadowSeen)||mistyInvisible(a)&&input.shadowSeen!==true;
- const automaticAdvantage=shadowAdv||cloakAdv||scoutAmbushAdvantage(a,scoutTarget)||Boolean(hawk)||entropic||Boolean(assassination?.advantage)||feintHit||Boolean(classState(a).active["fighting-spirit"])||recklessAdvantage(a,weapon,input,catalog,dynamic);
+ const automaticAdvantage=grapplerAdvantage(a,input.grappleFeatTarget)||mountedAdvantage(a,{mode:input.mode,targetSize:input.mountedTargetSize,unmounted:input.mountedTargetUnmounted})||crusherAdvantage(a,input.damageFeatTarget)||shadowAdv||cloakAdv||scoutAmbushAdvantage(a,scoutTarget)||Boolean(hawk)||entropic||Boolean(assassination?.advantage)||feintHit||Boolean(classState(a).active["fighting-spirit"])||recklessAdvantage(a,weapon,input,catalog,dynamic);
+ const effectiveRoll=grapplerPinned(a)?"disadvantage":input.roll;
  const initialInput=input.favoredDice!==undefined||input.duelistDice!==undefined?{...input,targetDropped:false}:input;
- let featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,input.roll,automaticAdvantage);
+ let featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
  const drunkLuck=input.drunkLuck===true;if(drunkLuck){if(replacement||input.rapidStrike===true)throw Error("Fortuna dell’Ubriacone richiede un tiro effettivo con svantaggio.");cancelDrunkenDisadvantage(a,featFacts.roll);featFacts={...featFacts,roll:"normal",featNotes:[...(featFacts.featNotes??[]),"Fortuna dell’Ubriacone: svantaggio annullato"]};}
+ let elf=null;
+ if(input.elfAccuracy){
+  if(replacement||input.rapidStrike===true||input.luckyRoll!==undefined&&input.luckyRoll!==""||input.duelistDice!==undefined||input.kenseiReroll)throw Error("Registra Precisione Elfica separatamente dagli altri ritiri del tiro.");
+  const base=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome},catalog,dynamic);
+  elf=elvenAccuracy(a,{...input.elfAccuracy,ability:base?.ability,mode:featFacts.roll});
+  if(natural!==null&&natural!==elf.initial)throw Error("Il d20 iniziale non corrisponde al vantaggio registrato.");
+  natural=elf.selected;outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
+  featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
+  featFacts.featNotes=[...(featFacts.featNotes??[]),"Precisione Elfica: d20 ritirato"];
+ }
  const luckyRequested=input.luckyRoll!==undefined&&input.luckyRoll!=="";
  const luckyFeature=luckyRequested?classFeatures(a).find(f=>f.id==="lucky"):null;
  if(luckyRequested){
   if(!luckyFeature||featurePool(a,luckyFeature).available<1)throw Error("Punto fortuna non disponibile.");
   natural=luckyDie({first:natural,second:input.luckySecond,extra:input.luckyRoll,mode:input.rapidStrike===true?"normal":featFacts.roll,choice:input.luckyChoice??"extra"});
   outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
-  featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,input.roll,automaticAdvantage);
+  featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,effectiveRoll,automaticAdvantage);
   if(drunkLuck)featFacts.roll="normal";
   featFacts.featNotes=[...(featFacts.featNotes??[]),"Fortunato: 1 punto fortuna"];
  }
@@ -248,7 +262,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   const base=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:(featFacts.attackModifier??0)+precision},catalog,dynamic);
   favored=favoredGodsAttack(a,{natural,modifier:base?.attackModifier,dice:input.favoredDice,ac:input.favoredAC,initialOutcome:outcome,finalOutcome:input.favoredOutcome,critical});
   outcome=assassinateOutcome(assassination,favored.outcome);
-  featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,automaticAdvantage);
+  featFacts=combatFeatAttackFacts(a,weapon,input,outcome,effectiveRoll,automaticAdvantage);
   if(drunkLuck)featFacts.roll="normal";
   featFacts.attackModifier=(featFacts.attackModifier??0)+favored.bonus;
   featFacts.featNotes=[...(featFacts.featNotes??[]),...(luckyFeature?["Fortunato: 1 punto fortuna"]:[]),"Prescelto dagli Dèi: +"+favored.bonus+" al tiro"];
@@ -260,7 +274,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   if(featFacts.roll==="disadvantage"&&input.duelistDisadvantage!==true)throw Error("Lo svantaggio ancora presente annulla il nuovo vantaggio.");
   master=masterDuelistAttack(a,{natural,modifier:base?.attackModifier,dice:input.duelistDice,disadvantage:input.duelistDisadvantage??false,ac:input.duelistAC,initialOutcome:outcome,finalOutcome:input.duelistOutcome,critical});
   natural=master.natural;outcome=assassinateOutcome(assassination,master.outcome);
-  featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,automaticAdvantage);
+  featFacts=combatFeatAttackFacts(a,weapon,input,outcome,effectiveRoll,automaticAdvantage);
   featFacts.roll=master.roll;featFacts.featNotes=[...(featFacts.featNotes??[]),"Maestro Duellante: nuovo tiro"];
  }
  let accuracy=null;
@@ -270,7 +284,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   accuracy=kenseiReroll(a,weapon,{...input.kenseiReroll,mode:featFacts.roll,modifier:base?.attackModifier,channel,reactionOutside:input.reactionOutside,attackMode:input.mode,critical},catalog);
   if(natural!==null&&natural!==accuracy.original)throw Error("Il tiro iniziale non coincide con il d20 registrato.");
   natural=accuracy.natural;outcome=assassinateOutcome(assassination,accuracy.outcome);
-  featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,automaticAdvantage);
+  featFacts=combatFeatAttackFacts(a,weapon,input,outcome,effectiveRoll,automaticAdvantage);
   featFacts.featNotes=[...(featFacts.featNotes??[]),"Precisione Infallibile: nuovo tiro"];
  }
  const deathStrike=deathStrikeEvent(a,assassination,outcome,input.deathStrike,[],dynamic);
@@ -318,11 +332,11 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const slayer=slayerDamage(a,{target:slayerTarget,weapon,outcome,outside:channel==="reaction"&&input.reactionOutside===true,rolls:input.slayerDice});if(slayer)Object.assign(patch,slayer.patch);
  const planar=horizonTarget&&planarMark(a)&&norm(planarMark(a).target)===norm(horizonTarget)&&weapon?planarHit(a,horizonTarget,weapon,outcome,input.planarDice):null;if(planar)Object.assign(patch,planar.patch);
  const ambushDamage=ambush?gloomAmbushDamage(a,weapon,outcome,input.gloomDice):null;
- const profile=weaponAttackProfile(a,weapon,{...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:featFacts.attackModifier??0,damageExtra:featFacts.damageBonus??0},catalog,dynamic);
+ const profile=weaponAttackProfile(a,weapon,{...input,...(planar?{damageTypeOverride:"forza"}:{}),bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:featFacts.attackModifier??0,damageExtra:featFacts.damageBonus??0},catalog,dynamic);
  const rerollRequested=input.savageRolls!==undefined||input.savageChoice!==undefined||input.savageRerolls!==undefined;
  if(rerollRequested&&(!profile?.diceCount||!savageAttackerAvailable(a,weapon,input.mode,outcome,channel,input.reactionOutside,attackLedger(a))))throw Error("Aggressore Selvaggio non disponibile per questo colpo o già utilizzato in questo turno.");
  const calculated=rerollRequested?resolveSavageWeaponDice(profile,input.damageRolls,input.damageRerolls,input.savageRolls,input.savageRerolls,input.savageChoice):profile&&input.damageRolls!==undefined&&outcome!=="miss"?resolveWeaponDice(profile,input.damageRolls,input.damageRerolls):null;
- const profileFacts=profile?{attackAbility:profile.ability,attackProficiency:profile.proficiency,attackTotalModifier:profile.attackModifier,...(outcome!=="miss"?{damageTotalModifier:profile.damageModifier,damageFormula:profile.damageFormula}:{}),...(profile.rageBonus?{rageBonus:profile.rageBonus}:{}),...(calculated?{resolvedWeaponDamage:calculated.total,...(calculated.savageAttacker?{savageAttacker:calculated.savageAttacker}:{})}:{}),...(profile.styleNotes.length?{styleNotes:profile.styleNotes}:{})}:{};
+ const profileFacts=profile?{attackAbility:profile.ability,attackProficiency:profile.proficiency,attackTotalModifier:profile.attackModifier,...(outcome!=="miss"?{damageTotalModifier:profile.damageModifier,damageFormula:profile.damageFormula}:{}),...(profile.rageBonus?{rageBonus:profile.rageBonus}:{}),...(calculated?{resolvedWeaponDamage:calculated.total,...(damageTalentType(a,planar?"forza":profile.damageType)==="piercer"?{weaponDamageRolls:{values:calculated.values,die:profile.die,modifier:profile.damageModifier,flat:profile.flat??0}}:{}),...(calculated.savageAttacker?{savageAttacker:calculated.savageAttacker}:{})}:{}),...(profile.styleNotes.length?{styleNotes:profile.styleNotes}:{})}:{};
  if(battle?.row.id==="precision"&&!profile)throw Error("Completa le caratteristiche per calcolare il tiro per colpire.");
  const fury=resolveDivineFury(a,{...input,channel,outcome,targetCreature:input.targetCreature!==false},attackLedger(a));if(fury)Object.assign(patch,fury.patch);
  const concentration=input.targetConcentrating===true&&outcome!=="miss"?mageSlayerConcentration(a,input.targetDamage):null;
@@ -330,8 +344,11 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(input.targetConcentrating===true&&(!hasAdvanceFeat(a,"mage-slayer")||outcome==="miss"||!concentration&&Number(input.targetDamage)!==0||String(input.targetDamage??"").trim()===""))throw Error("Registra i danni effettivi inflitti alla creatura concentrata.");
  if(channel==="reaction"&&reactionTrigger==="retaliation")Object.assign(patch,retaliationAttack(a,{target:input.retaliationTarget,distance:input.retaliationDistance,sourceOfDamage:input.retaliationDamage}));
  Object.assign(patch,ancestralAttack(a,{target:input.ancestralTarget,outcome,creature:input.targetCreature!==false,outside:channel==="reaction"&&input.reactionOutside===true}));
- const row={...(weapon?.beastWeapon?{beastWeapon:weapon.beastWeapon,...(weapon.magical?{magicalAttack:true}:{}),...(beastClawExtra?{beastClawExtra:true}:{})}:{}),...(drunkenTarget?{drunkenTarget}:{}),...(drunkLuck?{drunkLuck:true}:{}),...(shadowAdv?{shadowStep:true}:{}),...(cloakAdv?{shadowCloak:true}:{}),...(reactionTrigger==="shadow-opportunist"&&channel==="reaction"?{shadowTarget:input.shadowTarget}:{}),...(kenseiSelected?{kenseiWeapon:true}:{}),...(kenseiMagic?{magicalAttack:true}:{}),...(kenseiShot?{kenseiShot}:{}),...(accuracy?{kenseiAccuracy:accuracy}:{}),...(hunterTarget?{hunterTarget}:{}),...(horde?{hordeExtra:true}:{}),...(multi?{hunterMulti:true}:{}),...(colossus?{colossusDamage:{dice:colossus.dice,total:colossus.total}}:{}),...(scoutTarget?{scoutTarget}:{}),...(counter?{slayerCounter:{target:prey.target,saveSuccess:outcome!=="miss"}}:{}),...(slayerTarget?{slayerTarget}:{}),...(slayer?{slayerDamage:{dice:slayer.dice,total:slayer.total}}:{}),...(horizonTarget?{horizonTarget}:{}),...(horizonExtra?{horizonExtra:true}:{}),...(tele!==null?{horizonTeleport:tele}:{}),...(planar?{planarDamage:{dice:planar.dice,total:planar.total,type:planar.type}}:{}),...(hawk?{hawkTarget:input.hawkTarget}:{}),...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:planar?"forza":profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,...(planar?{weaponDamageType:"forza"}:{}),outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const row={...(weapon?.improvised?{improvisedWeapon:true}:{}),...(input.grappleFeatTarget&&input.targetCreature!==false?{grappleFeatTarget:String(input.grappleFeatTarget).trim().slice(0,100)}:{}),...(elf?{elvenAccuracy:elf}:{}),...(weapon?.beastWeapon?{beastWeapon:weapon.beastWeapon,...(weapon.magical?{magicalAttack:true}:{}),...(beastClawExtra?{beastClawExtra:true}:{})}:{}),...(drunkenTarget?{drunkenTarget}:{}),...(drunkLuck?{drunkLuck:true}:{}),...(shadowAdv?{shadowStep:true}:{}),...(cloakAdv?{shadowCloak:true}:{}),...(reactionTrigger==="shadow-opportunist"&&channel==="reaction"?{shadowTarget:input.shadowTarget}:{}),...(kenseiSelected?{kenseiWeapon:true}:{}),...(kenseiMagic?{magicalAttack:true}:{}),...(kenseiShot?{kenseiShot}:{}),...(accuracy?{kenseiAccuracy:accuracy}:{}),...(hunterTarget?{hunterTarget}:{}),...(horde?{hordeExtra:true}:{}),...(multi?{hunterMulti:true}:{}),...(colossus?{colossusDamage:{dice:colossus.dice,total:colossus.total}}:{}),...(scoutTarget?{scoutTarget}:{}),...(counter?{slayerCounter:{target:prey.target,saveSuccess:outcome!=="miss"}}:{}),...(slayerTarget?{slayerTarget}:{}),...(slayer?{slayerDamage:{dice:slayer.dice,total:slayer.total}}:{}),...(horizonTarget?{horizonTarget}:{}),...(horizonExtra?{horizonExtra:true}:{}),...(tele!==null?{horizonTeleport:tele}:{}),...(planar?{planarDamage:{dice:planar.dice,total:planar.total,type:planar.type}}:{}),...(hawk?{hawkTarget:input.hawkTarget}:{}),...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:planar?"forza":profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,...(planar?{weaponDamageType:"forza"}:{}),outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
+ if(input.damageFeatTarget&&damageTalentType(a,row.weaponDamageType)&&row.targetCreature!==false)row.damageTalentTarget=String(input.damageFeatTarget).trim().slice(0,100);
+ const talentCritical=damageTalentCritical(a,row,input.damageFeatTarget);
+ if(talentCritical)patch.turno_gioco={...patch.turno_gioco,damageTalentCritical:[...(turn.damageTalentCritical??[]).filter(r=>r.key!==talentCritical.key||norm(r.target)!==norm(talentCritical.target)),talentCritical]};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool({...a,...patch},classFeatures(a).find(f=>f.id==="war-priest"),1));
  if(drunkLuck)Object.assign(patch,cancelDrunkenDisadvantage({...a,...patch},"disadvantage"));
  if(luckyFeature)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,1));
@@ -420,4 +437,13 @@ export function recordSunBolt(a,context,catalog,input={},dynamic,refs=[]){
  const state={...endTranquility(a,refs),...endShadowCloak(a,refs),...endMistyEscape(a,refs),...scoutAmbushHit(a,{target:fact.target,outcome:fact.outcome,creature:true},refs)};
  if(classState(a).active.rage)Object.assign(state,sustainRage(a));
  return {...state,...p,turno_gioco:{...p.turno_gioco,attackAction:channel==="action"||Boolean(t.attackAction),...(taken?{attackActions:taken}:{}),attacks:[...attackLedger(a),row]}};
+}
+
+export function recordGrappleAttack(a,context,catalog,input,refs=[],dynamic){
+ if(!grappleTalent(a,"grappler",refs)||classIncapacitated(a)||!attackRemaining(a,context,catalog))throw Error("Presa: attacco disponibile nell’azione Attaccare.");
+ const group=currentAttackGroup(a,context,catalog),continuing=group.left>0;
+ if(continuing&&group.normalEntries.length>=group.ordinaryCapacity)throw Error("L’attacco aggiuntivo specifico del privilegio non può essere sostituito con una presa.");
+ const result=grappleContest(a,input,refs,dynamic),turn=continuing?{turno_gioco:{...turnState(a)}}:consumeTurnAction(a,"action");
+ const taken=continuing?group.taken:group.taken+1,record={weapon:"Presa",mode:"melee",roll:"normal",outcome:"miss",target:"other",targetCreature:true,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,channel:"action",attackActionIndex:taken,foregone:true,grappleAttack:{target:result.target,success:result.success}};
+ return {...result.patch,...(classState(a).active.rage?sustainRage(a):{}),turno_gioco:{...turn.turno_gioco,attackAction:true,attackActions:taken,attacks:[...attackLedger(a),record]}};
 }

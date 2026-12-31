@@ -1,3 +1,4 @@
+import {racialTalent} from "./racialTalentRules";
 import {stormSoul} from "./stormBarbarian";
 import {stoneResistance} from "./transmuterRules";
 import {isZealotContext,zealotConsciousAtZero} from "./zealotRules";
@@ -57,6 +58,7 @@ export function extendedClassFeatures(a,c){
 }
 export function extensionBlock(a,c,f,t,s){
  if(["infectious-fury","call-hunt"].includes(f.id))return "Disponibile nel pannello Cammino della Bestia.";
+ if(f.id==="second-chance")return "Disponibile nel pannello Talenti razziali.";
  if(f.id==="consult-spirits")return "Disponibile nel grimorio tramite Presagio o Chiaroveggenza.";
  if(["fey-presence","misty-escape","dark-delirium"].includes(f.id))return "Disponibile nel pannello Signore Fatato.";
  if(["performance-creation","animating-performance"].includes(f.id))return "Disponibile nel pannello Collegio della Creazione.";
@@ -110,6 +112,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ if(racialTalent(attrs,"infernal-constitution"))["freddo","veleno"].forEach(x=>resistance.add(x));
  try{const soul=stormSoul(attrs);if(soul?.resistance)resistance.add(soul.resistance);}catch{/* invalid saved choice */}
  try{const type=stoneResistance(attrs);if(type)resistance.add(type);}catch{/* invalid saved stone not applied */}
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));

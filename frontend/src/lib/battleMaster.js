@@ -1,3 +1,4 @@
+import {martialTalent,martialTalentKey,martialAdeptKnown,updateMartialTalent} from "./martialTalentRules";
 import {resolveCheck} from "./checkRules";
 import {equipmentState} from "./characterEquipment";
 import {knownToolKeys} from "./proficiencyRules";
@@ -37,27 +38,40 @@ export function availableBattleManeuvers(catalog){
 }
 export function battleMasterContext(a,refs=[]){return gameClassContexts(a,refs).find(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=3&&["maestro di battaglia","battle master"].includes(c.sub))??null;}
 export function battleMasterInfo(a,catalog,refs=[]){
- const c=battleMasterContext(a,refs);
- if(!c||catalog?.edition!=="2014")return null;
- const verified=(catalog.subclasses||[]).find(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(c.name)&&["maestro di battaglia","battle master"].includes(norm(s.name))&&s.progression?.some(r=>r.level===3&&norm(r.label).includes("superiorit")));
- const feature=classFeatures(a,refs).find(r=>r.id==="superiority");
- if(!verified||!feature)return null;
- const limit=c.level>=15?9:c.level>=10?7:c.level>=7?5:3,die=c.level>=18?12:c.level>=10?10:8;
- const choices=availableBattleManeuvers(catalog),state=classState(a),known=[...new Set(state.items["battle-maneuvers"]??[])].filter(id=>byId(id)).slice(0,limit);
- const replacementLevel=[7,10,15].includes(c.level)?String(c.level):null;
- const mayReplace=Boolean(replacementLevel&&known.length>=limit-2&&!(state.items["battle-replacements"]??[]).includes(replacementLevel));
- return {context:c,feature,limit,die,known,choices,pool:featurePool(a,feature),mayReplace,replacementLevel};
+ const c=battleMasterContext(a,refs),contexts=gameClassContexts(a,refs);
+ if(catalog?.edition!=="2014")return null;
+ const verified=c&&(catalog.subclasses||[]).find(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(c.name)&&["maestro di battaglia","battle master"].includes(norm(s.name))&&s.progression?.some(r=>r.level===3&&norm(r.label).includes("superiorit")));
+ const features=classFeatures(a,refs),classFeature=verified?features.find(r=>r.id==="superiority"):null,hasAdept=Boolean(martialTalent(a,"martial-adept")&&(catalog.feats||[]).some(r=>r.source?.edition==="2014"&&martialTalentKey(r.name)==="martial-adept")),featFeature=hasAdept?features.find(r=>r.id==="superiority-adept"):null;
+ if(!classFeature&&!featFeature)return null;
+ const classLimit=classFeature?(c.level>=15?9:c.level>=10?7:c.level>=7?5:3):0,classDie=classFeature?(c.level>=18?12:c.level>=10?10:8):6;
+ const choices=availableBattleManeuvers(catalog),state=classState(a),classKnown=classFeature?[...new Set(state.items["battle-maneuvers"]??[])].filter(id=>byId(id)).slice(0,classLimit):[],featKnown=hasAdept?martialAdeptKnown(a).filter(id=>choices.some(r=>r.id===id)&&!classKnown.includes(id)):[];
+ const known=[...classKnown,...featKnown],classPool=classFeature?featurePool(a,classFeature):null,featPool=featFeature?featurePool(a,featFeature):null;
+ // Class dice used first, then the independently tracked d6 from the feat.
+ const preferred=state.items["battle-die-source"]?.[0],usingClass=Boolean(preferred==="feat"&&featPool?.available?false:classPool?.available||!featPool?.available&&classFeature),feature=usingClass?classFeature:featFeature,pool=usingClass?classPool:featPool,die=usingClass?classDie:6;
+ const replacementLevel=classFeature&&[7,10,15].includes(c.level)?String(c.level):null;
+ const mayReplace=Boolean(replacementLevel&&classKnown.length>=classLimit-2&&!(state.items["battle-replacements"]??[]).includes(replacementLevel));
+ return {context:c??contexts[0],isBattleMaster:Boolean(classFeature),feature,classFeature,featFeature,limit:classLimit+(hasAdept?2:0),classLimit,die,known,classKnown,featKnown,hasAdept,choices,pool,classPool,featPool,mayReplace,replacementLevel};
+}
+export function selectBattleDieSource(a,catalog,source,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs),pool=source==="class"?info?.classPool:source==="feat"?info?.featPool:null;
+ if(!pool?.available)throw Error("Dado di superiorità scelto non disponibile.");
+ const state=classState(a);return {privilegi_classe_gioco:{...state,items:{...state.items,"battle-die-source":[source]}}};
+}
+export function selectAdeptManeuvers(a,catalog,ids,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ if(!info?.hasAdept||info.featKnown.length===2||!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2||ids.some(id=>!info.choices.some(r=>r.id===id)||info.classKnown.includes(id)))throw Error("Adepto Marziale: due manovre distinte, non già conosciute.");
+ return updateMartialTalent(a,"martial-adept",{manovre:ids});
 }
 export function learnBattleManeuver(a,catalog,id,replacing="",refs=[]){
  const info=battleMasterInfo(a,catalog,refs),s=classState(a);
- if(!info||!info.choices.some(r=>r.id===id)||info.known.includes(id))throw Error("Manovra non disponibile o già appresa.");
+ if(!info?.isBattleMaster||!info.choices.some(r=>r.id===id)||info.known.includes(id))throw Error("Manovra non disponibile o già appresa.");
  let known;
  if(replacing){
-  if(!info.mayReplace||!info.known.includes(replacing))throw Error("Sostituzione di manovra non disponibile a questo livello.");
-  known=info.known.map(v=>v===replacing?id:v);
+  if(!info.mayReplace||!info.classKnown.includes(replacing))throw Error("Sostituzione di manovra non disponibile a questo livello.");
+  known=info.classKnown.map(v=>v===replacing?id:v);
  }else{
-  if(info.known.length>=info.limit)throw Error("Hai già imparato tutte le manovre disponibili.");
-  known=[...info.known,id];
+  if(info.classKnown.length>=info.classLimit)throw Error("Hai già imparato tutte le manovre disponibili.");
+  known=[...info.classKnown,id];
  }
  return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-maneuvers":known,...(replacing?{"battle-replacements":[...(s.items["battle-replacements"]??[]),info.replacementLevel]}:{})}}};
 }
@@ -181,7 +195,7 @@ export function battleFootworkAvailable(a,catalog,refs=[]){
  return battleManeuverAvailable(a,catalog,"evasive",refs)&&!turnState(a).battleFootwork;
 }
 export function battleFootworkBonus(a,refs=[]){
- if(!battleMasterContext(a,refs)||classIncapacitated(a))return 0;
+ if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept")||classIncapacitated(a))return 0;
  try{return turnState(a).battleFootwork?.bonus??0;}catch{return 0;}
 }
 export function startBattleFootwork(a,catalog,die,refs=[]){
@@ -198,7 +212,7 @@ export function endBattleFootwork(a){
 // Tool choices are gated by the verified owner catalog, not by player
 // confirmation of the prerequisite. The character chooses the actual tool.
 export function studentToolOptions(a,catalog,refs=[]){
- if(!battleMasterInfo(a,catalog,refs)||classState(a).items["battle-student-tool"]?.length)return [];
+ if(!battleMasterInfo(a,catalog,refs)?.isBattleMaster||classState(a).items["battle-student-tool"]?.length)return [];
  return (catalog.tools??[]).filter(r=>r.kind==="artisan"&&r.source?.edition==="2014"&&!knownToolKeys(a,refs).includes(r.key??norm(r.name)));
 }
 export function learnStudentTool(a,catalog,id,refs=[]){
@@ -210,9 +224,9 @@ export function learnStudentTool(a,catalog,id,refs=[]){
 export function battleCombatActive(a){return classState(a).items["battle-combat"]?.[0]==="active";}
 export function beginBattleInitiative(a,catalog,refs=[]){
  const info=battleMasterInfo(a,catalog,refs);
- if(!info||battleCombatActive(a))return {};
+ if(!info?.isBattleMaster||battleCombatActive(a))return {};
  const s=classState(a);
- return {...(info.context.level>=15&&info.pool.available===0?adjustClassPool(a,info.feature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
+ return {...(info.context.level>=15&&(info.classPool?.available??0)+(info.featPool?.available??0)===0?adjustClassPool(a,info.classFeature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
 }
 export function endBattleCombat(a){
  if(!battleCombatActive(a))return {};
@@ -223,7 +237,7 @@ export function endBattleCombat(a){
 export const BATTLE_ENEMY_TRAITS=[["for","Forza"],["des","Destrezza"],["cos","Costituzione"],["ac","Classe Armatura"],["hp","PF attuali"],["level","Livelli totali"],["fighter","Livelli da guerriero"]];
 export function inspectBattleEnemy(a,catalog,{target,seconds,first,second,firstResult,secondResult,outsideCombat}={},refs=[]){
  const info=battleMasterInfo(a,catalog,refs),name=String(target??"").trim(),valid=new Set(BATTLE_ENEMY_TRAITS.map(r=>r[0])),results=["higher","equal","lower"];
- if(!info||info.context.level<7||classIncapacitated(a)||battleCombatActive(a)||outsideCombat!==true||!name||name.length>100||!integer(seconds,60,86400)||!valid.has(first)||!valid.has(second)||first===second||!results.includes(firstResult)||!results.includes(secondResult))throw Error("Conosci il tuo Nemico richiede un minuto di osservazione o interazione fuori combattimento e due caratteristiche distinte riferite dal Master.");
+ if(!info?.isBattleMaster||info.context.level<7||classIncapacitated(a)||battleCombatActive(a)||outsideCombat!==true||!name||name.length>100||!integer(seconds,60,86400)||!valid.has(first)||!valid.has(second)||first===second||!results.includes(firstResult)||!results.includes(secondResult))throw Error("Conosci il tuo Nemico richiede un minuto di osservazione o interazione fuori combattimento e due caratteristiche distinte riferite dal Master.");
  const s=classState(a);
  return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-enemy":[name,first+":"+firstResult,second+":"+secondResult]}}};
 }
@@ -236,11 +250,11 @@ export function battleCheckOptions(a,kind,skill,catalog,refs=[]){
   ["commanding-presence",kind==="skill"&&["intimidire","intimidazione","intrattenere","intrattenimento","persuasione"].includes(key)],
   ["tactical-assessment",kind==="skill"&&["indagare","investigazione","storia","intuizione"].includes(key)]
  ];
- return permitted.filter(([id,ok])=>ok&&info.known.includes(id)&&info.choices.some(r=>r.id===id)).map(([id])=>({id:"maneuver-"+id,label:byId(id).name,resourceId:"superiority",die:info.die,needsFailure:false}));
+ return permitted.filter(([id,ok])=>ok&&info.known.includes(id)&&info.choices.some(r=>r.id===id)).map(([id])=>({id:"maneuver-"+id,label:byId(id).name,resourceId:info.feature.id,die:info.die,needsFailure:false}));
 }
 
 export function battleSwitchBonus(a,refs=[]){
- if(!battleMasterContext(a,refs))return 0;
+ if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept"))return 0;
  return Math.max(0,...(turnState(a).battleSwitch??[]).filter(r=>r.recipient==="self").map(r=>r.bonus));
 }
 export function battleSwitch(a,catalog,{ally,distance,remaining,status,recipient,die}={},refs=[]){
