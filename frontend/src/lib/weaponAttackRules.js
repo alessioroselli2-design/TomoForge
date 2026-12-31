@@ -1,3 +1,4 @@
+import {giantThrownRage} from "./giantBarbarian";
 import {graveTouchPlan} from "./undeadPatrons";
 import {smithMagicWeapon} from "./artificerArmorSmith";
 import {sacredWeaponBonus} from "./paladinOathRules";
@@ -49,18 +50,19 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const existingMagic=w?.armorMagicBonus??w?.pactMagicBonus??equipped?.weaponBonus??0,sharpen=existingMagic>0?0:sharpenBonus(a,w,refs),magic=existingMagic+sharpen;
  const style=fightingStyleAttack(a,w,mode,grip,catalog,bonusFeature,refs);
  const barbarian=level(a,"barbarian",refs),monk=level(a,"monk",refs);
- const rage=barbarian&&classState(a).active.rage&&!heavyArmor(a,catalog,dynamic)&&ability==="for"&&mode==="melee"&&(!w||isWeaponMelee(w))?(barbarian>=16?4:barbarian>=9?3:2):0;
+ const rage=barbarian&&classState(a).active.rage&&!heavyArmor(a,catalog,dynamic)&&ability==="for"&&(mode==="melee"&&(!w||isWeaponMelee(w))||giantThrownRage(a,w,{mode,ability},refs))?(barbarian>=16?4:barbarian>=9?3:2):0;
  let base=w?.damageDice??equipped?.dice??(!w?(grappleTalent(a,"tavern-brawler",refs)?"1d4":"1"):null),type=w?.damageType??equipped?.damageType??(!w?"contundente":null);
  const versatile=norm(w?.properties).match(/versatile\s*\(([1-9]\d?d[1-9]\d?)\)/);
  if(versatile&&grip==="two"&&mode==="melee")base=versatile[1];
  if(bonusFeature==="polearm-master"){base="1d4";type="contundente";}
  if(w?.psychicBlade&&bonusFeature==="psychic-blade")base="1d4";
+ if(w?.giantInfused)type=w.damageType;
  if(monk&&canUseMartialArts(a,w,mode,catalog)&&bonusFeature!=="polearm-master"){
   const die=monk>=17?10:monk>=11?8:monk>=5?6:4,old=dice(base);
   if(!old||die>old.sides*old.count)base="1d"+die;
  }
  const weaponDice=dice(base),critical=outcome==="critical";
- const graveTouch=input.graveTouch&&outcome!=="miss"?graveTouchPlan(a,{selected:true,outcome,outside:input.channel==="reaction"&&input.reactionOutside===true,creature:targetCreature,die:weaponDice?.sides,conflicting:Boolean(input.damageTypeOverride)},refs):null;if(graveTouch)type=graveTouch.type;
+ const graveTouch=input.graveTouch&&outcome!=="miss"?graveTouchPlan(a,{selected:true,outcome,outside:input.channel==="reaction"&&input.reactionOutside===true,creature:targetCreature,die:weaponDice?.sides,conflicting:Boolean(input.damageTypeOverride)},refs):null;if(graveTouch)type=graveTouch.type;else if(input.damageTypeOverride==="forza")type="forza";
  const meleeWeaponCrit=critical&&mode==="melee"&&Boolean(w&&isWeaponMelee(w)),savage=meleeWeaponCrit&&halfOrc2014(a,refs);
  const count=weaponDice?weaponDice.count*(critical?2:1)+(graveTouch?.extraDice??0)+(meleeWeaponCrit&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0)+(savage?1:0)+(piercerCriticalDie(a,graveTouch?.type??input.damageTypeOverride??type,critical)?1:0):0;
  const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);

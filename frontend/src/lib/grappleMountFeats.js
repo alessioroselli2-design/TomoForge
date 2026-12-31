@@ -1,3 +1,4 @@
+import {giantReach,giantSize} from "./giantBarbarian";
 import {activeDrakeMount} from "./rangerCompanions";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -37,8 +38,8 @@ export function tavernGrappleOptions(a,refs=[]){
  return (turnState(a).attacks??[]).flatMap((r,index)=>r.outcome!=="miss"&&r.targetCreature!==false&&!(r.channel==="reaction"&&r.reactionOutside)&&(r.weapon==="Colpo senz’armi"||r.improvisedWeapon)&&!r.tavernGrappled?[{...r,index}]:[]);
 }
 export function grappleContest(a,{target,distance,ownSize,targetSize,freeHand,roll,second="",externalMode="normal",targetTotal}={},refs=[],dynamic){
- const own=sz(a.taglia??ownSize),other=sz(targetSize),n=int(targetTotal,-30,99);
- if(classIncapacitated(a)||!text(target)||!meters(distance,1.5)||own<0||other<0||other>own+1||freeHand!==true||n===null)throw Error("Presa: creatura entro 1,5 m, massimo una taglia più grande, mano libera e prova contrapposta effettiva.");
+ const own=sz(giantSize(a,refs)??a.taglia??ownSize),other=sz(targetSize),n=int(targetTotal,-30,99);
+ if(classIncapacitated(a)||!text(target)||!meters(distance,1.5+giantReach(a,refs))||own<0||other<0||other>own+1||freeHand!==true||n===null)throw Error("Presa: creatura entro la portata, massimo una taglia più grande, mano libera e prova contrapposta effettiva.");
  const result=resolveCheck(a,{kind:"skill",skill:"Atletica",roll,second,externalMode},refs,dynamic),success=result.total>n,targetName=target.trim();
  const s=grappleState(a);if(s.targets.some(r=>norm(r.name)===norm(targetName)))throw Error("La creatura è già afferrata.");const targets=s.targets.slice();if(success)targets.push({name:targetName,pinned:false});
  if(targets.length>10)throw Error("Troppe prese attive.");

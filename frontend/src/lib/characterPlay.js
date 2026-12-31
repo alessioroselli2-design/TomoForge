@@ -1,3 +1,4 @@
+import {totemFlightPending} from "./totemBarbarian";
 import {elapseRangerCompanion,reconcileRangerCompanionPatch} from "./rangerCompanions";
 import {elapseTashaRanger} from "./tashaRanger";
 import {elapseWildfire,reconcileWildfirePatch} from "./wildfireDruid";
@@ -224,6 +225,7 @@ export function removeGameResource(attrs,index){
  return {risorse_gioco:(Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).filter((_,i)=>i!==index)};
 }
 export function restGame(attrs,rest,sourceRefs=[],options={}){
+ if(totemFlightPending(attrs))throw Error("Risolvi la posizione del volo totemico prima del riposo.");
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
  const shortSanctuary=options.genieSanctuary===true;if(shortSanctuary&&(rest!=="breve"||!genieSanctuaryEligible(attrs,sourceRefs)))throw Error("Santuario del Genio non disponibile.");
  const sanctuary=rest==="breve"&&genieSanctuaryEligible(attrs,sourceRefs);

@@ -1,3 +1,4 @@
+import {totemSkills,totemBearCheck,totemEagleDim} from "./totemBarbarian";
 import {otherworldlyBonus,feySkill,beguilingAdvantage,swarmCover} from "./tashaRanger";
 import {tidesAvailable,spendTides,wildSurgeActive,wildPoisoned} from "./wildSorcery";
 import {psychicDefense,tranceDie,restoreBalance} from "./tashaSorcery";
@@ -80,7 +81,7 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=(a,refs=[])=>[...(feySkill(a,refs)?[feySkill(a,refs)]:[]),...(samuraiTraining(a,refs)?.kind==="skill"?[norm(samuraiTraining(a,refs).name)]:[]),...(cavalierSkill(a,refs)?[norm(cavalierSkill(a,refs))]:[]),...(archerSkill(a,refs)?[norm(archerSkill(a,refs))]:[]),...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=(a,refs=[])=>[...totemSkills(a,refs).map(norm),...(feySkill(a,refs)?[feySkill(a,refs)]:[]),...(samuraiTraining(a,refs)?.kind==="skill"?[norm(samuraiTraining(a,refs).name)]:[]),...(cavalierSkill(a,refs)?[norm(cavalierSkill(a,refs))]:[]),...(archerSkill(a,refs)?[norm(archerSkill(a,refs))]:[]),...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
@@ -107,7 +108,7 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false,inquisitiveMovement=null,thiefMovement=null,tides=false,clockBalance=false,wildSight=false}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false,inquisitiveMovement=null,thiefMovement=null,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  let automaticFailure="";
@@ -127,6 +128,8 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(!passive&&tides===true){if(!tidesAvailable(a,refs))throw Error("Onde di Caos non disponibile.");advantage.push("Onde di Caos");}
  if(kind==="save"&&["charm","fear"].includes(against)&&beguilingAdvantage(a,refs))advantage.push("Scambio Seducente");
  if(kind==="save"&&["charm","fear"].includes(against)&&psychicDefense(a,refs))advantage.push("Difese Psichiche");
+ if(totemBearCheck(a,kind,key,totemPurpose,refs))advantage.push("Aspetto dell’Orso");
+ if(dimLight===true&&kind==="skill"&&norm(skill)==="percezione"&&!totemEagleDim(a,kind,skill,refs))disadvantage.push("Luce fioca");
  if(externalMode==="advantage")advantage.push("Circostanze al tavolo");
  if(externalMode==="disadvantage")disadvantage.push("Circostanze al tavolo");
  const heavy=!activeWildForm(a)&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
@@ -205,7 +208,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -267,7 +270,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
  }
- let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,spellCasterType,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape,inquisitiveMovement,thiefMovement,tides,clockBalance,wildSight},refs,dynamic);
+ let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,spellCasterType,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape,inquisitiveMovement,thiefMovement,tides,clockBalance,wildSight,totemPurpose,dimLight},refs,dynamic);
  if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
  let patch={...detail,...fast,...(replacement?.patch??{})},selected=d20;
  if(tides===true)Object.assign(patch,spendTides({...a,...patch},refs));

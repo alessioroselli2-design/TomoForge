@@ -1,3 +1,5 @@
+import TotemBarbarianPanel from "./TotemBarbarianPanel";
+import GiantBarbarianPanel from "./GiantBarbarianPanel";
 import RangerCompanionsPanel from "./RangerCompanionsPanel";
 import {needsBeastCompanionCatalog,reconcileRangerCompanionPatch} from "@/lib/rangerCompanions";
 import FeySpiritPanel from "./FeySpiritPanel";
@@ -238,6 +240,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <ShadowSorceryPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TashaSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <TotemBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <GiantBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <RangerCompanionsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <FeySpiritPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <TashaRangerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>

@@ -1,3 +1,4 @@
+import {totemBearResistance} from "./totemBarbarian";
 import {drakeResistance} from "./rangerCompanions";
 import {fungalBody} from "./sporeDruid";
 import {wildSurgeActive} from "./wildSorcery";
@@ -142,6 +143,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ if(totemBearResistance(attrs))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","forza","necrotico","veleno","radioso","tuono"].forEach(x=>resistance.add(x));
  if(fungalBody(attrs))["accecato","accecata","blinded","assordato","assordata","deafened","spaventato","spaventata","frightened","avvelenato","avvelenata","poisoned"].forEach(x=>conditions.add(x));
  if(wildSurgeActive(attrs,"resist"))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","forza","necrotico","veleno","psichico","radioso","tuono"].forEach(x=>resistance.add(x));
  if(umbralActive(attrs))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","necrotico","veleno","psichico","tuono"].forEach(x=>resistance.add(x));

@@ -1,3 +1,5 @@
+import {totemRitualGrant,totemFlightPending} from "./totemBarbarian";
+import {giantCantrip} from "./giantBarbarian";
 import {elapseRangerCompanion,shareCompanionSpell,shareCompanionHealing,recordSharedCompanionSpell,validSharedCompanionSpell} from "./rangerCompanions";
 import {elapseTashaRanger,feySpellPlan,feyCastAdjustment,feyCastRecord,rangerAttackRider,swarmRanger,feySummonCast,validFeySummon} from "./tashaRanger";
 import {wildfireBondEvent,wildfireBondBonus,wildfireBondPatch,elapseWildfire} from "./wildfireDruid";
@@ -123,7 +125,7 @@ export function availableSpellSlots(attrs,level){
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card,options={}){
- if(tashaOriginKnown(attrs,card,options)||shadowDarknessKnown(attrs,card,options)||fathomlessEvard(attrs,card,options)||undyingSpareKnown(attrs,card,options)||divineAffinityKnown(attrs,card,options))return true;
+ if(giantCantrip(attrs,card,options)||tashaOriginKnown(attrs,card,options)||shadowDarknessKnown(attrs,card,options)||fathomlessEvard(attrs,card,options)||undyingSpareKnown(attrs,card,options)||divineAffinityKnown(attrs,card,options))return true;
  if(alchemicalFreeSpell(attrs,card,options)&&!options.ignoreAlchemicalFree)return true;
  if(clericGrantedCantrip(attrs,card,options)||arcaneMageHand(attrs,card,options)||stolenSpell(attrs,card,cardSpellLevel(card),options))return true;
  if(magicInitiatePlan(attrs,card,options)||mentalFeatSpellPlan(attrs,card,options)||shadowCantrip(attrs,card,options)||!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options)))return true;
@@ -290,6 +292,7 @@ export function ritualCastPlan(attrs,card,options={}){
   if(!["bard","cleric","druid","artificer"].includes(c.id))return false;
   return grants.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub))||known.some(k=>typeof k==="object"&&k.classe_incantatrice===c.id)||candidates.length===1&&known.some(k=>typeof k==="string"||!k.classe_incantatrice);
  });
+ const totem=totemRitualGrant(attrs,reference,options);if(totem)eligible.push(totem);
  const book=ritualTrainingPlan(attrs,reference,options);if(book?.known)eligible.push({id:"feat-ritual-caster",name:"Incantatore Rituale · "+book.className,edition:"2014",ability:book.ability,dc:book.dc,attack:book.attack,maxKnownLevel:book.cap,maxSpellLevel:book.cap});
  if(pactRitualAvailable(attrs,reference,options)){const warlock=classSpellcasting(attrs,options.sourceRefs).find(c=>c.id==="warlock"&&c.edition==="2014");if(warlock&&!eligible.some(c=>c.id==="warlock"))eligible.push(warlock);}
  return eligible.length?{casters:eligible,rounds:rounds+100,reference}:null;
@@ -313,6 +316,7 @@ export function castingDurationLabel(rounds){
 // effects elapse without repeated taps, and concentration ends when the
 // long casting starts; the slot is spent only after valid completion.
 export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
+ if(totemFlightPending(attrs))throw Error("Risolvi la posizione del volo totemico prima di far trascorrere il tempo.");
  const current=turnState(attrs),next=current.round+rounds;
  if(!Number.isSafeInteger(rounds)||rounds<1||!Number.isSafeInteger(next)||next>999999)throw Error("Tempo trascorso oltre il limite del registro.");
  const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,rounds),rounds));
@@ -806,6 +810,7 @@ export function endEffect(attrs,id){
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
 }
 export function nextRound(attrs,refs=[],dynamic){
+ if(totemFlightPending(attrs))throw Error("Sintonia dell’Aquila: registra l’appoggio oppure risolvi la caduta prima del prossimo turno.");
  const wild=wildSorceryInfo(attrs,refs);if(wild?.state?.awaiting||wild?.state?.repeatDue)throw Error("Risolvi l’impulso di Magia Selvaggia già determinato prima di avanzare.");
  if(thiefSecondPending(attrs,refs))throw Error("Registra il turno aggiuntivo dei Riflessi da Furfante alla tua iniziativa −10 prima di avanzare il round.");
  if(protectiveSpiritReady(attrs,refs))throw Error("Registra il d6 dello Spirito Protettivo prima di avanzare il turno.");

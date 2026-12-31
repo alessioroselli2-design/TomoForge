@@ -1,3 +1,4 @@
+import {giantRageStart,endGiantRage,giantCantrip} from "./giantBarbarian";
 import {endSwarmFlight} from "./tashaRanger";
 import {endSymbiotic} from "./sporeDruid";
 import {wildPlant} from "./wildSorcery";
@@ -216,7 +217,7 @@ export function spellClassCandidates(a,card,level,options={}){
  return available;
 }
 export function multiclassSpellBlock(a,card,level,options={}){
- if(level==null||options.specialCast||shadowCantrip(a,card,options)||!options.learning&&mentalFeatSpellPlan(a,card,options))return "";
+ if(level==null||options.specialCast||shadowCantrip(a,card,options)||giantCantrip(a,card,options)||!options.learning&&mentalFeatSpellPlan(a,card,options))return "";
  const contexts=gameClassContexts(a,options.sourceRefs);
  if(!hasMulticlass(a)&&(!contexts.length||contexts.some(c=>c.edition!=="2014")))return "";
  const candidates=spellClassCandidates(a,card,level,options);
@@ -347,7 +348,7 @@ export function classSpellBlock(a){
 }
 export function classEndActive(a,key){
  const s=classState(a),active={...s.active};if(!active[key])return {};
- const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
+ const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?{...frenzyEnding(a),...endGiantRage(a)}:{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
  const eye={...endSwarmFlight(a),...endTelepathyOnIncapacity(a),...endUmbralOnIncapacity(a),...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
@@ -370,7 +371,7 @@ export function classRoundPatch(a){
   active[k]={...r,rounds:r.rounds-1,...(k==="rage"?{sustained:false}:{})};
  }
  const zero=Boolean(s.active.rage&&!active.rage&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a));
- return {...statePatch({...s,active:zero?{}:active,short:false,long:false}),...(s.active.rage&&!active.rage?frenzyEnding(a):{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
+ return {...statePatch({...s,active:zero?{}:active,short:false,long:false}),...(s.active.rage&&!active.rage?{...frenzyEnding(a),...endGiantRage(a)}:{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classRestPatch(a,rest,refs=[]){
  const contexts=gameClassContexts(a,refs);
@@ -456,7 +457,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
  const pool=isResource(f)?featurePool(a,f):null;
  if(f.action)Object.assign(patch,consumeTurnAction(a,f.action,mode==="hunter-mark"?{spell:true,ruleset:c.edition}:{}));
  if(mode==="rage"){
-  Object.assign(patch,stormRageStart(a,refs),beastRageStart(a,input.beastForm,refs));
+  Object.assign(patch,stormRageStart(a,refs),beastRageStart(a,input.beastForm,refs),giantRageStart(a,input,refs));
   next.active={...s.active,rage:{name:f.label,rounds:c.edition==="2024"?100:10,sustained:c.edition==="2024",edition:c.edition,...(berserker(a,refs)&&input.frenzy===true?{frenzy:true,frenzyRound:t.round}:{})}};
   if(zealotContext([c])){next.marks={...s.marks};delete next.marks["fanatical-focus"];}
   if(Array.isArray(a.effetti_attivi))patch.effetti_attivi=a.effetti_attivi.filter(r=>!r.concentration);

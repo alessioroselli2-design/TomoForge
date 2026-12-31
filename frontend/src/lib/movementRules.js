@@ -1,3 +1,4 @@
+import {totemJumpBonus} from "./totemBarbarian";
 import {umbralActive} from "./shadowSorcery";
 import {ghostWalkActive} from "./phantomRules";
 import {thief,thiefJumpBonus} from "./thiefRules";
@@ -21,8 +22,9 @@ export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
  const thiefBonus=thiefJumpBonus(a,kind,running,Number(liveCheckScore(a,"des",dynamic)),refs);
  const base=kind==="long"?strength:Math.max(0,3+modifier);
  const wind=turnState(a).stepWind===true;
- const theoretical=round((base+bonus+thiefBonus)*0.3*(running?1:0.5)*(wind?2:1));
- return {running,theoretical,maximum:round(Math.min(theoretical,budget)),championBonus:round(bonus*0.3*(wind?2:1)),thiefBonus:round(thiefBonus*0.3*(wind?2:1)),wind};
+ const totemBonus=totemJumpBonus(a,kind,refs);
+ const theoretical=round(((base+bonus+thiefBonus)*0.3*(running?1:0.5)+totemBonus)*(wind?2:1));
+ return {running,theoretical,maximum:round(Math.min(theoretical,budget)),championBonus:round(bonus*0.3*(wind?2:1)),thiefBonus:round(thiefBonus*0.3*(wind?2:1)),totemBonus,wind};
 }
 export function standUpCost(a,speed,refs=[]){
  const raw=decimal(speed);if(raw===null||gameRuleset(a,refs)!=="2014")return null;
