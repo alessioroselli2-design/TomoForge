@@ -542,3 +542,27 @@ test("Alterare Ricordi attaches to a real Charm Person cast and uses the next ac
   expect(host.textContent).toContain("Azione già utilizzata");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Evocazioni Perduranti attaches 30 temporary HP to a real creature cast and does not alter player HP",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"elem",name:"Evoca Elementale",attributes:{livello:5,scuola:"Evocazione",tempo_lancio:"1 minuto",durata:"1 ora",concentrazione:"Sì",classi:"Mago",gittata:"27 m"}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const attrs={...sandboxCharacter("Mago",14,"Scuola di Evocazione"),incantesimi:[card.name]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} catalog={catalog} demoCards={[card]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const click=async title=>{const b=button(title);expect(b).toBeTruthy();await act(async()=>b.click());};
+ const change=async(el,value)=>await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});
+ try{
+  await act(async()=>root.render(<Harness/>));await click("Carte viventi");await click("GRIMORIO");await click("Evoca Elementale");
+  const section=host.querySelector('[data-testid="durable-summon-inputs"]');expect(section).toBeTruthy();
+  expect(button("REGISTRA LANCIO COMPLETATO").disabled).toBe(true);
+  await change(section.querySelector("select"),"new");
+  await change(section.querySelector('input[aria-label="Nome creatura evocata 1"]'),"Elementale A");
+  await change(section.querySelectorAll("select")[1],"5");
+  await change(section.querySelector('input[type="number"]'),"100");
+  expect(button("REGISTRA LANCIO COMPLETATO").disabled).toBe(false);await click("REGISTRA LANCIO COMPLETATO");
+  const p=updates.mock.calls[0][0];expect(p.slot_incantesimi[4].usati).toBe(1);expect(p).not.toHaveProperty("pf_temporanei");
+  expect(p.evocazioni_perduranti_gioco.rows[0]).toMatchObject({name:"Elementale A",hp:100,temp:30,slotLevel:5});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

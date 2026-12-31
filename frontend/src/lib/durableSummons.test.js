@@ -1,0 +1,78 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {durableSummonPlan,durableSummonState,summonDamage,summonTemporary,summonStatus,recordDemonLinger,endDurableSummon} from "./durableSummons";
+import {activateSpell,nextRound,endEffect} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+const spell=(name,level=3,durata="1 ora",concentrazione="Sì",tempo_lancio="1 azione",classi="Mago,Druido")=>({id:name,type:"spell",name,attributes:{livello:level,scuola:"Evocazione",tempo_lancio,durata,concentrazione,classi}});
+const animals=spell("Evoca Animali"),elem=spell("Evoca Elementale",5,"1 ora","Sì","1 minuto"),demon=spell("Evoca Demone Maggiore",4),lesser=spell("Evoca Demoni Minori"),familiar=spell("Trova Famiglio",1,"Istantanea","No","1 ora"),other=spell("Evoca Raffica",3,"Istantanea","No");
+const catalog={edition:"2014",baseSpells:[animals,elem,demon,lesser,familiar,other]};
+const add=(a,p)=>({...a,...p}),base=(level=14)=>({...sandboxCharacter("Mago",level,"Scuola di Evocazione"),incantesimi:[animals.name,elem.name,demon.name,lesser.name,familiar.name,other.name],punti_ferita:50,pf_attuali:50});
+const row=(name,cr="1/2",hp="20")=>({name,cr,hp});
+const opts={catalog,id:"cast",completedLongCast:true};
+test("Durable Summons only applies at actual Wizard14 and to verified creature summoning; exact per-slot group caps",()=>{
+ const a=base();
+ expect(durableSummonPlan(base(13),animals,3,opts)).toBeNull();
+ expect(durableSummonPlan(a,animals,3,{catalog:{edition:"2014",baseSpells:[]}})).toBeNull();
+ expect(durableSummonPlan(a,other,3,opts)).toBeNull();
+ expect(durableSummonPlan(a,animals,5,opts).groups).toEqual([{count:2,maxCR:2},{count:4,maxCR:1},{count:8,maxCR:.5},{count:16,maxCR:.25}]);
+ expect(durableSummonPlan(a,animals,9,opts).groups.at(-1)).toEqual({count:32,maxCR:.25});
+ expect(durableSummonPlan(a,lesser,8,opts).groups[2]).toMatchObject({count:24,maxCR:.25,roll:[5,6]});
+ expect(durableSummonPlan(a,elem,7,opts).groups[0]).toEqual({count:1,maxCR:7});
+});
+test("Actual multiclass Druid conjuration awards each summoned creature 30 temporary HP, not the character; damage and replacement",()=>{
+ let a={...sandboxMultiCharacter([{classe:"Mago",livello:14,sottoclasse:"Scuola di Evocazione"},{classe:"Druido",livello:5}]),incantesimi:[{nome:animals.name,classe_incantatrice:"druid",livello_incantesimo:3}]};
+ const input={mode:"new",group:"1",rows:[row("A","1"),row("B","1/2")]};
+ const p=activateSpell(a,animals,{...opts,slot:2,durableSummons:input});
+ expect(p.slot_incantesimi[2].usati).toBe(1);expect(p.turno_gioco.action).toBe(true);
+ expect(p).not.toHaveProperty("pf_temporanei");
+ a=add(a,p);expect(durableSummonState(a).rows).toMatchObject([{name:"A",temp:30,hp:20,remaining:600},{name:"B",temp:30,hp:20}]);
+ const hit=summonDamage(a,"A",38);expect(hit).toMatchObject({absorbed:30,remainder:8});a=add(a,hit.patch);
+ expect(durableSummonState(a).rows[0]).toMatchObject({temp:0,hp:12});
+ a=add(a,summonTemporary(a,"B",5));expect(durableSummonState(a).rows[1].temp).toBe(5);
+ a=add(a,nextRound(a));expect(durableSummonState(a).rows[0].remaining).toBe(599);
+ a=add(a,endEffect(a,"cast"));expect(summonStatus(a,durableSummonState(a).rows[0])).toBe("ended");
+ expect(()=>summonDamage(a,"A",1)).toThrow(/realmente presente/);
+});
+test("Invalid type/CR/count/dice blocked; lingering creature not treated as vanished merely because concentration ends",()=>{
+ let a=base();
+ expect(()=>activateSpell(a,animals,{...opts,slot:2,durableSummons:{mode:"new",group:"0",rows:[row("A"),row("B")]}})).toThrow(/creature distinte/);
+ expect(()=>activateSpell(a,animals,{...opts,slot:2,durableSummons:{mode:"new",group:"3",rows:[row("A","1")]}})).toThrow(/GS consentito/);
+ expect(()=>activateSpell(a,lesser,{...opts,slot:2,durableSummons:{mode:"new",roll:"0",rows:[row("D")]}})).toThrow(/numero di creature/);
+ a=add(a,activateSpell(a,elem,{...opts,slot:4,durableSummons:{mode:"new",group:"0",rows:[row("E","5")]}}));
+ a=add(a,endEffect(a,"cast"));expect(summonStatus(a,durableSummonState(a).rows[0])).toBe("verify");
+ a=add(a,activateSpell(a,demon,{...opts,id:"dem",slot:3,durableSummons:{mode:"new",group:"0",rows:[row("D","5")]}}));
+ a=add(a,endEffect(a,"dem"));a=add(a,recordDemonLinger(a,"D",3));expect(durableSummonState(a).rows[1].remaining).toBe(3);
+ expect(()=>recordDemonLinger(a,"D",6)).toThrow(/una sola volta/);
+});
+test("Familiar persists even without active spell; long rest clears the temp, existing familiar recast does not refresh or duplicate",()=>{
+ let a=base();
+ a=add(a,activateSpell(a,familiar,{...opts,slot:0,durableSummons:{mode:"new",rows:[{name:"Gufo",hp:1}]}}));
+ expect(durableSummonState(a).rows[0]).toMatchObject({remaining:null,temp:30,hp:1});
+ expect(summonStatus(a,durableSummonState(a).rows[0])).toBe("active");
+ a=add(a,restGame(a,"lungo"));expect(durableSummonState(a).rows[0].temp).toBe(0);
+ const recast=activateSpell(a,familiar,{...opts,id:"again",slot:0,durableSummons:{mode:"existing"}});
+ expect(recast.evocazioni_perduranti_gioco.rows[0].temp).toBe(0);
+ expect(()=>activateSpell(a,familiar,{...opts,id:"new",slot:0,durableSummons:{mode:"new",rows:[{name:"Ratto"}]}})).toThrow(/già un famiglio/);
+ a=add(a,endDurableSummon(a,"Gufo"));expect(durableSummonState(a).rows).toEqual([]);
+});
+test("Infernal Calling uses actual slot and individual talisman exception; only actual lingering 3d6 after concentration",()=>{
+ const {recordInfernalLinger}=require("./durableSummons");
+ const infernal=spell("Richiamo Infernale",5,"1 ora","Sì","1 minuto"),cat={edition:"2014",baseSpells:[infernal]};
+ let a={...base(),incantesimi:[infernal.name]};
+ const options={...opts,catalog:cat,slot:4};
+ const input={mode:"new",rows:[row("Diavolo","7")]};
+ expect(()=>activateSpell(a,infernal,{...options,durableSummons:input})).toThrow(/GS consentito/);
+ a=add(a,activateSpell(a,infernal,{...options,durableSummons:{...input,talisman:true}}));
+ expect(durableSummonState(a).rows[0]).toMatchObject({name:"Diavolo",cr:7,temp:30});
+ a=add(a,endEffect(a,"cast"));
+ a=add(a,recordInfernalLinger(a,"Diavolo",[2,3,4]));
+ expect(durableSummonState(a).rows[0].remaining).toBe(90);
+ expect(()=>recordInfernalLinger(a,"Diavolo",[6,6,6])).toThrow(/una sola volta/);
+});
+test("Unprepared Wizard book familiar ritual grants temporary HP without consuming a slot",()=>{
+ const rit={...familiar,attributes:{...familiar.attributes,rituale:true}},cat={edition:"2014",baseSpells:[rit],baseSpellAccess:[{name:rit.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ const a={...base(),incantesimi:[{nome:rit.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:false,origine_libro:"copiato"}]};
+ const p=activateSpell(a,rit,{catalog:cat,id:"ritual",ritual:true,ritualClass:"wizard",completedLongCast:true,durableSummons:{mode:"new",rows:[{name:"Corvo",hp:1}]}});
+ expect(p).not.toHaveProperty("slot_incantesimi");
+ expect(p.turno_gioco.round).toBe(701);
+ expect(p.evocazioni_perduranti_gioco.rows[0]).toMatchObject({name:"Corvo",temp:30,remaining:null});
+});
