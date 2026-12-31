@@ -1,9 +1,9 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
-import {CardQRGraphic} from "@/components/DynamicCardQR";
+import {CardQRGraphic,DynamicCardQR} from "@/components/DynamicCardQR";
 import {publicDescriptionUrl} from "./cardDescription";
-import {cardQRBounds,readQRMatrix,paintCardQR,addVectorCardQR,drawQRVector} from "./printQR";
+import {PRINT_QR_MM,PRINT_QR_CSS_WIDTH,cardQRBounds,readQRMatrix,paintCardQR,addVectorCardQR,drawQRVector} from "./printQR";
 import {getPrintSheetPositions} from "./printFormats";
 
 function withQR(value,fn){
@@ -12,22 +12,32 @@ function withQR(value,fn){
    flushSync(()=>root.render(<a data-card-qr><CardQRGraphic value={value}/></a>));
    host.getBoundingClientRect=()=>({left:0,top:0,width:635,height:889});
    const svg=host.querySelector("svg");
-   svg.getBoundingClientRect=()=>({left:479.44,top:707.659,width:120,height:120});
+   svg.getBoundingClientRect=()=>({left:538.25,top:767.993,width:65,height:65});
    return fn(host,svg);
  }finally{root.unmount();}
 }
 const card={id:"84a120ae-33f2-4c12-9eb3-82a87b124f98"};
 const url=publicDescriptionUrl(card,{compact:false});
-test("the exported QR uses the exact original bottom-right preview bounds",()=>{
- withQR(url,(source,svg)=>{
+test("all front QR components share the same 6.5 mm card-relative width",()=>{
+ expect(PRINT_QR_MM).toBe(6.5);
+ expect(parseFloat(PRINT_QR_CSS_WIDTH)*63.5/100).toBeCloseTo(6.5,8);
+ for(const className of ["tf-spell-qr","tf-dynamic-qr","tf-v3-qr"]){
+   const host=document.createElement("div"),root=createRoot(host);
+   try{
+     flushSync(()=>root.render(<div data-front-category="spell"><DynamicCardQR card={{...card,story:"Dettagli aggiuntivi"}} className={className}/></div>));
+     const qr=host.querySelector("[data-card-qr]");
+     expect(qr?.className).toBe(className);
+     expect(qr.style.getPropertyValue("--tf-qr-width")).toBe(PRINT_QR_CSS_WIDTH);
+   }finally{root.unmount();}
+ }
+});
+test("the exported QR uses the exact lower-right preview bounds at 6.5 mm",()=>{
+ withQR(url,(source)=>{
    const b=cardQRBounds(source);
-   expect(b.w*63.5).toBeCloseTo(12,8);
-   expect(b.h*88.9).toBeCloseTo(12,8);
-   expect(b.x+b.w).toBeCloseTo(.944,8);
-   expect(b.y+b.h).toBeCloseTo(.931,8);
-   // A reduced slot on cards with a nearby die is also exported faithfully.
-   svg.getBoundingClientRect=()=>({left:534.44,top:762.659,width:65,height:65});
-   expect(cardQRBounds(source).w*63.5).toBeCloseTo(6.5,8);
+   expect(b.w*63.5).toBeCloseTo(6.5,8);
+   expect(b.h*88.9).toBeCloseTo(6.5,8);
+   expect(b.x+b.w).toBeCloseTo(.95,8);
+   expect(b.y+b.h).toBeCloseTo(.937,8);
  });
 });
 test("actual SVG uses pure colors and four clear modules, compact URL does not increase density",()=>{
@@ -56,11 +66,11 @@ test("HD PNG paints integer edges, PDF writes the same matrix as vector on all n
      pdf.rect.mockClear();
      addVectorCardQR(pdf,canvas,bounds);
      const [, ,w,h,mode]=pdf.rect.mock.calls[1];
-     expect(w).toBeCloseTo(12,8);expect(h).toBeCloseTo(12,8);expect(mode).toBe("F");
+     expect(w).toBeCloseTo(6.5,8);expect(h).toBeCloseTo(6.5,8);expect(mode).toBe("F");
      expect(pdf.rect.mock.calls.length).toBe(canvas.cardQR.matrix.runs.length+2);
    }
-   pdf.rect.mockClear();drawQRVector(pdf,canvas.cardQR.matrix,10,15,12);
-   expect(pdf.rect.mock.calls[0]).toEqual([10,15,12,12,"F"]);
+   pdf.rect.mockClear();drawQRVector(pdf,canvas.cardQR.matrix,10,15,6.5);
+   expect(pdf.rect.mock.calls[0]).toEqual([10,15,6.5,6.5,"F"]);
  });
 });
 test("no dynamic QR means no extra art or PDF marks",()=>{

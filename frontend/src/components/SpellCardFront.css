@@ -98,15 +98,12 @@
 .tf-spell-footnote p{margin:0;font:600 clamp(7px,2.35cqw,9px)/1.1 'Spectral',Georgia,serif;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
   overflow:hidden;overflow-wrap:break-word;max-width:100%;}
-/* Original bottom-right QR corner, enlarged inward without touching the art. */
-.tf-spell-qr{position:absolute;right:5.6%;bottom:6.9%;width:18.897638%;aspect-ratio:1;
+/* Uniform 6.5 mm QR in the original corner, slightly nearer the card edge.
+   Its top stays below the damage jewel; no description resizing needed. */
+.tf-spell-qr{position:absolute;right:5%;bottom:6.3%;width:var(--tf-qr-width);aspect-ratio:1;
   display:block;background:#fff;padding:0;z-index:5;}
 .tf-spell-qr svg{display:block;width:100%;height:100%;}
-.tf-spell-master:has(.tf-spell-qr) .tf-spell-footnote{width:65%;}
-.tf-spell-master:has(.tf-spell-qr):not(:has(.tf-spell-damage)) .tf-spell-description{width:67%;}
-/* Leave the complete damage jewel untouched: at most 6.5 mm fits below it. */
-.tf-spell-master:has(.tf-spell-damage) .tf-spell-qr{width:10.23622%;}
-.tf-spell-master:has(.tf-spell-qr):has(.tf-spell-damage) .tf-spell-footnote{width:74%;}
+.tf-spell-master:has(.tf-spell-qr) .tf-spell-footnote{width:74%;}
 /* Solo contenuto: limiti di righe dentro le caselle già incise sul master. */
 .tf-spell-basic-grid .tf-spell-cell,.tf-spell-combat-grid .tf-spell-cell{
  height:100%;overflow:hidden;align-items:center;

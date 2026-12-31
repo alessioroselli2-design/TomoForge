@@ -1,6 +1,7 @@
-// Standard QR size (mm), including the four-module white quiet zone.
-// The original corner can be smaller on cards with a nearby die.
-export const PRINT_QR_MM = 12;
+// Uniform Standard QR size (mm), including the four-module white quiet zone.
+// The same card-width-relative CSS size applies to every front category.
+export const PRINT_QR_MM = 6.5;
+export const PRINT_QR_CSS_WIDTH = `${PRINT_QR_MM/63.5*100}cqw`;
 export const QR_QUIET_MODULES = 4;
 
 // Read the exact SVG rectangle relative to its live card front. This keeps

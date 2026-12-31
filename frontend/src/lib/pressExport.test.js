@@ -19,7 +19,7 @@ it("produces full-size upright faces and extends bleed outside trim",async()=>{
  }finally{spy.mockRestore();}
 });
 
-test("tipografia overlays a vector 12 mm QR inside the exact trim",()=>{
+test("tipografia overlays a vector 6.5 mm QR inside the exact trim",()=>{
  const spy=jest.spyOn(document,"createElement").mockImplementation(()=>({
   getContext:()=>({drawImage:jest.fn()}),toDataURL:()=>"bleed"
  }));
@@ -27,13 +27,13 @@ test("tipografia overlays a vector 12 mm QR inside the exact trim",()=>{
    const pdf={internal:{getCurrentPageInfo:()=>({pageContext:{}}),scaleFactor:72/25.4},
     addImage:jest.fn(),setFillColor:jest.fn(),rect:jest.fn()};
    const canvas={width:1020,height:1428,toDataURL:()=>"front",
-     cardQR:{matrix:{modules:29,runs:[{x:4,y:4,w:7}]},bounds:{x:.5,y:.2,w:12/63.5,h:12/88.9}}};
+     cardQR:{matrix:{modules:29,runs:[{x:4,y:4,w:7}]},bounds:{x:.5,y:.2,w:6.5/63.5,h:6.5/88.9}}};
    addPressFace(pdf,canvas);
    expect(pdf.addImage).toHaveBeenCalledTimes(2);
    expect(pdf.rect.mock.calls[1][0]).toBeCloseTo(3+.5*63.5);
    expect(pdf.rect.mock.calls[1][1]).toBeCloseTo(3+.2*88.9);
-   expect(pdf.rect.mock.calls[1][2]).toBeCloseTo(12);
-   expect(pdf.rect.mock.calls[1][3]).toBeCloseTo(12);
+   expect(pdf.rect.mock.calls[1][2]).toBeCloseTo(6.5);
+   expect(pdf.rect.mock.calls[1][3]).toBeCloseTo(6.5);
    expect(pdf.rect.mock.calls[2][4]).toBe("F");
  }finally{spy.mockRestore();}
 });
