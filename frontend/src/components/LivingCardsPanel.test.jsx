@@ -609,3 +609,23 @@ test("Pietra del Trasmutatore changes benefit in the actual verified spell cast,
   const p=updates.mock.calls[0][0];expect(p.trasmutatore_gioco.stone.benefit).toBe("freddo");expect(p.slot_incantesimi[2].usati).toBe(1);expect(p.turno_gioco.action).toBe(true);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Redemption capstone spell workflow records actual named creatures before spending a slot",async()=>{
+ const source={edition:"2014"},card={type:"spell",id:"bless",name:"Benedizione",attributes:{livello:1,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì"}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:1,classes:["paladin"],coreIndexed:true}]};
+ const attrs={classe:"Paladino",sottoclasse:"Giuramento di Redenzione",livello:20,regolamento:"2014",car:18,punti_ferita:100,pf_attuali:50,incantesimi:["Benedizione"],slot_incantesimi:[{livello:1,totale:4,usati:0}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(b=>b.textContent.startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLTextAreaElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{await act(async()=>root.render(<LivingCardsPanel embedded attributes={attrs} catalog={catalog} demoCards={[card]} onChange={updates}/>));
+  await act(async()=>button("Benedizione").click());
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  await set(label("Altre creature bersaglio","select"),"named");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  await set(label("Nomi, uno per riga","textarea"),"A\nB");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await act(async()=>button("LANCIA INCANTESIMO").click());
+  expect(updates.mock.calls[0][0]).toMatchObject({redenzione_gioco:{excluded:["A","B"]},slot_incantesimi:[{livello:1,totale:4,usati:1}]});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

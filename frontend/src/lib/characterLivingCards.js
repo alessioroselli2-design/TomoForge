@@ -1,3 +1,6 @@
+import {elapseRedemption,redemptionSpellTargets,protectiveSpiritReady} from "./redemptionPaladin";
+import {elapseConquest} from "./conquestPaladin";
+import {elapseOath,purityProtection,elderTurnStart,elderSpellPlan} from "./paladinOathRules";
 import {magicInitiatePlan,ritualTrainingPlan} from "./spellTrainingFeats";
 import {elapseChef} from "./skillChefFeats";
 import {mentalFeatSpellPlan} from "./mentalFeats";
@@ -273,7 +276,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
  const current=turnState(attrs),next=current.round+rounds;
  if(!Number.isSafeInteger(rounds)||rounds<1||!Number.isSafeInteger(next)||next>999999)throw Error("Tempo trascorso oltre il limite del registro.");
  const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,rounds),rounds));
- const patch={...advanceTurn(attrs),...elapseBardInspiration(attrs,rounds),...elapseWhispers(attrs,rounds),...elapseOpenHand(attrs,rounds),...elapseKensei(attrs,rounds),...elapseEloquence(attrs,rounds),...elapseGlamour(attrs,rounds),...elapseCreation(attrs,rounds),...elapseArchfey(attrs,rounds),...elapseAncestral(attrs,rounds),...elapseStorm(attrs,rounds),...elapseBeast(attrs,rounds),...elapseBerserker(attrs,rounds),...elapseChef(attrs,rounds),...elapseLand(attrs,rounds),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),...elapseDurableSummons(attrs,rounds),...elapseIllusion(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
+ const patch={...advanceTurn(attrs),...elapseBardInspiration(attrs,rounds),...elapseWhispers(attrs,rounds),...elapseOpenHand(attrs,rounds),...elapseKensei(attrs,rounds),...elapseEloquence(attrs,rounds),...elapseGlamour(attrs,rounds),...elapseCreation(attrs,rounds),...elapseArchfey(attrs,rounds),...elapseAncestral(attrs,rounds),...elapseStorm(attrs,rounds),...elapseBeast(attrs,rounds),...elapseBerserker(attrs,rounds),...elapseChef(attrs,rounds),...elapseOath(attrs,rounds),...elapseRedemption(attrs,rounds),...elapseConquest(attrs,rounds),...elapseLand(attrs,rounds),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),...elapseDurableSummons(attrs,rounds),...elapseIllusion(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
  patch.turno_gioco.round=next;
  if(patch.turno_gioco.arcaneDeflectionUntil<next)delete patch.turno_gioco.arcaneDeflectionUntil;
  if(patch.turno_gioco.panacheTargets){const remaining=patch.turno_gioco.panacheTargets.filter(t=>t.expiresRound>next);if(remaining.length)patch.turno_gioco.panacheTargets=remaining;else delete patch.turno_gioco.panacheTargets;}
@@ -433,6 +436,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
+ try{redemptionSpellTargets(attrs,options,options.sourceRefs);}catch(e){return e.message;}
  if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
  const mental=mentalFeatSpellPlan(attrs,card,options)||magicInitiatePlan(attrs,card,options);
@@ -447,6 +451,10 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(ritual&&(options.arcanum||options.specialCast||options.invocation))return "I rituali non combinano utilizzi speciali.";
  const mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);
  let rules=spellDefaults(mechanics),time=spellCastingTime(mechanics);
+ const elder=elderSpellPlan(attrs,card,level,options,time);
+ if(elder&&!elder.chosen)return "Campione degli Antichi: scegli la classe effettiva del lancio.";
+ if(elder?.bonus)time={...time,kind:"bonus"};
+
  if(options.specialCast&&options.freeFeature==="ki"&&sunArcPlan(attrs,card,options))time={...time,kind:"bonus"};
  if(options.specialCast&&options.freeFeature==="ethereal-step"&&etherealStepPlan(attrs,card,options)){time={...time,kind:"bonus"};rules={...rules,mode:"rounds",rounds:1,duration:"Fino alla fine del turno"};}
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
@@ -552,7 +560,7 @@ export function activateSpell(attrs,card,options={}){
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
  const sunArc=options.specialCast&&options.freeFeature==="ki"?sunArcPlan(attrs,card,options):null;
  const ethereal=options.specialCast&&options.freeFeature==="ethereal-step"&&etherealStepPlan(attrs,card,options);
- const normalTime=ethereal||sunArc?{...spellCastingTime(mechanics),kind:"bonus"}:spellCastingTime(mechanics);if(ethereal)rules={...rules,mode:"rounds",rounds:1,duration:"Fino alla fine del turno"};
+ const originalTime=spellCastingTime(mechanics),elder=elderSpellPlan(attrs,card,level,options,originalTime),normalTime=ethereal||sunArc||elder?.bonus?{...originalTime,kind:"bonus"}:originalTime;if(ethereal)rules={...rules,mode:"rounds",rounds:1,duration:"Fino alla fine del turno"};
  const healingLevel=sunArc?sunArc.slotLevel:ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
  rules=charmDurationOverride(card,healingLevel,options.catalog,rules);const split=resolveSplitEnchantment(attrs,card,healingLevel,options);if(split)options={...options,...split.shared};
  const assassination=assassinSpellAttack(attrs,card,healingLevel,options),foretold=portentSpellAttack(attrs,card,healingLevel,options);
@@ -629,11 +637,12 @@ export function activateSpell(attrs,card,options={}){
  if(harvest)Object.assign(patch,harvest.patch);
  const saturation=applyOverchannelEvent({...attrs,...patch},mechanics,healingLevel,options);
  if(saturation){Object.assign(patch,saturation.patch);patch.turno_gioco={...patch.turno_gioco,lastOverchannel:{name:card.name,uses:saturation.uses,damage:saturation.damage}};}
+ Object.assign(patch,redemptionSpellTargets({...attrs,...patch},options,options.sourceRefs));
  return patch;
 }
 export function addCondition(attrs,options){
  const rows=activeEffects(attrs);
- if(natureWardCondition(attrs,options.name,options.conditionSourceType)||[...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(cleanRule(options.name)))throw Error("Il personaggio è immune a questa condizione.");
+ if((purityProtection(attrs,options.conditionSourceType)&&["affascinato","affascinata","spaventato","spaventata","posseduto","posseduta","charmed","frightened","possessed"].includes(cleanRule(options.name)))||natureWardCondition(attrs,options.name,options.conditionSourceType)||[...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(cleanRule(options.name)))throw Error("Il personaggio è immune a questa condizione.");
  const row=makeEffect({...options,kind:"condition",concentration:false});
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
@@ -646,11 +655,12 @@ export function endEffect(attrs,id){
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
 }
 export function nextRound(attrs,refs=[],dynamic){
+ if(protectiveSpiritReady(attrs,refs))throw Error("Registra il d6 dello Spirito Protettivo prima di avanzare il turno.");
  if(deathSaveOptions(attrs,refs)?.ready)throw Error("Registra il tiro salvezza contro morte di questo turno prima di avanzare.");
- const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseBardInspiration(attrs,1),...elapseWhispers(attrs,1),...elapseOpenHand(attrs,1),...elapseKensei(attrs,1),...elapseEloquence(attrs,1),...elapseGlamour(attrs,1),...elapseCreation(attrs,1),...elapseArchfey(attrs,1),...elapseAncestral(attrs,1),...elapseStorm(attrs,1),...elapseBeast(attrs,1),...elapseBerserker(attrs,1),...elapseChef(attrs,1),...elapseLand(attrs,1),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),...elapseDurableSummons(attrs,1),...elapseIllusion(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,1),1))};
+ const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseBardInspiration(attrs,1),...elapseWhispers(attrs,1),...elapseOpenHand(attrs,1),...elapseKensei(attrs,1),...elapseEloquence(attrs,1),...elapseGlamour(attrs,1),...elapseCreation(attrs,1),...elapseArchfey(attrs,1),...elapseAncestral(attrs,1),...elapseStorm(attrs,1),...elapseBeast(attrs,1),...elapseBerserker(attrs,1),...elapseChef(attrs,1),...elapseOath(attrs,1),...elapseRedemption(attrs,1),...elapseConquest(attrs,1),...elapseLand(attrs,1),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),...elapseDurableSummons(attrs,1),...elapseIllusion(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,1),1))};
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
- return {...patch,...championTurnStart({...attrs,...patch},refs,dynamic)};
+ const champion=championTurnStart({...attrs,...patch},refs,dynamic);return {...patch,...champion,...elderTurnStart({...attrs,...patch,...champion},refs)};
 }
 
 

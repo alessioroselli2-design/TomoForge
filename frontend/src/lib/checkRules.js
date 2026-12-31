@@ -1,3 +1,5 @@
+import {redemptionPersuasion} from "./redemptionPaladin";
+import {holyNimbusSaveAdvantage} from "./paladinOathRules";
 import {racialTalent} from "./racialTalentRules";
 import {skillExpertise} from "./skillChefFeats";
 import {mindlessRage} from "./berserkerRules";
@@ -85,7 +87,7 @@ export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
 const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
-export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false}={},refs=[],dynamic){
+export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",impostorDetection=false,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",detectCreature=false,grappleEscape=false,passive=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  let automaticFailure="";
@@ -112,6 +114,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(barb>=2&&kind==="save"&&key==="des"&&visibleDanger&&!classIncapacitated(a)&&!hasCondition("accecato","accecata","assordato","assordata","blinded","deafened"))advantage.push("Percezione del Pericolo");
  if(kind==="save"&&["charm","fear"].includes(against)&&active.countercharm&&!hasCondition("assordato","assordata","deafened"))advantage.push("Controfascino");
  if(impostorAdvantage(a,{kind,skill,impostorDetection},refs))advantage.push("Impostore");
+ if(kind==="save"&&againstSpell===true&&holyNimbusSaveAdvantage(a,spellCasterType,refs))advantage.push("Nube Sacra");
  if(kind==="save"&&againstSpell===true&&!concentration&&spellResistance(a,refs))advantage.push("Resistenza agli Incantesimi");
  if(kind==="save"&&mageSlayerWithin(a,spellCasterDistance))advantage.push("Sterminatore di Maghi");
  if(gameClassContexts(a,refs).some(c=>c.edition==="2014")&&hasAdvanceFeat(a,"dungeon-delver")&&(kind==="save"&&trap===true||kind==="skill"&&secretDoor===true&&["percezione","indagare"].includes(norm(skill))))advantage.push("Esperto di Dungeon");
@@ -158,13 +161,14 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
   if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});
  }
  if(hasAdvanceFeat(a,"observant")&&["percezione","indagare"].includes(norm(skill)))parts.push({label:"Osservatore",value:5});
+ const peace=redemptionPersuasion(a,"skill",skill,refs);if(peace)parts.push({label:"Emissario di Pace",value:peace});
  const hearth=hearthCheckBonus(a,"skill",skill,refs);if(hearth)parts.push({label:"Focolare",value:hearth});
  const rule=checkRollMode(a,{...options,kind:"skill",skill,passive:true},refs,dynamic);
  if(rule.automaticFailure)return null;
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -213,12 +217,13 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(liveCheckScore(a,"sag",dynamic),30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
  if(whisperDetection===true){const bonus=whisperDisguiseBonus(a,refs);if(!bonus||kind!=="skill"||norm(skill)!=="inganno")throw Error("Manto di Sussurri richiede una prova reale di Inganno per evitare di essere scoperti.");parts.push({label:"Manto di Sussurri",value:bonus});}
  if(slayerDefenseTarget||slayerDefenseDie!=="")parts.push({label:"Difesa Soprannaturale",value:supernaturalDefense(a,{kind,target:slayerDefenseTarget,grappleEscape:slayerGrappleEscape,die:slayerDefenseDie},refs)});
+ const peace=redemptionPersuasion(a,kind,skill,refs);if(peace)parts.push({label:"Emissario di Pace",value:peace});
  const hearth=hearthCheckBonus(a,kind,skill,refs);if(hearth)parts.push({label:"Focolare",value:hearth});
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});
  if(kind==="initiative"){
   for(const [id,sub,ability,label] of [["wizard","magia della guerra","int","Ingegno Tattico"],["rogue","spadaccino","car","Audacia del Fanfarone"],["ranger","cacciatore delle tenebre","sag","Imboscata Terrificante"]])if(id==="wizard"?Boolean(warMage(a,refs)):id==="rogue"?Boolean(swashbuckler(a,refs)):contexts.some(c=>c.id===id&&c.sub===sub&&c.level>=3)){const value=gameNumber(liveCheckScore(a,ability,dynamic),30);if(value)parts.push({label,value:mod(value)});}
  }
- let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape},refs,dynamic);
+ let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,spellCasterType,impostorDetection,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,detectCreature,grappleEscape},refs,dynamic);
  if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
  let patch=replacement?.patch??{},selected=d20;
  if(drunkLuck===true){if(replacement)throw Error("Non combinare Portento e Fortuna dell’Ubriacone.");patch={...patch,...cancelDrunkenDisadvantage(a,rollRule.mode,refs)};rollRule={...rollRule,mode:"normal",drunkLuck:true};}

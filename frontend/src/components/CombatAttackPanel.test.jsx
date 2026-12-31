@@ -179,3 +179,21 @@ it('opens detailed weapon attacks for a Bladesinger even without other condition
   expect(onChange).not.toHaveBeenCalled();
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it("records a Redemption capstone miss against the actual creature and not just hits",async()=>{
+ const attrs={...sandboxCharacter("Paladino",20),sottoclasse:"Giuramento di Redenzione",equipaggiamento:["Stocco"]},onChange=jest.fn();
+ const cat={...catalog,classes:[{name:"Paladino",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(e=>e.textContent.startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={cat} onChange={onChange}/>));
+  await act(async()=>host.querySelector('[data-testid="play-attack"]').click());
+  await set(label("Arma","select"),"stocco");await set(label("Esito del tiro","select"),"miss");
+  const save=[...host.querySelectorAll("button")].find(b=>b.textContent==="REGISTRA ESITO");
+  expect(save.disabled).toBe(true);
+  await set(label("Creatura bersaglio (Emissario","input"),"Orco");
+  expect(save.disabled).toBe(false);
+  await act(async()=>save.click());
+  expect(onChange.mock.calls[0][0]).toMatchObject({redenzione_gioco:{excluded:["Orco"]},turno_gioco:{attacks:[{outcome:"miss"}]}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

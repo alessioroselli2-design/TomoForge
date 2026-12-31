@@ -1,3 +1,4 @@
+import {vowEnmity,abjureEnemy,sacredWeapon,turnOath,natureWrath} from "./paladinOathRules";
 import {canonicalClassName} from "./classPlayCatalog";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {skillAbilities} from "./checkRules";
@@ -13,17 +14,17 @@ const registry=[
  {key:"trickery-double",classId:"cleric",sub:["dominio dell'inganno"],aliases:["invocare duplicato"],label:"Invocare Duplicato",action:"action",mode:"external",level:2},
  {key:"nature",classId:"cleric",sub:["dominio della natura"],aliases:["charme su animali e vegetali"],label:"Charme su Animali e Vegetali",action:"action",mode:"external",level:2},
  {key:"grave",classId:"cleric",sub:["dominio della tomba"],aliases:["verso la tomba"],label:"Verso la Tomba",action:"action",mode:"external",level:2},
- {key:"ancients-wrath",classId:"paladin",sub:["giuramento degli antichi"],aliases:["collera della natura"],label:"Collera della Natura",action:"action",mode:"external",level:3},
- {key:"ancients-turn",classId:"paladin",sub:["giuramento degli antichi"],aliases:["scacciare gli infedeli"],label:"Scacciare gli Infedeli",action:"action",mode:"external",level:3},
- {key:"devotion-weapon",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione"],aliases:["arma consacrata"],label:"Arma Consacrata",action:"action",mode:"sacred-weapon",level:3},
+ {key:"ancients-wrath",classId:"paladin",sub:["giuramento degli antichi"],aliases:["collera della natura"],label:"Collera della Natura",action:"action",mode:"oath-event",level:3},
+ {key:"ancients-turn",classId:"paladin",sub:["giuramento degli antichi"],aliases:["scacciare gli infedeli"],label:"Scacciare gli Infedeli",action:"action",mode:"oath-event",level:3},
+ {key:"devotion-weapon",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione"],aliases:["arma consacrata"],label:"Arma Consacrata",action:"action",mode:"oath-event",level:3},
  {key:"life",classId:"cleric",sub:["dominio della vita","vita","life domain"],aliases:["preservare vita","preservare la vita"],label:"Preservare Vita",action:"action",mode:"life"},
  {key:"light",classId:"cleric",sub:["dominio della luce","luce","light domain"],aliases:["fulgore dell alba","splendore dell alba","splendore dell'alba","radiosita dell'alba","radiosita dell alba"],label:"Splendore dell’Alba",action:"action",mode:"light"},
  {key:"tempest",classId:"cleric",sub:["dominio della tempesta","tempesta","tempest domain"],aliases:["collera distruttiva","ira distruttiva"],label:"Collera Distruttiva",mode:"max-damage"},
  {key:"war",classId:"cleric",sub:["dominio della guerra","guerra","war domain"],aliases:["colpo guidato","attacco guidato"],label:"Colpo Guidato",mode:"attack"},
  {key:"war-ally",classId:"cleric",sub:["dominio della guerra","guerra","war domain"],aliases:["benedizione del dio della guerra","benedizione del dio guerriero"],label:"Benedizione del Dio della Guerra",action:"reaction",mode:"attack"},
- {key:"devotion-turn",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione","devozione","oath of devotion"],aliases:["scacciare i sacrileghi","scacciare l'empieta","scacciare l empieta"],label:"Scacciare i Sacrileghi",action:"action",mode:"external"},
- {key:"vengeance-vow",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["giuramento di inimicizia","voto di inimicizia"],label:"Voto di Inimicizia",action:"bonus",mode:"external"},
- {key:"vengeance-abjure",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["abiurare nemico","abiurare il nemico"],label:"Abiurare Nemico",action:"action",mode:"external"},
+ {key:"devotion-turn",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione","devozione","oath of devotion"],aliases:["scacciare i sacrileghi","scacciare l'empieta","scacciare l empieta"],label:"Scacciare i Sacrileghi",action:"action",mode:"oath-event"},
+ {key:"vengeance-vow",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["giuramento di inimicizia","voto di inimicizia"],label:"Voto di Inimicizia",action:"bonus",mode:"oath-event"},
+ {key:"vengeance-abjure",classId:"paladin",sub:["giuramento di vendetta","vendetta","oath of vengeance"],aliases:["abiurare nemico","abiurare il nemico"],label:"Abiurare Nemico",action:"action",mode:"oath-event"},
 ];
 const words=s=>norm(s).replace(/[’']/g," ");
 export function channelOptions(a,catalog,refs=[]){
@@ -45,6 +46,11 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
  const r=channelOptions(a,catalog,refs).find(r=>r.key===key);
  if(!r)throw Error("Privilegio del dominio o giuramento non verificato per questo livello.");
  const block=channelBlock(a,r,refs);if(block)throw Error(block);
+ if(r.mode==="oath-event"){
+  const patch=key==="vengeance-vow"?vowEnmity(a,input,refs):key==="vengeance-abjure"?abjureEnemy(a,input,refs):key==="devotion-weapon"?sacredWeapon(a,input,catalog,refs):key==="devotion-turn"?turnOath(a,"devotion",input,refs):key==="ancients-turn"?turnOath(a,"ancients",input,refs):key==="ancients-wrath"?natureWrath(a,input,refs):null;
+  if(!patch)throw Error("Opzione del giuramento non riconosciuta.");
+  return {patch,message:r.label+" attivato."};
+ }
  const f=classFeatures(a,refs).find(x=>x.id==="channel");
  let patch=r.action?consumeTurnAction(a,r.action):{},message="";
  if(r.mode==="life"){

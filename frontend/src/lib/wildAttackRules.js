@@ -56,7 +56,7 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
  if(input.portent&&(String(input.roll??"").trim()||String(input.second??"").trim()||Boolean(input.portent.outside)!==(input.channel==="reaction")))throw Error("Scegli Portento prima di tirare e indica il turno effettivo.");
  const replacement=input.portent?spendPortent(a,{...input.portent,self:true,kind:"attack"},refs):null;
  if(!["normal","advantage","disadvantage"].includes(rollMode)||!replacement&&(!integer(input.roll,1,20)||rollMode!=="normal"&&!integer(input.second,1,20)))throw Error("Registra i risultati dei d20 effettivi.");
- const first=Number(input.roll),second=Number(input.second),natural=replacement?replacement.value:rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attackBonus,crit=profile.weapon?criticalThreshold(a,refs):20;
+ const first=Number(input.roll),second=Number(input.second),natural=replacement?replacement.value:rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attackBonus,crit=profile.weapon?criticalThreshold(a,refs,profile.mode):20;
  const hasAC=String(input.ac??"").trim()!=="";
  if(hasAC&&!integer(input.ac,1,99))throw Error("CA effettiva non valida.");
  const actual=natural===1?"miss":natural>=crit?"critical":hasAC?total>=Number(input.ac)?"hit":"miss":input.outcome;

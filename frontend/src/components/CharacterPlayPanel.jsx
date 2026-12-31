@@ -1,3 +1,6 @@
+import RedemptionPaladinPanel from "@/components/RedemptionPaladinPanel";
+import ConquestPaladinPanel from "@/components/ConquestPaladinPanel";
+import PaladinOathPanel from "@/components/PaladinOathPanel";
 import GrappleMountPanel from "@/components/GrappleMountPanel";
 import SpellTrainingFeatsPanel from "@/components/SpellTrainingFeatsPanel";
 import RacialTalentsPanel from "@/components/RacialTalentsPanel";
@@ -193,6 +196,9 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <StormBarbarianPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BeastBarbarianPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BerserkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <PaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <RedemptionPaladinPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <FiendPatronPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <AccursedSpecterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <HexbladePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

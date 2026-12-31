@@ -1,3 +1,4 @@
+import {resetAngelBattle} from "./paladinOathRules";
 import {martialTalent,martialTalentKey,martialAdeptKnown,updateMartialTalent} from "./martialTalentRules";
 import {resolveCheck} from "./checkRules";
 import {equipmentState} from "./characterEquipment";
@@ -231,7 +232,7 @@ export function beginBattleInitiative(a,catalog,refs=[]){
 export function endBattleCombat(a){
  if(!battleCombatActive(a))return {};
  const s=classState(a),items={...s.items};delete items["battle-combat"];
- return {privilegi_classe_gioco:{...s,items}};
+ return {privilegi_classe_gioco:{...s,items},...resetAngelBattle(a)};
 }
 
 export const BATTLE_ENEMY_TRAITS=[["for","Forza"],["des","Destrezza"],["cos","Costituzione"],["ac","Classe Armatura"],["hp","PF attuali"],["level","Livelli totali"],["fighter","Livelli da guerriero"]];

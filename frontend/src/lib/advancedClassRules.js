@@ -1,3 +1,6 @@
+import {redemptionCapstone,redemptionDamageSource,redemptionReflect,redemptionState} from "./redemptionPaladin";
+import {conquestInvincible} from "./conquestPaladin";
+import {ancientsAura} from "./paladinOathRules";
 import {martialAdeptKnown} from "./martialTalentRules";
 import {hunterChoice} from "./hunterRules";
 import {spectralDefense} from "./horizonWalker";
@@ -51,15 +54,16 @@ export function damageTypeRequired(a,refs=[],dynamic){
  return Boolean(thoughtShield(a,refs)||fiendResilience(a,refs)||formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(spectralDefense(a,refs)||landStride(a,refs)||thoughtShield(a,refs)||fiendResilience(a,refs)||gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||hexArmorAvailable(a,refs)||songDefenseSlots(a,refs,dynamic).length||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||(battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry")||martialAdeptKnown(a).includes("parry")))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(spectralDefense(a,refs)||landStride(a,refs)||thoughtShield(a,refs)||fiendResilience(a,refs)||gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||ancientsAura(a,refs)||conquestInvincible(a,refs)||redemptionCapstone(a,refs)||hasSurvivalRules(a,refs)||hexArmorAvailable(a,refs)||songDefenseSlots(a,refs,dynamic).length||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||(battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry")||martialAdeptKnown(a).includes("parry")))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,fiendOrigin="other",thoughtSource="",mundanePlantMovement=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",songSlot="",hexAttacker="",hexArmorRoll="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,fiendOrigin="other",thoughtSource="",redemptionSource="",redemptionCreature,mundanePlantMovement=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",songSlot="",hexAttacker="",hexArmorRoll="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa i danni effettivi della forma di Metamorfosi.");
  if(!["other","mundane","magical","silvered"].includes(fiendOrigin))throw Error("Origine della Resilienza Immonda non valida.");
  if(typeof spellDamage!=="boolean"||spellDamage&&(nonmagicalAttack||kind==="fall"))throw Error("Origine del danno non valida.");
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
  if(raw===null||typeof critical!=="boolean"||typeof kind!=="string"||critical&&!kind.includes("hit")||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ const redemptionProtected=redemptionDamageSource(a,{source:redemptionSource,creature:redemptionCreature,kind},refs);
  let damage=raw;const effects=[];
  if(mundanePlantMovement===true){if(!landStride(a,refs)||kind!=="other")throw Error("Il beneficio si applica al passaggio attraverso piante non magiche.");damage=0;effects.push("Andatura sul Territorio: nessun danno dalle piante non magiche attraversate.");}let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
@@ -129,7 +133,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
  const rage=Boolean(classState(a).active.rage)&&!heavyArmor;
  if(type&&(traits.immunity.includes(norm(type))||formTraits.immunity.includes(norm(type)))){damage=0;effects.push("Immunità");}
- else if(reaction==="spectral-defense"||spellDamage&&spellResistance(a,refs)||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||thoughtShield(a,refs)&&norm(type)==="psichico"||fiendResists(a,type,fiendOrigin,refs)||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
+ else if(redemptionProtected||conquestInvincible(a,refs)||reaction==="spectral-defense"||spellDamage&&(spellResistance(a,refs)||ancientsAura(a,refs))||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||thoughtShield(a,refs)&&norm(type)==="psichico"||fiendResists(a,type,fiendOrigin,refs)||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
  if(damage&&type&&formTraits.vulnerability.includes(norm(type))){damage*=2;effects.push("Vulnerabilità");}
@@ -158,6 +162,8 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   patch.privilegi_classe_gioco={...state,marks:{...state.marks,"relentless-rage-attempts":(state.marks["relentless-rage-attempts"]??0)+1}};
  }
  const ward=selfWard(a);if(!survives&&ward&&patch.pf_attuali==="1"&&Array.isArray(patch.effetti_attivi)&&!patch.effetti_attivi.some(r=>r.id===ward.id&&r.death_ward?.self))effects.push("Interdizione alla morte: rimani a 1 PF");
+ const redemptionReflection=redemptionReflect(a,{source:redemptionSource,protectedSource:redemptionProtected,kind,damage},refs);
+ if(redemptionReflection){effects.push("Emissario di Redenzione: "+redemptionReflection.target+" subisce "+redemptionReflection.damage+" danni radiosi prima delle sue difese.");patch.redenzione_gioco={...redemptionState(a),lastReflection:redemptionReflection};}
  const reflection=thoughtReflection(a,type,damage,thoughtSource,refs);if(reflection){effects.push("Scudo del Pensiero: "+reflection.target+" subisce "+reflection.damage+" danni psichici prima delle sue difese.");patch.ultimo_riflesso_pensiero=reflection;}
  return {patch,damage,effects,caught,relentless,survivalOffer,...(reflection?{reflection}:{}),survivalResult:survival.result??null};
 }
@@ -217,9 +223,9 @@ export function passiveClassRules(a,refs=[]){
  }
  return rows;
 }
-export function criticalThreshold(a,refs=[]){
+export function criticalThreshold(a,refs=[],mode=null){
  const fighter=cls(a,"fighter",refs);
- return fighter?.level>=3&&["campione","champion"].includes(fighter.sub)?fighter.level>=15?18:19:20;
+ return Math.min(mode==="melee"&&conquestInvincible(a,refs)?19:20,fighter?.level>=3&&["campione","champion"].includes(fighter.sub)?fighter.level>=15?18:19:20);
 }
 const classMetamagicLimit=(a,refs=[])=>{const l=classLevel(a,"sorcerer",refs);return l>=17?4:l>=10?3:l>=3?2:0;};
 const adeptMetamagicLimit=(a,refs=[])=>gameClassContexts(a,refs).some(c=>c.edition==="2014")&&hasAdvanceFeat(a,"metamagic-adept")?2:0;

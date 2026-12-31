@@ -1,3 +1,4 @@
+import {elapseOath} from "./paladinOathRules";
 import {clearGrapples} from "./grappleMountFeats";
 import {magicInitiateResource,magicInitiatePlan,magicInitiateSlotAllowed} from "./spellTrainingFeats";
 import {racialTalent} from "./racialTalentRules";
@@ -335,7 +336,7 @@ export function classIncapacityPatch(a,condition){
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));
  // An incapacitating condition stops the performance, but rage and a
  // beast transformation end early specifically when unconscious.
- return {...eye,...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?{...frenzyEnding(a),...rageEndsAtZero(a,gameClassContexts(a))}:{})};
+ return {...eye,...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?{...elapseOath(a,0,true),...frenzyEnding(a),...rageEndsAtZero(a,gameClassContexts(a))}:{})};
 }
 export function classDamagePatch(a,n){
  if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};

@@ -1,3 +1,4 @@
+import {sacredWeaponBonus} from "./paladinOathRules";
 import {grappleTalent} from "./grappleMountFeats";
 import {piercerCriticalDie} from "./damageTalentRules";
 import {sharpenBonus} from "./kensei";
@@ -62,7 +63,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;
- return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(sharpen?["Affilare la Lama: +"+sharpen+" al tiro e ai danni"]:[]),...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[]),...(weaponDice&&piercerCriticalDie(a,input.damageTypeOverride??type,critical)?["Stile Penetrante: +1 dado al critico"]:[])],rageBonus:rage,improvedSmite:smite};
+ return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra+sacredWeaponBonus(a,w,refs),damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(sharpen?["Affilare la Lama: +"+sharpen+" al tiro e ai danni"]:[]),...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[]),...(weaponDice&&piercerCriticalDie(a,input.damageTypeOverride??type,critical)?["Stile Penetrante: +1 dado al critico"]:[])],rageBonus:rage,improvedSmite:smite};
 }
 export function resolveWeaponDice(profile,rolls,rerolls={}){
  if(!profile||Array.isArray(rerolls)||!rerolls||typeof rerolls!=="object"||!Array.isArray(rolls)||rolls.length!==profile.diceCount||rolls.some(n=>!bounded(n,1,profile.die)))throw Error("Indica tutti i dadi effettivi dell’arma.");

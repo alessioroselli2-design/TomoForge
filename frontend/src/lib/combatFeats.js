@@ -1,3 +1,4 @@
+import {soulVengeanceAvailable} from "./paladinOathRules";
 import {grappleTalent} from "./grappleMountFeats";
 import {retaliationAvailable} from "./berserkerRules";
 import {opportunistAvailable} from "./shadowMonk";
@@ -64,6 +65,7 @@ export function powerAttackOptions(a,w,mode){
 export function combatFeatReactionOptions(a,context,catalog){
  const held=heldWeapons(a,context,catalog).map(r=>r.w);
  const opts=[{key:"leave",label:"Un nemico visibile esce dalla portata"}];
+ if(soulVengeanceAvailable(a))opts.push({key:"soul-vengeance",label:"Anima di Vendetta · bersaglio del voto effettua un attacco",weaponRequired:true});
  if(retaliationAvailable(a))opts.push({key:"retaliation",label:"Ritorsione · creatura entro 1,5 m ti ha danneggiato"});
  if(opportunistAvailable(a))opts.push({key:"shadow-opportunist",label:"Opportunista · creatura entro 1,5 m colpita da un altro"});
  if(hunterChoice(a,"giant"))opts.push({key:"giant-slayer",label:"Uccisore di Giganti · una creatura almeno Grande ti attacca",weaponRequired:true});

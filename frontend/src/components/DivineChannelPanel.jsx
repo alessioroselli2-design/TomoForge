@@ -5,7 +5,7 @@ import {skillAbilities} from "@/lib/checkRules";
 import {toast} from "sonner";
 const field="w-full min-h-11 border border-gold-deep/40 bg-input p-2 text-base";
 export default function DivineChannelPanel({attrs,refs,catalog,disabled,onChange}){
- const options=channelOptions(attrs,catalog,refs);
+ const options=channelOptions(attrs,catalog,refs).filter(r=>r.mode!=="oath-event");
  const [key,setKey]=React.useState(""),[form,setForm]=React.useState({}),[notice,setNotice]=React.useState("");
  if(!options.length)return null;
  const chosen=options.find(r=>r.key===key),set=(k,v)=>setForm(f=>({...f,[k]:v}));
