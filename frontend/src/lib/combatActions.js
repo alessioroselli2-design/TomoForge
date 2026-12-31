@@ -1,3 +1,4 @@
+import {drunkenMonk,validateDrunkenTarget,cancelDrunkenDisadvantage} from "./drunkenMonk";
 import {shadowStepAdvantage,shadowCloakAdvantage,endShadowCloak,validateShadowOpportunist} from "./shadowMonk";
 import {kensei,kenseiWeapon,agileParryOnAttack,kenseiShotDamage,kenseiReroll} from "./kensei";
 import {endTranquility} from "./openHand";
@@ -206,6 +207,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(continuing&&!ambush&&!flurry&&!horizonExtra&&group.restricted&&(group.entries[0]?.pactWeapon||group.entries[0]?.foregone)&&!weapon?.pactWeapon)throw Error("Lama Assetata consente il secondo attacco solo con l’arma del patto.");
  if(!pactBladeCanUseGrip(a,weapon,input.grip))throw Error("Serve una seconda mano libera per impugnare l’arma del patto a due mani.");
  const reserved=channel==="bonus"&&turn.bonusAttack?.key===bonus;
+ const drunkenTarget=reserved&&turn.bonusAttack.drunkenFrenzy===true?validateDrunkenTarget(a,input.drunkenTarget):null;if(drunkenTarget&&input.targetCreature===false)throw Error("Frenesia Intossicata richiede creature distinte.");
  const feintPending=pendingBattleFeint(a,{channel,reactionOutside:input.reactionOutside});
  if(feintPending&&(!input.battleTarget||input.battleTarget!=="__other"&&!battleFeintMatches(a,{...input,channel})))throw Error("Indica il bersaglio effettivo dopo la Finta.");
  const feintHit=battleFeintMatches(a,{...input,channel});
@@ -220,6 +222,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const automaticAdvantage=shadowAdv||cloakAdv||scoutAmbushAdvantage(a,scoutTarget)||Boolean(hawk)||entropic||Boolean(assassination?.advantage)||feintHit||Boolean(classState(a).active["fighting-spirit"])||recklessAdvantage(a,weapon,input,catalog,dynamic);
  const initialInput=input.favoredDice!==undefined||input.duelistDice!==undefined?{...input,targetDropped:false}:input;
  let featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,input.roll,automaticAdvantage);
+ const drunkLuck=input.drunkLuck===true;if(drunkLuck){if(replacement||input.rapidStrike===true)throw Error("Fortuna dell’Ubriacone richiede un tiro effettivo con svantaggio.");cancelDrunkenDisadvantage(a,featFacts.roll);featFacts={...featFacts,roll:"normal",featNotes:[...(featFacts.featNotes??[]),"Fortuna dell’Ubriacone: svantaggio annullato"]};}
  const luckyRequested=input.luckyRoll!==undefined&&input.luckyRoll!=="";
  const luckyFeature=luckyRequested?classFeatures(a).find(f=>f.id==="lucky"):null;
  if(luckyRequested){
@@ -227,6 +230,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   natural=luckyDie({first:natural,second:input.luckySecond,extra:input.luckyRoll,mode:input.rapidStrike===true?"normal":featFacts.roll,choice:input.luckyChoice??"extra"});
   outcome=assassinateOutcome(assassination,natural===1?"miss":natural>=critical?"critical":input.outcome);
   featFacts=combatFeatAttackFacts(a,weapon,initialInput,outcome,input.roll,automaticAdvantage);
+  if(drunkLuck)featFacts.roll="normal";
   featFacts.featNotes=[...(featFacts.featNotes??[]),"Fortunato: 1 punto fortuna"];
  }
  let favored=null;
@@ -236,6 +240,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   favored=favoredGodsAttack(a,{natural,modifier:base?.attackModifier,dice:input.favoredDice,ac:input.favoredAC,initialOutcome:outcome,finalOutcome:input.favoredOutcome,critical});
   outcome=assassinateOutcome(assassination,favored.outcome);
   featFacts=combatFeatAttackFacts(a,weapon,input,outcome,input.roll,automaticAdvantage);
+  if(drunkLuck)featFacts.roll="normal";
   featFacts.attackModifier=(featFacts.attackModifier??0)+favored.bonus;
   featFacts.featNotes=[...(featFacts.featNotes??[]),...(luckyFeature?["Fortunato: 1 punto fortuna"]:[]),"Prescelto dagli Dèi: +"+favored.bonus+" al tiro"];
  }
@@ -275,11 +280,11 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const patch={...endTranquility(a),...endShadowCloak(a),...(hawk??{}),...(entropic?consumeEntropic(a,input.entropicTarget):{}),...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved||featureAttack?{turno_gioco:{...turn,...(hawk?{reaction:true}:{})}}:consumeTurnAction({...a,...hawk},channel)),...(replacement?.patch??{})};
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
-  if(remaining)patch.turno_gioco.bonusAttack={key:bonus,remaining};
+  if(remaining)patch.turno_gioco.bonusAttack={...turn.bonusAttack,key:bonus,remaining};
   else delete patch.turno_gioco.bonusAttack;
  }else if(channel==="bonus"&&bonus==="flurry"){
   Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="ki"),1));
-  patch.turno_gioco.bonusAttack={key:"flurry",remaining:1};
+  patch.turno_gioco.bonusAttack={key:"flurry",remaining:1};if(drunkenMonk(a))patch.turno_gioco.drunkenTechnique=true;
  }
  const battle=battleAttackEffect({...a,...patch},catalog,{id:input.battleManeuver,dice:input.battleDice,channel,reactionTrigger,reactionOutside:input.reactionOutside,mode:input.mode,outcome,natural,battleTarget:input.battleTarget,bonusFeature:bonus});
  if(battle){if(battle.feature)Object.assign(patch,adjustClassPool({...a,...patch},battle.feature,1));else if(battle.row.id==="feint")patch.turno_gioco={...patch.turno_gioco,battleFeint:{...patch.turno_gioco.battleFeint,used:true}};if(battle.row.attackBonus)featFacts.attackModifier=(featFacts.attackModifier??0)+battle.row.attackBonus;}
@@ -314,9 +319,10 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  const concentration=input.targetConcentrating===true&&outcome!=="miss"?mageSlayerConcentration(a,input.targetDamage):null;
  if(input.targetCreature===false&&(input.targetDropped===true||input.targetConcentrating===true||input.target!=="other"))throw Error("Un oggetto non ha i privilegi o le proprietà di una creatura bersaglio.");
  if(input.targetConcentrating===true&&(!hasAdvanceFeat(a,"mage-slayer")||outcome==="miss"||!concentration&&Number(input.targetDamage)!==0||String(input.targetDamage??"").trim()===""))throw Error("Registra i danni effettivi inflitti alla creatura concentrata.");
- const row={...(shadowAdv?{shadowStep:true}:{}),...(cloakAdv?{shadowCloak:true}:{}),...(reactionTrigger==="shadow-opportunist"&&channel==="reaction"?{shadowTarget:input.shadowTarget}:{}),...(kenseiSelected?{kenseiWeapon:true}:{}),...(kenseiMagic?{magicalAttack:true}:{}),...(kenseiShot?{kenseiShot}:{}),...(accuracy?{kenseiAccuracy:accuracy}:{}),...(hunterTarget?{hunterTarget}:{}),...(horde?{hordeExtra:true}:{}),...(multi?{hunterMulti:true}:{}),...(colossus?{colossusDamage:{dice:colossus.dice,total:colossus.total}}:{}),...(scoutTarget?{scoutTarget}:{}),...(counter?{slayerCounter:{target:prey.target,saveSuccess:outcome!=="miss"}}:{}),...(slayerTarget?{slayerTarget}:{}),...(slayer?{slayerDamage:{dice:slayer.dice,total:slayer.total}}:{}),...(horizonTarget?{horizonTarget}:{}),...(horizonExtra?{horizonExtra:true}:{}),...(tele!==null?{horizonTeleport:tele}:{}),...(planar?{planarDamage:{dice:planar.dice,total:planar.total,type:planar.type}}:{}),...(hawk?{hawkTarget:input.hawkTarget}:{}),...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:planar?"forza":profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,...(planar?{weaponDamageType:"forza"}:{}),outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
+ const row={...(drunkenTarget?{drunkenTarget}:{}),...(drunkLuck?{drunkLuck:true}:{}),...(shadowAdv?{shadowStep:true}:{}),...(cloakAdv?{shadowCloak:true}:{}),...(reactionTrigger==="shadow-opportunist"&&channel==="reaction"?{shadowTarget:input.shadowTarget}:{}),...(kenseiSelected?{kenseiWeapon:true}:{}),...(kenseiMagic?{magicalAttack:true}:{}),...(kenseiShot?{kenseiShot}:{}),...(accuracy?{kenseiAccuracy:accuracy}:{}),...(hunterTarget?{hunterTarget}:{}),...(horde?{hordeExtra:true}:{}),...(multi?{hunterMulti:true}:{}),...(colossus?{colossusDamage:{dice:colossus.dice,total:colossus.total}}:{}),...(scoutTarget?{scoutTarget}:{}),...(counter?{slayerCounter:{target:prey.target,saveSuccess:outcome!=="miss"}}:{}),...(slayerTarget?{slayerTarget}:{}),...(slayer?{slayerDamage:{dice:slayer.dice,total:slayer.total}}:{}),...(horizonTarget?{horizonTarget}:{}),...(horizonExtra?{horizonExtra:true}:{}),...(tele!==null?{horizonTeleport:tele}:{}),...(planar?{planarDamage:{dice:planar.dice,total:planar.total,type:planar.type}}:{}),...(hawk?{hawkTarget:input.hawkTarget}:{}),...(flurry?{gloomFlurry:true}:{}),...(ambush?{gloomAmbush:ambushDamage}:{}),...(entropic?{entropicTarget:input.entropicTarget}:{}),...(hexTarget?{hexTarget}:{}),...(replacement?{portent:replacement.value}:{}),...(assassination?{assassinAttack:assassination}:{}),...(deathStrike?{deathStrike}:{}),...(master?{masterDuelist:true}:{}),...(fury?{divineFury:fury.row}:{}),...(duel?{rakishDuel:true}:{}),...(mobileTarget?{mobileTarget}:{}),...(luckyFeature?{luckyUsed:true}:{}),...(favored?{favoredBonus:favored.bonus}:{}),...(rapidChoice?{rapidStrike:true,rapidTarget:targetName}:rapidExtra?{rapidExtra:true,rapidTarget:targetName}:{}),...(concentration?{mageSlayerConcentration:concentration}:{}),...(battle?{maneuver:battle.row}:{}),...(natural!==null?{naturalRoll:natural,...(profile?{attackTotal:natural+profile.attackModifier}: {})}:{}),weapon:weapon?.name??"Colpo senz’armi",mode:input.mode,weaponReach:1.5+(norm(weapon?.properties).includes("portata")||norm(weapon?.properties).includes("reach")?1.5:0)+(battle?.row.reachBonus??0),...(profile?.damageType?{weaponDamageType:planar?"forza":profile.damageType}:{}),...featFacts,...pactFacts,...profileFacts,...(planar?{weaponDamageType:"forza"}:{}),outcome,target:input.target,...(input.targetCreature!==undefined?{targetCreature:input.targetCreature}:{}),...(input.hostileTarget!==undefined?{hostileTarget:input.hostileTarget}:{}),nearbyEnemy:input.nearbyEnemy,channel,...(channel==="action"?{attackActionIndex:attackActions}:{}),...(channel==="bonus"?{bonusFeature:bonus,...(bonus==="polearm-master"?{damageDice:outcome==="critical"?"2d4":"1d4",damageType:"contundente",triggerActionIndex}: {})}:{}),...(channel==="reaction"?{reactionOutside:input.reactionOutside,reactionTrigger,...(sentinelStops(a,reactionTrigger,outcome)?{targetSpeedZero:true}: {})}:{}),
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  if(channel==="bonus"&&bonus==="war-priest")Object.assign(patch,adjustClassPool({...a,...patch},classFeatures(a).find(f=>f.id==="war-priest"),1));
+ if(drunkLuck)Object.assign(patch,cancelDrunkenDisadvantage({...a,...patch},"disadvantage"));
  if(luckyFeature)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,1));
  if(favored)Object.assign(patch,adjustClassPool({...a,...patch},favored.feature,1));
  if(master)Object.assign(patch,adjustClassPool({...a,...patch},master.feature,1));

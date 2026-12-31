@@ -1,3 +1,4 @@
+import DrunkenMonkPanel from "@/components/DrunkenMonkPanel";
 import ShadowMonkPanel from "@/components/ShadowMonkPanel";
 import KenseiPanel from "@/components/KenseiPanel";
 import OpenHandPanel from "@/components/OpenHandPanel";
@@ -155,6 +156,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <LandDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <DreamDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShepherdPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <DrunkenMonkPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ShadowMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <KenseiPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <OpenHandPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>

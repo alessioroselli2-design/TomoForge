@@ -1,3 +1,4 @@
+import {tipsyStand} from "./drunkenMonk";
 import {landStride} from "./landDruid";
 import {liveCheckScore} from "./wildChecks";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
@@ -21,7 +22,7 @@ export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
 }
 export function standUpCost(a,speed,refs=[]){
  const raw=decimal(speed);if(raw===null||gameRuleset(a,refs)!=="2014")return null;
- return raw===0?null:hasAdvanceFeat(a,"athlete")?1.5:round(raw/2);
+ return raw===0?null:hasAdvanceFeat(a,"athlete")||tipsyStand(a,refs)?1.5:round(raw/2);
 }
 
 

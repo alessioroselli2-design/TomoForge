@@ -1,3 +1,4 @@
+import {drunkenMonk,drunkenFrenzyPlan} from "./drunkenMonk";
 import {shadowCantrip} from "./shadowMonk";
 import {grantBardInspiration} from "./bardInspiration";
 import {endTotem} from "./shepherd";
@@ -424,7 +425,8 @@ export function applyClassFeature(a,id,input={},refs=[]){
   }
   if(c.edition==="2014"&&id==="ki"&&input.choice==="Raffica di Colpi"){
    if(!t.attackAction)throw Error("Prima registra l’azione Attacco nel turno.");
-   patch.turno_gioco={...patch.turno_gioco,bonusAttack:{key:"flurry",remaining:2}};
+   const frenzy=input.drunkenFrenzy===undefined?null:drunkenFrenzyPlan(a,input.drunkenFrenzy,refs);
+   patch.turno_gioco={...patch.turno_gioco,...(drunkenMonk(a,refs)?{drunkenTechnique:true}:{}),bonusAttack:{key:"flurry",remaining:frenzy??2,...(frenzy?{drunkenFrenzy:true}:{})}};
   }
  }else if(mode==="martial"){
   if(c.edition==="2014"&&!attackLedger(a).some(r=>r.monkWeapon&&(!r.channel||r.channel==="action")))throw Error("Registra prima un attacco con arma da monaco o senz’armi.");

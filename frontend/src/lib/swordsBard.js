@@ -1,3 +1,4 @@
+import {drunkenSpeed} from "./drunkenMonk";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -29,7 +30,7 @@ export function swordsWalkingSpeed(a,refs=[],dynamic){
  if(raw===undefined)return null;
  if((a.effetti_attivi??[]).some(r=>r.kind==="condition"&&["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","paralizzato","paralizzata","paralyzed","stordito","stordita","stunned"].includes(norm(r.name))))return 0;
  let stone=0;try{stone=stoneSpeedBonus(a,refs);}catch{}
- return Number(raw.replace(",", "."))+swordsSpeed(a,refs)+stone+bladesongSpeed(a,refs,dynamic)+gloomSpeed(a,refs)+scoutSpeed(a,refs);
+ return Number(raw.replace(",", "."))+swordsSpeed(a,refs)+stone+bladesongSpeed(a,refs,dynamic)+gloomSpeed(a,refs)+scoutSpeed(a,refs)+drunkenSpeed(a,refs);
 }
 export function swordsFocusWeapons(a,catalog,refs=[]){
  const c=swordsBard(a,refs);if(!c||!catalog)return [];
