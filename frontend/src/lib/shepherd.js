@@ -1,3 +1,4 @@
+import {durableSummonState,summonStatus,summonTemporary,healTrackedSummon} from "./durableSummons";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,consumeTurnAction,actionBlock} from "./turnActions";
 import {gameVitals,changeVitals} from "./characterPlay";
@@ -29,8 +30,9 @@ function targetsValid(rows,max=60){
 export function startTotem(a,{kind,placement,recipients=[],selfBear=false,replace=true}={},refs=[]){
  const info=totemInfo(a,refs),turn=turnState(a);
  if(!info?.pool.available||info.active||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,"bonus")||!["bear","hawk","unicorn"].includes(kind)||!distance(placement,18)||turn.round+10>999999||!targetsValid(recipients)||recipients.some(r=>r.self)||typeof selfBear!=="boolean"||typeof replace!=="boolean"||kind!=="bear"&&(recipients.length||selfBear)||selfBear&&!distance(placement,9))throw Error("Totem Spirituale: scegli lo spirito, un punto entro 18 m e le creature effettivamente nell’aura di 9 m.");
- const s=shepherdState(a),amount=5+info.level;
- return {...consumeTurnAction(a,"bonus"),...adjustClassPool(a,info.feature,1),...(kind==="bear"&&selfBear&&replace?changeVitals(a,"temporary",amount,{sourceRefs:refs}):{}),pastore_gioco:{...s,totem:{kind,selfDistance:Number(placement),expiresRound:turn.round+10},bear:kind==="bear"?[...(selfBear?[{name:"Te stesso",amount,replace}]:[]),...recipients.map(t=>({name:t.name.trim(),amount}))]:[],hawk:null,unicorn:[]}};
+ const s=shepherdState(a),amount=5+info.level;let summons={};
+ if(kind==="bear")for(const t of recipients){const current={...a,...summons},r=durableSummonState(current).rows.find(r=>norm(r.name)===norm(t.name)&&summonStatus(current,r)==="active");if(r&&r.temp<amount)Object.assign(summons,summonTemporary(current,r.name,amount));}
+ return {...summons,...consumeTurnAction(a,"bonus"),...adjustClassPool(a,info.feature,1),...(kind==="bear"&&selfBear&&replace?changeVitals(a,"temporary",amount,{sourceRefs:refs}):{}),pastore_gioco:{...s,totem:{kind,selfDistance:Number(placement),expiresRound:turn.round+10},bear:kind==="bear"?[...(selfBear?[{name:"Te stesso",amount,replace}]:[]),...recipients.map(t=>({name:t.name.trim(),amount}))]:[],hawk:null,unicorn:[]}};
 }
 export function moveTotem(a,{movement,selfDistance}={},refs=[]){
  const r=activeTotem(a,refs),s=shepherdState(a);
@@ -65,6 +67,6 @@ export function recordUnicornCast(a,card,castId,refs=[]){
 export function applyUnicornCast(a,id,targets,refs=[]){
  const r=activeTotem(a,refs),s=shepherdState(a),c=shepherd(a,refs),cast=s.unicorn.find(e=>e.id===id&&!e.used&&e.round===turnState(a).round);
  if(r?.kind!=="unicorn"||!cast||!targetsValid(targets)||targets.some(t=>t.self&&r.selfDistance>9))throw Error("Scegli le creature effettivamente nell’aura per questo lancio non ancora registrato.");
- const self=targets.some(t=>t.self),amount=c.level;
- return {...(self?changeVitals(a,"heal",amount,{sourceRefs:refs}):{}),pastore_gioco:{...s,unicorn:s.unicorn.map(e=>e===cast?{...e,used:true,recipients:targets.map(t=>({name:t.self?"Te stesso":t.name.trim(),amount}))}:e)}};
+ const self=targets.some(t=>t.self),amount=c.level;let summons={};for(const t of targets.filter(t=>!t.self))Object.assign(summons,healTrackedSummon({...a,...summons},t.name,amount));
+ return {...summons,...(self?changeVitals(a,"heal",amount,{sourceRefs:refs}):{}),pastore_gioco:{...s,unicorn:s.unicorn.map(e=>e===cast?{...e,used:true,recipients:targets.map(t=>({name:t.self?"Te stesso":t.name.trim(),amount}))}:e)}};
 }

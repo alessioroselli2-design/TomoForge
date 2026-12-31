@@ -378,3 +378,13 @@ def test_gloom_stalker_magic_grants_one_spell_per_ranger_tier_in_2014():
         (9, 3, "Paura", "prepared"), (13, 4, "Invisibilità Superiore", "prepared"), (17, 5, "Sembrare", "prepared")
     ]
     assert class_play_catalog([row], "2024")["spellAccess"] == []
+
+
+def test_shepherd_summon_projection_uses_only_positive_2014_source_and_real_hit_dice():
+    from summon_catalog import summon_catalog
+    beast = base("Lupo", "monster", {"tipo_creatura": "Bestia", "punti_ferita": "11 (2d8+2)", "grado_sfida": "1/4"})
+    fey = base("Folletto", "monster", {"tipo_creatura": "Folletto", "punti_ferita": "7 (2d6)", "grado_sfida": "1/4"})
+    missing = base("Nessuna formula", "monster", {"tipo_creatura": "Bestia", "punti_ferita": "15", "grado_sfida": "1"})
+    rows = summon_catalog([beast, fey, missing, {**beast, "review_status": "needs_review"}], "2014")
+    assert [(r["name"], r["kind"], r["baseHP"], r["hitDice"], r["cr"]) for r in rows] == [("Lupo", "beast", 11, 2, .25), ("Folletto", "fey", 7, 2, .25)]
+    assert summon_catalog([beast], "2024") == []

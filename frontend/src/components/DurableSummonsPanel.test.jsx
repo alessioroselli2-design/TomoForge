@@ -1,6 +1,6 @@
 import React,{act,useState} from "react";
 import {createRoot} from "react-dom/client";
-import DurableSummonsPanel from "./DurableSummonsPanel";
+import DurableSummonsPanel,{DurableSummonInputs} from "./DurableSummonsPanel";
 import {sandboxCharacter} from "@/lib/classSandbox";
 import {activateSpell} from "@/lib/characterLivingCards";
 global.IS_REACT_ACT_ENVIRONMENT=true;
@@ -20,4 +20,11 @@ test("summon damage independently depletes temporary HP and then base HP in the 
   expect(updates.mock.calls[0][0].evocazioni_perduranti_gioco.rows[0]).toMatchObject({temp:0,hp:6,lastDamage:{absorbed:30,remainder:4}});
   expect(host.textContent).toContain("30 assorbiti, 4 rimanenti");
  }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("Mighty summoner input shows chosen verified species and automatic bonus from the manual HD",async()=>{
+ const plan={mighty:true,durable:false,key:"animals",groups:[{count:1,maxCR:2}],type:"bestia",records:[{id:"wolf",name:"Lupo",kind:"beast",cr:.25,baseHP:11,hitDice:2}]};
+ const {id}=plan.records[0];const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host),updates=jest.fn();
+ function Harness(){const [value,setValue]=React.useState({mode:"new",group:"0",rows:[{name:"Lupo A",creatureId:id,hp:"",cr:""}]});return <DurableSummonInputs plan={plan} value={value} onChange={v=>{updates(v);setValue(v);}}/>}
+ try{await act(async()=>root.render(<Harness/>));expect(host.textContent).toContain("Bonus del Pastore: +4 PF.");expect(host.textContent).toContain("Lupo · GS 1/4 · 11 PF · 2 DV");}finally{await act(async()=>root.unmount());host.remove();}
 });

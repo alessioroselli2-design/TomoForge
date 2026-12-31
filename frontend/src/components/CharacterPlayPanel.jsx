@@ -1,3 +1,4 @@
+import FaithfulSummonsPanel from "@/components/FaithfulSummonsPanel";
 import ShepherdPanel from "@/components/ShepherdPanel";
 import GloomStalkerPanel from "@/components/GloomStalkerPanel";
 import CelestialPatronPanel from "@/components/CelestialPatronPanel";
@@ -75,7 +76,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes),polymorph=activePolymorph(attributes);
  const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
- const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"));
+ const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"),contexts.some(c=>c.id==="druid"&&c.sub==="circolo del pastore"&&c.level>=6));
  const catalog=demo?demoCatalog:catalogState.data;
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
@@ -120,6 +121,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   </details>
   <ArcaneWardPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <DeathWardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+  <FaithfulSummonsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
   <CelestialPatronPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <DeathSavesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.level} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.available}/{row.total}</strong>{row.pactTotal>0&&<small className="ml-1 text-muted-foreground">({row.pactAvailable}/{row.pactTotal} patto)</small>}{row.createdTotal>0&&<small className="ml-1 text-muted-foreground" title="Slot creati fino al riposo lungo">(+{row.createdTotal} {row.createdTotal===1?"creato":"creati"})</small>}</span>)}</div>}
@@ -135,7 +137,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
-   <DurableSummonsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <DurableSummonsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <ShepherdPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GloomStalkerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GreatOldOnePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

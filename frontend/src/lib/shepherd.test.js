@@ -1,3 +1,5 @@
+import {durableSummonState,summonDamage,guardianSpiritHeal,faithfulInfo,faithfulSummons,summonStatus} from "./durableSummons";
+import {changeVitals} from "./characterPlay";
 import {startTotem,activeTotem,updateTotemDistance,moveTotem,hawkReaction,applyUnicornCast,totemInfo} from "./shepherd";
 import {checkRollMode} from "./checkRules";
 import {classContext,classIncapacityPatch} from "./classFeatures";
@@ -34,4 +36,31 @@ test("Unicorn triggers only after actual slotted healing spell and grants once t
  expect(()=>applyUnicornCast({...c,...q},"heal",[])).toThrow();
  expect(checkRollMode(b,{kind:"skill",skill:"Percezione",detectCreature:true}).mode).toBe("advantage");
  expect(checkRollMode(b,{kind:"skill",skill:"Percezione"}).mode).toBe("normal");
+});
+
+test("Mighty Summoner derives real CR, base HP and Hit Dice from positive owner catalogue, no temporary HP from Conjuration unless eligible",()=>{
+ const animals={id:"animals",type:"spell",name:"Evoca Animali",attributes:{livello:3,scuola:"Evocazione",tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"Sì"}};
+ const beast={id:"wolf",name:"Lupo",kind:"beast",cr:.25,baseHP:11,hitDice:2,source},cat={...catalog,baseSpells:[animals],baseSpellAccess:[{name:animals.name,spellLevel:3,classes:["druid"]}],summonCreatures:[beast]};
+ const b={...a,livello:10,incantesimi:[animals.name],slot_incantesimi:[{livello:3,totale:3,usati:0,recupero:"lungo"}]};
+ const options={id:"animals-cast",catalog:cat,slot:0,durableSummons:{mode:"new",group:"3",rows:[{name:"Lupo A",creatureId:"wolf",hp:""}]}};
+ const p=activateSpell(b,animals,options),c={...b,...p};
+ expect(durableSummonState(c).rows[0]).toMatchObject({mighty:true,hitDice:2,baseHP:11,maxHP:15,hp:15,cr:.25,temp:0});
+ expect(()=>activateSpell(b,animals,{...options,durableSummons:{...options.durableSummons,rows:[{name:"Falso",creatureId:"missing"}]}})).toThrow();
+ const d={...c,...startTotem(c,{kind:"bear",placement:6,recipients:[{name:"Lupo A",self:false,distance:5}]})};
+ expect(durableSummonState(d).rows[0].temp).toBe(15);
+ const e={...d,...summonDamage(d,"Lupo A",21).patch};expect(durableSummonState(e).rows[0].hp).toBe(9);
+ const heal=guardianSpiritHeal(e,"Lupo A",6);expect(heal.amount).toBe(5);expect(durableSummonState({...e,...heal.patch}).rows[0].hp).toBe(14);
+ expect(()=>guardianSpiritHeal({...e,...heal.patch},"Lupo A",6)).toThrow();
+});
+test("Faithful Summons at actual 0 HP spawns four verified beasts for one hour, no slot or concentration",()=>{
+ const b={...a,livello:14},zero={...b,...changeVitals(b,"damage",20)};
+ const cat={...catalog,summonCreatures:[{id:"bear",name:"Orso Bruno",kind:"beast",cr:1,baseHP:34,hitDice:4,source}]};
+ const rows=Array.from({length:4},(_,i)=>({name:"Orso "+(i+1),creatureId:"bear"}));
+ expect(faithfulInfo(zero).ready).toBe(true);
+ const p=faithfulSummons(zero,{rows},cat);
+ expect(p.slot_incantesimi).toBeUndefined();expect(p.effetti_attivi).toBeUndefined();
+ expect(durableSummonState({...zero,...p}).rows).toHaveLength(4);
+ expect(durableSummonState({...zero,...p}).rows[0]).toMatchObject({maxHP:42,remaining:600,lifetime:"faithful"});
+ expect(summonStatus({...zero,...p},durableSummonState({...zero,...p}).rows[0])).toBe("active");
+ expect(()=>faithfulSummons({...zero,...p},{rows},cat)).toThrow();
 });
