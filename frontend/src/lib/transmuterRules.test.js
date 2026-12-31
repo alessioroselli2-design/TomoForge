@@ -1,0 +1,53 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {minorAlchemy,createTransmuterStone,passTransmuterStone,transmuterState,stoneSpeedBonus,stoneConSave,stoneResistance} from "./transmuterRules";
+import {activateSpell,nextRound,elapsedActivityPatch,activeEffects} from "./characterLivingCards";
+import {restGame,changeVitals} from "./characterPlay";
+import {resolveDamageEvent} from "./advancedClassRules";
+import {resolveCheck} from "./checkRules";
+const spell={id:"trans",type:"spell",name:"Volare",attributes:{livello:3,scuola:"Trasmutazione",tempo_lancio:"1 azione",durata:"10 minuti",concentrazione:"Sì",classi:"Mago,Stregone"}};
+const other={...spell,id:"other",name:"Benedizione",attributes:{...spell.attributes,scuola:"Ammaliamento"}};
+const catalog={edition:"2014",baseSpells:[spell,other]},add=(a,p)=>({...a,...p});
+const base=(level=6)=>({...sandboxCharacter("Mago",level,"Scuola di Trasmutazione"),incantesimi:[spell.name,other.name],punti_ferita:50,pf_attuali:50,velocita:"9 m",tiri_salvezza:["int","sag"]});
+const alchemy={name:"Blocco",from:"legno",to:"ferro",volume:2,wholly:true,nonmagical:true,completed:true,id:"alchemy"};
+const stone={holder:"self",benefit:"fuoco",completed:true};
+test("Minor Alchemy requires actual completed 10-minute work per cube and shares concentration; portions expire individually",()=>{
+ let a=base(2);
+ expect(()=>minorAlchemy(a,{...alchemy,to:"oro"})).toThrow(/materiali ammessi/);
+ expect(()=>minorAlchemy(a,{...alchemy,completed:false})).toThrow(/tempo realmente completato/);
+ a=add(a,minorAlchemy(a,alchemy));expect(a.turno_gioco.round).toBe(201);
+ expect(activeEffects(a)[0]).toMatchObject({kind:"feature",concentration:true,remaining_rounds:600,alchemy_verified:{segments:[{volume:1,remaining:500},{volume:1,remaining:600}]}});
+ expect(changeVitals(a,"damage",10).prove_concentrazione).toEqual([{effect:"alchemy",dc:10}]);
+ a=add(a,elapsedActivityPatch(a,500));expect(activeEffects(a)[0].alchemy_verified.segments).toEqual([{volume:1,remaining:100}]);
+ a=add(a,restGame(a,"breve"));expect(activeEffects(a)).toEqual([]);
+});
+test("Transmuter Stone is created only after actual eight hours, one holder, exact resistance and no stacking; changes on actual casting",()=>{
+ let a=base(6);
+ expect(()=>createTransmuterStone(base(5),stone)).toThrow(/8 ore/);
+ expect(()=>createTransmuterStone(a,{...stone,completed:false})).toThrow(/8 ore/);
+ a=add(a,createTransmuterStone(a,stone));
+ expect(a.turno_gioco.round).toBe(4801);expect(stoneResistance(a)).toBe("fuoco");
+ expect(resolveDamageEvent({...a,resistenze:["Fuoco"]},{amount:20,type:"Fuoco"}).damage).toBe(10);
+ expect(()=>activateSpell(a,other,{catalog,id:"wrong",stoneBenefit:{benefit:"freddo"}})).toThrow(/Trasmutazione/);
+ const p=activateSpell(a,spell,{catalog,id:"correct",stoneBenefit:{benefit:"constitution"}});
+ a=add(a,p);expect(stoneConSave(a)).toBe(true);
+ expect(stoneResistance(a)).toBeNull();
+ const check=resolveCheck(a,{kind:"save",ability:"cos",roll:10});
+ expect(check.parts).toContainEqual({label:"Competenza",value:3});
+ const already=resolveCheck({...a,tiri_salvezza:["cos"]},{kind:"save",ability:"cos",roll:10});
+ expect(already.total).toBe(check.total);
+ a=add(a,passTransmuterStone(a,{holder:"other",name:"Alleato"}));
+ expect(stoneConSave(a)).toBe(false);expect(transmuterState(a).stone.name).toBe("Alleato");
+ expect(()=>activateSpell(add(a,nextRound(a)),spell,{catalog,id:"again",stoneBenefit:{benefit:"speed",unencumbered:true}})).toThrow(/poss eduta|posseduta/);
+});
+test("speed only when actual self-holder and unencumbered; holding no stone grants nothing",()=>{
+ let a=base(6);a=add(a,createTransmuterStone(a,{...stone,benefit:"speed",unencumbered:false}));
+ expect(stoneSpeedBonus(a)).toBe(0);
+ a=add(a,passTransmuterStone(a,{holder:"self",unencumbered:true}));expect(stoneSpeedBonus(a)).toBe(3);
+ a=add(a,passTransmuterStone(a,{holder:"unheld"}));expect(stoneSpeedBonus(a)).toBe(0);
+});
+test("Multiclass actual transmutation from another class reprograms self-held stone; concentration slot replaces alchemy",()=>{
+ let a={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Trasmutazione"},{classe:"Stregone",livello:5}]),incantesimi:[{nome:spell.name,classe_incantatrice:"sorcerer",livello_incantesimo:3}]};
+ a=add(a,createTransmuterStone(a,stone));a=add(a,minorAlchemy(a,alchemy));
+ a=add(a,activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}}));
+ expect(stoneResistance(a)).toBe("acido");expect(activeEffects(a)).toMatchObject([{name:spell.name,concentration:true}]);
+});

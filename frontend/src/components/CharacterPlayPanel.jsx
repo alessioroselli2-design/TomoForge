@@ -1,3 +1,4 @@
+import TransmuterPanel from "@/components/TransmuterPanel";
 import IllusionistPanel from "@/components/IllusionistPanel";
 import DurableSummonsPanel from "@/components/DurableSummonsPanel";
 import ConjurationPanel from "@/components/ConjurationPanel";
@@ -122,6 +123,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <DurableSummonsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <TransmuterPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <IllusionistPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ConjurationPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <EnchantmentPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>

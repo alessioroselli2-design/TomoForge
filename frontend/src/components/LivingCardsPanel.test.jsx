@@ -590,3 +590,22 @@ test("Illusionist's automatic Minor Illusion appears in the actual grimoire and 
   expect(host.textContent).toContain("Cassa · Tintinnio");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Pietra del Trasmutatore changes benefit in the actual verified spell cast, not an extra action",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox"),{createTransmuterStone}=require("@/lib/transmuterRules");
+ const card={type:"spell",id:"trans",name:"Volare",attributes:{livello:3,scuola:"Trasmutazione",tempo_lancio:"1 azione",durata:"10 minuti",concentrazione:"Sì",classi:"Mago",gittata:"Contatto"}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const base={...sandboxCharacter("Mago",6,"Scuola di Trasmutazione"),incantesimi:[card.name]};
+ const attrs={...base,...createTransmuterStone(base,{holder:"self",benefit:"fuoco",completed:true})};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} catalog={catalog} demoCards={[card]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const click=async title=>{const b=button(title);expect(b).toBeTruthy();await act(async()=>b.click());};
+ try{
+  await act(async()=>root.render(<Harness/>));await click("Carte viventi");await click("GRIMORIO");await click("Volare");
+  const section=host.querySelector('[data-testid="stone-cast-inputs"]');expect(section).toBeTruthy();
+  await act(async()=>{const sel=section.querySelector("select");Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(sel,"freddo");sel.dispatchEvent(new Event("change",{bubbles:true}));});
+  await click("LANCIA INCANTESIMO");
+  const p=updates.mock.calls[0][0];expect(p.trasmutatore_gioco.stone.benefit).toBe("freddo");expect(p.slot_incantesimi[2].usati).toBe(1);expect(p.turno_gioco.action).toBe(true);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

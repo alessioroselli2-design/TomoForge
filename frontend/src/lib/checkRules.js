@@ -1,3 +1,4 @@
+import {stoneConSave} from "./transmuterRules";
 import {spendPortent} from "./portent";
 import {impostorAdvantage} from "./assassinPersonas";
 import {spellResistance,abjurer} from "./abjuration";
@@ -154,7 +155,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(abjurationCheck&&!(kind==="ability"&&abjurer(a,refs)?.level>=10))throw Error("Abiurazione Migliorata richiede una prova di caratteristica durante un incantesimo di Abiurazione.");
  if(kind==="save"){
   const list=names(a.tiri_salvezza);
-  proficient=independentSave(a,key,refs)||samuraiSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
+  proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a),skill);
   expert=proficient&&learnedExpertise(a,refs).includes(norm(skill));

@@ -1,3 +1,4 @@
+import {stoneResistance} from "./transmuterRules";
 import {isZealotContext,zealotConsciousAtZero} from "./zealotRules";
 // Explicit 2014 rules, checked against the imported player manuals. Class
 // level (not total level), roll values, and action/resource costs are distinct.
@@ -75,6 +76,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 const physical=["contundente","perforante","tagliente"];
 export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ try{const type=stoneResistance(attrs);if(type)resistance.add(type);}catch{/* invalid saved stone not applied */}
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
  if(has("druid",14,"Circolo delle Stelle","Circle of Stars","Circle of the Stars")){try{if(readStarryState(attrs))physical.forEach(x=>resistance.add(x));}catch{/* invalid transformation is not a resistance */}}
  if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
