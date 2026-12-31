@@ -1,3 +1,4 @@
+import {silverTongue} from "./eloquenceBard";
 import {drunkenSkill,cancelDrunkenDisadvantage} from "./drunkenMonk";
 import {whisperDisguiseBonus} from "./whispersBard";
 import {hunterChoice} from "./hunterRules";
@@ -223,7 +224,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  if(luckyRoll!==""){if(!luckyAvailable(a,refs))throw Error("Punto fortuna o tiro aggiuntivo non disponibile.");selected=luckyDie({first:d20,second,extra:luckyRoll,mode:rollRule.mode,choice:luckyChoice??(keepOriginal?"original":"extra")});patch={...patch,...adjustClassPool({...a,...patch},classFeatures(a,refs).find(f=>f.id==="lucky"),1)};}
  const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11;
  const dragon=readStarryState(a)?.variant==="dragon"&&(kind!=="save"&&["int","sag"].includes(key)||kind==="save"&&key==="cos"&&concentration);
- const floorDie=n=>reliable||dragon?Math.max(10,n):n;
+ const floorDie=n=>reliable||dragon||kind==="skill"&&silverTongue(a,skill,refs)?Math.max(10,n):n;
  const minimumTotal=kind!=="save"&&key==="for"&&classLevel(a,"barbarian",refs)>=18?s:0;
  const totalFor=n=>Math.max(minimumTotal,n+parts.reduce((sum,r)=>sum+r.value,0));
  let die=floorDie(selected);

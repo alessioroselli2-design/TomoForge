@@ -1,3 +1,4 @@
+import {eloquenceBard,unfailingInspiration} from "./eloquenceBard";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool,spellClassCandidates} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -23,21 +24,25 @@ export function inspirationInfo(a,refs=[]){
 export function grantBardInspiration(a,{target,distance,hears,otherCreature,noExistingDie}={},refs=[]){
  const info=inspirationInfo(a,refs);
  if(!info?.pool.available||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,"bonus")||!text(target)||!meters(distance,18)||hears!==true||otherCreature!==true||noExistingDie!==true||info.state.grants.length>=100||info.state.grants.some(r=>norm(r.target)===norm(target)))throw Error("Ispirazione Bardica: altra creatura che ti sente entro 18 m, senza un dado di Ispirazione già attivo, azione bonus.");
- return {...consumeTurnAction(a,"bonus"),...adjustClassPool(a,info.feature,1),ispirazione_bardica_gioco:{...info.state,grants:[...info.state.grants,{target:target.trim(),die:info.die,rounds:100,combat:info.combat}]}};
+ return {...consumeTurnAction(a,"bonus"),...adjustClassPool(a,info.feature,1),ispirazione_bardica_gioco:{...info.state,grants:[...info.state.grants,{target:target.trim(),die:info.die,rounds:100,combat:info.combat,...(unfailingInspiration(a,refs)?{unfailing:true}:{})}]}};
 }
-export function useBardInspiration(a,{target,kind,roll,baseTotal,dc="",beforeOutcome=false,allyReaction=false,weaponDamage=false,naturalRoll=""}={},refs=[]){
+export function useBardInspiration(a,{target,kind,roll,baseTotal,dc="",beforeOutcome=false,allyReaction=false,weaponDamage=false,naturalRoll="",actualOutcome=""}={},refs=[]){
  const s=inspirationState(a),grant=s.grants.find(r=>norm(r.target)===norm(target)),die=int(roll,1,grant?.die??0),base=int(baseTotal,-30,9999),difficulty=dc===""?null:int(dc,1,9999);
  if(!grant||!bardContext(a,refs)||die===null||base===null||!["check","save","attack","damage","ac"].includes(kind)||["damage","ac"].includes(kind)&&!grant.combat||kind==="damage"&&(weaponDamage!==true||base<0)||kind==="ac"&&(allyReaction!==true||beforeOutcome!==true||base<1)||["check","save","attack"].includes(kind)&&beforeOutcome!==true||dc!==""&&difficulty===null)throw Error("Registra l’utilizzo reale del dado ricevuto; per il Valore valgono anche danno dell’arma e CA con la reazione del destinatario.");
  const natural=int(naturalRoll,1,20);if(["attack","ac"].includes(kind)&&natural===null)throw Error("Registra anche il d20 naturale del tiro per colpire.");
- const total=base+die,success=difficulty===null?null:kind==="ac"?natural===1||natural!==20&&total>difficulty:kind==="attack"?natural===20||natural!==1&&total>=difficulty:kind==="damage"?null:total>=difficulty;
- const last={target:grant.target,kind,die,base,total,dc:difficulty,...(natural!==null?{natural}:{}),...(success!==null?{success}:{})};
- return {ispirazione_bardica_gioco:{...s,grants:s.grants.filter(r=>r!==grant),last}};
+ const total=base+die,qualifies=["check","save","attack"].includes(kind),unfailing=Boolean(grant.unfailing||unfailingInspiration(a,refs));
+ let success=difficulty===null?(kind==="attack"&&natural===1?false:kind==="attack"&&natural===20?true:null):kind==="ac"?natural===1||natural!==20&&total>difficulty:kind==="attack"?natural===20||natural!==1&&total>=difficulty:kind==="damage"?null:total>=difficulty;
+ if(actualOutcome&&(!["success","failure"].includes(actualOutcome)||success!==null&&success!==(actualOutcome==="success")))throw Error("L’esito reale non corrisponde al tiro.");
+ if(success===null&&actualOutcome)success=actualOutcome==="success";
+ if(qualifies&&unfailing&&success===null)throw Error("Ispirazione Infallibile richiede l’esito reale per sapere se conservare il dado.");
+ const retained=qualifies&&unfailing&&success===false,last={target:grant.target,kind,die,base,total,dc:difficulty,round:turnState(a).round,...(natural!==null?{natural}:{}),...(success!==null?{success}:{}),...(retained?{retained:true}:{})};
+ return {ispirazione_bardica_gioco:{...s,grants:retained?s.grants:s.grants.filter(r=>r!==grant),last}};
 }
 export function elapseBardInspiration(a,rounds){
  if(a.ispirazione_bardica_gioco==null)return {};
  const s=inspirationState(a);
  if(!Number.isInteger(rounds)||rounds<0)throw Error("Durata Ispirazione non riconosciuta.");
- return {ispirazione_bardica_gioco:{...s,grants:s.grants.filter(r=>r.rounds>rounds).map(r=>({...r,rounds:r.rounds-rounds}))}};
+ return {ispirazione_bardica_gioco:{...s,grants:s.grants.filter(r=>r.rounds>rounds).map(r=>({...r,rounds:r.rounds-rounds})),...(rounds>0&&s.last?{last:{...s.last,infectiousUsed:true}}:{})}};
 }
 export function dismissBardInspiration(a,target){
  const s=inspirationState(a),g=s.grants.find(r=>norm(r.target)===norm(target));if(!g)throw Error("Dado non più attivo.");
@@ -57,3 +62,13 @@ export function valorBattleMagic(a,card,level,options={},time){
  return selected==="bard"?{name:card.name}:null;
 }
 export function valorMagicPending(a,refs=[]){const row=turnState(a).valorMagic;return valorBard(a,refs)?.level>=14&&row&&typeof row.name==="string"&&row.name.trim()&&row.name.length<=200&&!turnState(a).bonus?row:null;}
+
+export function infectiousAvailable(a,refs=[]){
+ const c=eloquenceBard(a,refs),s=inspirationState(a),f=classFeatures(a,refs).find(r=>r.id==="infectious-inspiration"),p=f?featurePool(a,f):null;
+ return c?.level>=14&&s.last?.success===true&&["check","save","attack"].includes(s.last.kind)&&s.last.round===turnState(a).round&&!s.last.infectiousUsed&&!classIncapacitated(a)&&!activePolymorph(a)&&!actionBlock(a,"reaction")&&p?.available?{feature:f,pool:p,trigger:s.last.target}:null;
+}
+export function infectiousInspiration(a,{target,distance,hears,otherCreature,noExistingDie,triggerDistance}={},refs=[]){
+ const info=infectiousAvailable(a,refs),s=inspirationState(a),c=eloquenceBard(a,refs);
+ if(!info||!text(target)||norm(target)===norm(info.trigger)||!meters(distance,18)||!meters(triggerDistance,18)||hears!==true||otherCreature!==true||noExistingDie!==true||s.grants.length>=100||s.grants.some(r=>norm(r.target)===norm(target)))throw Error("Ispirazione Contagiosa: reazione dopo un uso riuscito da creatura entro 18 m; nuovo destinatario diverso che ti sente entro 18 m senza dado attivo.");
+ return {...consumeTurnAction(a,"reaction"),...adjustClassPool(a,info.feature,1),ispirazione_bardica_gioco:{...s,last:{...s.last,infectiousUsed:true},grants:[...s.grants,{target:target.trim(),die:bardDie(c.level),rounds:100,combat:false,unfailing:true}]}};
+}
