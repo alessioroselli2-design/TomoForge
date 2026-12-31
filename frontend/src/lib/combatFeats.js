@@ -33,6 +33,7 @@ export function weaponProficient(a,w,refs=[]){
  if(simple&&(contexts.some(c=>["monk","warlock"].includes(c.id))||first==="artificer"))return true;
  if(first==="cleric"&&simple)return true;
  if(["bard","rogue"].includes(first)&&(simple||["balestra a mano","spada lunga","stocco","spada corta"].includes(n)))return true;
+ if(contexts.some(c=>c.id==="bard"&&c.edition==="2014"&&c.level>=3&&c.sub==="collegio delle spade")&&n==="scimitarra")return true;
  if(first==="monk"&&n==="spada corta")return true;
  if(contexts.some(c=>c.id==="monk")&&n==="spada corta")return true;
  if(["wizard","sorcerer"].includes(first)&&["pugnale","dardo","fionda","bastone ferrato","balestra leggera"].includes(n))return true;

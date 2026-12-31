@@ -1,3 +1,4 @@
+import {swordsSpeed} from "./swordsBard";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -25,7 +26,7 @@ export function scoutEffectiveSpeed(a,refs=[],dynamic){
  const conditions=(a.effetti_attivi??[]).filter(r=>r.kind==="condition").map(r=>norm(r.name));
  if(conditions.some(r=>["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","paralizzato","paralizzata","paralyzed","stordito","stordita","stunned","pietrificato","pietrificata","petrified"].includes(r)))return 0;
  let stone=0;try{stone=stoneSpeedBonus(a,refs);}catch{}
- return base+scoutSpeed(a,refs)+stone+bladesongSpeed(a,refs,dynamic)+gloomSpeed(a,refs);
+ return base+scoutSpeed(a,refs)+stone+bladesongSpeed(a,refs,dynamic)+gloomSpeed(a,refs)+swordsSpeed(a,refs);
 }
 export function scoutMovementModes(a,refs=[]){
  const raw=String(activeWildForm(a)?.form.speed??a.velocita??"");
