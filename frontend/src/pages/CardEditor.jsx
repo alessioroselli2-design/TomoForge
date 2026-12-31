@@ -1,3 +1,4 @@
+import {hasDivineFury,divineFuryType} from "@/lib/zealotMechanics";
 import {creationTrainingPlan} from "@/lib/multiclassTraining";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { displayText, displayClasses, displaySources, searchRecords } from "@/lib/librarySearchView";
@@ -951,6 +952,7 @@ export default function CardEditor() {
   const save = async () => {
     if (!card.name.trim()) { toast.error("Dai un nome alla carta"); return; }
     let saveAttributes=card.attributes;
+    if(card.type==="character"&&!isEdit&&hasDivineFury(card.attributes,card.source_refs)&&!divineFuryType(card.attributes)){toast.error("Scegli il tipo permanente di Furia Divina nei dati della carta.");return;}
     if(card.type==="character"&&Array.isArray(card.attributes?.livelli_classi)){
       if(multiclassContexts(card.attributes,card.source_refs).length<2){toast.error("Composizione multiclasse non verificata: controlla classi e livelli.");return;}
       const requirements=multiclassPrerequisiteErrors(card.attributes,card.source_refs);if(requirements.length){toast.error("Requisiti multiclasse: "+requirements.join("; "));return;}

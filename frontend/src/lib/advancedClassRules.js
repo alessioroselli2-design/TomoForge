@@ -136,6 +136,7 @@ export function passiveClassRules(a,refs=[]){
    if(l>=5)put(id,5,"Movimento Veloce","+3 m quando non indossa armatura pesante");
    if(l>=9)put(id,9,"Critico Brutale","+"+(l>=17?3:l>=13?2:1)+" dadi dell’arma in mischia");
    if(l>=7)put(id,7,"Istinto Ferino","Vantaggio all’iniziativa");
+   if(isZealotContext(c)&&l>=3){put(id,3,"Furia Divina","1d6 + "+Math.floor(l/2)+" danni "+(a.furia_divina_tipo==="radioso"?"radiosi":a.furia_divina_tipo==="necrotico"?"necrotici":"radiosi o necrotici; scelta permanente")+" al primo colpo del tuo turno in ira");put(id,3,"Guerriero degli Dèi","Quando un incantesimo serve a riportarti in vita, non a renderti non morto, il lanciatore non deve fornire le componenti materiali previste per quel lancio; applicazione al tavolo.");}
    if(isZealotContext(c)&&l>=14)put(id,14,"Ira Imperitura","A 0 PF resti cosciente mentre sei in ira; tre fallimenti rinviano la morte fino al termine dell’ira.");
   }
   if(id==="bard"&&l>=2)put(id,2,"Factotum","+"+Math.floor((2+Math.floor((Number(a.livello)-1)/4))/2)+" alle prove senza competenza");

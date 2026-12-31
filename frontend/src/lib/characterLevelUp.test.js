@@ -95,3 +95,11 @@ it("single class Lore Bard acquisition also grants three new chosen skills once"
  expect(()=>buildLevelUpPatch(a,choice)).toThrow(/3 nuove competenze/);
  expect(buildLevelUpPatch(a,{...choice,loreSkills:["Arcano","Natura","Storia"]}).competenze).toEqual(["Percezione","Arcano","Natura","Storia"]);
 });
+
+test("single-class Barbarian level 3 selects the verified permanent Divine Fury damage type",()=>{
+ const a={classe:"Barbaro",livello:2,regolamento:"2014",cos:14,punti_ferita:25,pf_attuali:20,dadi_vita:"2d12"};
+ const source={edition:"2014",title:"Xanathar"},catalog={edition:"2014",subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source}]};
+ const opts={hpMode:"fixed",increaseCurrent:true,subclass:"Cammino Dello Zelota",catalog};
+ expect(()=>buildLevelUpPatch(a,opts)).toThrow(/Furia Divina/);
+ expect(buildLevelUpPatch(a,{...opts,divineFuryType:"necrotico"})).toMatchObject({livello:"3",sottoclasse:"Cammino Dello Zelota",furia_divina_tipo:"necrotico"});
+});

@@ -17,3 +17,12 @@ export function rageEndsAtZero(a,contexts){
 export function zealotConsciousAtZero(a,contexts){
  return rageBeyondDeathFromContexts(a,contexts)&&!a.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","privo di sensi","priva di sensi","unconscious"].includes(norm(r.name)));
 }
+export const divineFuryTypes=["radioso","necrotico"];
+export const isDivineFuryType=value=>divineFuryTypes.includes(value);
+export function validDivineFuryEvent(row){
+ const f=row?.divineFury;
+ return Boolean(f&&row.targetCreature!==false&&["hit","critical"].includes(row.outcome)&&!(row.channel==="reaction"&&row.reactionOutside===true)&&isDivineFuryType(f.type)&&Array.isArray(f.rolls)&&f.rolls.length===(row.outcome==="critical"?2:1)&&f.rolls.every(n=>Number.isInteger(n)&&n>=1&&n<=6)&&Number.isInteger(f.bonus)&&f.bonus>=1&&f.bonus<=10&&f.total===f.bonus+f.rolls.reduce((sum,n)=>sum+n,0));
+}
+export function validZealousTargets(rows){
+ return Array.isArray(rows)&&rows.length>=1&&rows.length<=10&&rows.every(r=>r&&typeof r.name==="string"&&r.name.trim()&&r.name.length<=100&&Number.isFinite(r.distance)&&r.distance>=0&&r.distance<=18&&r.hears===true)&&new Set(rows.map(r=>norm(r.name))).size===rows.length;
+}

@@ -156,6 +156,20 @@ describe("CardEditor preload dashboard", () => {
     expect(call[1]).not.toHaveProperty("trainingDraft");
   });
 
+  it("requires and saves the real permanent Divine Fury choice on a new multiclass character",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source:{edition:"2014",title:"Xanathar"}}]}});
+    api.post.mockResolvedValue({data:{id:"zealot-multi-card"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(id,value)=>{const node=byId(id);expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change("name-field","Ladro Zelota test");await act(async()=>byId("add-multiclass").click());await change("multi-class-1","Barbaro");await change("multi-level-1","3");await change("multi-sub-1","Cammino Dello Zelota");
+    await change("attr-for","16");await change("attr-des","16");await change("attr-cos","14");await change("attr-punti_ferita","45");
+    expect(byId("divine-fury-choice")).toBeTruthy();await act(async()=>byId("save-btn").click());expect(api.post.mock.calls.some(([p])=>p==="/cards")).toBe(false);
+    await change("divine-fury-choice","radioso");await act(async()=>byId("save-btn").click());const call=api.post.mock.calls.find(([p])=>p==="/cards");expect(call).toBeTruthy();expect(call[1].attributes).toMatchObject({furia_divina_tipo:"radioso",livelli_classi:[{classe:"Ladro",livello:1},{classe:"Barbaro",livello:3,sottoclasse:"Cammino Dello Zelota"}]});
+  });
+
   it("shows completed manual status without redundant preload", async () => {
     api.get.mockImplementation((path) => {
       if (path === "/library/manuals") {

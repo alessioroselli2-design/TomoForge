@@ -30,7 +30,7 @@ export function recklessAdvantage(a,w,input,catalog,dynamic,refs=[]){
  return level(a,"barbarian",refs)>=2&&own&&input.mode==="melee"&&(!w||isWeaponMelee(w))&&attackAbility(a,w,input.mode,catalog,dynamic,input.ability,refs)==="for"&&classState(a).marks.reckless===turnState(a).round;
 }
 export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
- const {mode,grip="one",outcome="hit",bonusFeature="",attackExtra=0,damageExtra=0}=input;
+ const {mode,grip="one",outcome="hit",bonusFeature="",attackExtra=0,damageExtra=0,targetCreature=true}=input;
  const ability=attackAbility(a,w,mode,catalog,dynamic,input.ability,refs),abilityBonus=mod(a,ability,dynamic);
  if(abilityBonus===null)return null;
  const n=Number(a.livello);if(!bounded(n,1,20))return null;
@@ -53,7 +53,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const count=weaponDice?weaponDice.count*(critical?2:1)+(critical&&mode==="melee"&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0):0;
  const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);
  const damageModifier=offhand+magic+style.damage+rage+damageExtra;
- const smite=level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
+ const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;
  return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:style.notes,rageBonus:rage,improvedSmite:smite};

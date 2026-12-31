@@ -20,7 +20,7 @@ test("Zealot 14 stays conscious at zero with real Rage, retains attacks after th
  expect(spellCastBlock(a,{name:"Luce",attributes:{livello:0,tempo_lancio:"1 azione",durata:"1 ora"}})).toMatch(/Ira/);
  a=next(a);expect(actionBlock(a,"action")).toMatch(/tiro salvezza contro morte/);
  a=save(a,10);expect(actionBlock(a,"action")).toBe("");
- const attack=recordClassAttack(a,ctx,catalog,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false});
+ const attack=recordClassAttack(a,ctx,catalog,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,furyChoice:"radioso",furyRolls:[4]});
  expect(attack.turno_gioco.attacks).toHaveLength(1);expect(attack.privilegi_classe_gioco.active.rage.sustained).toBe(true);
  expect(classIncapacitated(down(start(base(13))))).toBe(true);
 });
@@ -59,7 +59,40 @@ test("the conscious Zealot/Paladin gets its own protection aura at 0 HP, unlike 
 
 test("the coverage audit matches the verified Italian catalogue titles and does not overstate the entire subclass",()=>{
  const {classRuleCoverage}=require("./classRuleCoverage");const source={edition:"2014",title:"Xanathar"};
- const cat={edition:"2014",classes:[{name:"Barbaro",source,progression:[]}],subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source,progression:[{level:6,label:"Concentrazione Fanatica"},{level:14,label:"Ira Imperitura"},{level:3,label:"Guerriero degli Dèi"}]}]};
+ const cat={edition:"2014",classes:[{name:"Barbaro",source,progression:[]}],subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source,progression:[{level:6,label:"Concentrazione Fanatica"},{level:14,label:"Ira Imperitura"},{level:3,label:"Guerriero degli Dèi"},{level:3,label:"Furia Divina"},{level:10,label:"Presenza Zelante"}]}]};
  const rows=classRuleCoverage(sandboxCharacter("Barbaro",14,"Cammino Dello Zelota"),cat)[0].entries;
- expect(rows.find(r=>r.label==="Concentrazione Fanatica").status).toBe("linked");expect(rows.find(r=>r.label==="Ira Imperitura").status).toBe("partial");expect(rows.find(r=>r.label==="Guerriero degli Dèi").status).toBe("pending");
+ expect(rows.find(r=>r.label==="Concentrazione Fanatica").status).toBe("linked");expect(rows.find(r=>r.label==="Ira Imperitura").status).toBe("partial");expect(rows.find(r=>r.label==="Guerriero degli Dèi").status).toBe("displayed");expect(rows.find(r=>r.label==="Furia Divina").status).toBe("linked");expect(rows.find(r=>r.label==="Presenza Zelante").status).toBe("partial");
+});
+
+test("Furia Divina is automatic on the first actual own-turn creature hit; critical doubles only d6 and uses barbarian level",()=>{
+ const {divineFuryPlan,chooseDivineFury,resolveDivineFury}=require("./zealotMechanics");
+ const {attackLedger}=require("./combatActions");
+ let a=start(base(5,"Guerriero",5));const c={...ctx,level:5};
+ const event={weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,targetCreature:true,hostileTarget:true};
+ expect(()=>recordClassAttack(a,c,catalog,event)).toThrow(/Furia Divina/);
+ const outside=recordClassAttack(a,c,catalog,{...event,channel:"reaction",reactionOutside:true,reactionTrigger:"leave"});
+ expect(outside.turno_gioco.attacks[0].divineFury).toBeUndefined();a=merge(a,outside);
+ a=merge(a,recordClassAttack(a,c,catalog,{...event,outcome:"miss"}));expect(divineFuryPlan(a,{outcome:"hit"},attackLedger(a))).toMatchObject({bonus:2,count:1});
+ const p=recordClassAttack(a,c,catalog,{...event,outcome:"critical",furyChoice:"necrotico",furyRolls:[3,5]});
+ expect(p.furia_divina_tipo).toBe("necrotico");expect(p.turno_gioco.attacks[2].divineFury).toEqual({type:"necrotico",bonus:2,rolls:[3,5],total:10});
+ a=merge(a,p);expect(divineFuryPlan(a,{outcome:"hit"},attackLedger(a))).toBeNull();
+ expect(()=>chooseDivineFury(a,"radioso")).toThrow(/permanente/);
+ expect(()=>resolveDivineFury(a,{outcome:"hit",furyRolls:[6]},attackLedger(a))).toThrow(/primo colpo/);
+ a=next(a);expect(divineFuryPlan(a,{outcome:"hit"},attackLedger(a))).toMatchObject({type:"necrotico",bonus:2});
+});
+test("striking an object neither triggers Furia Divina nor sustains rage; a later creature hit may apply it",()=>{
+ const {attackLedger,eligibleSmite}=require("./combatActions"),{divineFuryPlan}=require("./zealotMechanics");
+ const a=start(base(5,"Paladino",4)),c={...ctx,level:5},event={weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false};
+ const object=merge(a,recordClassAttack(a,c,catalog,{...event,targetCreature:false,hostileTarget:false}));expect(attackLedger(object)[0]).toMatchObject({targetCreature:false,hostileTarget:false});expect(attackLedger(object)[0].divineFury).toBeUndefined();expect(classState(object).active.rage.sustained).toBe(false);expect(eligibleSmite(object)).toEqual([]);
+ expect(divineFuryPlan(object,{outcome:"hit"},attackLedger(object))).toMatchObject({count:1,bonus:2});
+ const hit=merge(object,recordClassAttack(object,c,catalog,{...event,targetCreature:true,hostileTarget:true,furyChoice:"radioso",furyRolls:[2]}));expect(attackLedger(hit)[1].divineFury.total).toBe(4);expect(classState(hit).active.rage.sustained).toBe(true);
+});
+test("Presenza Zelante consumes one long-rest use and a bonus action; named recipients and range are validated, expires next start",()=>{
+ const {zealousPresenceInfo,activateZealousPresence,zealousPresenceTargets}=require("./zealotMechanics"),{restGame}=require("./characterPlay");
+ const a=base(10),targets=[{name:"Thalindor",distance:18,hears:true},{name:"Lea",distance:2,hears:true}];
+ const p=activateZealousPresence(a,targets);expect(p.turno_gioco.bonus).toBe(true);expect(p.risorse_gioco[0]).toMatchObject({id:"tf:zealous-presence",usati:1,totale:1});expect(p).not.toHaveProperty("pf_attuali");
+ const b=merge(a,p);expect(zealousPresenceTargets(b)).toEqual(targets);expect(zealousPresenceInfo(b).available).toBe(0);expect(()=>activateZealousPresence(b,targets)).toThrow();
+ for(const invalid of [[{name:"io",distance:0,hears:true}],[{name:"A",distance:19,hears:true}],[{name:"A",distance:2,hears:false}],[targets[0],{...targets[0],name:" thalindor "}],Array.from({length:11},(_,i)=>({name:"A"+i,distance:1,hears:true}))])expect(()=>activateZealousPresence(a,invalid)).toThrow();
+ expect(zealousPresenceTargets(next(b))).toEqual([]);expect(zealousPresenceInfo(merge(b,restGame(b,"breve"))).available).toBe(0);expect(zealousPresenceInfo(merge(b,restGame(b,"lungo"))).available).toBe(1);
+ expect(zealousPresenceInfo(base(9))).toBeNull();
 });

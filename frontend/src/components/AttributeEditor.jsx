@@ -1,3 +1,5 @@
+import {DivineFuryPicker} from "@/components/ZealotPanel";
+import {hasDivineFury,divineFuryType} from "@/lib/zealotMechanics";
 import MulticlassTrainingPicker from "@/components/MulticlassTrainingPicker";
 import LoreSkillPicker from "@/components/LoreSkillPicker";
 import {creationTrainingPlan} from "@/lib/multiclassTraining";
@@ -96,7 +98,8 @@ export default function AttributeEditor({ attributes, onChange, allowCustomField
       {characterMode&&(split?<MulticlassSplit rows={attrs.livelli_classi} catalog={catalog} onChange={updateSplit} onRemove={removeSplit} errors={multiclassPrerequisiteErrors(attrs,sourceRefs)}/>:<div className="space-y-1"><Button type="button" data-testid="add-multiclass" variant="outline" disabled={!eligible} onClick={startSplit}><Plus className="w-4 h-4 mr-1"/> MULTICLASSE</Button>{!eligible&&<p className="text-xs text-muted-foreground">Multiclasse disponibile per le 13 classi delle regole 2014.</p>}</div>)}
       {training&&<section data-testid="creation-multiclass-training" className="space-y-3 border border-gold-deep/40 p-3"><h3 className="font-heading text-gold">Competenze delle classi aggiunte</h3><p className="text-xs text-muted-foreground">Le competenze che possiedi già restano nei dati della scheda. Qui scegli soltanto quelle nuove, che verranno aggiunte automaticamente al salvataggio.</p>{training.steps.map(step=><MulticlassTrainingPicker key={step.id} attrs={step.attrs} name={step.name} refs={sourceRefs} catalog={catalog} choice={step.choice} onChange={choice=>onTrainingDraftChange?.({...trainingDraft,byClass:{...trainingDraft.byClass,[step.id]:choice}})}/>)}{training.lore&&<LoreSkillPicker attrs={training.loreAttrs} choice={trainingDraft.loreSkills??[]} onChange={loreSkills=>onTrainingDraftChange?.({...trainingDraft,loreSkills})}/>}
       {training.errors.length>0&&<p role="status" className="text-xs text-amber-200">{training.errors.join(" · ")}</p>}</section>}
-      {Object.entries(attrs).filter(([key])=>!(split&&["classe","sottoclasse","livello","livelli_classi","bonus_competenza","dadi_vita","regolamento","slot_incantesimi"].includes(key))).map(([key, val]) => {
+      {characterMode&&hasDivineFury(attrs,sourceRefs)&&<DivineFuryPicker choice={divineFuryType(attrs)} onChange={v=>setField("furia_divina_tipo",v)}/>}
+      {Object.entries(attrs).filter(([key])=>!(characterMode&&key==="furia_divina_tipo")&&!(split&&["classe","sottoclasse","livello","livelli_classi","bonus_competenza","dadi_vita","regolamento","slot_incantesimi"].includes(key))).map(([key, val]) => {
         const isObjList = Array.isArray(val) && val.length > 0 && typeof val[0] === "object";
         const isStrList = Array.isArray(val) && !isObjList;
         const isLong = typeof val === "string" && val.length > 60;

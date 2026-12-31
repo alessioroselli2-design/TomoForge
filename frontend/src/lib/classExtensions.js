@@ -12,7 +12,7 @@ export const stillnessConditions=a=>(Array.isArray(a.effetti_attivi)?a.effetti_a
 export function extendedClassFeatures(a,c){
  if(c.edition!=="2014")return [];
  const l=c.level,ch=minimumMod(a,"car"),wi=minimumMod(a,"sag"),out=[];
- if(isZealotContext(c))out.push(atWill("fanatical-focus","Concentrazione Fanatica",6,"Una volta per ira, ripeti un tiro salvezza fallito e usa il nuovo risultato.",{mode:"check-event",aliases:["Fanatical Focus","Focus Fanatico"]}));
+ if(isZealotContext(c))out.push(atWill("fanatical-focus","Concentrazione Fanatica",6,"Una volta per ira, ripeti un tiro salvezza fallito e usa il nuovo risultato.",{mode:"check-event",aliases:["Fanatical Focus","Focus Fanatico"]}),row("zealous-presence","Presenza Zelante",10,1,"lungo","Fino a dieci altre creature che ti sentono entro 18 m hanno vantaggio agli attacchi e ai tiri salvezza fino all’inizio del tuo prossimo turno.",{mode:"attack-event",action:"bonus",aliases:["Zealous Presence"]}));
  if(c.id==="bard")out.push(atWill("countercharm","Controfascino",6,"Fino alla fine del tuo prossimo turno, vantaggio ai TS contro l'essere affascinato o spaventato per chi ti sente.",{action:"action",input:"none",activeId:"countercharm",activeRounds:2}));
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
@@ -35,7 +35,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
- if(f.mode==="attack-event")return "Disponibile direttamente nel registro degli attacchi.";
+ if(f.mode==="attack-event")return f.id==="zealous-presence"?"Disponibile nel pannello Presenza Zelante.":"Disponibile direttamente nel registro degli attacchi.";
  if(f.mode!=="extension")return "";
  if(f.activeId&&s.active[f.activeId])return "Effetto già attivo.";
  if(f.input==="end-condition"&&!stillnessConditions(a).length)return "Nessuna condizione di charme o paura attiva.";

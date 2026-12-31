@@ -118,3 +118,11 @@ test("adding a Bard, Rogue or Ranger asks only for valid first-level multiclass 
  expect(multiclassLevelUpPatch(a,{name:"Ranger",training:{skill:"Natura"}},catalog)).toMatchObject({competenze:["Arcano","Natura"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenze_armi:["Armi semplici","Armi da guerra"]});
  expect(multiclassLevelUpPatch(a,{name:"Ladro",training:{skill:"Furtività"}},catalog)).toMatchObject({competenze:["Arcano","Furtività"],strumenti:"Flauto, Arnesi da scasso"});
 });
+
+test("choosing verified Zealot at Barbarian 3 requires the permanent Divine Fury choice, not total level",()=>{
+ const a=multi(["Guerriero",3,"Campione"],["Barbaro",2]);const verified={...catalog,subclasses:[...catalog.subclasses,{name:"Cammino Dello Zelota",parent:"Barbaro",source:src}]};
+ expect(()=>multiclassLevelUpPatch(a,{name:"Barbaro",subclass:"Cammino Dello Zelota"},verified)).toThrow(/Furia Divina/);
+ const p=multiclassLevelUpPatch(a,{name:"Barbaro",subclass:"Cammino Dello Zelota",divineFuryType:"radioso"},verified);
+ expect(p.furia_divina_tipo).toBe("radioso");expect(p.livelli_classi[1]).toMatchObject({classe:"Barbaro",livello:3,sottoclasse:"Cammino Dello Zelota"});
+ const q=multiclassLevelUpPatch({...a,...p},{name:"Guerriero",asi:{mode:"scores",first:"for",second:"for"}},verified);expect(q.furia_divina_tipo).toBeUndefined();
+});

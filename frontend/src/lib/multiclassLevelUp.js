@@ -1,3 +1,4 @@
+import {newZealotChoice} from "./zealotMechanics";
 import {entryTrainingPatch} from "./multiclassTraining";
 import {loreSkillGrant} from "./bardLore";
 import {abilityAdvancePatch} from "./abilityAdvance";
@@ -67,7 +68,7 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  }
  // ASI and feats may change a resource's ability-based maximum; normalize
  // only after those choices, leaving existing expenditures untouched.
- Object.assign(result,loreSkillGrant(attrs,{...attrs,...result},choices.loreSkills,refs));
+ Object.assign(result,loreSkillGrant(attrs,{...attrs,...result},choices.loreSkills,refs),newZealotChoice(attrs,{...attrs,...result},choices.divineFuryType,refs));
  Object.assign(result,normalizeClassResources({...attrs,...result},refs));
  return result;
 }

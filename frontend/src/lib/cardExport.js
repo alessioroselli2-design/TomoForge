@@ -1,3 +1,4 @@
+import {zealotChoiceEntries} from "@/lib/zealotMechanics";
 import {trainingGroups} from "./proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
@@ -829,7 +830,7 @@ const createCharacterSheetCanvas = async (card) => {
   const listSections = [
     {
       label: "Privilegi",
-      value: [...sheetListItems(attrs.privilegi?.length ? attrs.privilegi : attrs.abilita_sottoclasse), ...rangerExplorationEntries(attrs,card.source_refs)],
+      value: [...sheetListItems(attrs.privilegi?.length ? attrs.privilegi : attrs.abilita_sottoclasse), ...rangerExplorationEntries(attrs,card.source_refs),...zealotChoiceEntries(attrs,card.source_refs)],
       x: 48,
       y: 586,
       width: 338,

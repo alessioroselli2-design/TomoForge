@@ -1,3 +1,6 @@
+import {DivineFuryPicker} from "@/components/ZealotPanel";
+import {isZealotContext} from "@/lib/zealotRules";
+import {normalizeRuleName as zealotNorm} from "@/lib/transformationState";
 import LoreSkillPicker from "@/components/LoreSkillPicker";
 import {isLoreSubclass} from "@/lib/bardLore";
 import AbilityAdvancePicker from "@/components/AbilityAdvancePicker";
@@ -14,7 +17,7 @@ const label="block font-body text-sm text-foreground";
 const field="mt-1 w-full min-h-11 rounded-none border border-gold-deep/50 bg-obsidian px-3 py-2 text-base text-foreground";
 const btn="rounded-none border-gold-deep/60 font-label text-xs tracking-wide";
 const display=value=>value===undefined||value===null||value===""?"—":String(value);
-const names={competenze:"Competenze",livello:"Livello",sottoclasse:"Sottoclasse",caratteristica_incantatore:"Caratteristica da incantatore",modificatore_incantatore:"Modificatore da incantatore",punti_ferita:"PF massimi",pf_attuali:"PF attuali",bonus_competenza:"Bonus competenza",cd_incantesimi:"CD incantesimi",bonus_attacco_incantesimi:"Attacco incantesimi",dadi_vita:"Dadi vita"};
+const names={furia_divina_tipo:"Furia Divina: tipo di danno",competenze:"Competenze",livello:"Livello",sottoclasse:"Sottoclasse",caratteristica_incantatore:"Caratteristica da incantatore",modificatore_incantatore:"Modificatore da incantatore",punti_ferita:"PF massimi",pf_attuali:"PF attuali",bonus_competenza:"Bonus competenza",cd_incantesimi:"CD incantesimi",bonus_attacco_incantesimi:"Attacco incantesimi",dadi_vita:"Dadi vita"};
 
 export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
  const attrs=card.attributes||{};
@@ -67,7 +70,8 @@ export default function CharacterLevelUpPanel({card,busy,onCancel,onSave}){
   {loading&&<p role="status" className="text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin"/>Verifica della progressione nei manuali…</p>}
   {notice&&<p role="status" className="text-sm text-amber-200">{notice}</p>}
   {!review?<>
-   {needsSubclass&&<div className="border border-border p-3 space-y-2"><label className={label}>Sottoclasse<select className={field} data-testid="level-up-subclass" value={choices.subclass??""} disabled={blocked} onChange={e=>setChoices(c=>({...c,subclass:e.target.value,loreSkills:[]}))}><option value="">Scegli la sottoclasse</option>{subclasses.map(s=><option key={s.id??s.name} value={s.name}>{s.name}</option>)}</select></label></div>}
+   {needsSubclass&&<div className="border border-border p-3 space-y-2"><label className={label}>Sottoclasse<select className={field} data-testid="level-up-subclass" value={choices.subclass??""} disabled={blocked} onChange={e=>setChoices(c=>({...c,subclass:e.target.value,loreSkills:[],divineFuryType:""}))}><option value="">Scegli la sottoclasse</option>{subclasses.map(s=><option key={s.id??s.name} value={s.name}>{s.name}</option>)}</select></label></div>}
+   {needsSubclass&&isZealotContext({...ctx,sub:zealotNorm(choices.subclass)})&&<DivineFuryPicker choice={choices.divineFuryType??""} onChange={v=>set("divineFuryType",v)} disabled={blocked}/>}
    {needsSubclass&&ctx?.id==="bard"&&isLoreSubclass(choices.subclass)&&<LoreSkillPicker attrs={attrs} choice={choices.loreSkills??[]} onChange={v=>set("loreSkills",v)} disabled={blocked}/>}
    <div className="border border-border p-3 space-y-3">
     <h3 className="font-heading text-lg text-gold">Punti ferita</h3>

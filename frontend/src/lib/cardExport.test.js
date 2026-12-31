@@ -531,6 +531,10 @@ describe("card export renderers", () => {
     expect(front.operations.some(op => op.name === "drawImage" && op.args[0]?.src === "/card-art/front-restored-v19/front-master-v17.webp")).toBe(true);
     expect(written(front)).toContain("Spada");
   });
+ it("prints the permanent Divine Fury choice on the existing character sheet without altering the approved layout",async()=>{
+  const card={type:"character",name:"Zelota Ladro",attributes:{classe:"Barbaro",sottoclasse:"Cammino Dello Zelota",livello:5,regolamento:"2014",furia_divina_tipo:"necrotico",livelli_classi:[{classe:"Barbaro",livello:3,sottoclasse:"Cammino Dello Zelota"},{classe:"Ladro",livello:2}]}};
+  const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card),txt=pages.map(written).join(" ");expect(txt).toContain("Furia Divina: danni necrotici");expect(txt).toContain("Barbaro 3");expect(txt).toContain("Ladro 2");
+ });
  it("prints acquired weapon, armor, skills, saves and instruments without changing the existing grid",async()=>{
   const card={type:"character",name:"Bardo Guerriero",attributes:{classe:"Bardo",livello:5,regolamento:"2014",livelli_classi:[{classe:"Bardo",livello:3},{classe:"Guerriero",livello:2}],competenze:["Percezione","Arcano","Natura"],tiri_salvezza:["Carisma","Destrezza"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenza_armature:"Armature leggere",competenze_armi:["Armi semplici","Armi da guerra"],strumenti:"Liuto, Flauto",maestria_abilita:["arcano"]}};
   const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card),txt=pages.map(written).join(" ");

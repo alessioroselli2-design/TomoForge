@@ -1,3 +1,4 @@
+import {zealotChoiceEntries} from "@/lib/zealotMechanics";
 import {combatArmorClass} from "@/lib/warMagic";
 import {trainingGroups} from "@/lib/proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
@@ -208,7 +209,7 @@ export default function CharacterSheet() {
   const castingDC=casterText(c=>c.dc??"—",attributes.cd_incantesimi);
 
   const identity=[attributes.razza,attributes.sottorazza,...(multi.length?multi.map((c,index)=>c.name+" "+c.level+(c.sub?" · "+(attributes.livelli_classi[index]?.sottoclasse||""):"")):[attributes.classe,attributes.sottoclasse])].filter(Boolean).join(" · ");
-  const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi), ...rangerExplorationEntries(attributes,card.source_refs)];
+  const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi), ...rangerExplorationEntries(attributes,card.source_refs),...zealotChoiceEntries(attributes,card.source_refs)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
   const changeGame=patch=>{if(saveLock.current||gameConflict||levelUpOpen||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
