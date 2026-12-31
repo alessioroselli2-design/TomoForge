@@ -1,3 +1,4 @@
+import {bladesinger} from "./bladesinger";
 import {gameClassContexts} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 export const skillAbilities={
@@ -12,7 +13,7 @@ export function knownToolKeys(a,refs=[]){
  return [...new Set([...list.map(v=>toolKey(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean),...granted,...assassinToolNames(a,refs).map(toolKey)])];
 }
 
-export function permanentSkillKeys(a){const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];return [...new Set([a.competenze,a.abilita,a.competenze_abilita].flatMap(list).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];}
+export function permanentSkillKeys(a){const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];return [...new Set([a.competenze,a.abilita,a.competenze_abilita,bladesinger(a)?["Intrattenere"]:[]].flatMap(list).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];}
 
 // Keep the full set of actual saved training visible in the interactive
 // sheet and A4 export, including the plural field used by advancement.
@@ -20,10 +21,10 @@ export function trainingGroups(a={},refs=[]){
  const read=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
  const combine=(...values)=>{const seen=new Set();return values.flatMap(read).map(v=>String(typeof v==="string"?v:v?.nome??v?.name??"").trim()).filter(v=>v&&!seen.has(norm(v))&&seen.add(norm(v)));};
  return [
-  {label:"Abilità",values:combine(a.competenze,a.abilita,a.competenze_abilita)},
+  {label:"Abilità",values:combine(a.competenze,a.abilita,a.competenze_abilita,bladesinger(a,refs)?["Intrattenere"]:[])},
   {label:"Tiri salvezza",values:combine(a.tiri_salvezza)},
   {label:"Maestria",values:combine(a.maestria_abilita)},
-  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature)},
+  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,bladesinger(a,refs)?["Armature leggere"]:[])},
   {label:"Armi",values:combine(a.competenze_armi)},
   {label:"Strumenti",values:combine(a.strumenti,assassinToolNames(a,refs))}
  ];

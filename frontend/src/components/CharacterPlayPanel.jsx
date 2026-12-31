@@ -1,3 +1,4 @@
+import BladesingerPanel from "@/components/BladesingerPanel";
 import ShapechangerPlay,{ShapechangerActivation} from "@/components/ShapechangerPanel";
 import {activePolymorph} from "@/lib/shapechanger";
 import TransmuterPanel from "@/components/TransmuterPanel";
@@ -126,6 +127,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <DurableSummonsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <BladesingerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShapechangerActivation attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <TransmuterPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <IllusionistPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>

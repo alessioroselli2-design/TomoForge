@@ -1,3 +1,4 @@
+import {bladesinger,bladesongBonus} from "./bladesinger";
 import {activePolymorph} from "./shapechanger";
 import {stoneConSave} from "./transmuterRules";
 import {spendPortent} from "./portent";
@@ -41,7 +42,7 @@ const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
 const has=(list,key)=>list.includes(norm(key));
-const checkProfs=a=>[...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
+const checkProfs=a=>[...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
  const rogue=classLevel(a,"rogue",refs),bard=classLevel(a,"bard",refs);
  return (rogue>=6?4:rogue>=1?2:0)+(bard>=10?4:bard>=3?2:0);
@@ -78,6 +79,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
   if(blockedSense)automaticFailure="La prova fallisce automaticamente: il senso richiesto non è disponibile.";
   else advantage.push("Sensi acuti della forma");
  }
+ if(kind==="skill"&&norm(skill)==="acrobazia"&&bladesongBonus(a,refs,dynamic))advantage.push("Melodia della Lama");
  if(externalMode==="advantage")advantage.push("Circostanze al tavolo");
  if(externalMode==="disadvantage")disadvantage.push("Circostanze al tavolo");
  const heavy=!activeWildForm(a)&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
@@ -181,6 +183,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
   const car=gameNumber(liveCheckScore(a,"car",dynamic),30);
   if(car)parts.push({label:"Aura di Protezione",value:Math.max(1,mod(car))});
  }
+ if(kind==="save"&&key==="cos"&&concentration&&bladesongBonus(a,refs,dynamic))parts.push({label:"Melodia della Lama",value:bladesongBonus(a,refs,dynamic)});
  if(kind==="save"&&durableMagicBonus(a,refs))parts.push({label:"Magia Durevole",value:2});
  const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});

@@ -1,3 +1,4 @@
+import {songOfVictory} from "./bladesinger";
 import {gameClassContexts,classState,halfOrc2014} from "./classFeatures";
 import {turnState} from "./turnActions";
 import {canUseMartialArts,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
@@ -53,7 +54,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const meleeWeaponCrit=critical&&mode==="melee"&&Boolean(w&&isWeaponMelee(w)),savage=meleeWeaponCrit&&halfOrc2014(a,refs);
  const count=weaponDice?weaponDice.count*(critical?2:1)+(meleeWeaponCrit&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0)+(savage?1:0):0;
  const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);
- const damageModifier=offhand+magic+style.damage+rage+damageExtra;
+ const damageModifier=offhand+magic+style.damage+rage+damageExtra+songOfVictory(a,w,input,refs,dynamic);
  const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;

@@ -1,3 +1,4 @@
+import {endBladesong} from "./bladesinger";
 import {isSealedMystery} from "./rewardLinks";
 // The visual loadout is a view of existing cards and inventory, not an automatic rule engine.
 export const equipmentSlots=[
@@ -69,6 +70,9 @@ export function equipCard(attributes,slotId,card,{addToInventory=false,move=fals
  if(previous)delete next[previous];
  next[slotId]={card_id:card.id,name:card.name,type:card.type};
  patch.equipaggiamento_attivo=next;
+ // Donning or switching armor during a one-minute song cannot preserve it;
+ // equipping a shield in a hand immediately ends it.
+ if(attributes.privilegi_classe_gioco?.active?.bladesong&&card.type==="armor"&&["armor","main","off"].includes(slotId))Object.assign(patch,endBladesong(attributes));
  return patch;
 }
 export function unequipCard(attributes,slotId){

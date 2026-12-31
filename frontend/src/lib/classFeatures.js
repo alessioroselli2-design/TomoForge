@@ -273,7 +273,7 @@ export function classState(a){
  const s=a.privilegi_classe_gioco;
  if(s==null)return emptyState();
  if(s.version!==1||!s.active||typeof s.active!=="object"||Array.isArray(s.active)||!s.marks||typeof s.marks!=="object"||!s.items||typeof s.items!=="object"||typeof s.short!=="boolean"||typeof s.long!=="boolean"||
- Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness","fighting-spirit","countercharm"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100)||
+ Object.entries(s.active).some(([k,r])=>!["rage","wild","awareness","fighting-spirit","countercharm","bladesong"].includes(k)||!r||!integer(r.rounds,1,6000)||typeof r.name!=="string"||r.name.length>100||k==="bladesong"&&(r.rounds>10||r.armorCardId!==undefined&&(typeof r.armorCardId!=="string"||r.armorCardId.length>160)))||
  Object.values(s.marks).some(n=>!integer(n,1,999999))||Object.values(s.items).some(list=>!Array.isArray(list)||list.length>20||list.some(v=>typeof v!=="string"||v.length>100)))throw Error("Stato dei privilegi non riconosciuto: nessun dato modificato.");
  return s;
 }

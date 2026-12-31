@@ -1,3 +1,4 @@
+import {endBladesong,bladesinger} from "./bladesinger";
 import {activePolymorph} from "./shapechanger";
 import {spendPortent} from "./portent";
 import {assassinAttackFacts,assassinateOutcome,deathStrikeEvent,validAssassinAttack} from "./assassinRules";
@@ -51,7 +52,7 @@ export function ordinaryAttackCapacity(a,context,catalog){
 export function attackCapacity(a,context,catalog){const base=ordinaryAttackCapacity(a,context,catalog);return base&&hasThirstingBlade(a,catalog)?Math.max(base,2):base;}
 function currentAttackGroup(a,context,catalog){
  const turn=turnState(a),taken=turn.attackActions??(turn.attackAction?1:0),entries=attackLedger(a).filter(r=>(!r.channel||r.channel==="action")&&(r.attackActionIndex??1)===taken),base=ordinaryAttackCapacity(a,context,catalog);
- const restricted=base===1&&hasThirstingBlade(a,catalog),ordinary=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base,capacity=ordinary+(turn.rapidStrike?.group===taken?1:0);
+ const restricted=base===1&&hasThirstingBlade(a,catalog),ordinary=restricted&&(!entries.length||(entries[0].pactWeapon===true||entries[0].foregone===true))?2:base,capacity=entries.some(r=>r.bladesongCantrip)?2:ordinary+(turn.rapidStrike?.group===taken?1:0);
  return {taken,entries,base,restricted,capacity,left:taken?Math.max(0,capacity-entries.length):0};
 }
 export function rapidStrikeAvailable(a,context,catalog){
@@ -65,6 +66,22 @@ export function attackRemaining(a,context,catalog){
  const turn=turnState(a),group=currentAttackGroup(a,context,catalog);
  if(group.left)return group.left;
  return !turn.action||turn.extraAction?attackCapacity(a,context,catalog):0;
+}
+// Tasha's Extra Attack replaces one attack, not the entire action, with
+// one known cantrip. If another class provides 3–4 attacks, choose the
+// Bladesinger's two-attack feature instead of stacking both progressions.
+export function bladesingerCantripAttack(a,card,options={}){
+ const {catalog,sourceRefs,time,level}=options,context=gameClassContexts(a,sourceRefs)[0],c=bladesinger(a,sourceRefs);
+ if(!c||c.level<6||!context||catalog?.edition!=="2014"||!catalogClass(catalog,context)||classIncapacitated(a)||activeWildForm(a)||activePolymorph(a)||level!==0||time?.kind!=="action"||options.ritual||options.invocation||options.arcanum||options.specialCast)throw Error("Sostituzione disponibile dal livello 6 del Canto della Lama con un trucchetto da un’azione.");
+ const verified=[...(catalog.baseSpells??[]),...(catalog.subclassSpells??[])].some(r=>norm(r.name)===norm(card?.name)&&["0","trucchetto"].includes(norm(String(r.attributes?.livello)))&&r.attributes?.tempo_lancio&&r.attributes?.durata);
+ if(!verified)throw Error("Serve un trucchetto verificato del grimorio.");
+ if(ordinaryAttackCapacity(a,context,catalog)<2)throw Error("Progressione Attacco Extra del Canto della Lama non disponibile.");
+ const group=currentAttackGroup(a,context,catalog),turn=turnState(a),continuing=group.left>0;
+ if(continuing&&(group.entries.length>=2||group.entries.some(r=>r.bladesongCantrip)))throw Error("Puoi sostituire un solo attacco su due con un trucchetto per azione Attacco.");
+ const action=continuing?{turno_gioco:{...turn}}:consumeTurnAction(a,"action",{spell:true,cantrip:true,ruleset:"2014"});
+ const taken=continuing?group.taken:group.taken+1;
+ const row={weapon:String(card.name).slice(0,200),mode:"ranged",roll:"normal",outcome:"miss",target:"other",targetCreature:false,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:false,monkWeapon:false,smite:false,channel:"action",attackActionIndex:taken,foregone:true,bladesongCantrip:true};
+ return {turno_gioco:{...action.turno_gioco,attackAction:true,attackActions:taken,attacks:[...attackLedger(a),row]}};
 }
 // Both weapons must be actually held. The imported property is used; a
 // player cannot check a box to manufacture light-weapon eligibility.
@@ -189,7 +206,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  // If the player used the polearm bonus before finishing that Attack action,
  // the remaining strikes in it must still use that polearm.
  if(continuing){const pole=attackLedger(a).find(r=>r.channel==="bonus"&&r.bonusFeature==="polearm-master"&&r.triggerActionIndex===taken);if(pole&&(norm(pole.weapon)!==norm(weapon?.name)||input.mode!=="melee"))throw Error("Completa l’azione Attacco soltanto con l’arma su asta che ha attivato il talento.");}
- const patch={...(continuing||reserved?{turno_gioco:{...turn}}:consumeTurnAction(a,channel)),...(replacement?.patch??{})};
+ const patch={...(weapon&&(weapon.twoHanded||input.grip==="two")?endBladesong(a):{}),...(continuing||reserved?{turno_gioco:{...turn}}:consumeTurnAction(a,channel)),...(replacement?.patch??{})};
  if(reserved){
   const remaining=turn.bonusAttack.remaining-1;
   if(remaining)patch.turno_gioco.bonusAttack={key:bonus,remaining};
