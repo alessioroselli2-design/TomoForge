@@ -135,6 +135,27 @@ describe("CardEditor preload dashboard", () => {
     expect(call[1]).toMatchObject({type:"character",name:"Ladro Guerriero test",attributes:{livello:5,classe:"Ladro",livelli_classi:[{classe:"Ladro",livello:3},{classe:"Guerriero",livello:2}],dadi_vita:"3d8 + 2d10"}});
   });
 
+  it("forges a fresh multiclass card with distinct class training selected before saving",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[]}});
+    api.post.mockResolvedValue({data:{id:"trained-multi-card"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(node,value)=>{expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change(byId("name-field"),"Ladro Bardo Ranger");await act(async()=>byId("add-multiclass").click());
+    await change(byId("multi-class-1"),"Bardo");await act(async()=>byId("multi-add-class").click());await change(byId("multi-class-2"),"Ranger");
+    await change(byId("attr-des"),"16");await change(byId("attr-sag"),"14");await change(byId("attr-car"),"14");await change(byId("attr-punti_ferita"),"30");
+    await act(async()=>byId("save-btn").click());expect(api.post.mock.calls.some(([p])=>p==="/cards")).toBe(false);
+    const labels=prefix=>Array.from(byId("creation-multiclass-training").querySelectorAll("label")).filter(e=>e.textContent.startsWith(prefix)).map(e=>e.querySelector("select"));
+    await change(labels("Nuova competenza")[0],"Percezione");await change(labels("Nuovo strumento")[0],"Liuto");
+    expect(Array.from(labels("Nuova competenza")[1].options).map(o=>o.value)).not.toContain("Percezione");
+    await change(labels("Nuova competenza")[1],"Natura");await act(async()=>byId("save-btn").click());
+    const call=api.post.mock.calls.find(([p])=>p==="/cards");expect(call).toBeTruthy();
+    expect(call[1].attributes).toMatchObject({livello:3,competenze:["Percezione","Natura"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenze_armi:["Armi semplici","Armi da guerra"],strumenti:"Liuto"});
+    expect(call[1]).not.toHaveProperty("trainingDraft");
+  });
+
   it("shows completed manual status without redundant preload", async () => {
     api.get.mockImplementation((path) => {
       if (path === "/library/manuals") {

@@ -1,3 +1,4 @@
+import {trainingGroups} from "./proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
 import { multiclassContexts,mixedCasterValues } from "@/lib/classFeatures";
@@ -769,7 +770,14 @@ const createCharacterSheetCanvas = async (card) => {
       ["Classi", classValues, 284, 224], ["Sottoclassi", subclassValues, 520, 226],
     ]) {
       ctx.font = "600 16px 'Spectral', Georgia, serif";
-      const lines = (values.length ? values : ["—"]).flatMap(value => wrapTextLines(ctx, value, boxWidth - 20));
+      // Three or more short class/level labels can share the same line;
+      // keep each class and its level together, preserving the approved box.
+      let lines=[];
+      if(label==="Classi"&&values.length>2){
+        let current="";
+        for(const value of values){const next=current?current+" · "+value:value;if(current&&ctx.measureText(next).width>boxWidth-20){lines.push(current);current=value;}else current=next;}
+        if(current)lines.push(current);
+      }else lines=(values.length?values:["—"]).flatMap(value=>wrapTextLines(ctx,value,boxWidth-20));
       drawSheetBoxLines(ctx, x, 188, boxWidth, 75, label, lines);
       identitySections.push({label, height: 75, lines});
     }
@@ -809,7 +817,12 @@ const createCharacterSheetCanvas = async (card) => {
     identitySections.push({label,height,lines});
   }else sheetBox(ctx, 588, 365, 158, 60, "CD incantesimi", sheetValue(attrs.cd_incantesimi));
 
-  sheetBox(ctx, 48, 448, 338, 118, "Competenze", sheetValue(attrs.competenze));
+  const trainingHeight=118,trainingLabel="Competenze";
+  ctx.font="600 16px 'Spectral', Georgia, serif";
+  const trainingLines=trainingGroups(attrs).filter(r=>r.values.length).flatMap(r=>wrapTextLines(ctx,r.label+": "+r.values.join(" · "),318));
+  drawSheetBoxLines(ctx,48,448,338,trainingHeight,trainingLabel,trainingLines.length?trainingLines:["—"]);
+  identitySections.push({label:trainingLabel,height:trainingHeight,lines:trainingLines});
+
   sheetBox(ctx, 408, 448, 338, 118, "Slot incantesimi", (attrs.slot_incantesimi || [])
     .map((slot) => `L${slot?.livello || "?"}: ${Math.max(0, Number(slot?.totale || 0) - Number(slot?.usati || 0))}/${slot?.totale || 0}`)
     .join(" · ") || "—");
@@ -860,6 +873,7 @@ const createCharacterSheetCanvas = async (card) => {
   ctx.fillStyle = "#765925";
   ctx.font = "italic 11px 'Spectral', Georgia, serif";
   ctx.textAlign = "center";
+  if([...identitySections,...listSections].some(section=>section.lines.length>Math.max(1,Math.floor((section.height-28)/17))))ctx.fillText("Altre voci nelle pagine successive.",width/2,1065);
   ctx.fillText("I valori inseriti o tirati dall'avventuriero non vengono sostituiti dai riferimenti.", width / 2, 1081);
   ctx.textAlign = "left";
   return { canvas, listSections: [...identitySections, ...listSections] };

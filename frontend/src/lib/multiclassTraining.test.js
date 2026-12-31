@@ -1,4 +1,4 @@
-import {entryTrainingOptions,entryTrainingPatch} from "./multiclassTraining";
+import {entryTrainingOptions,entryTrainingPatch,creationTrainingPlan} from "./multiclassTraining";
 import {armorProficiencies} from "./abilityAdvance";
 import {multiclassComposition,CLASS_NAMES} from "./classFeatures";
 import {weaponProficient} from "./combatFeats";
@@ -41,4 +41,14 @@ test("if all Ranger class skills are already known, offer an unlearned skill wit
  expect(entryTrainingOptions(a,"Ranger").skills).toContain("Arcano");
  const p=entryTrainingPatch(a,"Ranger",{skill:"Arcano"});
  expect(p).toEqual({competenze:[...a.competenze,"Arcano"]});
+});
+
+test("fresh composition plans successive distinct entry choices, all fixed grants, Lore skills, and strips old classes from the draft",()=>{
+ const a={...multiclassComposition([{classe:"Mago",livello:2},{classe:"Bardo",livello:3,sottoclasse:"Collegio della Sapienza"},{classe:"Ladro",livello:1}]),competenze:["Arcano"],strumenti:"Flauto"};
+ const draft={byClass:{bard:{skill:"Persuasione",instrument:"Liuto"},rogue:{skill:"Furtività"},fighter:{skill:"Atletica"}},loreSkills:["Storia","Natura","Medicina"]};
+ const r=creationTrainingPlan(a,draft,catalog);expect(r.errors).toEqual([]);
+ expect(r.patch).toMatchObject({competenze:["Arcano","Persuasione","Furtività","Storia","Natura","Medicina"],strumenti:"Flauto, Liuto, Arnesi da scasso",competenze_armature:["Armature leggere"]});
+ expect(r.steps.map(s=>s.id)).toEqual(["bard","rogue"]);
+ expect(creationTrainingPlan(a,{...draft,byClass:{...draft.byClass,rogue:{skill:"Persuasione"}}},catalog).errors).toContain("Scegli una nuova competenza consentita per Ladro.");
+ expect(a.competenze).toEqual(["Arcano"]);
 });

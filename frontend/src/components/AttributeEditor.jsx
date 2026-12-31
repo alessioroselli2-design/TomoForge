@@ -1,3 +1,6 @@
+import MulticlassTrainingPicker from "@/components/MulticlassTrainingPicker";
+import LoreSkillPicker from "@/components/LoreSkillPicker";
+import {creationTrainingPlan} from "@/lib/multiclassTraining";
 import React from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { attrLabel } from "@/lib/cardTypes";
@@ -62,17 +65,18 @@ const StringListEditor = ({ value, onChange }) => {
   );
 };
 
-export default function AttributeEditor({ attributes, onChange, allowCustomFields, characterMode=false, sourceRefs=[] }) {
+export default function AttributeEditor({ attributes, onChange, allowCustomFields, characterMode=false, sourceRefs=[], newCharacter=false, trainingDraft=null, onTrainingDraftChange }) {
   const attrs = attributes || {};
   const split=characterMode&&multiclassContexts(attrs,sourceRefs).length>=2;
   const legacyMulti=characterMode&&hasMulticlass(attrs)&&!split;
   const currentClass=classContext({...attrs,livello:1},sourceRefs);
   const eligible=characterMode&&gameRuleset(attrs,sourceRefs)==="2014"&&!legacyMulti&&(!attrs.classe||Boolean(currentClass));
   const {data:catalog}=useClassPlayCatalog("2014",Boolean(split));
+  const training=split&&newCharacter&&trainingDraft?.enabled?creationTrainingPlan(attrs,trainingDraft,catalog,sourceRefs):null;
   const updateSplit=patch=>{const next={...attrs,...patch};onChange({...next,slot_incantesimi:recomposeSlots(attrs,next,sourceRefs)});};
   const startSplit=()=>{const name=currentClass?.name??"Ladro",l=Math.max(1,Math.min(19,Number(attrs.livello)||1)),sub=l>=subclassUnlock(name)?attrs.sottoclasse||"":"";
-    const second=CLASS_NAMES.find(c=>c!==name);try{updateSplit(multiclassComposition([{classe:name,livello:l,sottoclasse:sub},{classe:second,livello:1,sottoclasse:""}]));}catch(err){toast.error(err.message);}};
-  const removeSplit=()=>{const next={...attrs};const first=attrs.livelli_classi[0];delete next.livelli_classi;next.livello=first.livello;next.classe=first.classe;next.sottoclasse=first.sottoclasse;next.bonus_competenza=2+Math.floor((first.livello-1)/4);next.dadi_vita=first.livello+"d"+classHitDie(first.classe);onChange({...next,slot_incantesimi:recomposeSlots(attrs,next,sourceRefs)});};
+    const second=CLASS_NAMES.find(c=>c!==name);try{if(newCharacter)onTrainingDraftChange?.({enabled:true,byClass:{},loreSkills:[]});updateSplit(multiclassComposition([{classe:name,livello:l,sottoclasse:sub},{classe:second,livello:1,sottoclasse:""}]));}catch(err){toast.error(err.message);}};
+  const removeSplit=()=>{if(newCharacter)onTrainingDraftChange?.(null);const next={...attrs};const first=attrs.livelli_classi[0];delete next.livelli_classi;next.livello=first.livello;next.classe=first.classe;next.sottoclasse=first.sottoclasse;next.bonus_competenza=2+Math.floor((first.livello-1)/4);next.dadi_vita=first.livello+"d"+classHitDie(first.classe);onChange({...next,slot_incantesimi:recomposeSlots(attrs,next,sourceRefs)});};
 
   const setField = (key, val) => onChange({ ...attrs, [key]: val });
   const removeField = (key) => {
@@ -90,6 +94,8 @@ export default function AttributeEditor({ attributes, onChange, allowCustomField
   return (
     <div className="space-y-5">
       {characterMode&&(split?<MulticlassSplit rows={attrs.livelli_classi} catalog={catalog} onChange={updateSplit} onRemove={removeSplit} errors={multiclassPrerequisiteErrors(attrs,sourceRefs)}/>:<div className="space-y-1"><Button type="button" data-testid="add-multiclass" variant="outline" disabled={!eligible} onClick={startSplit}><Plus className="w-4 h-4 mr-1"/> MULTICLASSE</Button>{!eligible&&<p className="text-xs text-muted-foreground">Multiclasse disponibile per le 13 classi delle regole 2014.</p>}</div>)}
+      {training&&<section data-testid="creation-multiclass-training" className="space-y-3 border border-gold-deep/40 p-3"><h3 className="font-heading text-gold">Competenze delle classi aggiunte</h3><p className="text-xs text-muted-foreground">Le competenze che possiedi già restano nei dati della scheda. Qui scegli soltanto quelle nuove, che verranno aggiunte automaticamente al salvataggio.</p>{training.steps.map(step=><MulticlassTrainingPicker key={step.id} attrs={step.attrs} name={step.name} refs={sourceRefs} catalog={catalog} choice={step.choice} onChange={choice=>onTrainingDraftChange?.({...trainingDraft,byClass:{...trainingDraft.byClass,[step.id]:choice}})}/>)}{training.lore&&<LoreSkillPicker attrs={training.loreAttrs} choice={trainingDraft.loreSkills??[]} onChange={loreSkills=>onTrainingDraftChange?.({...trainingDraft,loreSkills})}/>}
+      {training.errors.length>0&&<p role="status" className="text-xs text-amber-200">{training.errors.join(" · ")}</p>}</section>}
       {Object.entries(attrs).filter(([key])=>!(split&&["classe","sottoclasse","livello","livelli_classi","bonus_competenza","dadi_vita","regolamento","slot_incantesimi"].includes(key))).map(([key, val]) => {
         const isObjList = Array.isArray(val) && val.length > 0 && typeof val[0] === "object";
         const isStrList = Array.isArray(val) && !isObjList;

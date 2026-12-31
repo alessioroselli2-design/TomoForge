@@ -1,3 +1,4 @@
+import {trainingGroups} from "@/lib/proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import {withClassSlots,multiclassContexts,hasMulticlass,mixedCasterValues} from "@/lib/classFeatures";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -418,7 +419,7 @@ export default function CharacterSheet() {
               </div>
             </section>
 
-            <ValueList title="COMPETENZE E TIRI SALVEZZA" values={[...asList(attributes.tiri_salvezza), ...asList(attributes.competenze)]} />
+            <ValueList title="COMPETENZE E TIRI SALVEZZA" values={trainingGroups(attributes).filter(r=>["Abilità","Tiri salvezza"].includes(r.label)).flatMap(r=>r.values)} />
             <ValueList title="ARMI E TRUCCHI DA COMBATTIMENTO" values={asList(attributes.armi_trucchi)} empty="Aggiungi attacchi, armi o trucchi dal personaggio." />
           </div>
 
@@ -429,9 +430,9 @@ export default function CharacterSheet() {
             <section className="border border-gold-deep/45 bg-card/75 p-5">
               <h2 className="font-label text-xs tracking-[0.18em] text-gold">ADDESTRAMENTO E COMPETENZE NELL’EQUIPAGGIAMENTO</h2>
               <div className="mt-3 space-y-2 font-body text-sm">
-                <p className="tf-wrap-anywhere"><strong>Armature:</strong> {attributes.competenza_armature || "—"}</p>
-                <p className="tf-wrap-anywhere"><strong>Armi:</strong> {attributes.competenze_armi || "—"}</p>
-                <p className="tf-wrap-anywhere"><strong>Strumenti:</strong> {attributes.strumenti || "—"}</p>
+                <p className="tf-wrap-anywhere"><strong>Armature:</strong> {trainingGroups(attributes).find(r=>r.label==="Armature").values.join(" · ") || "—"}</p>
+                <p className="tf-wrap-anywhere"><strong>Armi:</strong> {trainingGroups(attributes).find(r=>r.label==="Armi").values.join(" · ") || "—"}</p>
+                <p className="tf-wrap-anywhere"><strong>Strumenti:</strong> {trainingGroups(attributes).find(r=>r.label==="Strumenti").values.join(" · ") || "—"}</p>
               </div>
             </section>
           </div>

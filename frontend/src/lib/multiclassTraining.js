@@ -1,3 +1,5 @@
+import {gameClassContexts} from "./classFeatures";
+import {loreBard,loreSkillGrant} from "./bardLore";
 import {skillAbilities,permanentSkillKeys,knownToolKeys} from "./proficiencyRules";
 import {normalizeRuleName as norm} from "./transformationState";
 
@@ -38,7 +40,7 @@ export function entryTrainingOptions(a,name,catalog,refs=[]){
 export function entryTrainingPatch(a,name,choices={},catalog,refs=[]){
  const g=entryTrainingOptions(a,name,catalog,refs);if(!g)throw Error("Classe non riconosciuta.");
  if(g.needsSkill&&!g.skills.includes(choices.skill)||!g.needsSkill&&choices.skill)throw Error("Scegli una nuova competenza consentita per "+name+".");
- if(g.needsInstrument&&!g.instruments.includes(choices.instrument)||!g.needsInstrument&&choices.instrument)throw Error("Scegli un nuovo strumento musicale consentito per il Bardo.");
+ if(g.needsInstrument&&!g.instruments.some(v=>toolKey(v)===toolKey(choices.instrument))||!g.needsInstrument&&choices.instrument)throw Error("Scegli un nuovo strumento musicale consentito per il Bardo.");
  const patch={};
  const oldArmor=a.competenze_armature??a.competenza_armature,oldWeapons=a.competenze_armi;
  const armorKeys=list(oldArmor).map(v=>norm(label(v))),weaponKeys=list(oldWeapons).map(v=>norm(label(v)));
@@ -48,7 +50,24 @@ export function entryTrainingPatch(a,name,choices={},catalog,refs=[]){
  if(armor.length)patch.competenze_armature=append(oldArmor,armor);
  if(weapons.length)patch.competenze_armi=append(oldWeapons,weapons);
  if(choices.skill)patch.competenze=append(a.competenze,[choices.skill]);
- const trained=[...g.tools,...(choices.instrument?[choices.instrument]:[])],knownTools=new Set(knownToolKeys(a,refs).map(toolKey));
+ const trained=[...g.tools,...(choices.instrument?[choices.instrument]:[])],knownTools=new Set(list(a.strumenti).map(v=>toolKey(label(v))));
  if(trained.length){const additions=trained.filter(v=>!knownTools.has(toolKey(v)));if(additions.length)patch.strumenti=append(a.strumenti,additions).map(label).filter(Boolean).join(", ");}
  return patch;
+}
+
+// A freshly composed character needs the same entry training as a series
+// of one-level advances. Apply in composition order, with no grants from
+// the starting class's multiclass table and no duplicated skill choices.
+export function creationTrainingPlan(a,draft={},catalog,refs=[]){
+ const contexts=gameClassContexts(a,refs),steps=[],errors=[],patch={};let working={...a};
+ if(contexts.length<2)return {steps,errors,patch,working,lore:false};
+ for(const c of contexts.slice(1)){
+  const choice=draft.byClass?.[c.id]??{};
+  steps.push({id:c.id,name:c.name,attrs:working,choice});
+  try{const p=entryTrainingPatch(working,c.name,choice,catalog,refs);Object.assign(patch,p);working={...working,...p};}
+  catch(e){errors.push(e.message);}
+ }
+ const lore=Boolean(loreBard(working,refs)),loreAttrs=working;
+ if(lore){try{const p=loreSkillGrant({},working,draft.loreSkills,refs);Object.assign(patch,p);working={...working,...p};}catch(e){errors.push(e.message);}}
+ return {steps,errors,patch,working,lore,loreAttrs};
 }

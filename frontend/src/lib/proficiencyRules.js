@@ -12,3 +12,18 @@ export function knownToolKeys(a,refs=[]){
 }
 
 export function permanentSkillKeys(a){const list=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];return [...new Set([a.competenze,a.abilita,a.competenze_abilita].flatMap(list).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name)).filter(Boolean))];}
+
+// Keep the full set of actual saved training visible in the interactive
+// sheet and A4 export, including the plural field used by advancement.
+export function trainingGroups(a={}){
+ const read=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
+ const combine=(...values)=>{const seen=new Set();return values.flatMap(read).map(v=>String(typeof v==="string"?v:v?.nome??v?.name??"").trim()).filter(v=>v&&!seen.has(norm(v))&&seen.add(norm(v)));};
+ return [
+  {label:"Abilità",values:combine(a.competenze,a.abilita,a.competenze_abilita)},
+  {label:"Tiri salvezza",values:combine(a.tiri_salvezza)},
+  {label:"Maestria",values:combine(a.maestria_abilita)},
+  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature)},
+  {label:"Armi",values:combine(a.competenze_armi)},
+  {label:"Strumenti",values:combine(a.strumenti)}
+ ];
+}

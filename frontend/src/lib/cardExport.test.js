@@ -365,6 +365,13 @@ describe("card export renderers", () => {
     expect(written(pages[0])).toContain("Esploratore nato: Foresta");
   });
 
+  it("fits three class levels into the approved first-page identity box",async()=>{
+    const card={type:"character",name:"Tre classi",attributes:{classe:"Bardo",livello:8,regolamento:"2014",livelli_classi:[{classe:"Bardo",livello:3},{classe:"Ladro",livello:2},{classe:"Guerriero",livello:3}]}};
+    const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card);
+    expect(pages).toHaveLength(1);
+    for(const text of ["Bardo 3","Ladro 2","Guerriero 3"])expect(written(pages[0])).toContain(text);
+  });
+
   it("keeps all thirteen class levels on the character sheet and its overflow pages", async () => {
     const names = ["Ladro", "Guerriero", "Barbaro", "Bardo", "Chierico", "Druido", "Monaco", "Paladino", "Ranger", "Stregone", "Warlock", "Mago", "Artefice"];
     const rows = names.map(classe => ({classe, livello: 1}));
@@ -524,6 +531,11 @@ describe("card export renderers", () => {
     expect(front.operations.some(op => op.name === "drawImage" && op.args[0]?.src === "/card-art/front-restored-v19/front-master-v17.webp")).toBe(true);
     expect(written(front)).toContain("Spada");
   });
+ it("prints acquired weapon, armor, skills, saves and instruments without changing the existing grid",async()=>{
+  const card={type:"character",name:"Bardo Guerriero",attributes:{classe:"Bardo",livello:5,regolamento:"2014",livelli_classi:[{classe:"Bardo",livello:3},{classe:"Guerriero",livello:2}],competenze:["Percezione","Arcano","Natura"],tiri_salvezza:["Carisma","Destrezza"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenza_armature:"Armature leggere",competenze_armi:["Armi semplici","Armi da guerra"],strumenti:"Liuto, Flauto",maestria_abilita:["arcano"]}};
+  const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card),txt=pages.map(written).join(" ");
+  for(const name of ["Percezione","Arcano","Natura","Carisma","Destrezza","Armature medie","Scudi","Armi semplici","Armi da guerra","Liuto","Flauto"])expect(txt).toContain(name);
+ });
 });
 
 

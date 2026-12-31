@@ -1,3 +1,4 @@
+import {creationTrainingPlan} from "@/lib/multiclassTraining";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { displayText, displayClasses, displaySources, searchRecords } from "@/lib/librarySearchView";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -340,7 +341,7 @@ export default function CardEditor() {
 
   const onTypeChange = (type) => {
     if (!CARD_TYPES.some((entry) => entry.id === type)) return;
-    setCard((current) => ({ ...current, type, back: { variant: "luminous" }, attributes: isEdit ? current.attributes : { ...DEFAULT_ATTRS[type] } }));
+    setCard((current) => ({ ...current, type, trainingDraft:null, back: { variant: "luminous" }, attributes: isEdit ? current.attributes : { ...DEFAULT_ATTRS[type] } }));
     setShowBack(false);
   };
 
@@ -949,16 +950,22 @@ export default function CardEditor() {
 
   const save = async () => {
     if (!card.name.trim()) { toast.error("Dai un nome alla carta"); return; }
+    let saveAttributes=card.attributes;
     if(card.type==="character"&&Array.isArray(card.attributes?.livelli_classi)){
       if(multiclassContexts(card.attributes,card.source_refs).length<2){toast.error("Composizione multiclasse non verificata: controlla classi e livelli.");return;}
       const requirements=multiclassPrerequisiteErrors(card.attributes,card.source_refs);if(requirements.length){toast.error("Requisiti multiclasse: "+requirements.join("; "));return;}
+      if(!isEdit&&card.trainingDraft?.enabled){
+        const training=creationTrainingPlan(card.attributes,card.trainingDraft,null,card.source_refs);
+        if(training.errors.length){toast.error(training.errors.join("; "));return;}
+        saveAttributes={...card.attributes,...training.patch};
+      }
     }
     setSaving(true);
     try {
       const payload = {
         type: card.type, custom_type: card.custom_type, name: card.name,
         description: card.description, story: isPlaceholderLore(card.story) ? "" : card.story, language: card.language,
-        attributes: card.attributes, artwork_path: card.artwork_path, frame: card.frame,
+        attributes: saveAttributes, artwork_path: card.artwork_path, frame: card.frame,
         appearance: card.appearance, back: card.type === "character" ? { variant: card.back?.variant === "silver" ? "silver" : "luminous" } : {},
         reference_ids: card.reference_ids || [], spell_ids: card.spell_ids || [], rule_sources: card.rule_sources || [], source_refs: card.source_refs || [],
         version: card.version,
@@ -1563,7 +1570,7 @@ export default function CardEditor() {
             {/* Attributes */}
              <div id="editor-stats" className="scroll-mt-28 border-t border-border pt-6">
               <h2 className="font-heading text-2xl text-foreground mb-4">Statistiche & Attributi</h2>
-              <AttributeEditor characterMode={card.type==="character"} sourceRefs={card.source_refs} attributes={card.type==="character"?Object.fromEntries(Object.entries(card.attributes||{}).filter(([k])=>k!=="descrizione_sottoclasse")):card.attributes} onChange={(a) => set({ attributes: card.type==="character"&&card.attributes?.descrizione_sottoclasse?{...a,descrizione_sottoclasse:card.attributes.descrizione_sottoclasse}:a })} allowCustomFields={card.type === "custom"} />
+              <AttributeEditor characterMode={card.type==="character"} newCharacter={!isEdit&&card.type==="character"} trainingDraft={card.trainingDraft} onTrainingDraftChange={trainingDraft=>set({trainingDraft})} sourceRefs={card.source_refs} attributes={card.type==="character"?Object.fromEntries(Object.entries(card.attributes||{}).filter(([k])=>k!=="descrizione_sottoclasse")):card.attributes} onChange={(a) => set({ attributes: card.type==="character"&&card.attributes?.descrizione_sottoclasse?{...a,descrizione_sottoclasse:card.attributes.descrizione_sottoclasse}:a })} allowCustomFields={card.type === "custom"} />
             </div>
 
              <Accordion type="multiple" defaultValue={["appearance", "back"]} className="border-y border-border">
