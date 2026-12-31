@@ -1,9 +1,12 @@
+import {artisanBlessing} from "./clericForge";
+import {charmAnimalsPlants,radianceOfDawn,preserveLife} from "./clericNatureLight";
+import {pathToGrave} from "./graveCleric";
 import {invokeDuplicity,trickeryCloak} from "./trickeryCleric";
 import {vowEnmity,abjureEnemy,sacredWeapon,turnOath,natureWrath} from "./paladinOathRules";
 import {canonicalClassName} from "./classPlayCatalog";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {skillAbilities} from "./checkRules";
-import {gameNumber,gameVitals,changeVitals} from "./characterPlay";
+import {gameNumber} from "./characterPlay";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
 // Only mechanics with a specific implemented trigger and verified subclass
@@ -13,8 +16,9 @@ const registry=[
  {key:"knowledge",classId:"cleric",sub:["dominio della conoscenza"],aliases:["conoscenze secolari"],label:"Conoscenze Secolari",action:"action",mode:"knowledge",level:2},
  {key:"trickery-cloak",classId:"cleric",sub:["dominio dell'inganno"],aliases:["manto di ombre"],label:"Manto di Ombre",action:"action",mode:"trickery-event",level:6},
  {key:"trickery-double",classId:"cleric",sub:["dominio dell'inganno"],aliases:["invocare duplicato"],label:"Invocare Duplicato",action:"action",mode:"trickery-event",level:2},
- {key:"nature",classId:"cleric",sub:["dominio della natura"],aliases:["charme su animali e vegetali"],label:"Charme su Animali e Vegetali",action:"action",mode:"external",level:2},
- {key:"grave",classId:"cleric",sub:["dominio della tomba"],aliases:["verso la tomba"],label:"Verso la Tomba",action:"action",mode:"external",level:2},
+ {key:"forge-artisan",classId:"cleric",sub:["dominio della forgia"],aliases:["benedizione dell'artigiano","benedizione dell artigiano"],label:"Benedizione dell’Artigiano",mode:"forge-event",level:2},
+ {key:"nature",classId:"cleric",sub:["dominio della natura"],aliases:["charme su animali e vegetali"],label:"Charme su Animali e Vegetali",action:"action",mode:"nature-event",level:2},
+ {key:"grave",classId:"cleric",sub:["dominio della tomba"],aliases:["verso la tomba"],label:"Verso la Tomba",action:"action",mode:"grave-event",level:2},
  {key:"ancients-wrath",classId:"paladin",sub:["giuramento degli antichi"],aliases:["collera della natura"],label:"Collera della Natura",action:"action",mode:"oath-event",level:3},
  {key:"ancients-turn",classId:"paladin",sub:["giuramento degli antichi"],aliases:["scacciare gli infedeli"],label:"Scacciare gli Infedeli",action:"action",mode:"oath-event",level:3},
  {key:"devotion-weapon",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione"],aliases:["arma consacrata"],label:"Arma Consacrata",action:"action",mode:"oath-event",level:3},
@@ -47,6 +51,11 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
  const r=channelOptions(a,catalog,refs).find(r=>r.key===key);
  if(!r)throw Error("Privilegio del dominio o giuramento non verificato per questo livello.");
  const block=channelBlock(a,r,refs);if(block)throw Error(block);
+ if(r.mode==="forge-event")return {patch:artisanBlessing(a,input,refs),message:r.label+" completato."};
+ if(r.mode==="nature-event")return {patch:charmAnimalsPlants(a,input,refs),message:r.label+" attivato."};
+ if(r.mode==="life")return {patch:preserveLife(a,input,refs),message:r.label+" attivato."};
+ if(r.mode==="light")return {patch:radianceOfDawn(a,input,refs),message:r.label+" attivato."};
+ if(r.mode==="grave-event")return {patch:pathToGrave(a,input,refs),message:r.label+" attivato."};
  if(r.mode==="trickery-event")return {patch:key==="trickery-double"?invokeDuplicity(a,input,refs):trickeryCloak(a,refs),message:r.label+" attivato."};
  if(r.mode==="oath-event"){
   const patch=key==="vengeance-vow"?vowEnmity(a,input,refs):key==="vengeance-abjure"?abjureEnemy(a,input,refs):key==="devotion-weapon"?sacredWeapon(a,input,catalog,refs):key==="devotion-turn"?turnOath(a,"devotion",input,refs):key==="ancients-turn"?turnOath(a,"ancients",input,refs):key==="ancients-wrath"?natureWrath(a,input,refs):null;
@@ -55,20 +64,10 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
  }
  const f=classFeatures(a,refs).find(x=>x.id==="channel");
  let patch=r.action?consumeTurnAction(a,r.action):{},message="";
- if(r.mode==="life"){
-  const amount=gameNumber(input.amount,5*r.level);
-  if(!amount)throw Error("Indica i punti da distribuire (massimo "+5*r.level+").");
-  const self=gameNumber(input.self??0,amount),hp=gameVitals(a);
-  if(self===null||self>0&&(!hp.max||hp.current===null||self>Math.max(0,Math.floor(hp.max/2)-hp.current)))throw Error("I PF del bersaglio non possono superare metà del massimo.");
-  if(self>0)Object.assign(patch,changeVitals({...a,...patch},"heal",self));
-  message="Cura distribuita: "+amount+" PF (di cui "+self+" a te). Per gli alleati vale lo stesso limite di metà PF.";
- }else if(r.mode==="light"){
-  const roll=gameNumber(input.roll,20);if(roll===null||roll<2)throw Error("Inserisci il totale dei due d10.");
-  message="Danno radioso: "+(roll+r.level)+"; TS COS riuscito: "+Math.floor((roll+r.level)/2)+".";
- }else if(r.mode==="max-damage"){
+ if(r.mode==="max-damage"){
   const count=gameNumber(input.dice,40),sides=gameNumber(input.sides,20);
-  if(!count||![4,6,8,10,12,20].includes(sides)||!["Fulmine","Tuono"].includes(input.type))throw Error("Indica il danno da fulmine o tuono e i dadi effettivi.");
-  message="Dadi massimizzati: "+count*sides+" danni "+input.type.toLowerCase()+" (modificatori separati).";
+  if(!count||![4,6,8,10,12,20].includes(sides)||!["Fulmine","Tuono"].includes(input.type)||typeof input.source!=="string"||!input.source.trim()||input.source.length>100||input.pending!==true)throw Error("Indica il danno da fulmine o tuono e i dadi effettivi.");
+  patch.turno_gioco={...turnState(a),lastDestructiveWrath:{source:input.source.trim(),type:input.type.toLowerCase(),dice:count,sides,damage:count*sides}};message=input.source.trim()+": dadi massimizzati: "+count*sides+" danni "+input.type.toLowerCase()+" (modificatori separati).";
  }else if(r.mode==="attack"){
   const integer=(v,min,max)=>/^-?\d+$/.test(String(v??"").trim())&&Number(v)>=min&&Number(v)<=max?Number(v):null;
   const natural=integer(input.natural,1,20),before=integer(input.total,-30,99),target=String(input.target??"").trim(),distance=Number(input.distance);

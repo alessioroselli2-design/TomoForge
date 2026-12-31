@@ -1,3 +1,4 @@
+import {classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {clericDomain} from "./clericDomainRules";
 import {classIncapacitated} from "./classFeatures";
 import {activePolymorph} from "./shapechanger";
@@ -31,11 +32,12 @@ export function wardingFlare(a,{attacker,victim,distance,ally,visible,immune,pen
  if(!text(attacker)||!text(victim)||!dist(distance,9)||typeof ally!=="boolean"||ally&&c?.level<6||visible!==true||immune!==false||pending!==true)throw Error("Lampo di Interdizione: attacco in corso non ancora risolto, aggressore visibile entro 9 m e non immune ad accecato; un alleato dal 6° livello.");
  return spend(a,"ward",attacker,{victim:victim.trim(),mode:"disadvantage"},refs);
 }
-export function wrathOfStorm(a,{attacker,distance,visible,hit,type,rolls,save}={},refs=[]){
+export function wrathOfStorm(a,{attacker,distance,visible,hit,type,rolls,save,maximize=false}={},refs=[]){
  const ts=int(save,-30,99),level=int(a.livello,1,20),wis=ability(a);
- if(!text(attacker)||!dist(distance,1.5)||visible!==true||hit!==true||!["fulmine","tuono"].includes(type)||!Array.isArray(rolls)||rolls.length!==2||rolls.some(v=>int(v,1,8)===null)||ts===null||level===null||wis===null)throw Error("Ira della Tempesta: una creatura visibile entro 1,5 m ti ha appena colpito, due d8 e TS Destrezza effettivo.");
- const base=rolls.reduce((sum,v)=>sum+Number(v),0),dc=10+Math.floor((level-1)/4)+wis,success=ts>=dc;
- return spend(a,"wrath",attacker,{damage:success?Math.floor(base/2):base,type,dc,save:ts,success},refs);
+ if(!text(attacker)||!dist(distance,1.5)||visible!==true||hit!==true||!["fulmine","tuono"].includes(type)||typeof maximize!=="boolean"||!maximize&&(!Array.isArray(rolls)||rolls.length!==2||rolls.some(v=>int(v,1,8)===null))||ts===null||level===null||wis===null)throw Error("Ira della Tempesta: una creatura visibile entro 1,5 m ti ha appena colpito, due d8 e TS Destrezza effettivo.");
+ const f=classFeatures(a,refs).find(r=>r.id==="channel");if(maximize&&(!f||!featurePool(a,f).available||Array.isArray(rolls)&&rolls.some(v=>String(v??"").trim()!=="")))throw Error("Ira Distruttiva: Incanalare Divinità disponibile e nessun dado tirato.");
+ const base=maximize?16:rolls.reduce((sum,v)=>sum+Number(v),0),dc=10+Math.floor((level-1)/4)+wis,success=ts>=dc;
+ const p=spend(a,"wrath",attacker,{damage:success?Math.floor(base/2):base,type,dc,save:ts,success,maximized:maximize},refs);return maximize?{...p,...adjustClassPool({...a,...p},f,1)}:p;
 }
 export function sentinelAtDeathsDoor(a,{attacker,victim,distance,visible,critical}={},refs=[]){
  if(!text(attacker)||!text(victim)||!dist(distance,9)||visible!==true||critical!==true)throw Error("Sentinella: tu o una creatura visibile entro 9 m avete appena subito un colpo critico, da trasformare in colpo normale.");

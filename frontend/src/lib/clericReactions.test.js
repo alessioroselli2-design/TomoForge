@@ -51,3 +51,11 @@ test("Dampen Elements halves one actual permissible damage event, does not stack
  expect(dampenElementsAlly(b,ally).turno_gioco.lastDampen.damage).toBe(10);
  expect(()=>dampenElementsAlly(b,{...ally,distance:10})).toThrow();
 });
+test("Sentinel from actual self incoming damage removes critical dice and consumes reaction/long-rest use",()=>{
+ const a={classe:"Chierico",sottoclasse:"Dominio della Tomba",livello:6,regolamento:"2014",sag:16,punti_ferita:50,pf_attuali:30};
+ const {resolveDamageEvent}=require("./advancedClassRules");
+ const e={amount:21,kind:"melee-hit",type:"Tagliente",reaction:"grave-sentinel",critical:true,sentinelAttacker:"Orco",sentinelNormal:13};
+ const p=resolveDamageEvent(a,e);expect(p.damage).toBe(13);expect(p.patch.pf_attuali).toBe("17");expect(p.patch.turno_gioco.reaction).toBe(true);
+ expect(p.patch.reazioni_dominio_gioco.used.sentinel).toBe(1);
+ expect(()=>resolveDamageEvent(a,{...e,critical:false})).toThrow();expect(()=>resolveDamageEvent(a,{...e,sentinelNormal:22})).toThrow();
+});

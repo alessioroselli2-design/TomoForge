@@ -4,8 +4,8 @@ const a={...multiclassComposition([{classe:"Chierico",livello:6,sottoclasse:"Dom
 const catalog={edition:"2014",subclasses:[{name:"Dominio della Vita",parent:"Chierico",source:{edition:"2014"},progression:[{level:2,label:"Preservare Vita"}]},{name:"Giuramento di Vendetta",parent:"Paladino",source:{edition:"2014"},progression:[{level:3,label:"Voto di Inimicizia"}]}]};
 test("verified domain and oath options consume a shared class-level pool and their own action type",()=>{
  expect(channelOptions(a,catalog).map(r=>r.key)).toEqual(["life","vengeance-vow"]);
- expect(()=>applyDomainChannel(a,catalog,"life",{amount:30,self:16})).toThrow();
- const p=applyDomainChannel(a,catalog,"life",{amount:30,self:15}).patch;
+ expect(()=>applyDomainChannel(a,catalog,"life",{targets:[{self:true,eligible:true,amount:16}]})).toThrow();
+ const p=applyDomainChannel(a,catalog,"life",{targets:[{self:true,eligible:true,amount:15},{self:false,name:"A",distance:3,eligible:true,current:5,max:40,amount:15}]}).patch;
  expect(p).toMatchObject({pf_attuali:"25",turno_gioco:{action:true}});
  const next={...a,...p},f=classFeatures(next).find(r=>r.id==="channel");
  expect(featurePool(next,f).available).toBe(1);

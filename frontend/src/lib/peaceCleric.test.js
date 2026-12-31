@@ -29,3 +29,14 @@ test("Protective Bond transfers actual damage via a reaction and expansive resis
  const p=protectiveBond(b,e);expect(p).toMatchObject({pf_attuali:"40",turno_gioco:{reaction:true},pace_gioco:{lastTransfer:{net:10}}});
  expect(()=>protectiveBond({...b,...p},e)).toThrow();expect(()=>protectiveBond({...b,livello:16},e)).toThrow();
 });
+test("Peace d4 actual spell attack, derived hit against AC and shared once-per-turn budget",()=>{
+ const {activateSpell}=require("./characterLivingCards");
+ const spell={id:"g",type:"spell",name:"Dardo Guidante",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",attacco_incantesimo:"ranged",tipi_danno:["radioso"],danno_dadi_verificati:{count:4,sides:6,up:1,fixed:0,mode:"attack"}}};
+ const cat={edition:"2014",baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:1,classes:["cleric"],coreIndexed:true}]};
+ const base={...a,incantesimi:[spell.name],slot_incantesimi:[{livello:1,totale:4,usati:0}]};
+ const b={...base,...emboldeningBond(base,{targets})},c={...b,...nextRound(b)};
+ const p=activateSpell(c,spell,{id:"peace",catalog:cat,slot:"0",spellAugment:{target:"A",natural:5,ac:17,caster:"cleric",peace:die},damageRolls:{0:1,1:1,2:1,3:1}});
+ expect(p.turno_gioco.lastSpellAugment).toMatchObject({total:18,outcome:"hit",bonus:4});
+ expect(p.turno_gioco.lastSpellDamage.total).toBe(4);
+ expect(()=>peaceSelfRoll({...c,...p},die,"save")).toThrow();
+});
