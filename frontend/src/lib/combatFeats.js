@@ -1,3 +1,4 @@
+import {opportunistAvailable} from "./shadowMonk";
 import {kenseiWeapon} from "./kensei";
 import {hunterChoice} from "./hunterRules";
 import {monsterSlayer,slayerPrey} from "./monsterSlayer";
@@ -60,6 +61,7 @@ export function powerAttackOptions(a,w,mode){
 export function combatFeatReactionOptions(a,context,catalog){
  const held=heldWeapons(a,context,catalog).map(r=>r.w);
  const opts=[{key:"leave",label:"Un nemico visibile esce dalla portata"}];
+ if(opportunistAvailable(a))opts.push({key:"shadow-opportunist",label:"Opportunista · creatura entro 1,5 m colpita da un altro"});
  if(hunterChoice(a,"giant"))opts.push({key:"giant-slayer",label:"Uccisore di Giganti · una creatura almeno Grande ti attacca",weaponRequired:true});
  if(monsterSlayer(a)?.level>=15&&slayerPrey(a))opts.push({key:"slayer-counter",label:"Contrattacco dell’Uccisore · la preda impone un tiro salvezza",weaponRequired:true});
  if(battleManeuverAvailable(a,catalog,"brace")){const ids=held.filter(isWeaponMelee).map(w=>w.id);if(ids.length)opts.push({key:"brace",label:"Preparazione · una creatura entra nella portata dell’arma impugnata",weaponIds:ids,weaponRequired:true});}

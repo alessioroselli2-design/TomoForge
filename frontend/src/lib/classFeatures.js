@@ -1,3 +1,4 @@
+import {shadowCantrip} from "./shadowMonk";
 import {grantBardInspiration} from "./bardInspiration";
 import {endTotem} from "./shepherd";
 import {activePolymorph} from "./shapechanger";
@@ -166,7 +167,7 @@ export function spellClassCandidates(a,card,level,options={}){
  });
 }
 export function multiclassSpellBlock(a,card,level,options={}){
- if(level==null||options.specialCast)return "";
+ if(level==null||options.specialCast||shadowCantrip(a,card,options))return "";
  const contexts=gameClassContexts(a,options.sourceRefs);
  if(!hasMulticlass(a)&&(!contexts.length||contexts.some(c=>c.edition!=="2014")))return "";
  const candidates=spellClassCandidates(a,card,level,options);

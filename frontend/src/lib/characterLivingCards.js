@@ -1,3 +1,4 @@
+import {shadowArtsPlan,shadowCantrip,shadowStepAdvantage,endShadowCloak} from "./shadowMonk";
 import {elapseKensei} from "./kensei";
 import {elapseOpenHand,tranquilityActive,endTranquility} from "./openHand";
 import {elapseWhispers} from "./whispersBard";
@@ -70,7 +71,7 @@ export function availableSpellSlots(attrs,level){
 const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card,options={}){
- if(!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)))return true;
+ if(shadowCantrip(attrs,card,options)||!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)))return true;
  if(wizardSignatureSpell(attrs,card,options)||isTomeCantrip(attrs,card,options)||illusionBonusCantrip(attrs,card,options))return true;
  if(subclassSpellAccess(attrs,card,cardSpellLevel(card),options).some(r=>r.mode==='prepared'))return true;
  const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
@@ -270,6 +271,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
 export function grantedFreeSpell(attrs,card,options={}){
+ const shadow=shadowArtsPlan(attrs,card,options);if(shadow)return {feature:shadow.feature,total:shadow.total,available:shadow.available,cost:shadow.cost,shadowArts:true};
  const step=etherealStepPlan(attrs,card,options);if(step)return {feature:step.feature,total:step.pool.total,available:step.available,ethereal:true};
  const dream=dreamWalkerPlan(attrs,card,options);if(dream)return {feature:dream.feature,total:dream.pool.total,available:dream.available,dream:true};
  const wizard=wizardCapstonePlan(attrs,card,options);
@@ -412,7 +414,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
- if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
+ if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
  if(arcaneDeflectionBlocked(attrs,level,options.sourceRefs))return "Deviazione Arcana: puoi lanciare soltanto trucchetti fino alla fine del prossimo turno.";
  if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
@@ -533,6 +535,8 @@ export function activateSpell(attrs,card,options={}){
  const patch=options.bladesingerCantrip?bladesingerCantripAttack(attrs,card,{...options,time,level}):elapsed?elapsedActivityPatch(attrs,elapsed,{casting:true}):consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
  const valor=valorBattleMagic(attrs,card,level,options,time);if(valor)patch.turno_gioco={...patch.turno_gioco,valorMagic:valor};
  if(tranquilityActive(attrs,options.sourceRefs)&&(options.tranquilityEnemySpell===true||["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||options.damageOutcome&&["hit","critical","damage","failure"].includes(options.damageOutcome)))Object.assign(patch,endTranquility({...attrs,...patch},options.sourceRefs));
+ Object.assign(patch,endShadowCloak({...attrs,...patch},options.sourceRefs));
+ if(shadowStepAdvantage(attrs,mechanics?.attributes?.attacco_incantesimo,time.kind==="reaction"?"reaction":"action",options.reactionOutside===true,options.sourceRefs))patch.turno_gioco={...patch.turno_gioco,shadowStep:false};
  const rows=elapsed?patch.effetti_attivi:activeEffects(attrs);
  Object.assign(patch,meta.patch,entropic?.patch??{});
  if(level>0&&!ritual){
@@ -542,7 +546,7 @@ export function activateSpell(attrs,card,options={}){
   if(options.arcanum)Object.assign(patch,castArcanum({...attrs,...patch},card,level,options.sourceRefs));
   else if(options.invocation===true){}else if(options.slot==="free"&&options.specialCast===true){
    const grant=grantedFreeSpell(attrs,card,options);
-   if(grant&&options.freeFeature===grant.feature.id){Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,1));if(grant.dream)Object.assign(patch,recordDreamWalker({...attrs,...patch},card,options));}
+   if(grant&&options.freeFeature===grant.feature.id){Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,grant.cost??1));if(grant.dream)Object.assign(patch,recordDreamWalker({...attrs,...patch},card,options));}
   }else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
