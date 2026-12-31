@@ -1,3 +1,4 @@
+import {activePolymorph} from "./shapechanger";
 import {activeWildForm} from "./wildShapeRules";
 import {normalizeRuleName as norm} from "./transformationState";
 import {skillAbilities} from "./proficiencyRules";
@@ -8,6 +9,7 @@ const modifier=s=>Math.floor((Number(s)-10)/2);
 // retains mental scores. Ordinary equipment modifiers are not silently
 // carried into a different body without verified equipment compatibility.
 export function liveCheckScore(a,key,dynamic){
+ const poly=activePolymorph(a);if(poly)return poly.form.scores[key];
  const wild=activeWildForm(a);
  if(wild)return physical.has(key)?wild.form.scores[key]:a[key];
  return dynamic?.status==="ready"?dynamic.scores?.[key]??a[key]:a[key];

@@ -1,3 +1,4 @@
+import {activePolymorph} from "./shapechanger";
 import {spendPortent} from "./portent";
 import {assassinAttackFacts,assassinateOutcome,deathStrikeEvent,validAssassinAttack} from "./assassinRules";
 import {activeWildForm} from "./wildShapeRules";
@@ -102,7 +103,7 @@ export function mobileTargets(a){
  return [...byName.values()];
 }
 export function recordClassAttack(a,context,catalog,input,dynamic){
- if(activeWildForm(a))throw Error("Usa gli attacchi verificati della forma assunta. Le armi personali richiedono una verifica fisica al tavolo.");
+ if(activePolymorph(a)||activeWildForm(a))throw Error("Usa gli attacchi verificati della forma assunta. Le armi personali richiedono una verifica fisica al tavolo.");
  if(classIncapacitated(a))throw Error("Personaggio incapacitato o a 0 PF.");
  const channel=input.channel??"action",bonus=input.bonusFeature??"";
  if(input.targetCreature!==undefined&&typeof input.targetCreature!=="boolean"||input.hostileTarget!==undefined&&typeof input.hostileTarget!=="boolean"||input.targetCreature===false&&input.hostileTarget===true)throw Error("Tipo di bersaglio non valido.");

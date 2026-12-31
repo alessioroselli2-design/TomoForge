@@ -1,3 +1,4 @@
+import {activePolymorph} from "./shapechanger";
 import {illusionBonusCantrip} from "./illusionistRules";
 import {endThirdEye} from "./divinationState";
 import {zealotContext,rageBeyondDeathFromContexts,rageEndsAtZero} from "./zealotRules";
@@ -282,6 +283,7 @@ export function fanaticalFocusAvailable(a,refs=[]){try{const c=zealotContext(gam
 export function spendFanaticalFocus(a,refs=[]){if(!fanaticalFocusAvailable(a,refs))throw Error("Concentrazione Fanatica già utilizzata in questa ira o non disponibile.");const s=classState(a);return statePatch({...s,marks:{...s.marks,"fanatical-focus":turnState(a).round}});}
 export function classIncapacitated(a){return integer(a.pf_attuali,0,9999)===0&&!rageBeyondDeathActive(a)||(Array.isArray(a.effetti_attivi)&&a.effetti_attivi.some(r=>r.kind==="condition"&&isIncapacitating(r.name)));}
 export function classSpellBlock(a){
+ if(activePolymorph(a))return "Metamorfosi: non puoi lanciare incantesimi né usare i privilegi della forma normale.";
  const s=classState(a),contexts=gameClassContexts(a);
  if(contexts.some(c=>c.id==="barbarian")&&s.active.rage)return "Non puoi lanciare incantesimi durante l'Ira.";
  if(contexts.some(c=>c.id==="druid"&&c.level<18)&&s.active.wild)return "Non puoi lanciare incantesimi in Forma Selvatica.";
@@ -387,6 +389,7 @@ export function featureBlock(a,f,refs=[],catalog=null){
  }catch(e){return e.message;}
 }
 export function applyClassFeature(a,id,input={},refs=[]){
+ if(activePolymorph(a))throw Error("I privilegi della forma normale non sono disponibili durante Metamorfosi.");
  const f=classFeatures(a,refs).find(r=>r.id===id),c=gameClassContexts(a,refs).find(r=>r.id===f?.classId);
  if(!c||!f)throw Error("Privilegio non disponibile.");
  const s=classState(a),t=turnState(a),l=c.level,mode=f.mode;

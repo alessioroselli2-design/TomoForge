@@ -1,3 +1,4 @@
+import {activePolymorph,shapechangerVitals,restShapechanger} from "./shapechanger";
 import {restTransmuter,restAlchemyEffects} from "./transmuterRules";
 import {elapseIllusion} from "./illusionistRules";
 import {elapseDurableSummons} from "./durableSummons";
@@ -32,7 +33,8 @@ function baseVitals(attrs={}){
  return {max,current:max===null?stored:Math.min(max,stored??max),temporary:gameNumber(attrs.pf_temporanei)??0,assumed:stored===null&&max!==null};
 }
 export function gameVitals(attrs={}){
- const base=baseVitals(attrs),wild=activeWildForm(attrs);
+ const base=baseVitals(attrs),poly=activePolymorph(attrs),wild=activeWildForm(attrs);
+ if(poly)return {max:poly.form.hp,current:poly.hp,temporary:base.temporary,assumed:false,form:poly.name,base};
  return wild?{max:wild.form.hp,current:wild.hp,temporary:base.temporary,assumed:false,form:wild.name,base}:base;
 }
 export function pendingConcentration(attrs){
@@ -52,6 +54,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
+ if(activePolymorph(attrs))return shapechangerVitals(attrs,kind,n,{skipConcentration,preserveOne,critical,sourceRefs,skipArcaneWard});
  if(kind==="damage"&&n>0&&!skipArcaneWard&&attrs.interdizione_arcana_gioco!=null){
   const ward=absorbArcaneWard(attrs,n,sourceRefs);
   if(ward.absorbed&&deathSaveState(attrs,sourceRefs)?.status==="dead")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
@@ -181,7 +184,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,rest==="lungo"?4800:600);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}
  const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,rest==="lungo"?4800:600);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
- Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest));
+ Object.assign(patch,clearOwnLeadership(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,rest==="lungo"?4800:600),restEnchantment(attrs,rest),elapseConjuration(attrs,rest==="lungo"?4800:600,rest),elapseDurableSummons(attrs,rest==="lungo"?4800:600,rest),elapseIllusion(attrs,rest==="lungo"?4800:600,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
  if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
  return patch;
 }

@@ -1,3 +1,4 @@
+import {activePolymorph} from "@/lib/shapechanger";
 import {activeWildForm} from "@/lib/wildShapeRules";
 import {liveCheckScore} from "@/lib/wildChecks";
 import {zealotChoiceEntries} from "@/lib/zealotMechanics";
@@ -139,7 +140,7 @@ export default function CharacterSheet() {
   const attributes = card?.attributes || {};
   const gameAttributes=withClassSlots({...attributes,...(gameDraft||{})},card?.source_refs);
   const dynamic=useDynamicEquipment(gameAttributes,card?.id);
-  const dynamicReady=dynamic.enabled&&dynamic.status==="ready",wild=activeWildForm(gameAttributes);
+  const dynamicReady=dynamic.enabled&&dynamic.status==="ready",polymorph=activePolymorph(gameAttributes),wild=polymorph??activeWildForm(gameAttributes);
   const gameDirty=gameDraft!==null;
   const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded||levelUpOpen||levelUpSaving;
   const savedCardId=card?.id;
@@ -382,12 +383,12 @@ export default function CharacterSheet() {
             <div>
                <h1 className="tf-wrap-anywhere font-display text-4xl tf-gold-text sm:text-6xl">{card.name || "Personaggio senza nome"}</h1>
                <p className="tf-wrap-anywhere mt-2 font-body text-base text-foreground/80">{identity || "Aggiungi razza e classe per completare l’identità."}</p>
-               {wild&&<p className="tf-wrap-anywhere mt-1 font-body text-sm text-gold">Forma Selvatica attiva: {wild.name} · PF normali {attributes.pf_attuali??attributes.punti_ferita}/{attributes.punti_ferita}</p>}
+               {wild&&<p className="tf-wrap-anywhere mt-1 font-body text-sm text-gold">{polymorph?"Metamorfosi":"Forma Selvatica"} attiva: {wild.name} · PF normali {attributes.pf_attuali??attributes.punti_ferita}/{attributes.punti_ferita}</p>}
                <p className="tf-wrap-anywhere mt-1 font-body text-sm text-muted-foreground">Background: {attributes.background || "—"} · Allineamento: {attributes.allineamento || "—"}</p>
             </div>
             <div className="grid grid-cols-3 divide-x divide-gold-deep/50 border border-gold-deep/50 bg-obsidian/55 text-center">
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">LIVELLO</p><p className="mt-1 font-heading text-2xl text-foreground">{level}</p></div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{combatArmorClass(gameAttributes,card.source_refs,dynamic)??"—"}</p>{(dynamic.enabled||wild)&&<p className="text-[9px] text-gold">In gioco</p>}</div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{polymorph?polymorph.form.ac:combatArmorClass(gameAttributes,card.source_refs,dynamic)??"—"}</p>{(dynamic.enabled||wild)&&<p className="text-[9px] text-gold">In gioco</p>}</div>
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{wild?wild.form.hp:attributes.punti_ferita || "—"}</p>{wild&&<p className="text-[9px] text-gold">Della forma</p>}</div>
             </div>
           </div>
@@ -409,12 +410,12 @@ export default function CharacterSheet() {
               <h2 className="font-label text-xs tracking-[0.18em] text-gold">VALORI DI GIOCO</h2>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {[
-                  ["Bonus competenza", proficiency],
-                  ["Dadi vita", attributes.dadi_vita || "—"],
+                  ["Bonus competenza", polymorph?"+2":proficiency],
+                  ["Dadi vita", polymorph?"—":attributes.dadi_vita || "—"],
                   ["PF attuali", wild?wild.hp:attributes.pf_attuali || "—"],
-                  ["PF temporanei", attributes.pf_temporanei || "—"],
+                  ["PF temporanei", gameAttributes.pf_temporanei || "—"],
                   ["Velocità", wild?wild.form.speed:attributes.velocita || "—"],
-                  ["CD incantesimi", castingDC],
+                  ["CD incantesimi", polymorph?"—":castingDC],
                 ].map(([label, value]) => (
                   <div key={label} className="border border-border/80 bg-obsidian/45 px-3 py-3">
                     <p className="font-label text-[9px] tracking-widest text-gold/70">{label.toUpperCase()}</p>

@@ -1,3 +1,4 @@
+import {activePolymorph} from "./shapechanger";
 import {illusorySelfAvailable,illusorySelf} from "./illusionistRules";
 import {absorbArcaneWard,abjurationWard,spellResistance} from "./abjuration";
 import {activeWildForm,wildDefenseTraits} from "./wildShapeRules";
@@ -45,6 +46,7 @@ export function canResolveDamage(a,refs=[],dynamic){
  try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||hasSurvivalRules(a,refs)||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
 export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback=""}={},refs=[],dynamic,catalog){
+ if(activePolymorph(a))throw Error("Usa i danni effettivi della forma di Metamorfosi.");
  if(typeof spellDamage!=="boolean"||spellDamage&&(nonmagicalAttack||kind==="fall"))throw Error("Origine del danno non valida.");
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);

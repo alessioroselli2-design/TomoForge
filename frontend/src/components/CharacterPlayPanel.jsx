@@ -1,3 +1,5 @@
+import ShapechangerPlay,{ShapechangerActivation} from "@/components/ShapechangerPanel";
+import {activePolymorph} from "@/lib/shapechanger";
 import TransmuterPanel from "@/components/TransmuterPanel";
 import IllusionistPanel from "@/components/IllusionistPanel";
 import DurableSummonsPanel from "@/components/DurableSummonsPanel";
@@ -62,7 +64,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const [recovery,setRecovery]=React.useState("manuale");
  const [confirmRest,setConfirmRest]=React.useState(null),[recoverDice,setRecoverDice]=React.useState({});
  const [confirmRemove,setConfirmRemove]=React.useState(null);
- const hp=gameVitals(attributes),slots=gameSlotSummary(attributes);
+ const hp=gameVitals(attributes),slots=gameSlotSummary(attributes),polymorph=activePolymorph(attributes);
  const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
  const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"));
  const catalog=demo?demoCatalog:catalogState.data;
@@ -80,6 +82,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  let shroud=null,death=null;try{shroud=turnState(attributes).lastDeflectingShroud;death=deathSaveState(attributes,sourceRefs);}catch{}
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
  return <section data-testid="character-play" className="no-print mt-6 space-y-3 border border-gold-deep/65 bg-card/85 p-2.5 sm:p-5">
+  {polymorph?<ShapechangerPlay attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>:<>
   <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{contexts.length?" · "+contexts.map(c=>c.name+" "+c.level).join(" / "):""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>
   <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
    <div className="min-w-0 border border-gold-deep/40 bg-obsidian/50 px-1 py-2 text-center">
@@ -123,6 +126,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <DurableSummonsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <ShapechangerActivation attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <TransmuterPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <IllusionistPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ConjurationPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
@@ -172,6 +176,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <p className="text-xs text-muted-foreground">I Dadi Vita e i recuperi collegati ai privilegi vengono calcolati in base alla classe. Le eventuali risorse manuali restano separate.</p>
   </section>
   </div>
+  </>}
   {!demo&&<div className="border-t border-gold-deep/40 pt-3 space-y-2">
    {conflict?<p role="alert" className="text-sm text-crimson">La versione salvata è cambiata. Ricarica la scheda prima di continuare: le modifiche locali non saranno sovrascritte automaticamente.</p>:<p role="status" className="text-sm text-gold">{busy?"Salvataggio…":dirty?"Modifiche della sessione da salvare":"Nessuna modifica in sospeso"}</p>}
    <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-save" disabled={controlsDisabled||!dirty} onClick={onSave} className="bg-gold text-obsidian"><Save className="w-4 h-4 mr-2"/> SALVA SESSIONE</Button>{dirty&&<Button type="button" variant="outline" disabled={busy} onClick={onDiscard}>ANNULLA MODIFICHE</Button>}{conflict&&<Button type="button" variant="outline" disabled={busy} onClick={onReload}>RICARICA SCHEDA</Button>}</div>

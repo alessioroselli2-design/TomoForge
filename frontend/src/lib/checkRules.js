@@ -1,3 +1,4 @@
+import {activePolymorph} from "./shapechanger";
 import {stoneConSave} from "./transmuterRules";
 import {spendPortent} from "./portent";
 import {impostorAdvantage} from "./assassinPersonas";
@@ -139,6 +140,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
 export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",shroudTargets=[],portent=null},refs=[],dynamic,catalog){
+ if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  if(!contexts.length||contexts.some(c=>c.edition!=="2014"))throw Error("Regole della scheda non riconosciute.");

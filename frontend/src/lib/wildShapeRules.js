@@ -50,3 +50,12 @@ export function activeWildForm(attrs={}){
  const row=attrs.privilegi_classe_gioco?.active?.wild;
  return row?.edition==="2014"&&validForm(row.form)&&validInt(row.hp,1,row.form.hp)&&row.form.source?.edition==="2014"?row:null;
 }
+
+// Polymorph uses verified Beast stat blocks but not Druid level, movement
+// restrictions or retained class features. Only the limited Shapechanger
+// self-cast is enabled here.
+export function polymorphOptions(catalog){
+ if(catalog?.edition!=="2014"||!Array.isArray(catalog.records))throw Error("Catalogo delle bestie 2014 non disponibile.");
+ return catalog.records.filter(r=>validForm(r)&&!r.formKind&&r.cr<=1&&r.source?.edition==="2014");
+}
+export function validPolymorphForm(form){return Boolean(validForm(form)&&!form.formKind&&form.cr<=1&&form.source?.edition==="2014");}
