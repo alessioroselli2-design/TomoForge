@@ -493,3 +493,24 @@ test("Creare Non Morti exposes only slot-eligible creature groups and actual nig
   expect(updates.mock.calls[0][0].servitori_non_morti_gioco.rows[0]).toMatchObject({name:"M1",kind:"mummy",current:75});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Ammaliamento Condiviso in the actual grimoire registers two independently resolved humanoids and a single slot",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"charm",name:"Charme su Persone",attributes:{livello:1,scuola:"Ammaliamento",tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"No",gittata:"9 m",classi:"Mago",bersagli_massimi:1,bersagli_solo_creature:true,bersagli_aumento_slot:true,tiro_salvezza:"Saggezza",richiede_tiro_salvezza:true}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const attrs={...sandboxCharacter("Mago",10,"Scuola di Ammaliamento"),incantesimi:[card.name]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[card]} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const change=async(el,value)=>await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Charme su Persone").click());
+  const section=host.querySelector('[data-testid="split-enchantment"]');expect(section).toBeTruthy();await act(async()=>section.querySelector('input[type="checkbox"]').click());
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  for(let i=1;i<=2;i++){await change(section.querySelector('input[aria-label="Bersaglio Ammaliamento '+i+'"]'),"Creatura "+i);await change(section.querySelectorAll("select")[2*(i-1)],"humanoid");await change(section.querySelector('select[aria-label="Esito Ammaliamento '+i+'"]'),i===1?"failure":"success");}
+  const boxes=section.querySelectorAll('input[type="checkbox"]');await act(async()=>boxes[1].click());await act(async()=>boxes[2].click());
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(false);await act(async()=>button("LANCIA INCANTESIMO").click());
+  const p=updates.mock.calls[0][0];expect(p.slot_incantesimi[0].usati).toBe(1);expect(p.effetti_attivi[0].split_enchantment.targets).toMatchObject([{name:"Creatura 1",outcome:"failure"},{name:"Creatura 2",outcome:"success"}]);
+  expect(host.querySelector('[data-testid="last-split-enchantment"]').textContent).toContain("TS fallito");
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

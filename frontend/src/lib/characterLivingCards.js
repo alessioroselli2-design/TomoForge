@@ -1,3 +1,4 @@
+import {resolveSplitEnchantment,validSplitEffect} from "./enchantmentSpells";
 import {elapseEnchantment} from "./enchantmentRules";
 import {elapseThralls,resolveAnimateDead} from "./undeadThralls";
 import {resolveGrimHarvest} from "./necromancyRules";
@@ -132,7 +133,7 @@ export function activeEffects(attrs={}){
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
    ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
-   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
+   ||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
@@ -407,7 +408,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;expertDivinationRecovery(attrs,card,slot,options);resolveSculptSpell(attrs,card,effectiveLevel,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options),foretold=portentSpellAttack(attrs,card,effectiveLevel,options);if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});resolveOverchannelEvent(attrs,mechanics,effectiveLevel,options);const damageResult=options.damageOutcome?resolveSpellDamage(attrs,mechanics,effectiveLevel,options):null;resolveGrimHarvest(attrs,card,effectiveLevel,{...options,damage:damageResult?.total,outside:meta.time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;expertDivinationRecovery(attrs,card,slot,options);const split=resolveSplitEnchantment(attrs,card,effectiveLevel,options);if(split)options={...options,...split.shared};resolveSculptSpell(attrs,card,effectiveLevel,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options),foretold=portentSpellAttack(attrs,card,effectiveLevel,options);if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});resolveOverchannelEvent(attrs,mechanics,effectiveLevel,options);const damageResult=options.damageOutcome&&!split?resolveSpellDamage(attrs,mechanics,effectiveLevel,options):null;resolveGrimHarvest(attrs,card,effectiveLevel,{...options,damage:damageResult?.total,outside:meta.time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -498,6 +499,7 @@ export function activateSpell(attrs,card,options={}){
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
  const normalTime=spellCastingTime(mechanics);
  const healingLevel=ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
+ const split=resolveSplitEnchantment(attrs,card,healingLevel,options);if(split)options={...options,...split.shared};
  const assassination=assassinSpellAttack(attrs,card,healingLevel,options),foretold=portentSpellAttack(attrs,card,healingLevel,options);
  if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};
  const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:healingLevel});const time=meta.time;rules=meta.rules;
@@ -534,7 +536,7 @@ export function activateSpell(attrs,card,options={}){
  const meleeTarget=meleeSpellRetaliationTarget(attrs,card,mechanics,options,time);
  if(meleeTarget){const previous=patch.turno_gioco.mobileSpellTargets??[],names=[...new Map([...previous,meleeTarget].map(n=>[normalize(n),n])).values()];if(names.length>20)throw Error("Troppi bersagli di attacchi in mischia registrati.");patch.turno_gioco={...patch.turno_gioco,mobileSpellTargets:names};}
 
- const damageResult=options.damageOutcome?resolveSpellDamage(attrs,mechanics,healingLevel,options):null;
+ const damageResult=options.damageOutcome&&!split?resolveSpellDamage(attrs,mechanics,healingLevel,options):null;
  if(damageResult){patch.turno_gioco={...patch.turno_gioco,lastSpellDamage:{name:card.name,total:damageResult.total*deathStrikeMultiplier(assassination),outcome:damageResult.outcome,per:damageResult.per,rerolled:damageResult.rerolled}};}
  const chalice=starryChalicePlan(attrs,card,healingLevel,options);
  if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
@@ -546,11 +548,13 @@ export function activateSpell(attrs,card,options={}){
  if(rules.mode!=="instant"){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,ritual?"Rituale":null,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   const periodic=periodicCastProvenance(attrs,card,healingLevel,options);if(periodic){if(!row.concentration)throw Error("La concentrazione dell’incantesimo persistente non è verificata.");row.periodic_spell=periodic;activeEffects({effetti_attivi:[row]});}
+  if(split){row.split_enchantment=split.state;activeEffects({effetti_attivi:[row]});}
   const ward=wardCastProvenance(card,options.catalog,options,rules);if(ward){row.death_ward=ward;activeEffects({effetti_attivi:[row]});}
   // The new concentration replaces the previous one only after the cast is valid.
   patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
   if(rules.concentration&&Array.isArray(attrs.prove_concentrazione))patch.prove_concentrazione=[];
  }
+ if(split)Object.assign(patch,split.patch);
  const thralls=resolveAnimateDead({...attrs,...patch},card,healingLevel,options);if(thralls)Object.assign(patch,thralls);
  const harvest=resolveGrimHarvest({...attrs,...patch},card,healingLevel,{...options,damage:damageResult?.total,outside:time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});
  if(harvest)Object.assign(patch,harvest.patch);
