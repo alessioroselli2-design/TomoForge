@@ -1,0 +1,53 @@
+import {whispersBard,whisperInfo,whisperState,psychicBlades,psychicBladesDice,wordsOfTerror,captureWhisperShadow,wearWhisperShadow,endWhisperDisguise,whisperDisguiseBonus,shadowLore,breakWhisperEffect} from "./whispersBard";
+import {classContext} from "./classFeatures";
+import {recordClassAttack} from "./combatActions";
+import {resolveCheck} from "./checkRules";
+import {nextRound,elapsedActivityPatch} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+const a={classe:"Bardo",sottoclasse:"Collegio dei Sussurri",livello:15,regolamento:"2014",for:12,des:16,cos:14,int:12,sag:12,car:18,classe_armatura:15,punti_ferita:60,pf_attuali:50,equipaggiamento:["Spada Corta"]};
+const source={edition:"2014"},catalog={edition:"2014",classes:[{name:"Bardo",source,progression:[]}],weapons:[{name:"Spada Corta",id:"s",source,category:"guerra_mischia",finesse:true,damageDice:"1d6",damageType:"perforante"}]};
+const hit={weaponId:"s",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false};
+const atk=(x,input={})=>({...x,...recordClassAttack(x,classContext(x),catalog,{...hit,...input})});
+test("Psychic Blades scale by Bard level, real weapon hit, one pool once own turn, crit doubles",()=>{
+ expect(whispersBard(a)?.level).toBe(15);expect([3,5,10,15].map(l=>psychicBladesDice({...a,livello:l}))).toEqual([2,3,5,8]);
+ const b=atk(a,{outcome:"critical"});
+ expect(()=>psychicBlades(b,{index:0,rolls:[1]})).toThrow(/16d6/);
+ const p=psychicBlades(b,{index:0,rolls:Array(16).fill(3)}),c={...b,...p};
+ expect(c.turno_gioco.attacks[0].psychicBlades).toEqual({dice:16,total:48,type:"psichico"});expect(whisperInfo(c,"inspiration").pool.available).toBe(3);
+ expect(()=>psychicBlades(c,{index:0,rolls:Array(16).fill(3)})).toThrow();
+ expect(()=>psychicBlades(atk(a,{channel:"reaction",reactionOutside:true}),{index:0,rolls:Array(8).fill(3)})).toThrow();
+});
+test("Words of Terror actual private humanoid conversation one minute, fear duration, break and rests",()=>{
+ const input={target:"A",fear:"B",humanoid:true,alone:true,minuteSpoken:true,save:"failure"};
+ expect(()=>wordsOfTerror(a,{...input,alone:false})).toThrow();
+ const p=wordsOfTerror(a,input),b={...a,...p};
+ expect(p.turno_gioco.round).toBe(11);expect(whisperState(b).terror).toEqual({target:"A",fear:"B",rounds:600});expect(whisperState(b).lastTerror.dc).toBe(17);
+ expect(whisperInfo(b,"words-terror").pool.available).toBe(0);
+ expect(whisperState({...b,...nextRound(b)}).terror.rounds).toBe(599);
+ expect(breakWhisperEffect(b,{kind:"terror",target:"A",trigger:"witness-ally-attacked"}).sussurri_gioco.terror).toBeNull();
+ const r={...b,...restGame(b,"breve")};expect(whisperInfo(r,"words-terror").pool.available).toBe(1);expect(whisperState(r).terror).toBeNull();
+ expect(wordsOfTerror(a,{...input,save:"success"}).sussurri_gioco.terror).toBeNull();
+});
+test("Mantle captures real dying humanoid within range, one pool, disguise knowledge and actual +5 deception",()=>{
+ const input={name:"A",humanoid:true,died:true,distance:9};
+ expect(()=>captureWhisperShadow(a,{...input,distance:10})).toThrow();
+ const b={...a,...captureWhisperShadow(a,input)};expect(b.turno_gioco.reaction).toBe(true);expect(whisperState(b).shadow.name).toBe("A");
+ expect(whisperInfo(b,"mantle-whispers").pool.available).toBe(0);
+ const c={...b,...wearWhisperShadow(b)};expect(c.turno_gioco.action).toBe(true);expect(whisperState(c).shadow).toBeNull();expect(whisperDisguiseBonus(c)).toBe(5);
+ expect(resolveCheck(c,{kind:"skill",skill:"Inganno",roll:10,whisperDetection:true}).total).toBe(21);
+ expect(resolveCheck(c,{kind:"skill",skill:"Inganno",roll:10}).total).toBe(16);
+ expect(()=>resolveCheck(c,{kind:"skill",skill:"Persuasione",roll:10,whisperDetection:true})).toThrow();
+ expect(endWhisperDisguise(c).sussurri_gioco.disguise).toBeNull();
+ const d={...b,...restGame(b,"breve")};expect(whisperState(d).shadow.name).toBe("A");
+ expect(whisperState({...b,...restGame(b,"lungo")}).shadow).toBeNull();
+ expect(whisperState({...c,...elapsedActivityPatch(c,600)}).disguise).toBeNull();
+});
+test("Shadow Lore requires hearing, language, real Wisdom save, actual charm lifecycle not secret reconstruction",()=>{
+ const input={target:"B",distance:9,hears:true,sharesLanguage:true,save:"failure"};
+ expect(()=>shadowLore(a,{...input,sharesLanguage:false})).toThrow();
+ const p=shadowLore(a,input),b={...a,...p};expect(p.turno_gioco.action).toBe(true);expect(whisperState(b).lore).toEqual({target:"B",rounds:4800});expect(whisperInfo(b,"shadow-lore").pool.available).toBe(0);
+ expect(breakWhisperEffect(b,{kind:"lore",target:"B",trigger:"bard-ally-damaged"}).sussurri_gioco.lore).toBeNull();
+ const short={...b,...restGame(b,"breve")};expect(whisperInfo(short,"shadow-lore").pool.available).toBe(0);expect(whisperState(short).lore.rounds).toBe(4200);
+ const long={...b,...restGame(b,"lungo")};expect(whisperInfo(long,"shadow-lore").pool.available).toBe(1);expect(whisperState(long).lore).toBeNull();
+ expect(shadowLore(a,{...input,save:"success"}).sussurri_gioco.lore).toBeNull();
+});

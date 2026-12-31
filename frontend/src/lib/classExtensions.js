@@ -17,6 +17,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="paladin"&&named(c,"Giuramento degli Antichi","Oath of the Ancients"))out.push(row("undying-sentinel","Sentinella Imperitura",15,1,"lungo","Una volta per riposo lungo, quando scendi a 0 PF e non muori sul colpo puoi restare a 1 PF. Non subisci gli effetti penalizzanti della vecchiaia né l’invecchiamento magico.",{mode:"damage-event",aliases:["Undying Sentinel"]}));
  if(c.id==="monk"&&named(c,"Via della Lunga Morte","Way of the Long Death"))out.push(atWill("mastery-of-death","Padronanza della Morte",11,"Quando scendi a 0 PF puoi spendere 1 Ki per restare invece a 1 PF; nessuna azione.",{mode:"damage-event",aliases:["Mastery of Death"]}));
  if(c.id==="sorcerer"&&named(c,"Magia delle Ombre","Shadow Magic"))out.push(row("strength-of-grave","Forza della Tomba",1,1,"lungo","TS Carisma CD 5 + danno subito quando scendi a 0 PF, esclusi critici e danni radiosi; un successo ti lascia a 1 PF e consuma l’uso.",{mode:"damage-event",aliases:["Strength of the Grave"]}));
+ if(c.id==="bard"&&named(c,"Collegio dei Sussurri","College of Whispers"))out.push(row("words-terror","Parole di Terrore",3,1,"breve","Dopo un minuto di conversazione privata, TS Saggezza o paura fino a un’ora.",{mode:"attack-event"}),row("mantle-whispers","Manto di Sussurri",6,1,"breve","Cattura con reazione l’ombra di un umanoide morto entro 9 m; assumine l’aspetto con un’azione.",{mode:"attack-event"}),row("shadow-lore","Conoscenze dell’Ombra",14,1,"lungo","Azione: creatura che ti sente entro 9 m e lingua condivisa, TS Saggezza o affascinato per 8 ore.",{mode:"attack-event"}));
  if(c.id==="bard")out.push(atWill("countercharm","Controfascino",6,"Fino alla fine del tuo prossimo turno, vantaggio ai TS contro l'essere affascinato o spaventato per chi ti sente.",{action:"action",input:"none",activeId:"countercharm",activeRounds:2}));
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
  if(c.id==="ranger"&&named(c,"Uccisore di Mostri","Monster Slayer"))out.push(row("hunter-sense","Percezione del Cacciatore",3,wi,"lungo","Azione: scopri le difese ai danni della creatura visibile entro 18 m.",{mode:"attack-event",aliases:["Hunter’s Sense"]}),row("magic-nemesis","Nemesi degli Incantatori",11,1,"breve","Reazione: TS Saggezza contro lancio o teletrasporto effettivo entro 18 m.",{mode:"attack-event",aliases:["Magic-User’s Nemesis"]}));
@@ -49,6 +50,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(["words-terror","mantle-whispers","shadow-lore"].includes(f.id))return "Disponibile nel pannello Collegio dei Sussurri.";
  if(f.id==="inspiration"&&c.edition==="2014")return "Disponibile nel pannello Ispirazione Bardica.";
  if(["hunter-sense","magic-nemesis"].includes(f.id))return "Disponibile nel pannello Uccisore di Mostri.";
  if(f.id==="detect-portal")return "Disponibile nel pannello Viandante dell’Orizzonte.";

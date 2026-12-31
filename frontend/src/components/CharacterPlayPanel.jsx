@@ -1,3 +1,4 @@
+import WhispersPanel from "@/components/WhispersPanel";
 import BardInspirationPanel from "@/components/BardInspirationPanel";
 import SwordsBardPanel from "@/components/SwordsBardPanel";
 import HunterPanel from "@/components/HunterPanel";
@@ -151,6 +152,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <LandDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <DreamDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShepherdPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <WhispersPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BardInspirationPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <SwordsBardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <HunterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

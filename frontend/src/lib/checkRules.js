@@ -1,3 +1,4 @@
+import {whisperDisguiseBonus} from "./whispersBard";
 import {hunterChoice} from "./hunterRules";
 import {scoutRogue,scoutSkills,scoutExpertise} from "./scoutRogue";
 import {supernaturalDefense} from "./monsterSlayer";
@@ -156,7 +157,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,abjurationCheck=false,impostorDetection=false,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,whisperDetection=false},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -203,6 +204,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,roll,second="",externalM
  const shield=!activeWildForm(a)&&kind==="save"&&key==="des"&&saveTargets==="self"?shieldMasterBonus(a,dynamic):null;
  if(shield!==null)parts.push({label:"Maestro degli Scudi",value:shield});
  if(kind==="skill"&&norm(skill)==="persuasione"&&samurai(a,refs)){const wis=gameNumber(liveCheckScore(a,"sag",dynamic),30);if(wis)parts.push({label:"Cortigiano Elegante",value:mod(wis)});}
+ if(whisperDetection===true){const bonus=whisperDisguiseBonus(a,refs);if(!bonus||kind!=="skill"||norm(skill)!=="inganno")throw Error("Manto di Sussurri richiede una prova reale di Inganno per evitare di essere scoperti.");parts.push({label:"Manto di Sussurri",value:bonus});}
  if(slayerDefenseTarget||slayerDefenseDie!=="")parts.push({label:"Difesa Soprannaturale",value:supernaturalDefense(a,{kind,target:slayerDefenseTarget,grappleEscape:slayerGrappleEscape,die:slayerDefenseDie},refs)});
  const hearth=hearthCheckBonus(a,kind,skill,refs);if(hearth)parts.push({label:"Focolare",value:hearth});
  if(kind==="initiative"&&hasAdvanceFeat(a,"alert"))parts.push({label:"Allerta",value:5});

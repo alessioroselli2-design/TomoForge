@@ -1,3 +1,4 @@
+import {whisperDisguiseBonus,whisperState} from "@/lib/whispersBard";
 import {monsterSlayer,slayerPrey} from "@/lib/monsterSlayer";
 import {landStride} from "@/lib/landDruid";
 import {activeTotem} from "@/lib/shepherd";
@@ -23,6 +24,7 @@ export default function CheckRulesPanel({attrs,refs,dynamic,catalog,disabled,onC
  const [kind,setKind]=React.useState("skill"),[ability,setAbility]=React.useState("des"),[skill,setSkill]=React.useState("Percezione"),[roll,setRoll]=React.useState(""),[flash,setFlash]=React.useState(false),[expert,setExpert]=React.useState(""),[lucky,setLucky]=React.useState(false),[luckyRoll,setLuckyRoll]=React.useState(""),[luckyChoice,setLuckyChoice]=React.useState("extra");
  const [second,setSecond]=React.useState(""),[externalMode,setExternalMode]=React.useState("normal"),[visibleDanger,setVisibleDanger]=React.useState(false),[fearSourceVisible,setFearSourceVisible]=React.useState(false),[against,setAgainst]=React.useState("");
  const [portent,setPortent]=React.useState(null);
+ const [whisperDetection,setWhisperDetection]=React.useState(false);
  const [impostorDetection,setImpostorDetection]=React.useState(false);
  let activePersona=null;try{activePersona=activeAssassinPersona(attrs,refs);}catch{}
  React.useEffect(()=>setImpostorDetection(false),[activePersona?.key]);
@@ -33,7 +35,9 @@ export default function CheckRulesPanel({attrs,refs,dynamic,catalog,disabled,onC
  const [magicalPlants,setMagicalPlants]=React.useState(false);
  const [formSense,setFormSense]=React.useState(""),acuteSenses=wildCombatTraits(attrs).acuteSenses;
  const [detectCreature,setDetectCreature]=React.useState(false);
- const rangerOptions={detectCreature:kind!=="save"&&activeTotem(attrs,refs)?.kind==="unicorn"&&detectCreature,impostorDetection:kind==="skill"&&skill==="Inganno"&&activePersona?.kind==="study"&&impostorDetection,formSense:kind==="skill"&&skill==="Percezione"&&acuteSenses.includes(formSense)?formSense:"",rangerPurpose,rangerEnemyType,rangerEnemyRace,rangerTerrain,magicalPlants:kind==="save"&&magicalPlants};
+ const whisperDisguise=whisperDisguiseBonus(attrs,refs)>0?whisperState(attrs).disguise:null;
+ React.useEffect(()=>setWhisperDetection(false),[whisperDisguise?.name]);
+ const rangerOptions={whisperDetection:kind==="skill"&&skill==="Inganno"&&Boolean(whisperDisguise)&&whisperDetection,detectCreature:kind!=="save"&&activeTotem(attrs,refs)?.kind==="unicorn"&&detectCreature,impostorDetection:kind==="skill"&&skill==="Inganno"&&activePersona?.kind==="study"&&impostorDetection,formSense:kind==="skill"&&skill==="Percezione"&&acuteSenses.includes(formSense)?formSense:"",rangerPurpose,rangerEnemyType,rangerEnemyRace,rangerTerrain,magicalPlants:kind==="save"&&magicalPlants};
  const checkAbility=kind==="skill"?skillAbilities[skill]:ability;
  const rangerCheck=["skill","ability"].includes(kind)&&(checkAbility==="int"||kind==="skill"&&skill==="Sopravvivenza");
 
@@ -56,6 +60,7 @@ export default function CheckRulesPanel({attrs,refs,dynamic,catalog,disabled,onC
  {battleCombatActive(attrs)&&<Button type="button" className="w-full" variant="outline" disabled={disabled} onClick={()=>onChange(endBattleCombat(attrs))}>FINE COMBATTIMENTO</Button>}
  {kind==="skill"?<label className="block">Abilità<select className={field} value={skill} onChange={e=>{setSkill(e.target.value);setPortent(null);setImpostorDetection(false);setFormSense("");setCheckFeature("");setFeatureRoll("");setDc("");setDungeonSituation("");setRangerPurpose("");setRangerEnemyType("");setRangerEnemyRace("");setRangerTerrain("");}}>{Object.keys(skillAbilities).map(s=><option key={s}>{s}</option>)}</select></label>:kind!=="initiative"&&<label className="block">Caratteristica<select className={field} value={ability} onChange={e=>{setAbility(e.target.value);setPortent(null);setSaveTargets("");}}>{abilityOptions.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></label>}
  {kind==="tool"&&<label className="block">Strumento<select className={field} value={tool} onChange={e=>setTool(e.target.value)}><option value="">Scegli strumento</option>{(catalog?.tools??[]).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+ {kind==="skill"&&skill==="Inganno"&&whisperDisguise&&<label className="block"><input type="checkbox" checked={whisperDetection} onChange={e=>setWhisperDetection(e.target.checked)}/> Prova per evitare che un osservatore scopra l’aspetto di {whisperDisguise.name} · +5</label>}
  {kind==="skill"&&skill==="Inganno"&&activePersona?.kind==="study"&&<label className="block"><input type="checkbox" checked={impostorDetection} onChange={e=>{setImpostorDetection(e.target.checked);setSecond("");}}/> Prova per evitare che un osservatore sospettoso scopra l’imitazione di {activePersona.name}</label>}
  {kind==="save"&&spellResistance(attrs,refs)&&<label className="block"><input type="checkbox" checked={againstSpell} onChange={e=>{setAgainstSpell(e.target.checked);setSecond("");}}/> Tiro salvezza contro un incantesimo (non un altro effetto magico)</label>}
  {kind==="save"&&hasAdvanceFeat(attrs,"mage-slayer")&&<label className="block">Distanza dell’incantatore al lancio (metri, solo se è un incantesimo)<input type="number" min="0" step="0.5" className={field} value={casterDistance} onChange={e=>setCasterDistance(e.target.value)}/></label>}
