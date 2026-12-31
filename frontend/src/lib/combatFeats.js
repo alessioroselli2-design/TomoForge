@@ -1,3 +1,4 @@
+import {monsterSlayer,slayerPrey} from "./monsterSlayer";
 import {combatArmorClass} from "./warMagic";
 import {battleManeuverAvailable} from "./battleMaster";
 import {equippedInfusion} from "./artificerInfusions";
@@ -55,6 +56,7 @@ export function powerAttackOptions(a,w,mode){
 export function combatFeatReactionOptions(a,context,catalog){
  const held=heldWeapons(a,context,catalog).map(r=>r.w);
  const opts=[{key:"leave",label:"Un nemico visibile esce dalla portata"}];
+ if(monsterSlayer(a)?.level>=15&&slayerPrey(a))opts.push({key:"slayer-counter",label:"Contrattacco dell’Uccisore · la preda impone un tiro salvezza",weaponRequired:true});
  if(battleManeuverAvailable(a,catalog,"brace")){const ids=held.filter(isWeaponMelee).map(w=>w.id);if(ids.length)opts.push({key:"brace",label:"Preparazione · una creatura entra nella portata dell’arma impugnata",weaponIds:ids,weaponRequired:true});}
  if(battleManeuverAvailable(a,catalog,"riposte"))opts.push({key:"riposte",label:"Risposta · una creatura ti manca con un attacco in mischia"});
  if(has(a,"polearm-master")){

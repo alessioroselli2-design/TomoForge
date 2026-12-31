@@ -19,6 +19,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="sorcerer"&&named(c,"Magia delle Ombre","Shadow Magic"))out.push(row("strength-of-grave","Forza della Tomba",1,1,"lungo","TS Carisma CD 5 + danno subito quando scendi a 0 PF, esclusi critici e danni radiosi; un successo ti lascia a 1 PF e consuma l’uso.",{mode:"damage-event",aliases:["Strength of the Grave"]}));
  if(c.id==="bard")out.push(atWill("countercharm","Controfascino",6,"Fino alla fine del tuo prossimo turno, vantaggio ai TS contro l'essere affascinato o spaventato per chi ti sente.",{action:"action",input:"none",activeId:"countercharm",activeRounds:2}));
  if(c.id==="monk")out.push(atWill("stillness-mind","Mente Lucida",7,"Termina un effetto che ti rende affascinato o spaventato.",{action:"action",input:"end-condition",aliases:["stillness of mind"]}));
+ if(c.id==="ranger"&&named(c,"Uccisore di Mostri","Monster Slayer"))out.push(row("hunter-sense","Percezione del Cacciatore",3,wi,"lungo","Azione: scopri le difese ai danni della creatura visibile entro 18 m.",{mode:"attack-event",aliases:["Hunter’s Sense"]}),row("magic-nemesis","Nemesi degli Incantatori",11,1,"breve","Reazione: TS Saggezza contro lancio o teletrasporto effettivo entro 18 m.",{mode:"attack-event",aliases:["Magic-User’s Nemesis"]}));
  if(c.id==="ranger"&&named(c,"Viandante dell'Orizzonte","Viandante dell’Orizzonte","Horizon Walker"))out.push(row("detect-portal","Individuazione dei Portali",3,1,"breve","Azione: direzione e distanza del portale più vicino entro 1,5 km.",{mode:"attack-event",aliases:["Detect Portal"]}),row("ethereal-step","Passo Etereo",7,1,"breve","Azione bonus: Forma Eterea senza slot fino alla fine del turno.",{mode:"spell-event",aliases:["Ethereal Step"]}));
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("faithful-summons","Evocazioni Fedeli",14,1,"lungo","Se scendi a 0 PF o diventi incapacitato contro la tua volontà, quattro bestie GS ≤2 protettrici per un’ora senza concentrazione.",{mode:"damage-event",aliases:["Faithful Summons"]}));
@@ -48,6 +49,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(["hunter-sense","magic-nemesis"].includes(f.id))return "Disponibile nel pannello Uccisore di Mostri.";
  if(f.id==="detect-portal")return "Disponibile nel pannello Viandante dell’Orizzonte.";
  if(f.id==="hidden-paths")return "Disponibile nel pannello Circolo dei Sogni.";
  if(f.id==="spirit-totem")return "Disponibile nel pannello Circolo del Pastore.";

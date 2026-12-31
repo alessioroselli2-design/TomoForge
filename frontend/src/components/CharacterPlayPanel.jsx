@@ -1,3 +1,4 @@
+import MonsterSlayerPanel from "@/components/MonsterSlayerPanel";
 import HorizonWalkerPanel from "@/components/HorizonWalkerPanel";
 import LandDruidPanel from "@/components/LandDruidPanel";
 import DreamDruidPanel from "@/components/DreamDruidPanel";
@@ -146,6 +147,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <LandDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <DreamDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShepherdPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <MonsterSlayerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <HorizonWalkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <GloomStalkerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GreatOldOnePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

@@ -400,3 +400,15 @@ def test_horizon_walker_magic_grants_one_spell_per_ranger_tier_in_2014():
         (9, 3, "Velocità", "prepared"), (13, 4, "Esilio", "prepared"), (17, 5, "Cerchio di Teletrasporto", "prepared")
     ]
     assert class_play_catalog([row], "2024")["spellAccess"] == []
+
+
+def test_monster_slayer_magic_grants_one_spell_per_ranger_tier_in_2014():
+    row = base("Magia dell'Uccisore di Mostri", "class_feature", {
+        "classe_genitore": "Esploratore", "sottoclasse_genitore": "Uccisore di Mostri", "livello": 3
+    })
+    grants = class_play_catalog([row], "2014")["spellAccess"]
+    assert [(r["classLevel"], r["spellLevel"], r["name"], r["mode"]) for r in grants] == [
+        (3, 1, "Protezione dal Bene e dal Male", "prepared"), (5, 2, "Zona di Verità", "prepared"),
+        (9, 3, "Cerchio Magico", "prepared"), (13, 4, "Esilio", "prepared"), (17, 5, "Blocca Mostri", "prepared")
+    ]
+    assert class_play_catalog([row], "2024")["spellAccess"] == []

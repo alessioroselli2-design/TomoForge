@@ -1,3 +1,4 @@
+import {monsterSlayer,slayerPrey} from "@/lib/monsterSlayer";
 import PortentPicker from "@/components/PortentPicker";
 import DeflectingShroudPicker from "@/components/DeflectingShroudPicker";
 import React from "react";
@@ -9,9 +10,11 @@ export default function ConcentrationCheckPanel({attrs,refs,dynamic,disabled,onC
  const [roll,setRoll]=React.useState(""),[second,setSecond]=React.useState("");
  const [portent,setPortent]=React.useState(null);
  const [lucky,setLucky]=React.useState(false),[luckyRoll,setLuckyRoll]=React.useState(""),[luckyChoice,setLuckyChoice]=React.useState("extra");
+ const [slayerDefense,setSlayerDefense]=React.useState(false),[slayerDefenseDie,setSlayerDefenseDie]=React.useState("");
+ const prey=monsterSlayer(attrs,refs)?.level>=7?slayerPrey(attrs,refs):null;
  const [checkFeature,setCheckFeature]=React.useState(""),[featureRoll,setFeatureRoll]=React.useState(""),[flash,setFlash]=React.useState(false),[shroudTargets,setShroudTargets]=React.useState([]);
  const canLuck=luckyAvailable(attrs,refs),features=checkFeatureOptions(attrs,"save",refs),selectedFeature=features.find(f=>f.id===checkFeature);
- let rows=[],error="",result=null,mode="normal";try{rows=pendingConcentration(attrs);mode=checkRollMode(attrs,{kind:"save",ability:"cos",concentration:true},refs,dynamic).mode;if(rows.length&&(roll||portent)&&(!lucky||luckyRoll))result=resolveConcentrationSave(attrs,{roll,second,portent,luckyRoll:lucky?luckyRoll:"",luckyChoice,flash,checkFeature,featureRoll,shroudTargets:checkFeature==="arcane-deflection"?shroudTargets:[]},refs,dynamic);}catch(e){error=e.message;}
+ let rows=[],error="",result=null,mode="normal";try{rows=pendingConcentration(attrs);mode=checkRollMode(attrs,{kind:"save",ability:"cos",concentration:true},refs,dynamic).mode;if(rows.length&&(roll||portent)&&(!lucky||luckyRoll))result=resolveConcentrationSave(attrs,{roll,second,portent,luckyRoll:lucky?luckyRoll:"",luckyChoice,flash,checkFeature,featureRoll,shroudTargets:checkFeature==="arcane-deflection"?shroudTargets:[],...(prey&&slayerDefense?{slayerDefenseTarget:prey.target,slayerDefenseDie}: {})},refs,dynamic);}catch(e){error=e.message;}
  if(!rows.length)return null;
  return <section className="space-y-2 border border-gold-deep/50 p-3" aria-label="Prova di concentrazione">
  <h4 className="font-heading text-gold">Mantieni la concentrazione · CD {rows[0].dc}</h4>
@@ -22,6 +25,7 @@ export default function ConcentrationCheckPanel({attrs,refs,dynamic,disabled,onC
  {!portent&&(canLuck||lucky)&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={lucky} disabled={!canLuck&&!lucky} onChange={e=>{setLucky(e.target.checked);setLuckyRoll("");setLuckyChoice("extra");}}/> Usa 1 punto fortuna</label>}
  {lucky&&<><label className="block text-sm">d20 aggiuntivo<input type="number" min="1" max="20" inputMode="numeric" value={luckyRoll} onChange={e=>setLuckyRoll(e.target.value)} className="w-full bg-input border border-border p-2"/></label><label className="block text-sm">Dado da usare<select className="w-full bg-input border border-border p-2" value={luckyChoice} onChange={e=>setLuckyChoice(e.target.value)}><option value="extra">Aggiuntivo</option><option value="first">Primo</option>{mode!=="normal"&&<option value="second">Secondo</option>}</select></label></>}
  {flashAvailable(attrs,refs)&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={flash} onChange={e=>setFlash(e.target.checked)}/> Usa Lampo di Genio</label>}
+ {prey&&<div className="space-y-1"><label><input type="checkbox" checked={slayerDefense} onChange={e=>{setSlayerDefense(e.target.checked);setSlayerDefenseDie("");}}/> La preda {prey.target} ha imposto questo TS</label>{slayerDefense&&<label className="block">Difesa Soprannaturale · d6 effettivo<input className="w-full bg-input border p-2" type="number" min="1" max="6" value={slayerDefenseDie} onChange={e=>setSlayerDefenseDie(e.target.value)}/></label>}</div>}
  {!portent&&features.length>0&&<label className="block text-sm">Privilegio sul tiro di concentrazione<select className="w-full bg-input border border-border p-2" value={checkFeature} onChange={e=>{setCheckFeature(e.target.value);setFeatureRoll("");setShroudTargets([]);}}><option value="">Nessuno</option>{features.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>}
  {selectedFeature?.die>0&&<label className="block text-sm">{selectedFeature.id==="favored-gods"?"Totale dei 2d4":"Risultato del d"+selectedFeature.die}<input type="number" min={selectedFeature.id==="favored-gods"?2:1} max={selectedFeature.die} className="w-full bg-input border border-border p-2" value={featureRoll} onChange={e=>setFeatureRoll(e.target.value)}/></label>}
  {checkFeature==="arcane-deflection"&&<DeflectingShroudPicker attrs={attrs} refs={refs} targets={shroudTargets} onChange={setShroudTargets} disabled={disabled}/>}
