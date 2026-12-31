@@ -126,3 +126,26 @@ it('Maestro Duellante actually records the rerolled critical on the single attac
   expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{naturalRoll:20,outcome:'critical',roll:'advantage',masterDuelist:true}]},risorse_gioco:[{id:'tf:master-duelist',usati:1}]});
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('turns an actual hit on a surprised creature into a critical and resolves Death Strike before registering',async()=>{
+ const attrs=sandboxCharacter('Ladro',17,'Assassino'),onChange=jest.fn();
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(element,value)=>{expect(element).toBeTruthy();await act(async()=>{const proto=element.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,value);element.dispatchEvent(new Event(element.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={catalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(byLabel('Arma','select'),'stocco');
+  await act(async()=>byLabel('Registra lo stato','input').click());
+  await set(byLabel('Creatura bersaglio di Assassinare','input'),'Avversario');
+  await set(byLabel('Primo turno del bersaglio','select'),'surprised');
+  await set(byLabel('Esito del tiro','select'),'hit');
+  expect(container.textContent).toContain('Colpo Mortale · TS COS CD 17');
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');
+  expect(button.disabled).toBe(true);
+  await set(byLabel('Totale effettivo del tiro salvezza','input'),'14');
+  expect(container.textContent).toContain('TS fallito · raddoppia tutti i danni effettivi');
+  expect(button.disabled).toBe(false);await act(async()=>button.click());
+  expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{roll:'advantage',outcome:'critical',assassinAttack:{status:'surprised'},deathStrike:{dc:17,multiplier:2}}]}});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

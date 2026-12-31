@@ -1,3 +1,4 @@
+import {deathStrikeMultiplier} from "@/lib/assassinRules";
 import MoonHealingPanel from "@/components/MoonHealingPanel";
 import {DivineFuryChoicePanel,ZealousPresencePanel} from "@/components/ZealotPanel";
 import PanachePanel from "@/components/PanachePanel";
@@ -44,9 +45,9 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,compact=fals
  const use=()=>{
   const input={...form,catalog,attack:form.attack??(f.mode==="sneak"?sneaks[0]?.index:smiteDefault()),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
   if(apply(a=>applyClassFeature(a,f.id,input,refs))){
-   if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));const hit=smites.find(r=>r.index===Number(input.attack));setNotice("Danni radiosi aggiuntivi: "+smiteDice(hit,slot?.level??1)+"d8.");}
+   if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));const hit=smites.find(r=>r.index===Number(input.attack));setNotice("Danni radiosi aggiuntivi: "+smiteDice(hit,slot?.level??1)+"d8"+(deathStrikeMultiplier(hit)===2?" · raddoppia il totale di questi danni per Colpo Mortale.":"."));}
    else if(f.mode==="sorcery")setNotice(input.direction==="slot"?"Slot di livello "+input.level+" creato.": "Conversione in punti stregoneria completata.");
-   else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+sneakDice(attrs,context.level,input.attack)+"d6.");
+   else if(f.mode==="sneak")setNotice("Attacco Furtivo registrato: "+sneakDice(attrs,context.level,input.attack)+"d6"+(deathStrikeMultiplier(sneaks.find(r=>r.index===Number(input.attack)))===2?" · raddoppia il totale di questi danni per Colpo Mortale.":"."));
    else setNotice(f.label+": utilizzo registrato.");
    setOpen(false);setForm({});
   }
