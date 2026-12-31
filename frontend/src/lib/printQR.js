@@ -1,16 +1,22 @@
-import { artworkWindowFor } from "./cardArtworkWindows";
-
-// Standard trim 63.5 × 88.9 mm. The 20 mm square includes the four-module
-// white quiet zone. Other card formats scale proportionally with their trim.
-export const PRINT_QR_MM = 20;
+// Standard QR size (mm), including the four-module white quiet zone.
+// The original corner can be smaller on cards with a nearby die.
+export const PRINT_QR_MM = 12;
 export const QR_QUIET_MODULES = 4;
-const CARD_W_MM=63.5, CARD_H_MM=88.9;
 
-// Put the QR on the lower/right part of the illustration, not over a gem,
-// description, rule text, stat block or the approved decorative frame.
-export function cardQRBounds(type) {
- const art=artworkWindowFor(type),w=PRINT_QR_MM/CARD_W_MM,h=PRINT_QR_MM/CARD_H_MM;
- return {x:art.x+art.w-w-.075,y:art.y+(art.h-h)/2,w,h};
+// Read the exact SVG rectangle relative to its live card front. This keeps
+// PNG and vector PDF aligned with the original category-specific preview slot.
+export function cardQRBounds(source) {
+ const svg=source?.querySelector?.("[data-card-qr] svg");
+ if(!svg)return null;
+ const root=svg.closest?.("[data-front-category]")||source;
+ const card=root.getBoundingClientRect?.(),qr=svg.getBoundingClientRect?.();
+ if(!card?.width||!card?.height||!qr?.width||!qr?.height)
+   throw new Error("Posizione QR non disponibile");
+ const bounds={x:(qr.left-card.left)/card.width,y:(qr.top-card.top)/card.height,
+   w:qr.width/card.width,h:qr.height/card.height};
+ if(bounds.x<0||bounds.y<0||bounds.x+bounds.w>1.001||bounds.y+bounds.h>1.001)
+   throw new Error("QR fuori dalla carta");
+ return bounds;
 }
 
 // qrcode.react's SVG uses contiguous horizontal dark-module runs. Parse
@@ -43,10 +49,10 @@ export function readQRMatrix(svg) {
 
 // PNG: paint the matrix directly on the final HD canvas, with integer
 // pixel boundaries. Never scale up the old thumbnail or interpolate modules.
-export function paintCardQR(canvas,source,type) {
+export function paintCardQR(canvas,source) {
  const matrix=readQRMatrix(source?.querySelector?.("[data-card-qr] svg"));
  if(!matrix)return;
- const bounds=cardQRBounds(type);
+ const bounds=cardQRBounds(source);
  const {x,y,w,h}=bounds,m=matrix.modules;
  const left=Math.round(x*canvas.width),top=Math.round(y*canvas.height);
  const size=Math.round(Math.min(w*canvas.width,h*canvas.height));
@@ -76,7 +82,7 @@ export function addVectorCardQR(pdf,canvas,bounds) {
  if(!canvas?.cardQR)return;
  const {matrix,bounds:qr}=canvas.cardQR;
  const size=Math.min(qr.w*bounds.w,qr.h*bounds.h);
- // Cover the rounded PNG pixels too, but keep the exact 20 mm vector square.
+ // Cover the rounded PNG pixels too, but keep the exact vector square.
  // The subpixel white underlay ensures no residual dark modules at its edges.
  const pixel=Math.max(bounds.w/canvas.width,bounds.h/canvas.height);
  const x=bounds.x+qr.x*bounds.w,y=bounds.y+qr.y*bounds.h;

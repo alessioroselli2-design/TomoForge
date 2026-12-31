@@ -137,7 +137,7 @@ export default function Collection() {
       const [{default:jsPDF},{printQRStickers}]=await Promise.all([import("jspdf"),import("@/lib/qrStickerExport")]);
       const pdf=new jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
       const count=printQRStickers(pdf,chosenCards);
-      pdf.save("tomeforge-qr-20mm.pdf");
+      pdf.save("tomeforge-qr-12mm.pdf");
       toast.success(`QR pronti: ${count}`);
     } catch (e) { toast.error(e?.message||"Generazione QR non riuscita"); }
     finally {setExporting(false);}
@@ -332,7 +332,7 @@ export default function Collection() {
             </div>
             <Button data-testid="export-qr-only-btn" onClick={exportOnlyQR} disabled={exporting || !chosenCards.length || !readyToPrint} variant="outline"
               className="w-full justify-start rounded-none border-gold-deep/50 text-gold font-label text-[11px]">
-              <Printer className="w-4 h-4 mr-2" /> STAMPA SOLO QR CODE (20 MM)
+              <Printer className="w-4 h-4 mr-2" /> STAMPA SOLO QR CODE (12 MM)
             </Button>
             <p className="font-body text-xs text-muted-foreground/80 border-t border-border/40 pt-2">
               Il PDF mantiene le dimensioni fisiche selezionate: {PRINT_FORMATS[format].cols}×{PRINT_FORMATS[format].rows} carte per A4.

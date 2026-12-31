@@ -15,7 +15,7 @@ export function addQRStickerPages(pdf,entries){
    drawQRVector(pdf,matrix,x,y,PRINT_QR_MM);
    pdf.setFontSize(7);pdf.setTextColor(0,0,0);
    const lines=pdf.splitTextToSize(String(name||"Carta"),cellW-3).slice(0,2);
-   pdf.text(lines,x+PRINT_QR_MM/2,y+24,{align:"center"});
+   pdf.text(lines,x+PRINT_QR_MM/2,y+PRINT_QR_MM+4,{align:"center"});
  });
 }
 

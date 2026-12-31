@@ -18,7 +18,7 @@ import {artworkFraming,artworkPlacement,artworkAmbientColors} from "@/lib/artwor
 import { SPELL_ARTWORK_WINDOW } from "@/lib/spellArtworkWindow";
 import { artworkWindowFor, traceArtworkWindow } from "@/lib/cardArtworkWindows";
 import { setA4PrintPreferences } from "@/lib/printFormats";
-import { paintCardQR, addVectorCardQR } from "@/lib/printQR";
+import { cardQRBounds, paintCardQR, addVectorCardQR } from "@/lib/printQR";
 import {captureExportHeading,paintExportHeading} from "@/lib/exportHeading";
 import {captureExportBadge,paintExportBadge} from "@/lib/exportBadge";
 import {captureExportBody,paintExportBody,fitBodyText} from "@/lib/exportBody";
@@ -282,6 +282,8 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    ctx.font="9px Spectral,Georgia,serif";
    drawWrappedText(ctx,d.value,x,MASTER_REGIONS.detail.y+27,detailW,11,2);
  });
+ const qrBounds=cardQRBounds(element);
+ const qrTextWidth=(x,w)=>qrBounds?Math.min(w,Math.max(1,qrBounds.x*width-x-3)):w;
  const desc=(["class","character"].includes(data.type)?data.displayFullDescription:data.description)||(data.type==="character"?"":"I dettagli appariranno dopo la selezione di un record.");
  if(data.type==="class"){
    // Print exactly the maximum number of complete sentences that fit.
@@ -307,13 +309,13 @@ async function renderApprovedMaster(element,card,proofMaster=null) {
    if(data.showDescriptionLabel)ctx.fillText(data.descriptionLabel||"Descrizione",MASTER_REGIONS.description.x+8,MASTER_REGIONS.description.y+11);
    ctx.font="10px Spectral,Georgia,serif";
    if(data.type==="character"){
-     const x=MASTER_REGIONS.description.x+6,y=MASTER_REGIONS.description.y+30,w=249,h=81,lineHeight=11.8;
+     const x=MASTER_REGIONS.description.x+6,y=MASTER_REGIONS.description.y+30,w=qrTextWidth(x,249),h=81,lineHeight=11.8;
      const fitted=fitClassDescription(desc,value=>wrapTextLines(ctx,value,w).length*lineHeight<=h);
      wrapTextLines(ctx,fitted,w).forEach((line,i)=>ctx.fillText(line,x,y+i*lineHeight,w));
    }else{
      drawWrappedText(ctx,desc,MASTER_REGIONS.description.x+8,
        MASTER_REGIONS.description.y+(data.showDescriptionLabel?27:17),
-       data.spellDieAsset?201:(card?.id?244:287),12,5);
+       qrTextWidth(MASTER_REGIONS.description.x+8,data.spellDieAsset?201:(card?.id?244:287)),12,5);
    }
  }
  if(data.type==="monster"&&data.dice){
@@ -600,7 +602,7 @@ export async function renderCardCanvas(element,card,frontLayers){
    }
  }
  // Paint last: recovered artwork and restored frame cannot cover the QR.
- if(card?.id)paintCardQR(canvas,element,card.type);
+ if(card?.id)paintCardQR(canvas,element);
  return canvas;
 }
 
