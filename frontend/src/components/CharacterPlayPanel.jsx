@@ -1,3 +1,5 @@
+import DeathSavesPanel from "@/components/DeathSavesPanel";
+import {deathSaveState} from "@/lib/deathSaves";
 import {turnState} from "@/lib/turnActions";
 import {combatArmorClass} from "@/lib/warMagic";
 import HitDicePanel from "@/components/HitDicePanel";
@@ -58,7 +60,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  const controlsDisabled=busy||conflict;
  const baseArmorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
  const armorClass=combatArmorClass(attributes,sourceRefs,dynamic)??baseArmorClass;
- let shroud=null;try{shroud=turnState(attributes).lastDeflectingShroud;}catch{}
+ let shroud=null,death=null;try{shroud=turnState(attributes).lastDeflectingShroud;death=deathSaveState(attributes,sourceRefs);}catch{}
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
  return <section data-testid="character-play" className="no-print mt-6 space-y-3 border border-gold-deep/65 bg-card/85 p-2.5 sm:p-5">
   <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{contexts.length?" · "+contexts.map(c=>c.name+" "+c.level).join(" / "):""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>
@@ -76,17 +78,18 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
   {!hp.max&&<p className="text-xs text-muted-foreground">Imposta i PF massimi con Modifica dati.</p>}
   <div className="grid grid-cols-[minmax(58px,1fr)_minmax(0,2fr)_minmax(0,1.3fr)] items-stretch gap-1.5">
    <Input id="play-amount" aria-label="Quantità PF" data-testid="play-amount" type="number" inputMode="numeric" min="0" max="9999" step="1" value={amount} onChange={e=>setAmount(e.target.value)} className={field+" min-w-0 h-11 text-base text-center"}/>
-   <Button type="button" data-testid="play-damage" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
-   <Button type="button" data-testid="play-heal" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
+   <Button type="button" data-testid="play-damage" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount,{sourceRefs}));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
+   <Button type="button" data-testid="play-heal" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount,{sourceRefs}))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
   {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} catalog={catalog} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}
   <details className="text-xs text-muted-foreground">
    <summary className="cursor-pointer">Regola PF attuali e temporanei</summary>
    <div className="mt-2 flex flex-wrap gap-2">
-    <Button type="button" variant="outline" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"current",amount))}>IMPOSTA PF ATTUALI</Button>
+    <Button type="button" variant="outline" disabled={controlsDisabled||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"current",amount,{sourceRefs}))}>{death?.status==="dead"?"REGISTRA RISURREZIONE / RETTIFICA":"IMPOSTA PF ATTUALI"}</Button>
     <Button type="button" variant="outline" data-testid="play-set-temp" disabled={controlsDisabled||!validAmount} onClick={()=>apply(a=>changeVitals(a,"temporary",amount))}>IMPOSTA PF TEMPORANEI</Button>
    </div><p className="mt-1">I PF temporanei vengono sostituiti, non sommati.</p>
   </details>
+  <DeathSavesPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   {slots.length>0&&<div className="flex items-center flex-wrap gap-1.5" data-testid="play-slot-summary"><span className="text-xs text-gold">Slot</span>{slots.map(row=><span key={row.level} className="border border-gold-deep/40 rounded-sm px-1.5 py-0.5 text-xs tabular-nums">L{row.level} <strong className="text-gold">{row.available}/{row.total}</strong>{row.pactTotal>0&&<small className="ml-1 text-muted-foreground">({row.pactAvailable}/{row.pactTotal} patto)</small>}{row.createdTotal>0&&<small className="ml-1 text-muted-foreground" title="Slot creati fino al riposo lungo">(+{row.createdTotal} {row.createdTotal===1?"creato":"creati"})</small>}</span>)}</div>}
   <nav aria-label="Sezioni modalità gioco" className="grid grid-cols-4 gap-1 border-y border-gold-deep/40 py-1.5">
    {tabs.map(([id,label,Icon])=><button type="button" key={id} data-testid={"play-tab-"+id} aria-pressed={tab===id} aria-controls={"play-section-"+id} onClick={()=>setTab(id)} className={"min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 rounded-sm border px-0.5 py-1.5 text-[11px] sm:text-xs leading-tight break-words "+(tab===id?"border-gold bg-gold/20 text-gold":"border-transparent text-muted-foreground hover:text-gold")}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span></button>)}

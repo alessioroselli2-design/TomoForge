@@ -35,12 +35,12 @@ export function damageTypeRequired(a,refs=[],dynamic){
  return Boolean(traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(gameVitals(a).current===0||arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
 export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false,shroudTargets=[]}={},refs=[],dynamic,catalog){
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
- if(raw===null||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ if(raw===null||typeof critical!=="boolean"||typeof kind!=="string"||critical&&!kind.includes("hit")||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
  let damage=raw;const effects=[];let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
  // replaces the ordinary half-on-success rule, rather than halving twice.
@@ -118,7 +118,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   relentless={...relentless,total:roll.total,success:survives};
   effects.push(survives?"Ira Implacabile: rimani a 1 PF":"Ira Implacabile: TS fallito");
  }
- const patch={...turn,...spent,...(damage?changeVitals({...a,...turn,...spent},"damage",damage,{preserveOne:survives}):{})};
+ const patch={...turn,...spent,...(damage?changeVitals({...a,...turn,...spent},"damage",damage,{preserveOne:survives,critical,sourceRefs:refs}):{})};
  if(relentlessRoll!==""){
   const state=classState({...a,...patch});
   patch.privilegi_classe_gioco={...state,marks:{...state.marks,"relentless-rage-attempts":(state.marks["relentless-rage-attempts"]??0)+1}};

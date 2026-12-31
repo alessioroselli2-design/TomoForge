@@ -1,3 +1,4 @@
+import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
 import {recoverHitDice} from "./hitDice";
 import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources} from "./classFeatures";
 import {resetTurnAfterRest} from "./turnActions";
@@ -32,7 +33,7 @@ function concentrationDamagePatch(attrs,damage){
  const rows=pendingConcentration(attrs);
  return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
 }
-export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false}={}){
+export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false,critical=false,sourceRefs=[]}={}){
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
@@ -50,10 +51,14 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
   const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
-  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true})}:patch;
+  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs})}:patch;
  }
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
+ const death=deathSaveState(attrs,sourceRefs);
+ if(death?.status==="dead"&&kind!=="current")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
  const withVitals=patch=>{
+  if(patch.pf_attuali!=="0"&&attrs.tiri_salvezza_morte!=null)patch.tiri_salvezza_morte=null;
+  if(kind==="current"&&patch.pf_attuali==="0"&&hp.current>0&&deathRulesSupported(attrs,sourceRefs))patch.tiri_salvezza_morte=null;
   if(patch.pf_attuali!=="0"&&hp.current!==0)return patch;
   if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
   Object.assign(patch,classIncapacityPatch(attrs));
@@ -63,7 +68,8 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(Math.max(preserveOne&&hp.current>0?1:0,hp.current-(n-absorbed))),pf_temporanei:String(hp.temporary-absorbed)})};
+  const next=Math.max(preserveOne&&hp.current>0?1:0,hp.current-(n-absorbed));
+  return {...(!skipConcentration?concentrationDamagePatch(attrs,n):{}),...classDamagePatch(attrs,n),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)}),...deathDamagePatch(attrs,hp,n,next,critical,sourceRefs)};
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -116,6 +122,7 @@ export function removeGameResource(attrs,index){
 }
 export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
+ if(deathSaveState(attrs,sourceRefs))throw Error("A 0 PF occorre prima stabilizzare e recuperare almeno 1 PF.");
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
  const normalized=normalizeClassResources(attrs,sourceRefs);
  attrs={...attrs,...normalized};

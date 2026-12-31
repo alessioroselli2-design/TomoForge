@@ -1,0 +1,75 @@
+// D&D 2014 Basic Rules, Combat: death saves, stabilization and massive damage.
+// https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat
+// Only explicit gameplay events write the stored state, never merely opening an
+// old character or attempting to infer what happened before the app was used.
+import {gameClassContexts,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
+import {turnState} from "./turnActions";
+import {luckyDie} from "./luckyRules";
+import {activeWildForm} from "./wildShapeRules";
+const integer=(v,min,max)=>/^-?\d+$/.test(String(v??"").trim())&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+const blank=lastRound=>({version:1,status:"rolling",successes:0,failures:0,lastRound});
+export const deathRulesSupported=(a,refs=[])=>{const c=gameClassContexts(a,refs);return c.length>0&&c.every(r=>r.edition==="2014");};
+export function deathSaveState(a,refs=[]){
+ if(!deathRulesSupported(a,refs)||integer(a.pf_attuali,0,9999)!==0||activeWildForm(a))return null;
+ const row=a.tiri_salvezza_morte;
+ if(row==null)return blank(0);
+ if(row.version!==1||!["rolling","stable","dead"].includes(row.status)||!Number.isInteger(row.successes)||integer(row.successes,0,2)===null||!Number.isInteger(row.failures)||integer(row.failures,0,3)===null||!Number.isInteger(row.lastRound)||integer(row.lastRound,0,999999)===null||row.status==="rolling"&&row.failures===3||row.status==="stable"&&(row.successes!==0||row.failures!==0)||row.status==="dead"&&row.failures!==3||row.cause!==undefined&&!["massive","failed"].includes(row.cause))throw Error("Tiri salvezza contro morte non riconosciuti: non saranno sovrascritti.");
+ return row;
+}
+const dead=(row,cause)=>({...row,status:"dead",failures:3,cause});
+export function deathDamagePatch(a,hp,damage,next,critical=false,refs=[]){
+ if(!deathRulesSupported(a,refs)||!damage||next!==0)return {};
+ const round=turnState(a).round,current=hp.current,net=Math.max(0,damage-hp.temporary);
+ const row=current===0?deathSaveState(a,refs)??blank(round):blank(round);
+ if(row.status==="dead")return {};
+ if(net-current>=hp.max)return {tiri_salvezza_morte:dead(row,"massive")};
+ if(current>0)return {tiri_salvezza_morte:row};
+ const prior=row.status==="stable"?blank(round):row;
+ // Temporary hit points absorb loss of HP, not the fact of taking damage.
+ const failures=Math.min(3,prior.failures+(critical?2:1));
+ return {tiri_salvezza_morte:failures===3?dead(prior,"failed"):{...prior,failures}};
+}
+export function deathSaveOptions(a,refs=[]){
+ const state=deathSaveState(a,refs),contexts=gameClassContexts(a,refs);
+ if(!state||state.status!=="rolling")return null;
+ const diamond=contexts.some(c=>c.id==="monk"&&c.level>=14),proficiency=diamond?2+Math.floor((Number(a.livello)-1)/4):0;
+ const features=classFeatures(a,refs),options=[];
+ for(const [id,resource,label] of [["lucky","lucky","Fortunato"],["indomitable","indomitable","Indomito"],["diamond-soul","ki","Anima Adamantina"],["favored-gods","favored-gods","Prescelto dagli Dèi"],["dark-luck","dark-luck","Fortuna dell’Oscuro"]]){
+  if(id==="diamond-soul"&&!diamond)continue;
+  const f=features.find(r=>r.id===resource);try{const pool=f&&featurePool(a,f);if(pool?.available>0)options.push({id,label,feature:f,available:pool.available});}catch{}
+ }
+ return {state,proficiency,options,ready:state.lastRound<turnState(a).round};
+}
+export function resolveDeathSave(a,input={},refs=[]){
+ const info=deathSaveOptions(a,refs);if(!info?.ready)throw Error("Il tiro contro morte è disponibile solo all'inizio del prossimo turno, a 0 PF e non stabilizzato.");
+ const {state,proficiency,options}=info,round=turnState(a).round;
+ const mode=input.mode??"normal",first=integer(input.roll,1,20),second=integer(input.second,1,20),bonus=String(input.bonus??"").trim()===""?0:integer(input.bonus,-20,30);
+ if(!["normal","advantage","disadvantage"].includes(mode)||first===null||mode!=="normal"&&second===null||bonus===null)throw Error("Registra i risultati dei d20 e gli eventuali modificatori effettivi.");
+ let die=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=die+proficiency+bonus,patch={};
+ const option=input.feature&&options.find(o=>o.id===input.feature);
+ if(input.feature&&!option)throw Error("Privilegio o risorsa non disponibile.");
+ if(option){
+  const failed=die===1||die!==20&&total<10;
+  if(option.id==="lucky")die=luckyDie({first,second,mode,extra:input.featureRoll,choice:input.luckyChoice??"extra"});
+  else if(["indomitable","diamond-soul"].includes(option.id)){if(!failed)throw Error("Il tiro iniziale non è fallito.");die=integer(input.featureRoll,1,20);if(die===null)throw Error("Registra il nuovo d20.");}
+  else if(option.id==="favored-gods"){
+   if(!failed)throw Error("Il tiro iniziale non è fallito.");const x=integer(input.featureRoll,1,4),y=integer(input.extraRoll,1,4);if(x===null||y===null)throw Error("Registra entrambi i d4.");total+=x+y;
+  }else if(option.id==="dark-luck"){const x=integer(input.featureRoll,1,10);if(x===null)throw Error("Registra il d10.");total+=x;}
+  if(["lucky","indomitable","diamond-soul"].includes(option.id))total=die+proficiency+bonus;
+  patch=adjustClassPool(a,option.feature,1);
+ }
+ const row={...state,lastRound:round};let result;
+ if(die===20){result="revived";patch.pf_attuali="1";patch.tiri_salvezza_morte=null;}
+ else if(die===1||total<10){const failures=Math.min(3,row.failures+(die===1?2:1));result=failures===3?"dead":"failure";patch.tiri_salvezza_morte=failures===3?dead(row,"failed"):{...row,failures};}
+ else {const successes=row.successes+1;result=successes===3?"stable":"success";patch.tiri_salvezza_morte=successes===3?{...blank(round),status:"stable"}:{...row,successes};}
+ return {die,total,result,patch};
+}
+export function stabilizeDeathSave(a,refs=[]){
+ const state=deathSaveState(a,refs);if(!state||state.status!=="rolling")throw Error("Il personaggio non può essere stabilizzato.");
+ return {tiri_salvezza_morte:{...blank(turnState(a).round),status:"stable"}};
+}
+export function recoverStableDeathSave(a,roll,hours,refs=[]){
+ const state=deathSaveState(a,refs),needed=integer(roll,1,4),elapsed=integer(hours,1,9999);
+ if(state?.status!=="stable"||needed===null||elapsed===null||elapsed<needed)throw Error("Registra il d4 reale e le ore effettivamente trascorse dopo la stabilizzazione.");
+ return {pf_attuali:"1",tiri_salvezza_morte:null};
+}
