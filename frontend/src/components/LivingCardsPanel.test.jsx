@@ -203,3 +203,29 @@ test("War Mage records only actual dispelled spells and charges the slot once",a
   expect(updates.mock.calls[0][0]).toMatchObject({risorse_gioco:[{nome:"Impulso di Potere",totale:3,usati:0}],slot_incantesimi:[{livello:3,usati:1}],turno_gioco:{action:true}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Moonbeam cast opens its active-effect damage calculator, uses saved slot dice and never spends another slot",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox");
+ const moon={id:"moon",type:"spell",name:"Bagliore Lunare",attributes:{livello:2,tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:"Sì",classi:"Druido",danno_periodico_verificato:{count:2,sides:10,up:1,mode:"save",saveSuccess:"half",fixed:0,triggers:["start","enter"],damageTypes:["radioso"],save:"costituzione",move:{action:"action",meters:18,later:true},shapechanger:true}}};
+ const catalog={edition:"2014",baseSpells:[moon]};
+ const attrs={...sandboxMultiCharacter([{classe:"Druido",livello:5},{classe:"Guerriero",livello:2}]),sag:18,incantesimi:[{nome:moon.name,classe_incantatrice:"druid",livello_incantesimo:2}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ api.get.mockResolvedValue({data:[moon]});
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} catalog={catalog} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>;}
+ const click=async title=>{const btn=[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));expect(btn).toBeTruthy();expect(btn.disabled).toBe(false);await act(async()=>btn.click());};
+ const change=async(el,value)=>{expect(el).toBeTruthy();const setter=Object.getOwnPropertyDescriptor(el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype,"value").set;await act(async()=>{setter.call(el,value);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await click("Carte viventi");await click("GRIMORIO");await click("Bagliore Lunare");
+  expect(host.textContent).toContain("Incantesimo persistente");await click("LANCIA INCANTESIMO");
+  expect(updates.mock.calls[0][0].effetti_attivi[0].periodic_spell).toMatchObject({caster:"druid",slotLevel:2,dc:15});
+  expect(host.textContent).toContain("Danni persistenti");
+  const panel=[...host.querySelectorAll("details")].find(d=>d.textContent.includes("Danni persistenti"));expect(panel).toBeTruthy();
+  await change(panel.querySelector("select"),"start");
+  await change(panel.querySelector('input[maxlength="100"]'),"Orco");
+  await change([...panel.querySelectorAll("select")][1],"success");
+  const dice=[...panel.querySelectorAll('input[max="10"]')];expect(dice).toHaveLength(2);await change(dice[0],"5");await change(dice[1],"6");
+  expect(panel.textContent).toContain("5 danni (radioso)");expect(panel.textContent).toContain("CD 15");
+  await click("REGISTRA DANNO DELL’EFFETTO");
+  expect(updates.mock.calls[1][0]).not.toHaveProperty("slot_incantesimi");expect(updates.mock.calls[1][0].turno_gioco.periodicDamage[0].total).toBe(5);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

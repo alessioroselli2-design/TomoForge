@@ -299,3 +299,24 @@ def test_explicit_legacy_spanish_feat_support_is_not_a_second_playable_talent():
     assert [r["id"] for r in class_play_catalog([support], "2014")["featInventory"]] == ["support"]
     wrong = {**canonical, "name": "Altro talento"}
     assert len(class_play_catalog([support, wrong], "2014")["featInventory"]) == 2
+
+
+def test_periodic_damage_profiles_are_separate_from_immediate_damage_and_edition_projection():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+
+    moon = phb_spell_mechanics("bagliore lunare", 2)
+    assert "danno_dadi_verificati" not in moon
+    assert moon["danno_periodico_verificato"] == {
+        "count": 2, "sides": 10, "up": 1, "mode": "save", "saveSuccess": "half",
+        "fixed": 0, "triggers": ["start", "enter"], "damageTypes": ["radioso"],
+        "save": "costituzione", "move": {"action": "action", "meters": 18, "later": True},
+        "shapechanger": True,
+    }
+    daggers = phb_spell_mechanics("nube di pugnali", 2)["danno_periodico_verificato"]
+    assert daggers["count"] == 4 and daggers["up"] == 2 and daggers["mode"] == "direct"
+    sphere = phb_spell_mechanics("sfera infuocata", 2)["danno_periodico_verificato"]
+    assert sphere["triggers"] == ["end", "ram"] and sphere["move"]["action"] == "bonus"
+    guardians = phb_spell_mechanics("guardiani spirituali", 3)["danno_periodico_verificato"]
+    assert guardians["damageTypes"] == ["radioso", "necrotico"] and guardians["designations"] is True
+    assert phb_spell_mechanics("bagliore lunare", 3) == {}
+    assert "danno_periodico_verificato" not in phb_spell_mechanics("palla di fuoco", 3)

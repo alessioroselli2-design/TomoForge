@@ -227,6 +227,16 @@ _DAMAGE_DICE = {
     "esplosione solare": {"count": 12, "sides": 6, "up": 0, "mode": "save", "saveSuccess": "half", "fixed": 0},
 }
 
+# Separate periodic profiles; no damage is assumed on casting/moving an area.
+# 2014 PHB and Sage Advice: actual creature entry/start/ending turn events.
+_PERIODIC_DICE = {
+    "bagliore lunare": {"count": 2, "sides": 10, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0, "triggers": ["start", "enter"], "damageTypes": ["radioso"], "save": "costituzione", "move": {"action": "action", "meters": 18, "later": True}, "shapechanger": True},
+    "nube di pugnali": {"count": 4, "sides": 4, "up": 2, "mode": "direct", "saveSuccess": None, "fixed": 0, "triggers": ["start", "enter"], "damageTypes": ["tagliente"]},
+    "sfera infuocata": {"count": 2, "sides": 6, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0, "triggers": ["end", "ram"], "damageTypes": ["fuoco"], "save": "destrezza", "move": {"action": "bonus", "meters": 9, "later": False}},
+    "guardiani spirituali": {"count": 3, "sides": 8, "up": 1, "mode": "save", "saveSuccess": "half", "fixed": 0, "triggers": ["start", "enter"], "damageTypes": ["radioso", "necrotico"], "save": "saggezza", "designations": True},
+}
+
+
 
 def phb_spell_mechanics(name_key, level):
     row = _ROWS.get(name_key)
@@ -244,6 +254,9 @@ def phb_spell_mechanics(name_key, level):
     profile = _DAMAGE_DICE.get(name_key)
     if profile:
         facts["danno_dadi_verificati"] = dict(profile)
+    periodic = _PERIODIC_DICE.get(name_key)
+    if periodic:
+        facts["danno_periodico_verificato"] = dict(periodic)
     if attack:
         facts["attacco_incantesimo"] = attack
     if single:

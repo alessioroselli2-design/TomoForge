@@ -72,6 +72,11 @@ export function powerSurgeSpellOptions(a,card,mechanics,options={}){
  const level=spellLevelOf(mechanics),casters=spellClassCandidates(a,mechanics,level,options).filter(c=>c.maxKnownLevel>=level);
  return {info,kind:powerSurgeDispelKind(mechanics,options.catalog),casters,canDamage:info.available>0&&casters.some(c=>c.id==="wizard")&&Boolean(mechanics.attributes?.danno_dadi_verificati)};
 }
+export function powerSurgeTurnUsed(a,outside=false,owner=""){
+ const turn=turnState(a),actor=norm(owner);
+ if(!outside)return Boolean(turn.powerSurgeOwn);
+ return Boolean(turn.powerSurgeOutside&&(!Array.isArray(turn.powerSurgeExternalTurns)||!actor||turn.powerSurgeExternalTurns.includes(actor)));
+}
 export function powerSurgeSpellEvent(a,card,mechanics,slotLevel,options={}){
  const gain=options.powerSurgeEnded!==undefined&&String(options.powerSurgeEnded).trim()!=="",spend=options.powerSurgeSpell===true;
  if(!gain&&!spend)return null;
@@ -84,16 +89,17 @@ export function powerSurgeSpellEvent(a,card,mechanics,slotLevel,options={}){
  }
  if(!canDamage||options.invocation||options.arcanum||options.ritual)throw Error("Impulso di Potere richiede danni effettivi con un incantesimo da mago verificato.");
  if((casters.length>1&&options.powerSurgeClass!=="wizard")||[options.powerSurgeClass,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,options.seekingClass].some(v=>v&&v!=="wizard"))throw Error("Lancia questo incantesimo come Mago per usare Impulso di Potere.");
- const outside=options.powerSurgeOutside===true,turn=turnState(a),used=outside?turn.powerSurgeOutside:turn.powerSurgeOwn;
- if(used)throw Error("Impulso di Potere già utilizzato in questo turno.");
+ const outside=options.powerSurgeOutside===true,owner=norm(String(options.powerSurgeTurnOwner??"").trim());
+ if(outside&&(!owner||owner.length>100))throw Error("Indica la creatura nel cui turno stai lanciando la reazione.");
+ if(powerSurgeTurnUsed(a,outside,owner))throw Error("Impulso di Potere già utilizzato in questo turno.");
  const target=String(options.powerSurgeTarget??"").trim();
  const damage=resolveSpellDamage(a,mechanics,slotLevel,options);
  if(!target||target.length>100||damage.total<=0)throw Error("Indica un bersaglio a cui hai realmente inflitto danni con l’incantesimo.");
- return {feature:info.feature,spend:true,outside,target,damage:info.damage};
+ return {feature:info.feature,spend:true,outside,owner,target,damage:info.damage};
 }
 export function powerSurgeSpellPatch(a,event,card){
  if(!event)return {};
  if(!event.spend)return event.gain?adjustClassPool(a,event.feature,-event.gain):{};
  const turn=turnState(a);
- return {...adjustClassPool(a,event.feature,1),turno_gioco:{...turn,[event.outside?"powerSurgeOutside":"powerSurgeOwn"]:true,lastPowerSurge:{name:String(card.name).slice(0,200),target:event.target,damage:event.damage}}};
+ return {...adjustClassPool(a,event.feature,1),turno_gioco:{...turn,[event.outside?"powerSurgeOutside":"powerSurgeOwn"]:true,...(event.outside&&event.owner?{powerSurgeExternalTurns:[...new Set([...(turn.powerSurgeExternalTurns??[]),event.owner])]}:{}),lastPowerSurge:{name:String(card.name).slice(0,200),target:event.target,damage:event.damage}}};
 }
