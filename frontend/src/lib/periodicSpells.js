@@ -1,3 +1,4 @@
+import {resolveGrimHarvest} from "./necromancyRules";
 import {spellClassCandidates,classIncapacitated} from "./classFeatures";
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {resolveSpellDamage,spellDamagePlan} from "./spellDamageRules";
@@ -92,5 +93,7 @@ export function resolvePeriodicDamage(a,effectId,input={},catalog,refs=[]){
   if(!surge||surge.available<1||provenance.caster!=="wizard"||result.total<=0||powerSurgeTurnUsed(a,!own,owner))throw Error("Impulso di Potere non utilizzabile per questo evento.");
   Object.assign(patch,powerSurgeSpellPatch({...a,...patch},{feature:surge.feature,spend:true,outside:!own,owner,target,damage:surge.damage},p.card));
  }
- return {...event,patch,shapechanger:Boolean(profile.shapechanger&&input.shapechanger===true),save:profile.save??null};
+ const harvest=resolveGrimHarvest({...a,...patch},p.card,provenance.slotLevel,{harvest:input.harvest?{...input.harvest,target}:null,damage:result.total,catalog,sourceRefs:refs,outside:!own,turnOwner:own?"":owner});
+ if(harvest)Object.assign(patch,harvest.patch);
+ return {...event,patch,harvest:harvest?{amount:harvest.amount,healed:harvest.healed,reason:harvest.reason}:null,shapechanger:Boolean(profile.shapechanger&&input.shapechanger===true),save:profile.save??null};
 }

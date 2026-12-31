@@ -422,3 +422,22 @@ test("Saturazione Magica first actual Wizard cast uses maximum damage without ph
   await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0]).toMatchObject({saturazione_magica_gioco:{uses:1},turno_gioco:{lastSpellDamage:{total:51},lastOverchannel:{damage:0}}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Necromancer actual damage cast and confirmed kill recover capped HP once without a second action",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"ray",name:"Raggio Necrotico",attributes:{livello:1,scuola:"Necromanzia",tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago",attacco_incantesimo:"ranged",danno_dadi_verificati:{count:2,sides:6,up:1,fixed:0,mode:"attack"}}};
+ const catalog={edition:"2014",baseSpells:[card]},attrs={...sandboxCharacter("Mago",6,"Scuola di Necromanzia"),incantesimi:[card.name],punti_ferita:50,pf_attuali:20};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} embedded catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Raggio Necrotico").click());
+  await set(label("Esito al tavolo","select"),"hit");
+  const dice=[...host.querySelectorAll("label")].filter(l=>l.textContent.trim().startsWith("d6 ·")).map(l=>l.querySelector("input"));for(const d of dice)await set(d,"5");
+  await act(async()=>label("Una creatura è stata effettivamente uccisa","input").click());await set(label("Creatura uccisa","input"),"Goblin");
+  await set(label("Tipo reale della creatura","select"),"other");
+  await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0]).toMatchObject({pf_attuali:"23",raccolto_macabro_gioco:{last:{target:"Goblin",healed:3}},turno_gioco:{action:true}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
