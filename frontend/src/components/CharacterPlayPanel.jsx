@@ -1,3 +1,5 @@
+import AccursedSpecterPanel from "@/components/AccursedSpecterPanel";
+import HexbladePanel from "@/components/HexbladePanel";
 import FeatUtilityPanel from "@/components/FeatUtilityPanel";
 import BladesingerPanel from "@/components/BladesingerPanel";
 import ShapechangerPlay,{ShapechangerActivation} from "@/components/ShapechangerPanel";
@@ -128,6 +130,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <DurableSummonsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <AccursedSpecterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <HexbladePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <FeatUtilityPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <BladesingerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShapechangerActivation attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>

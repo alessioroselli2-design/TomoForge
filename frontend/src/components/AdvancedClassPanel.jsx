@@ -1,3 +1,4 @@
+import {activeHexCurse} from "@/lib/hexblade";
 import {songDefenseSlots} from "@/lib/bladesinger";
 import {spellResistance} from "@/lib/abjuration";
 import {checkRollMode} from "@/lib/checkRules";
@@ -33,6 +34,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  const [spellDamage,setSpellDamage]=React.useState(false);
  const [deflectRoll,setDeflectRoll]=React.useState(""),[catchable,setCatchable]=React.useState(false),[returnMissile,setReturnMissile]=React.useState(false),[returnOutcome,setReturnOutcome]=React.useState("");
  const [attackTotal,setAttackTotal]=React.useState(""),[critical,setCritical]=React.useState(false),[parryRoll,setParryRoll]=React.useState("");
+ const [hexAttacker,setHexAttacker]=React.useState(""),[hexArmorRoll,setHexArmorRoll]=React.useState("");
  const [songSlot,setSongSlot]=React.useState("");
  const [shroudTargets,setShroudTargets]=React.useState([]);
  const [attempt,setAttempt]=React.useState(false),[relentlessRoll,setRelentlessRoll]=React.useState(""),[relentlessSecond,setRelentlessSecond]=React.useState("");
@@ -41,14 +43,14 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  let choices=[],preview=null,offer=null,beforeSurvival=null,error="";
  try{
   choices=damageReactionOptions(attrs,kind,refs,dynamic,catalog);
-  const event={amount,kind,type,reaction,nonmagicalAttack,trap,spellDamage:spellResistance(attrs,refs)&&spellDamage,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,songSlot,critical,shroudTargets:reaction==="arcane-deflection"?shroudTargets:[]};
+  const event={amount,kind,type,reaction,nonmagicalAttack,trap,spellDamage:spellResistance(attrs,refs)&&spellDamage,deflectRoll,parryRoll,missileCatchable:catchable,attackTotal,songSlot,hexAttacker,hexArmorRoll,critical,shroudTargets:reaction==="arcane-deflection"?shroudTargets:[]};
   offer=resolveDamageEvent(attrs,event,refs,dynamic,catalog);
   const baseEvent={...event,returnMissile:returnMissile&&offer.caught,returnOutcome,relentlessRoll:attempt&&offer.relentless?relentlessRoll:"",relentlessSecond};
   beforeSurvival=resolveDamageEvent(attrs,baseEvent,refs,dynamic,catalog);
   const selected=beforeSurvival.survivalOffer.options.find(f=>f.id===survivalChoice);
   preview=selected?resolveDamageEvent(attrs,{...baseEvent,survivalChoice,survivalRoll,survivalSecond,survivalExternal,survivalBonus,survivalFallback},refs,dynamic,catalog):beforeSurvival;
  }catch(e){error=e.message;}
- const resetReaction=()=>{resetSurvival();setShroudTargets([]);setReaction("");setSongSlot("");setAttackTotal("");setCritical(false);setDeflectRoll("");setParryRoll("");setCatchable(false);setReturnMissile(false);setReturnOutcome("");setAttempt(false);setRelentlessRoll("");setRelentlessSecond("");};
+ const resetReaction=()=>{resetSurvival();setShroudTargets([]);setReaction("");setSongSlot("");setHexAttacker("");setHexArmorRoll("");setAttackTotal("");setCritical(false);setDeflectRoll("");setParryRoll("");setCatchable(false);setReturnMissile(false);setReturnOutcome("");setAttempt(false);setRelentlessRoll("");setRelentlessSecond("");};
  const ki=classFeatures(attrs,refs).find(f=>f.id==="ki");
  let kiAvailable=0;try{if(ki)kiAvailable=featurePool(attrs,ki).available;}catch{}
  let parryDie=8;try{parryDie=battleMasterInfo(attrs,catalog,refs)?.die??8;}catch{}
@@ -64,6 +66,7 @@ export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onC
  {spellResistance(attrs,refs)&&kind!=="fall"&&<label className="block"><input type="checkbox" checked={spellDamage} onChange={e=>{setSpellDamage(e.target.checked);if(e.target.checked)setNonmagicalAttack(false);resetSurvival();}}/> Danno causato da un incantesimo (non da altro effetto magico)</label>}
  {choices.length>0&&<label className="block">Reazione<select data-testid="damage-reaction" className={field} value={reaction} onChange={e=>{resetReaction();setReaction(e.target.value);}}><option value="">Non usare la reazione</option>{choices.map(r=><option key={r.key} value={r.key}>{r.label}</option>)}</select></label>}
  {(["defensive-duelist","arcane-deflection"].includes(reaction)||(String(attrs.pf_attuali)==="0"||shadow)&&kind.includes("hit"))&&<><label className="block"><input type="checkbox" checked={critical} onChange={e=>{setCritical(e.target.checked);resetSurvival();}}/> Colpo critico</label>{!critical&&["defensive-duelist","arcane-deflection"].includes(reaction)&&<label className="block">Totale del tiro per colpire<input className={field} type="number" inputMode="numeric" min="1" max="99" value={attackTotal} onChange={e=>setAttackTotal(e.target.value)}/></label>}</>}
+ {reaction==="hex-armor"&&<><label className="block">Creatura che ha colpito<select className={field} value={hexAttacker} onChange={e=>setHexAttacker(e.target.value)}><option value="">Scegli creatura</option><option>{activeHexCurse(attrs,refs)?.target}</option></select></label><label className="block">Risultato effettivo del d6<input className={field} type="number" min="1" max="6" value={hexArmorRoll} onChange={e=>setHexArmorRoll(e.target.value)}/></label></>}
  {reaction==="song-defense"&&<label className="block">Slot da consumare<select className={field} value={songSlot} onChange={e=>setSongSlot(e.target.value)}><option value="">Scegli slot</option>{songDefenseSlots(attrs,refs,dynamic).map(r=><option key={r.index} value={r.index}>Livello {r.level} · riduce {5*r.level} PF</option>)}</select></label>}
  {reaction==="arcane-deflection"&&<DeflectingShroudPicker attrs={attrs} refs={refs} targets={shroudTargets} onChange={setShroudTargets} disabled={disabled}/>}
  {reaction==="battle-parry"&&<label className="block">Risultato del d{parryDie}<input className={field} type="number" inputMode="numeric" min="1" max={parryDie} value={parryRoll} onChange={e=>setParryRoll(e.target.value)}/></label>}

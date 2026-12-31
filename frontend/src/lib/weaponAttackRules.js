@@ -1,3 +1,4 @@
+import {hexWeaponCharisma,hexCurseBonus} from "./hexblade";
 import {songOfVictory} from "./bladesinger";
 import {gameClassContexts,classState,halfOrc2014} from "./classFeatures";
 import {turnState} from "./turnActions";
@@ -13,7 +14,7 @@ const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 export function attackAbilityChoices(a,w,mode,catalog,refs=[]){
  const martial=level(a,"monk",refs)>0&&canUseMartialArts(a,w,mode,catalog);
  const result=w?.finesse||martial?["for","des"]:[w&&isWeaponRanged(w)&&mode==="ranged"?"des":"for"];
- if(w?.pactWeapon&&gameClassContexts(a,refs).some(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="lama del sortilegio"&&c.level>=3))result.push("car");
+ if(hexWeaponCharisma(a,w,refs))result.push("car");
  return result;
 }
 export function attackAbility(a,w,mode,catalog,dynamic,requested,refs=[]){
@@ -54,7 +55,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const meleeWeaponCrit=critical&&mode==="melee"&&Boolean(w&&isWeaponMelee(w)),savage=meleeWeaponCrit&&halfOrc2014(a,refs);
  const count=weaponDice?weaponDice.count*(critical?2:1)+(meleeWeaponCrit&&barbarian>=9?(barbarian>=17?3:barbarian>=13?2:1):0)+(savage?1:0):0;
  const offhand=style.addOffhandAbility?abilityBonus:Math.min(0,abilityBonus);
- const damageModifier=offhand+magic+style.damage+rage+damageExtra+songOfVictory(a,w,input,refs,dynamic);
+ const damageModifier=offhand+magic+style.damage+rage+damageExtra+songOfVictory(a,w,input,refs,dynamic)+hexCurseBonus(a,input.hexTarget,refs);
  const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;

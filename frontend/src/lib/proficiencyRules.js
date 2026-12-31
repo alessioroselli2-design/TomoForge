@@ -1,3 +1,4 @@
+import {hexblade} from "./hexblade";
 import {bladesinger} from "./bladesinger";
 import {gameClassContexts} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -24,8 +25,8 @@ export function trainingGroups(a={},refs=[]){
   {label:"Abilità",values:combine(a.competenze,a.abilita,a.competenze_abilita,bladesinger(a,refs)?["Intrattenere"]:[])},
   {label:"Tiri salvezza",values:combine(a.tiri_salvezza)},
   {label:"Maestria",values:combine(a.maestria_abilita)},
-  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,bladesinger(a,refs)?["Armature leggere"]:[])},
-  {label:"Armi",values:combine(a.competenze_armi)},
+  {label:"Armature",values:combine(a.competenze_armature,a.competenza_armature,bladesinger(a,refs)?["Armature leggere"]:[],hexblade(a,refs)?["Armature medie","Scudi"]:[])},
+  {label:"Armi",values:combine(a.competenze_armi,hexblade(a,refs)?["Armi da guerra"]:[])},
   {label:"Strumenti",values:combine(a.strumenti,assassinToolNames(a,refs))}
  ];
 }

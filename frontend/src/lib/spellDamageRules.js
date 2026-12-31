@@ -1,3 +1,4 @@
+import {hexCurseBonus,hexCurseMatches} from "./hexblade";
 import {transmutableDamageTypes} from "./metamagicOptions";
 import {knownMetamagic} from "./advancedClassRules";
 import {elementalAdeptLearned} from "./abilityAdvance";
@@ -13,7 +14,10 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const row=card?.attributes?.danno_dadi_verificati,base=levelOf(card),total=Number(a.livello);
  if(!row||base===null||!integer(slotLevel,base,9)||!integer(total,1,20)||!integer(row.count,1,40)||![4,6,8,10,12].includes(row.sides)||!integer(row.up,0,4)||!integer(row.fixed,0,100)||!["attack","save","direct"].includes(row.mode)||row.mode==="save"&&!["half","none"].includes(row.saveSuccess)||row.per&&!["beam","ray"].includes(row.per))return null;
  const scale=base===0&&!row.per?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):1;
- const count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0),outcome=input.damageOutcome??"";
+ const count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0);let outcome=input.damageOutcome??"";
+ const cursed=hexCurseMatches(a,input.hexTarget,input.sourceRefs);
+ let hexError=input.hexTarget&&!cursed?"Il bersaglio indicato non è quello maledetto.":"";
+ if(cursed&&row.mode==="attack"&&String(input.hexNatural??"").trim()!==""){const n=Number(input.hexNatural);if(!integer(n,1,20))hexError="Registra il d20 effettivo contro la creatura maledetta.";else if(n===1)outcome="miss";else if(n>=19)outcome="critical";else if(outcome==="critical"&&!input.assassinSpell)hexError="Il d20 non è un critico della Maledizione.";}
  const valid=row.mode==="attack"?["hit","critical","miss"]:row.mode==="save"?["failure","success"]:["damage"];
  const perCount=row.per==="beam"?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):row.per==="ray"?3+Number(slotLevel)-base:1;
  const potent=potentCantrip(a,card,row,input),empowered=empoweredEvocationPlan(a,card,row,perCount,input);
@@ -31,10 +35,11 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const maximized=input.overchannel===true&&overchannel?.validCaster===true;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element};
+ return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
+ if(p?.hexError)throw Error(p.hexError);
  if(!p||!p.outcomes.includes(p.outcome))throw Error("Scegli l’esito effettivo del tiro per colpire o del tiro salvezza.");
  if(input.overchannel&&!p.maximized)throw Error("Saturazione Magica richiede un incantesimo da Mago verificato, di livello effettivo 1–5, con un singolo calcolo di danno istantaneo.");
  if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
@@ -45,10 +50,10 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
  const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
  if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||!integer(rerolls[k],1,p.sides))||keys.length&&!empowered||empowered&&(!cha||keys.length===0||keys.length>cha))throw Error("Incantesimo Potenziato richiede da uno a "+(cha??"modificatore di Carisma (minimo uno)")+" dadi ritirati validi. Usa i nuovi risultati.");
- const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v),sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0);
+ const final=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v)),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v),sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+p.fixed+(p.empowered?.bonus??0)+p.hexBonus;
  let total=p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum;
  const defense=input.elementalTargetDefense??"";
  if(defense&&!["normal","resistant","immune","vulnerable"].includes(defense)||defense&&!p.elementalAdept)throw Error("Difesa elementale non verificata per questo lancio.");
  if(defense==="immune")total=0;else if(defense==="vulnerable")total*=2;
- return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
+ return {total,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

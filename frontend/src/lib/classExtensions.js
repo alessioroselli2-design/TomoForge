@@ -30,6 +30,7 @@ export function extendedClassFeatures(a,c){
  }
  if(c.id==="wizard"&&named(c,"Canto della Lama","Bladesinging"))out.push(row("bladesong","Melodia della Lama",2,2+Math.floor((Number(a.livello)-1)/4),"lungo","Un minuto: CA e concentrazione + Int (minimo +1), velocità +3 m e vantaggio ad Acrobazia.",{mode:"attack-event",action:"bonus",aliases:["Bladesong"]}));
  if(c.id==="wizard"&&named(c,"Magia della Guerra","War Magic"))out.push(row("power-surge","Impulso di Potere",6,minimumMod(a,"int"),"manuale","Una riserva iniziale di 1; aumenta con Controincantesimo o Dissolvi Magie riusciti, aggiunge "+Math.floor(l/2)+" danni da forza a un bersaglio di un incantesimo da mago per turno.",{mode:"spell-event",initialAvailable:1,preserveRemaining:true,aliases:["Power Surge"]}));
+ if(c.id==="warlock"&&named(c,"Lama del Sortilegio","Hexblade"))out.push(row("hexblade-curse","Maledizione della Lama del Sortilegio",1,1,"breve","Un minuto contro una creatura visibile entro 9 m: bonus competenza ai danni, critico 19–20, recupero PF alla morte.",{mode:"attack-event",action:"bonus",aliases:["Hexblade's Curse"]}));
  if(c.id==="warlock"&&named(c,"Il Celestiale","Celestial"))out.push(row("healing-light","Luce Guaritrice",1,1+l,"lungo","Dadi d6 di cura, massimo "+(ch??"—")+" per utilizzo.",{action:"bonus",input:"healing-dice",diceLimit:ch}));
  if(c.id==="warlock"&&named(c,"L’Immondo","L'Immondo","Fiend"))out.push(row("dark-luck","Fortuna dell’Oscuro",6,1,"breve","Aggiungi 1d10 a una prova o tiro salvezza prima della risoluzione.",{mode:"check-event"}));
  if(c.id==="warlock"&&named(c,"Il Signore Fatato","Archfey"))out.push(row("fey-presence","Presenza Fatata",1,1,"breve","Scegli affascinare o spaventare: le creature nell’area effettuano un TS SAG contro la CD del warlock.",{action:"action",mode:"choice",choices:["Affascinare","Spaventare"]}));
@@ -40,6 +41,7 @@ export function extendedClassFeatures(a,c){
  return out;
 }
 export function extensionBlock(a,c,f,t,s){
+ if(f.id==="hexblade-curse")return "Disponibile nel pannello Lama del Sortilegio.";
  if(f.id==="bladesong")return "Disponibile nel pannello Canto della Lama.";
  if(f.mode==="attack-event")return f.id==="zealous-presence"?"Disponibile nel pannello Presenza Zelante.":"Disponibile direttamente nel registro degli attacchi.";
  if(f.mode!=="extension")return "";
