@@ -1,3 +1,4 @@
+import AssassinPersonaPanel from "@/components/AssassinPersonaPanel";
 import ArcaneWardPanel from "@/components/ArcaneWardPanel";
 import InspiringLeaderPanel from "@/components/InspiringLeaderPanel";
 import DeathWardPanel from "@/components/DeathWardPanel";
@@ -106,6 +107,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <ProtectionPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
+   <AssassinPersonaPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} catalog={catalog} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}
    <ClassFeaturesPanel compact catalog={catalog} dynamic={dynamic} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <StarryFormPanel catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
