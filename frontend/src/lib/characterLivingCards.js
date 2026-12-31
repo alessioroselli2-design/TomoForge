@@ -1,3 +1,4 @@
+import {expertDivinationRecovery,restoreDivinationSlot} from "./divinationRules";
 import {assassin,assassinAttackFacts,assassinateOutcome,deathStrikeEvent,deathStrikeMultiplier} from "./assassinRules";
 import {resolveDispelChecks,dispelSummary} from "./dispelChecks";
 import {abjurationCastPatch} from "./abjuration";
@@ -379,7 +380,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
  if(ritual)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options);if(assassination)options={...options,damageOutcome:assassination.outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const effectiveLevel=ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;expertDivinationRecovery(attrs,card,slot,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options);if(assassination)options={...options,damageOutcome:assassination.outcome};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});if(options.damageOutcome)resolveSpellDamage(attrs,mechanics,effectiveLevel,options);if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(prolonged)return "";
  return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
@@ -488,7 +489,8 @@ export function activateSpell(attrs,card,options={}){
   }else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
-   patch.slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r);
+   const refund=expertDivinationRecovery(attrs,card,slot,options);
+   patch.slot_incantesimi=restoreDivinationSlot(attrs.slot_incantesimi.map((r,i)=>i===slot.index?{...r,usati:slot.used+1}:r),refund);
   }
  }
  if(options.luckySpell){const {feature,...attack}=luckySpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastLuckySpellAttack:attack};}

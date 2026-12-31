@@ -1,3 +1,4 @@
+import ThirdEyePanel from "@/components/ThirdEyePanel";
 import DivineInterventionPanel from "@/components/DivineInterventionPanel";
 import {interventionCleric,interventionResource} from "@/lib/divineIntervention";
 import AssassinPersonaPanel from "@/components/AssassinPersonaPanel";
@@ -110,6 +111,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
    <ProtectionPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
+   <ThirdEyePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <DivineInterventionPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <AssassinPersonaPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    {contexts.length>0&&contexts.every(c=>c.edition==="2014")&&<CheckRulesPanel attrs={attributes} catalog={catalog} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>}

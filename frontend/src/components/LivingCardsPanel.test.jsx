@@ -339,3 +339,22 @@ test("the actual grimoire converts surprise to critical and calculates doubled r
   expect(host.querySelector('[data-testid="last-assassin-spell"]').textContent).toContain("Goblin");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Divinazione Esperta on the actual grimoire selects the previously spent lower slot, not the cast slot",async()=>{
+ const {sandboxMultiCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"see",name:"Vedere Invisibilità",attributes:{livello:2,scuola:"Divinazione",tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"No",classi:"Mago"}};
+ const catalog={edition:"2014",baseSpells:[card]};
+ const attrs={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Divinazione"},{classe:"Warlock",livello:3}]),int:16,incantesimi:[{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:2}],slot_incantesimi:[{livello:1,totale:4,usati:1,recupero:"lungo"},{livello:2,totale:3,usati:1,recupero:"lungo"},{livello:3,totale:3,usati:0,recupero:"lungo"},{livello:2,totale:2,usati:1,recupero:"breve",origine:"tf:pact"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} embedded catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event("change",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Vedere Invisibilità").click());
+  await set(host.querySelector('[aria-label="Slot da consumare"]'),"2");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  const target=[...host.querySelectorAll("label")].find(l=>l.textContent.startsWith("Slot inferiore da recuperare")).querySelector("select");
+  await set(target,"3");expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
+  await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0].slot_incantesimi.map(r=>r.usati)).toEqual([1,1,1,0]);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

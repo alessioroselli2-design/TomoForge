@@ -1,3 +1,4 @@
+import {endThirdEye} from "./divinationState";
 import {zealotContext,rageBeyondDeathFromContexts,rageEndsAtZero} from "./zealotRules";
 import {rangerAwarenessRange} from "./rangerExploration";
 import {isTomeCantrip,warlockPact} from "./warlockPacts";
@@ -289,12 +290,13 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- if(a.privilegi_classe_gioco==null)return {};
+ const eye=endThirdEye(a);
+ if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));
  // An incapacitating condition stops the performance, but rage and a
  // beast transformation end early specifically when unconscious.
- return {...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?rageEndsAtZero(a,gameClassContexts(a)):{})};
+ return {...eye,...statePatch({...s,active:unconscious?{}:{...(wild?{wild}:{}),...(s.active.rage?{rage:s.active.rage}:{}),...(s.active.awareness?{awareness:s.active.awareness}:{})}}),...(unconscious?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classDamagePatch(a,n){
  if(!n||a.privilegi_classe_gioco==null||!classState(a).active.rage||classState(a).active.rage.edition==="2024")return {};
