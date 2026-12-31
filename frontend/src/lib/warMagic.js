@@ -1,3 +1,4 @@
+import {agileParryBonus} from "./kensei";
 import {defensiveFlourishBonus} from "./swordsBard";
 import {bladesongBonus} from "./bladesinger";
 import {activeWildForm} from "./wildShapeRules";
@@ -40,7 +41,7 @@ export function durableMagicBonus(a,refs=[]){
 export function combatArmorClass(a,refs=[],dynamic){
  const raw=activeWildForm(a)?.form.ac??(dynamic?.enabled?(dynamic.status==="ready"?dynamic.ac??(!dynamic.hasActive?a.classe_armatura:null):null):a.classe_armatura);
  const ac=Number(raw);
- return Number.isInteger(ac)&&ac>0?ac+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs)+bladesongBonus(a,refs,dynamic)+defensiveFlourishBonus(a,refs):null;
+ return Number.isInteger(ac)&&ac>0?ac+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs)+bladesongBonus(a,refs,dynamic)+defensiveFlourishBonus(a,refs)+agileParryBonus(a,refs):null;
 }
 export function arcaneDeflectionDefense(a,refs=[],dynamic){
  if(!arcaneDeflectionAvailable(a,refs))return null;

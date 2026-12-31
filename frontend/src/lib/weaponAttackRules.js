@@ -1,3 +1,4 @@
+import {sharpenBonus} from "./kensei";
 import {hexWeaponCharisma,hexCurseBonus} from "./hexblade";
 import {songOfVictory} from "./bladesinger";
 import {gameClassContexts,classState,halfOrc2014} from "./classFeatures";
@@ -39,7 +40,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const prof=!w||weaponProficient(a,w,refs)?2+Math.floor((n-1)/4):0;
  const dynamicRows=dynamic?.status==="ready"?dynamic.rows?.filter(r=>r.kind==="weapon"&&norm(r.name)===norm(w?.name))??[]:[];
  const equipped=dynamicRows.length===1&&!w?.pactWeapon?dynamicRows[0]:null;
- const magic=w?.pactMagicBonus??equipped?.weaponBonus??0;
+ const existingMagic=w?.pactMagicBonus??equipped?.weaponBonus??0,sharpen=existingMagic>0?0:sharpenBonus(a,w,refs),magic=existingMagic+sharpen;
  const style=fightingStyleAttack(a,w,mode,grip,catalog,bonusFeature,refs);
  const barbarian=level(a,"barbarian",refs),monk=level(a,"monk",refs);
  const rage=barbarian&&classState(a).active.rage&&!heavyArmor(a,catalog,dynamic)&&ability==="for"&&mode==="melee"&&(!w||isWeaponMelee(w))?(barbarian>=16?4:barbarian>=9?3:2):0;
@@ -59,7 +60,7 @@ export function weaponAttackProfile(a,w,input,catalog,dynamic,refs=[]){
  const smite=targetCreature!==false&&level(a,"paladin",refs)>=11&&mode==="melee"&&isWeaponMelee(w)?(critical?"2d8":"1d8"):null;
  const roll=weaponDice?count+"d"+weaponDice.sides:/^\d$/.test(String(base))?String(base):null;
  const formula=roll?roll+(damageModifier>=0?"+":"")+damageModifier+(type?" "+type:"")+(smite?" + "+smite+" radioso":""):null;
- return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[])],rageBonus:rage,improvedSmite:smite};
+ return {ability,proficiency:prof,attackModifier:abilityBonus+prof+magic+style.attack+attackExtra,damageModifier,damageFormula:formula,damageType:type,diceCount:count,die:weaponDice?.sides??null,flat:weaponDice?0:/^\d$/.test(String(base))?Number(base):null,reroll:style.rerollWeaponDice,styleNotes:[...style.notes,...(sharpen?["Affilare la Lama: +"+sharpen+" al tiro e ai danni"]:[]),...(savage&&weaponDice?["Attacchi Selvaggi: +1 dado dell’arma"]:[])],rageBonus:rage,improvedSmite:smite};
 }
 export function resolveWeaponDice(profile,rolls,rerolls={}){
  if(!profile||Array.isArray(rerolls)||!rerolls||typeof rerolls!=="object"||!Array.isArray(rolls)||rolls.length!==profile.diceCount||rolls.some(n=>!bounded(n,1,profile.die)))throw Error("Indica tutti i dadi effettivi dell’arma.");

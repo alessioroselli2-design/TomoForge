@@ -1,3 +1,4 @@
+import {kenseiWeapon} from "./kensei";
 import {pactBlade} from "./warlockPacts";
 import {normalizeRuleName as norm} from "./transformationState";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
@@ -20,14 +21,14 @@ export function ownedWeapons(attrs,catalog,context){
  const blade=context.edition==="2014"?pactBlade(attrs,catalog):null;
  return [...(catalog.weapons||[]).filter(w=>w.source?.edition===context.edition&&(names.has(norm(w.name))||linked.has(w.id))),...(blade?[blade]:[])];
 }
-const monkWeapon=w=>Boolean(w&&(w.category==="semplice_mischia"&&!w.heavy&&!w.twoHanded||norm(w.name)==="spada corta"));
+const monkWeapon=(a,w)=>Boolean(w&&(w.category==="semplice_mischia"&&!w.heavy&&!w.twoHanded||norm(w.name)==="spada corta"||kenseiWeapon(a,w)));
 export function canUseMartialArts(attrs,weapon,mode,catalog){
  // Active armor and shields always block the 2014 Martial Arts feature.
  let entries;try{entries=Object.entries(equipmentState(attrs));}catch{return false;}
  if(entries.some(([slot,r])=>slot==="armor"||(["main","off","worn"].includes(slot)&&r.type==="armor")))return false;
- if(catalog&&entries.some(([slot,r])=>["main","off"].includes(slot)&&(r.type!=="weapon"||!monkWeapon((catalog.weapons||[]).find(w=>norm(w.name)===norm(r.name))))))return false;
+ if(catalog&&entries.some(([slot,r])=>["main","off"].includes(slot)&&(r.type!=="weapon"||!monkWeapon(attrs,(catalog.weapons||[]).find(w=>norm(w.name)===norm(r.name))))))return false;
  if(!weapon)return mode==="melee";
- return monkWeapon(weapon)&&(mode==="melee"||weapon.thrown);
+ return monkWeapon(attrs,weapon)&&(mode==="melee"||weapon.thrown||kenseiWeapon(attrs,weapon)&&isWeaponRanged(weapon)&&mode==="ranged");
 }
 export const isWeaponMelee=w=>w?.category?.endsWith("_mischia");
 export const isWeaponRanged=w=>w?.category?.endsWith("_distanza");

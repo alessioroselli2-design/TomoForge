@@ -1,3 +1,4 @@
+import {kenseiWeapon} from "./kensei";
 import {hunterChoice} from "./hunterRules";
 import {monsterSlayer,slayerPrey} from "./monsterSlayer";
 import {combatArmorClass} from "./warMagic";
@@ -23,6 +24,7 @@ const handCrossbow=w=>["balestra a mano","balestra leggera a mano","balestra da 
 export function weaponProficient(a,w,refs=[]){
  if(!w)return false;
  if(w.pactWeapon)return pactBladeIsHeld(a,w,refs);
+ if(kenseiWeapon(a,w,refs))return true;
  const n=name(w),category=w.category||"",simple=category.startsWith("semplice_"),martial=category.startsWith("guerra_");
  const tokens=list(a.competenze_armi).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name).replace(/[’']/g," "));
  if(tokens.some(t=>t===n||t==="tutte le armi"||t==="tutte"||simple&&/armi semplici/.test(t)||martial&&/\b(?:da guerra|marziali)\b/.test(t)))return true;
