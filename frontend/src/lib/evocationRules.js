@@ -1,3 +1,4 @@
+import {overchannelUses} from "./overchannelState";
 import {gameClassContexts,spellClassCandidates} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {verifiedSpellMechanics,reviewedSpellCandidates} from "./verifiedSpellMechanics";
@@ -24,7 +25,7 @@ export function empoweredEvocationPlan(a,card,row,perCount,options={}){
  const mechanics=verifiedSpellMechanics(card,options.catalog),level=spellLevel(mechanics);
  const casters=spellClassCandidates(a,mechanics,level,options).filter(c=>c.maxKnownLevel>=level);
  if(!casters.some(c=>c.id==="wizard"))return null;
- const claimed=[options.evocationCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass,options.periodicCaster,options.powerSurgeSpell&&"wizard"].filter(Boolean);
+ const claimed=[options.overchannel===true&&"wizard",options.evocationCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass,options.periodicCaster,options.powerSurgeSpell&&"wizard"].filter(Boolean);
  const consistent=new Set(claimed).size<=1;
  const caster=consistent?(claimed.length?casters.find(c=>c.id===claimed[0]):casters.length===1?casters[0]:null):null;
  const int=Number(a.int),bonus=Number.isInteger(int)&&int>=1&&int<=30?Math.max(0,Math.floor((int-10)/2)):null;
@@ -45,4 +46,18 @@ export function resolveSculptSpell(a,card,castLevel,options={}){
  const targets=raw.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
  if(!targets.length||targets.length>plan.maximum||targets.some(t=>t.length>100||["self","io","me","me stesso","me stessa","il mio personaggio"].includes(norm(t)))||new Set(targets.map(norm)).size!==targets.length)throw Error("Indica fino a "+plan.maximum+" altre creature visibili, distinte ed effettivamente coinvolte.");
  return {name:String(card.name).slice(0,200),castLevel,targets,zeroDamage:plan.zeroDamage};
+}
+
+// Verified instantaneous single damage calculation only. Independent rays
+// and periodic damage require a distinct per-event ledger before maxing them.
+export function overchannelPlan(a,card,castLevel,row,perCount,options={}){
+ const c=evoker(a,options.sourceRefs),mechanics=verifiedSpellMechanics(card,options.catalog),base=spellLevel(mechanics);
+ if(!c||c.level<14||!Number.isInteger(castLevel)||castLevel<1||castLevel>5||!base||base>5||perCount!==1||!reviewedDamage(card,options.catalog,row)||!["istantanea","istantaneo","instantaneous"].includes(norm(mechanics?.attributes?.durata))||options.ritual||options.arcanum||options.invocation)return null;
+ const casters=spellClassCandidates(a,mechanics,base,options).filter(c=>c.maxKnownLevel>=base);
+ if(!casters.some(c=>c.id==="wizard"))return null;
+ const claimed=[options.overchannelCaster,options.evocationCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,options.duelistSpell&&options.duelistClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass].filter(Boolean);
+ const caster=(claimed.length?claimed.every(v=>v==="wizard"):casters.length===1&&casters[0].id==="wizard");
+ const count=overchannelUses(a);
+ if(count>=100)throw Error("Limite del registro Saturazione Magica raggiunto.");
+ return {castLevel,casters,validCaster:caster,uses:count,recoilDice:count===0?0:(count+1)*castLevel};
 }

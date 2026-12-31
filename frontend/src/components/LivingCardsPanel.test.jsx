@@ -404,3 +404,21 @@ test("Evoker grimoire tracks selected protected creatures and adds the actual Wi
   expect(updates.mock.calls[0][0].turno_gioco).toMatchObject({lastSpellDamage:{total:17},lastSculpt:{targets:["Compagno A","Compagno B"],zeroDamage:true}});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("Saturazione Magica first actual Wizard cast uses maximum damage without physical damage dice or recoil",async()=>{
+ const {sandboxCharacter}=require("@/lib/classSandbox");
+ const card={type:"spell",id:"fire",name:"Palla di Fuoco",attributes:{livello:3,scuola:"Invocazione",tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago",richiede_tiro_salvezza:true,danno_dadi_verificati:{count:8,sides:6,up:1,fixed:0,mode:"save",saveSuccess:"half"}}};
+ const catalog={edition:"2014",baseSpells:[card]},attrs={...sandboxCharacter("Mago",14,"Scuola di Invocazione"),int:16,incantesimi:[card.name]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel attributes={a} embedded catalog={catalog} demoCards={[card]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button("Palla di Fuoco").click());
+  await act(async()=>label("Massimizza i danni","input").click());
+  const select=label("Esito al tavolo","select");await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(select,"failure");select.dispatchEvent(new Event("change",{bubbles:true}));});
+  expect(host.querySelector('[data-testid="spell-damage-result"]').textContent).toContain("51");
+  expect(host.textContent).toContain("nessun contraccolpo");
+  await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0]).toMatchObject({saturazione_magica_gioco:{uses:1},turno_gioco:{lastSpellDamage:{total:51},lastOverchannel:{damage:0}}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

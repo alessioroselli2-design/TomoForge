@@ -1,4 +1,4 @@
-import {potentCantrip,empoweredEvocationPlan} from "./evocationRules";
+import {potentCantrip,empoweredEvocationPlan,overchannelPlan} from "./evocationRules";
 // Factual dice profiles are projected by the verified owner spell catalogue.
 // A DM provides a target's actual save/attack outcome; we calculate the dice,
 // critical, half damage, spending and limited rerolls without guessing it.
@@ -12,16 +12,20 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const valid=row.mode==="attack"?["hit","critical","miss"]:row.mode==="save"?["failure","success"]:["damage"];
  const perCount=row.per==="beam"?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):row.per==="ray"?3+Number(slotLevel)-base:1;
  const potent=potentCantrip(a,card,row,input),empowered=empoweredEvocationPlan(a,card,row,perCount,input);
+ const overchannel=overchannelPlan(a,card,Number(slotLevel),row,perCount,input);
+ const maximized=input.overchannel===true&&overchannel?.validCaster===true;
  const saveSuccess=potent?"half":row.saveSuccess;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
- return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered};
+ return {...row,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized};
 }
 export function resolveSpellDamage(a,card,slotLevel,input={}){
  const p=spellDamagePlan(a,card,slotLevel,input);
  if(!p||!p.outcomes.includes(p.outcome))throw Error("Scegli l’esito effettivo del tiro per colpire o del tiro salvezza.");
+ if(input.overchannel&&!p.maximized)throw Error("Saturazione Magica richiede un incantesimo da Mago verificato, di livello effettivo 1–5, con un singolo calcolo di danno istantaneo.");
  if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
  const empowered=input.metamagic==="empowered"||input.empowered===true,rolls=input.damageRolls??{},rerolls=input.damageRerolls??{};
- const values=Array.from({length:p.count},(_,i)=>rolls[i]);
+ if(p.maximized&&(empowered||Object.values(rolls).some(v=>String(v??"").trim()!=="")||Object.values(rerolls).some(v=>String(v??"").trim()!=="")))throw Error("Saturazione Magica usa i valori massimi: non tirare né ritirare questi dadi di danno.");
+ const values=Array.from({length:p.count},(_,i)=>p.maximized?p.sides:rolls[i]);
  if(values.some(v=>!integer(v,1,p.sides))||Object.keys(rolls).some(k=>String(rolls[k]??"").trim()!==""&&(!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count)))throw Error("Registra tutti i risultati dei "+p.count+"d"+p.sides+".");
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
  const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
