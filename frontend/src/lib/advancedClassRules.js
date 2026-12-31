@@ -1,3 +1,4 @@
+import {warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus} from "./warMagic";
 import {resolveSpellDamage} from "./spellDamageRules";
 import {metamagicDefinitions,transmutableDamageTypes} from "./metamagicOptions";
 export {metamagicDefinitions} from "./metamagicOptions";
@@ -26,18 +27,18 @@ export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
 export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
  if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
- return [...(["melee-hit","melee-hit-unseen"].includes(kind)&&battleManeuverAvailable(a,catalog,"parry",refs)?[{key:"battle-parry",label:"Parata · dado di superiorità"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
+ return [...(["visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&arcaneDeflectionDefense(a,refs,dynamic)?[{key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&battleManeuverAvailable(a,catalog,"parry",refs)?[{key:"battle-parry",label:"Parata · dado di superiorità"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
 }
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
  return Boolean(traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(arcaneDeflectionAvailable(a,refs)||battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry"))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
 export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",critical=false}={},refs=[],dynamic,catalog){
  const raw=gameNumber(amount);
- if(raw===null||!["other","visible-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ if(raw===null||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
  let damage=raw;const effects=[];let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
  // replaces the ordinary half-on-success rule, rather than halving twice.
@@ -53,6 +54,13 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   turn=consumeTurnAction(a,"reaction");
   if(reaction==="dodge")damage=Math.floor(damage/2);
   else if(reaction==="shield-master")damage=0;
+  else if(reaction==="arcane-deflection"){
+   const defense=arcaneDeflectionDefense(a,refs,dynamic),hit=gameNumber(attackTotal,99);
+   if(!defense||typeof critical!=="boolean"||!critical&&(hit===null||hit<defense.ac))throw Error("Indica il totale del tiro per colpire avversario (o un critico).");
+   turn=arcaneDeflectionPatch(a,refs);
+   if(!critical&&hit<defense.ac+2){damage=0;effects.push("Attacco mancato · CA "+(defense.ac+2));}
+   else effects.push("L’attacco colpisce comunque");
+  }
   else if(reaction==="defensive-duelist"){
    const defense=defensiveDuelistAC(a,catalog,refs,dynamic),hit=gameNumber(attackTotal,99);
    if(!defense||typeof critical!=="boolean"||!critical&&(hit===null||hit<defense.ac))throw Error("Indica il totale del tiro per colpire al tavolo (o un critico).");
@@ -151,6 +159,11 @@ export function passiveClassRules(a,refs=[]){
   }
   if(id==="sorcerer"&&l>=3)put(id,3,"Metamagia",metamagicLimit(a,refs)+" opzioni conosciute");
   if(id==="warlock"&&l>=2)put(id,2,"Suppliche Occulte",(l>=18?8:l>=15?7:l>=12?6:l>=9?5:l>=7?4:l>=5?3:2)+" suppliche conosciute");
+  if(id==="wizard"&&warMage(a,refs)){
+   put(id,2,"Deviazione Arcana",turnState(a).arcaneDeflectionUntil>=turnState(a).round?"Solo trucchetti fino al termine del turno "+turnState(a).arcaneDeflectionUntil:"+2 CA a un attacco subito o +4 a un TS fallito · reazione");
+   if(ability("int")!==null)put(id,2,"Ingegno Tattico",sign(ability("int"))+" all'iniziativa");
+   if(l>=10)put(id,10,"Magia Durevole",durableMagicBonus(a,refs)?"+2 CA e TS attivo":"+2 CA e TS durante la concentrazione");
+  }
   if(id==="wizard"&&l>=18)put(id,18,"Maestria negli Incantesimi","Un incantesimo di 1° e uno di 2° selezionati");
   if(id==="artificer"&&l>=10)put(id,10,"Esperto di Oggetti Magici","Massimo "+(l>=18?6:l>=14?5:4)+" oggetti in sintonia");
  }

@@ -1,3 +1,4 @@
+import {combatArmorClass} from "@/lib/warMagic";
 import {trainingGroups} from "@/lib/proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import {withClassSlots,multiclassContexts,hasMulticlass,mixedCasterValues} from "@/lib/classFeatures";
@@ -382,7 +383,7 @@ export default function CharacterSheet() {
             </div>
             <div className="grid grid-cols-3 divide-x divide-gold-deep/50 border border-gold-deep/50 bg-obsidian/55 text-center">
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">LIVELLO</p><p className="mt-1 font-heading text-2xl text-foreground">{level}</p></div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{dynamic.enabled?(dynamicReady?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura || "—")}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{combatArmorClass(gameAttributes,card.source_refs,dynamic)??"—"}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{attributes.punti_ferita || "—"}</p></div>
             </div>
           </div>

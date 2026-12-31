@@ -1,4 +1,4 @@
-import {battleFootworkBonus,battleSwitchBonus} from "@/lib/battleMaster";
+import {combatArmorClass} from "@/lib/warMagic";
 import HitDicePanel from "@/components/HitDicePanel";
 import {hitDiceRecoveryPlan} from "@/lib/hitDice";
 import ConcentrationCheckPanel from "@/components/ConcentrationCheckPanel";
@@ -56,7 +56,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange,onSav
  let recoveryPlan={pools:[],budget:0,needsChoice:false};try{recoveryPlan=hitDiceRecoveryPlan(attributes,sourceRefs);}catch{}
  const controlsDisabled=busy||conflict;
  const baseArmorClass=dynamic?.enabled?(dynamic.status==="ready"?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura??"—");
- const armorClass=Number(baseArmorClass)>0?Number(baseArmorClass)+battleFootworkBonus(attributes,sourceRefs)+battleSwitchBonus(attributes,sourceRefs):baseArmorClass;
+ const armorClass=combatArmorClass(attributes,sourceRefs,dynamic)??baseArmorClass;
  const tabs=[["combat","Combatti",Swords],["spells","Grimorio",BookOpen],["equipment","Inventario",Backpack],["rest","Riposo",Moon]];
  return <section data-testid="character-play" className="no-print mt-6 space-y-3 border border-gold-deep/65 bg-card/85 p-2.5 sm:p-5">
   <div className="flex items-center justify-between gap-2"><h2 className="font-heading text-xl text-gold">Modalità gioco{contexts.length?" · "+contexts.map(c=>c.name+" "+c.level).join(" / "):""}</h2><Swords className="w-5 h-5 shrink-0 text-gold" aria-hidden="true"/></div>

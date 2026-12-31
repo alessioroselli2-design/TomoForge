@@ -1,0 +1,63 @@
+import {sandboxMultiCharacter,sandboxCharacter} from "./classSandbox";
+import {resolveCheck,resolveConcentrationSave} from "./checkRules";
+import {resolveDamageEvent,damageReactionOptions} from "./advancedClassRules";
+import {arcaneDeflectionAvailable,arcaneDeflectionBlocked,durableMagicBonus,combatArmorClass} from "./warMagic";
+import {nextRound,spellCastBlock} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+import {turnState} from "./turnActions";
+const a={...sandboxMultiCharacter([{classe:"Guerriero",livello:3,sottoclasse:"Campione"},{classe:"Mago",livello:2,sottoclasse:"Magia della Guerra"}]),classe_armatura:16};
+const merge=(a,p)=>({...a,...p});
+test("War Magic 2 deflects one actual attack with +2 temporarily and preserves critical hits, no spell slot",()=>{
+ expect(arcaneDeflectionAvailable(a)).toBe(true);
+ expect(damageReactionOptions(a,"unseen-hit")).toContainEqual({key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"});
+ expect(damageReactionOptions(a,"ranged-weapon-hit")).toContainEqual({key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"});
+ const r=resolveDamageEvent(a,{kind:"melee-hit",amount:10,reaction:"arcane-deflection",attackTotal:17});
+ expect(r.damage).toBe(0);expect(r.patch).not.toHaveProperty("pf_attuali");expect(r.patch).not.toHaveProperty("slot_incantesimi");
+ expect(r.patch.turno_gioco).toMatchObject({reaction:true,arcaneDeflectionUntil:2});
+ expect(arcaneDeflectionAvailable(merge(a,r.patch))).toBe(false);
+ expect(resolveDamageEvent(a,{kind:"melee-hit",amount:10,reaction:"arcane-deflection",attackTotal:18}).damage).toBe(10);
+ expect(resolveDamageEvent(a,{kind:"melee-hit",amount:10,reaction:"arcane-deflection",critical:true}).damage).toBe(10);
+ expect(()=>resolveDamageEvent(a,{kind:"melee-hit",amount:10,reaction:"arcane-deflection",attackTotal:15})).toThrow(/totale/);
+ expect(()=>resolveDamageEvent(a,{kind:"fall",amount:10,reaction:"arcane-deflection"})).toThrow(/disponibile/);
+ expect(arcaneDeflectionAvailable(sandboxCharacter("Mago",5,"Scuola di Invocazione"))).toBe(false);
+});
+test("War Magic deflection adds +4 to a failed save or concentration save only, uses the shared reaction",()=>{
+ const r=resolveCheck(a,{kind:"save",ability:"cos",roll:5,dc:12,checkFeature:"arcane-deflection"});
+ expect(r.total).toBe(14);expect(r.parts).toContainEqual({label:"Deviazione Arcana",value:4});
+ expect(r.patch.turno_gioco).toMatchObject({reaction:true,arcaneDeflectionUntil:2});
+ expect(()=>resolveCheck(a,{kind:"save",ability:"cos",roll:15,dc:12,checkFeature:"arcane-deflection"})).toThrow(/fallito/);
+ expect(()=>resolveCheck(merge(a,r.patch),{kind:"save",ability:"cos",roll:5,dc:12,checkFeature:"arcane-deflection"})).toThrow(/non disponibile/);
+ expect(()=>resolveCheck(a,{kind:"skill",skill:"Arcano",roll:5,dc:12,checkFeature:"arcane-deflection"})).toThrow(/non disponibile/);
+ const concentration={...a,effetti_attivi:[{id:"bless",name:"Benedizione",kind:"spell",mode:"rounds",remaining_rounds:10,note:"",duration_label:"1 minuto",concentration:true}],prove_concentrazione:[{effect:"bless",dc:12}]};
+ const save=resolveConcentrationSave(concentration,{roll:5,checkFeature:"arcane-deflection"});expect(save.success).toBe(true);expect(save.patch.turno_gioco.reaction).toBe(true);
+});
+test("restriction applies through end of next personal turn, including other classes' levelled spells and reaction spells",()=>{
+ const mage={...sandboxMultiCharacter([{classe:"Mago",livello:2,sottoclasse:"Magia della Guerra"},{classe:"Stregone",livello:2}]),incantesimi:["Scudo","Dardo Incantato","Luce"]};
+ const r=resolveCheck(mage,{kind:"save",ability:"des",roll:2,dc:12,checkFeature:"arcane-deflection"});
+ const spent=merge(mage,r.patch);
+ const leveled={name:"Dardo Incantato",type:"spell",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:"Mago, Stregone"}};
+ const shield={name:"Scudo",type:"spell",attributes:{livello:1,tempo_lancio:"1 reazione",durata:"1 round",concentrazione:"No",classi:"Mago, Stregone"}};
+ const cantrip={name:"Luce",type:"spell",attributes:{livello:0,tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"No",classi:"Mago, Stregone"}};
+ expect(arcaneDeflectionBlocked(spent,1)).toBe(true);
+ expect(spellCastBlock(spent,leveled)).toMatch(/soltanto trucchetti/);
+ const next=merge(spent,nextRound(spent));expect(turnState(next)).toMatchObject({reaction:false,arcaneDeflectionUntil:2});
+ expect(spellCastBlock(next,leveled)).toMatch(/soltanto trucchetti/);expect(spellCastBlock(next,shield,{reactionOutside:true})).toMatch(/soltanto trucchetti/);
+ expect(spellCastBlock(next,cantrip)).not.toMatch(/soltanto trucchetti/);
+ const after=merge(next,nextRound(next));expect(arcaneDeflectionBlocked(after,1)).toBe(false);
+ expect(spellCastBlock(after,leveled)).not.toMatch(/soltanto trucchetti/);
+ expect(turnState(merge(spent,restGame(spent,"breve"))).arcaneDeflectionUntil).toBeUndefined();
+});
+
+test("War Mage 10's Durable Magic is conditional on actual concentration and increases CA and every save across classes",()=>{
+ const c={...sandboxMultiCharacter([{classe:"Guerriero",livello:1},{classe:"Mago",livello:10,sottoclasse:"Magia della Guerra"}]),classe_armatura:16};
+ expect(durableMagicBonus(c)).toBe(0);
+ const concentrating={...c,effetti_attivi:[{id:"bless",name:"Benedizione",kind:"spell",mode:"rounds",remaining_rounds:10,note:"",duration_label:"1 minuto",concentration:true}]};
+ expect(durableMagicBonus(concentrating)).toBe(2);expect(combatArmorClass(concentrating)).toBe(18);
+ expect(combatArmorClass(concentrating,[],{enabled:true,status:"ready",ac:19})).toBe(21);
+ expect(combatArmorClass(concentrating,[],{enabled:true,status:"partial",ac:19})).toBeNull();
+ expect(resolveCheck(concentrating,{kind:"save",ability:"cos",roll:6}).parts).toContainEqual({label:"Magia Durevole",value:2});
+ expect(resolveCheck(c,{kind:"save",ability:"cos",roll:6}).parts).not.toContainEqual({label:"Magia Durevole",value:2});
+ expect(resolveCheck(concentrating,{kind:"skill",skill:"Arcano",roll:6}).parts).not.toContainEqual({label:"Magia Durevole",value:2});
+ expect(resolveDamageEvent(concentrating,{kind:"melee-hit",amount:10,reaction:"arcane-deflection",attackTotal:19}).damage).toBe(0);
+ expect(combatArmorClass({...concentrating,effetti_attivi:[]})).toBe(16);
+});

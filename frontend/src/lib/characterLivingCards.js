@@ -1,3 +1,4 @@
+import {arcaneDeflectionBlocked} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
 import {isTomeCantrip,pactRitualAvailable} from "./warlockPacts";
@@ -222,6 +223,7 @@ function elapsedCastingPatch(attrs,rounds){
  if(!Number.isSafeInteger(next)||next>999999)throw Error("Tempo di lancio oltre il limite del registro.");
  const patch={...advanceTurn(attrs),effetti_attivi:activeEffects(attrs).flatMap(r=>r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]),prove_concentrazione:[]};
  patch.turno_gioco.round=next;
+ if(patch.turno_gioco.arcaneDeflectionUntil<next)delete patch.turno_gioco.arcaneDeflectionUntil;
  const state=classRoundPatch(attrs).privilegi_classe_gioco;
  if(state)patch.privilegi_classe_gioco={...state,active:Object.fromEntries(Object.entries(state.active).filter(([,r])=>r.rounds>=rounds).map(([k,r])=>[k,{...r,rounds:r.rounds-rounds+1}]))};
  const starry=readStarryState(attrs);if(starry)patch.trasformazione_attiva=starry.remaining_rounds>rounds?{...starry,remaining_rounds:starry.remaining_rounds-rounds}:null;
@@ -285,6 +287,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(!card)return "";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
+ if(arcaneDeflectionBlocked(attrs,level,options.sourceRefs))return "Deviazione Arcana: puoi lanciare soltanto trucchetti fino alla fine del prossimo turno.";
  if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
  if(ritual&&(options.arcanum||options.specialCast||options.invocation))return "I rituali non combinano utilizzi speciali.";
  const mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);

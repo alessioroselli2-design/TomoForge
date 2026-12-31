@@ -1,3 +1,4 @@
+import {combatArmorClass} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
 import {battleAttackEffect,pendingBattleFeint,battleFeintMatches,battleManeuverAvailable,battleCommanderEffect} from "./battleMaster";
@@ -199,7 +200,7 @@ export function resolveIncomingLucky(a,{original,extra,choice="extra",attackBonu
  const selected=opposingLuck===true?luckyDie({first:original,extra:original,choice:"first",mode:"normal"}):luckyDie({first:original,extra,choice,mode:"normal"});
  const bonus=String(attackBonus??"").trim();
  if(bonus&&!/^[+-]?\d+$/.test(bonus)||bonus&&Math.abs(Number(bonus))>99)throw Error("Bonus al tiro non valido.");
- const ac=dynamic?.status==="ready"?dynamic.ac??a.classe_armatura:a.classe_armatura;
+ const ac=combatArmorClass(a,refs,dynamic);
  const total=bonus?selected+Number(bonus):null;
  const outcome=opposingLuck===true?null:selected===1?"miss":selected===20?"hit":total!==null&&/^\d+$/.test(String(ac??"").trim())&&Number(ac)>0?total>=Number(ac)?"hit":"miss":null;
  return {selected,total,outcome,opposingLuck:opposingLuck===true,patch:adjustClassPool(a,f,1)};
