@@ -1,3 +1,4 @@
+import {familiarSpecialStateValid} from "./pactFamiliarSpecial";
 import {gameClassContexts,classState,classFeatures,featurePool,adjustClassPool,classIncapacitated,classSpellBlock} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
@@ -19,7 +20,7 @@ const druid=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="druid"&&c.edi
 export const wildCompanionEnabled=a=>Array.isArray(a?.privilegi_classe_gioco?.items?.[key])&&a.privilegi_classe_gioco.items[key].includes("tasha");
 export function wildCompanionState(a={}){
  const s=a.compagno_selvatico_gioco;if(s==null)return null;
- if(s.version!==1||!text(s.name)||![...familiarForms,...chainSpecialForms].includes(s.form)||typeof s.present!=="boolean"||!integer(s.remaining,1,6000)||s.present&&!distance(s.distance,1000)||!s.present&&s.distance!==null||s.senseRound!==null&&!integer(s.senseRound,1,999999)||s.reactionRound!==null&&!integer(s.reactionRound,1,999999)||s.movement!==null&&!["fly","swim"].includes(s.movement)||s.lastTurnRound!=null&&!integer(s.lastTurnRound,1,999999)||s.hp!=null&&!integer(s.hp,1,100)||s.attackActionRound!=null&&!integer(s.attackActionRound,1,999999)||s.pendingAttack!=null&&(!text(s.pendingAttack.target)||!integer(s.pendingAttack.eligibleRound,1,999999)))throw Error("Registro del Compagno Selvatico non riconosciuto.");
+ if(s.version!==1||!familiarSpecialStateValid(s)||!text(s.name)||![...familiarForms,...chainSpecialForms].includes(s.form)||typeof s.present!=="boolean"||!integer(s.remaining,1,6000)||s.present&&!distance(s.distance,1000)||!s.present&&s.distance!==null||s.senseRound!==null&&!integer(s.senseRound,1,999999)||s.reactionRound!==null&&!integer(s.reactionRound,1,999999)||s.movement!==null&&!["fly","swim"].includes(s.movement)||s.lastTurnRound!=null&&!integer(s.lastTurnRound,1,999999)||s.hp!=null&&!integer(s.hp,1,100)||s.attackActionRound!=null&&!integer(s.attackActionRound,1,999999)||s.pendingAttack!=null&&(!text(s.pendingAttack.target)||!integer(s.pendingAttack.eligibleRound,1,999999)))throw Error("Registro del Compagno Selvatico non riconosciuto.");
  return s;
 }
 const statePatch=s=>({compagno_selvatico_gioco:s});
@@ -50,7 +51,7 @@ export function wildCompanionAction(a,{kind,distance:meters,free}={}){
 export function elapseWildCompanion(a,rounds){
  const s=wildCompanionState(a);if(!s)return {};
  if(!integer(rounds,0,999999))throw Error("Tempo non valido.");
- return s.remaining>rounds?statePatch({...s,remaining:s.remaining-rounds,...(rounds>0?{senseRound:null,reactionRound:null}:{}),...(rounds>=100?{pendingAttack:null,lastTurnRound:null,attackActionRound:null}:{})}):{...statePatch(null),...clearFamiliarVoiceLink(a)};
+ return s.remaining>rounds?statePatch({...s,remaining:s.remaining-rounds,...(rounds>0?{senseRound:null,reactionRound:null}:{}),...(rounds>=100?{pendingAttack:null,lastTurnRound:null,attackActionRound:null,specialActionRound:null}:{})}):{...statePatch(null),...clearFamiliarVoiceLink(a)};
 }
 export function wildCompanionSensesActive(a){const s=wildCompanionState(a);return Boolean(s?.present&&s.distance<=30&&s.senseRound===turnState(a).round&&!classIncapacitated(a)&&!activePolymorph(a));}
 export function wildCompanionDeliveryAvailable(a,card,options={}){

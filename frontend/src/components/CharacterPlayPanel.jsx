@@ -1,3 +1,4 @@
+import HealingPotionPanel from "./HealingPotionPanel";
 import {reconcileVigorTempPatch} from "@/lib/vigorTempHp";
 import RogueBlindsensePanel from "./RogueBlindsensePanel";
 import {aspectMoonKnown} from "@/lib/warlockSenses";
@@ -217,6 +218,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <Button type="button" data-testid="play-damage" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount,{sourceRefs}));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
    <Button type="button" data-testid="play-heal" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount,{sourceRefs}))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
+  <HealingPotionPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   {fadeAwayAvailable(attributes,sourceRefs)&&<Button type="button" data-testid="fade-away-reaction" className="w-full" disabled={controlsDisabled} onClick={()=>apply(a=>fadeAway(a,sourceRefs))}>SCOMPARIRE · REAZIONE</Button>}
   {fadeAwayInvisible(attributes,sourceRefs)&&<div data-testid="fade-away-active" className="border border-gold-deep/40 p-2 text-sm"><p>Invisibile fino alla fine del prossimo turno. Gli attacchi, danni inflitti e TS imposti terminano l’effetto.</p><Button type="button" variant="outline" disabled={controlsDisabled} onClick={()=>apply(a=>endFadeAway(a))}>TERMINA DOPO UN DANNO O TS REGISTRATO AL TAVOLO</Button></div>}
   {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} catalog={catalog} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}

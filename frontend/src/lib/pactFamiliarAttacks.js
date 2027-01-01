@@ -25,23 +25,27 @@ export const pactFamiliarAttackProfiles=form=>profiles[norm(form)]??[];
 export const pactFamiliarFormHasNoAttack=form=>['rana (rospo)','rana','rospo','cavalluccio marino'].includes(norm(form));
 function profileFor(form,id){const list=pactFamiliarAttackProfiles(form);return list.find(r=>r.id===id)??(!id&&list.length===1?list[0]:null);}
 export function pactFamiliarAttackHint(a,form,input={},refs=[]){
- const p=profileFor(form,input.attackId);if(!p||!distance(input.distance,p.max)||input.cover==="full")return null;
+ const p=profileFor(form,input.attackId),cover=input.cover??'none';if(!p||!distance(input.distance,p.max)||!['none','half','three-quarters'].includes(cover))return null;
  const mode=input.mode??'normal';if(!['normal','advantage','disadvantage'].includes(mode))return null;
- const adv=Boolean(mode==='advantage'||p.bloodFrenzy&&input.targetCreature!==false&&input.targetBelowMax===true),dis=Boolean(mode==='disadvantage'||p.mode==='ranged'&&(Number(input.distance)>p.normal||input.adjacentThreat===true)),rollMode=adv===dis?'normal':adv?'advantage':'disadvantage';
+ const adv=Boolean(mode==='advantage'||input.targetCannotSeeFamiliar===true||p.bloodFrenzy&&input.targetCreature!==false&&input.targetBelowMax===true),dis=Boolean(mode==='disadvantage'||input.unseenTarget===true||p.mode==='ranged'&&(Number(input.distance)>p.normal||input.adjacentThreat===true)),rollMode=adv===dis?'normal':adv?'advantage':'disadvantage';
  const first=int(input.first,1,20),second=int(input.second,1,20),ac=int(input.ac,1,99),investment=familiarInvestmentActive(a,refs);
  const dc=p.poison?(investment?classSpellcasting(a,refs).find(c=>c.id==='warlock')?.dc??null:p.poison.dc):null;
  const natural=first===null||rollMode!=='normal'&&second===null?null:rollMode==='advantage'?Math.max(first,second):rollMode==='disadvantage'?Math.min(first,second):first;
- const total=natural===null?null:natural+p.bonus,outcome=natural===null||ac===null?null:natural===1?'miss':natural===20?'critical':total>=ac?'hit':'miss';
- return {profile:p,rollMode,dc,magical:investment,natural,total,outcome,count:outcome&&outcome!=='miss'?p.count*(outcome==='critical'?2:1):0,poison:outcome&&outcome!=='miss'&&input.targetCreature!==false?p.poison:null};
+ const effectiveAC=ac===null?null:ac+(cover==='half'?2:cover==='three-quarters'?5:0),total=natural===null?null:natural+p.bonus,outcome=natural===null||effectiveAC===null?null:natural===1?'miss':natural===20?'critical':total>=effectiveAC?'hit':'miss';
+ return {profile:p,rollMode,dc,magical:investment,natural,total,effectiveAC,outcome,count:outcome&&outcome!=='miss'?p.count*(outcome==='critical'?2:1):0,poison:outcome&&outcome!=='miss'&&input.targetCreature!==false?p.poison:null};
 }
+const defenses=['normal','resistant','immune','vulnerable','nonmagical-resistant','nonmagical-immune'];
+const actualDamage=(n,d,magical=false)=>d==='immune'||d==='nonmagical-immune'&&!magical?0:d==='resistant'||d==='nonmagical-resistant'&&!magical?Math.floor(n/2):d==='vulnerable'?n*2:n;
 export function pactFamiliarAttackResult(a,form,input={},refs=[]){
  if(pactFamiliarFormHasNoAttack(form))throw Error('La forma registrata non ha un attacco nel profilo verificato.');
  if(!pactFamiliarAttackProfiles(form).length)throw Error('Indica la forma effettiva del famiglio prima di risolverne l’attacco.');
  const h=pactFamiliarAttackHint(a,form,input,refs);if(!h?.outcome)throw Error('Famiglio: scegli attacco, distanza, CA effettiva e d20 richiesti.');
- const p=h.profile,physical=h.outcome==='miss'?0:Math.max(0,rollSum(input.rolls??[],h.count,p.sides)+p.fixed);let poison=null;
+ const p=h.profile,physicalDefense=input.physicalDefense??'normal',poisonDefense=input.poisonDefense??'normal',poisonConditionImmune=input.poisonConditionImmune??false;
+ if(!defenses.includes(physicalDefense)||!defenses.slice(0,4).includes(poisonDefense)||typeof poisonConditionImmune!=='boolean')throw Error('Indica le difese effettive del bersaglio.');
+ const rawPhysical=h.outcome==='miss'?0:Math.max(0,rollSum(input.rolls??[],h.count,p.sides)+p.fixed),physical=actualDamage(rawPhysical,physicalDefense,h.magical);let poison=null;
  if(h.poison){const s=h.poison,total=int(input.saveTotal,-20,80);if(h.dc===null||total===null)throw Error('Registra il totale effettivo del TS Costituzione della creatura.');const success=total>=h.dc;
-  const rolled=s.count&&(!success||s.half)?rollSum(input.poisonRolls??[],s.count,s.sides):0;
-  poison={dc:h.dc,total,success,damage:success?Math.floor(rolled/2):rolled,type:'veleno',poisonedRounds:!success?s.poisonedRounds??0:0,repeatSave:!success&&s.repeatSave===true,unconscious:!success&&(s.unconsciousMargin!=null&&h.dc-total>=s.unconsciousMargin||s.unconsciousFixed!=null&&total<=s.unconsciousFixed)};
+  const rolled=s.count&&(!success||s.half)?rollSum(input.poisonRolls??[],s.count,s.sides):0,condition=!success&&!poisonConditionImmune,rawDamage=success?Math.floor(rolled/2):rolled;
+  poison={dc:h.dc,total,success,damage:actualDamage(rawDamage,poisonDefense),rawDamage,defense:poisonDefense,conditionImmune:poisonConditionImmune,type:'veleno',poisonedRounds:condition?s.poisonedRounds??0:0,repeatSave:condition&&s.repeatSave===true,unconscious:condition&&(s.unconsciousMargin!=null&&h.dc-total>=s.unconsciousMargin||s.unconsciousFixed!=null&&total<=s.unconsciousFixed)};
  }
- return {form,attack:p.id,attackName:p.name,sourceBook:p.book??"PHB",sourcePage:p.page,rollMode:h.rollMode,natural:h.natural,total:h.total,outcome:h.outcome,physical,type:p.type,magical:h.magical,poison,...(p.grappleDC&&h.outcome!=="miss"&&input.targetCreature!==false?{grappleDC:p.grappleDC}:{})};
+ return {form,attack:p.id,attackName:p.name,sourceBook:p.book??"PHB",sourcePage:p.page,rollMode:h.rollMode,natural:h.natural,total:h.total,effectiveAC:h.effectiveAC,outcome:h.outcome,physical,rawPhysical,physicalDefense,type:p.type,magical:h.magical,poison,...(p.grappleDC&&h.outcome!=="miss"&&input.targetCreature!==false?{grappleDC:p.grappleDC}:{})};
 }

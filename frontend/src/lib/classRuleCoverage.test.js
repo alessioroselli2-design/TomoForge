@@ -153,10 +153,10 @@ test('reviewed PHB personal feats link only after dedicated effect coverage',()=
  const r=auditRuleCoverage2014({edition:'2014',featInventory:names.map((name,i)=>({name,id:'f'+i,source}))});
  expect(r.feats.map(x=>x.status)).toEqual(['linked','linked','linked','linked','linked','linked','partial']);
 });
-test('source-reviewed Talisman and Far Scribe are linked but Ancient Secrets and Investment retain partial coverage',()=>{
- const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies'];
+test('source-reviewed Talisman, Far Scribe and Investment are linked; Ancient Secrets remains partial',()=>{
+ const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies','gift-ever-living'];
  const r=auditRuleCoverage2014({edition:'2014',classes:[],invocations:keys.map(key=>({id:key,key,name:key,source}))});
- expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||['improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies'].includes(k)?'linked':'partial']));
+ expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||['investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies','gift-ever-living'].includes(k)?'linked':'partial']));
  expect(r.complete).toBe(false);
 });
 

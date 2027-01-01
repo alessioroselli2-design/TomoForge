@@ -24,3 +24,14 @@ test('Owner Monster Manual ordinary forms verified: full-health rule, poison and
 });
 
 test('Learning Investment alone does not invest a previously summoned familiar',()=>{const a={...base,suppliche_conosciute:['investment-chain']};const p=pactFamiliarAttackResult(a,'Imp',{distance:1,first:12,ac:10,rolls:[1],saveTotal:11,poisonRolls:[1,1,1]});expect(p.magical).toBe(false);expect(p.poison.dc).toBe(11);});
+test('Investment overcomes only nonmagical weapon defenses, target cover and actual poison defenses remain',()=>{
+ const a=invested(),opts={distance:1,first:12,ac:15,rolls:[3],saveTotal:14,poisonRolls:[3,3,4],physicalDefense:'nonmagical-resistant',poisonDefense:'resistant'};
+ expect(pactFamiliarAttackResult(a,'Imp',opts)).toMatchObject({physical:6,rawPhysical:6,magical:true,poison:{dc:15,rawDamage:10,damage:5,success:false}});
+ expect(pactFamiliarAttackResult(base,'Imp',opts)).toMatchObject({physical:3,magical:false});
+ expect(pactFamiliarAttackResult(a,'Imp',{...opts,physicalDefense:'resistant'}).physical).toBe(3);
+ expect(pactFamiliarAttackResult(a,'Imp',{...opts,cover:'three-quarters'})).toMatchObject({effectiveAC:20,outcome:'miss',physical:0});
+ expect(()=>pactFamiliarAttackResult(a,'Imp',{...opts,cover:'full'})).toThrow();
+ expect(pactFamiliarAttackResult(a,'Imp',{...opts,unseenTarget:true,second:1})).toMatchObject({rollMode:'disadvantage',outcome:'miss'});
+ expect(pactFamiliarAttackResult(a,'Imp',{...opts,unseenTarget:true,targetCannotSeeFamiliar:true})).toMatchObject({rollMode:'normal',outcome:'hit'});
+ const p=pactFamiliarAttackResult(a,'Pseudodrago',{attackId:'sting',distance:1,first:15,ac:15,rolls:[3],saveTotal:5,poisonConditionImmune:true,poisonDefense:'immune'});expect(p.poison).toMatchObject({damage:0,poisonedRounds:0,unconscious:false,conditionImmune:true});
+});
