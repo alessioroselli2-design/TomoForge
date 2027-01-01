@@ -1,3 +1,4 @@
+import {elapseDeadSpeech,restSpeechEffects} from "./speechSpellRules";
 import {restConcentrationPatch} from "./concentrationGuard";
 import {clearVigorTemp,reconcileVigorTempPatch} from "./vigorTempHp";
 import {ageGoodberries} from "./goodberryRules";
@@ -312,6 +313,8 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(rest==="lungo"&&exhaustionHPBaseKnown(attrs)&&rawExhaustionLevel2014(attrs,sourceRefs)>=4&&rawExhaustionLevel2014({...attrs,...patch},sourceRefs)<4){const max=exhaustionEffectiveHPMax({...attrs,...patch});if(max!==null&&max>0)patch.pf_attuali=String(max);}
  if(Array.isArray(patch.effetti_attivi??attrs.effetti_attivi)&&(patch.effetti_attivi??attrs.effetti_attivi).some(r=>r.gravityFeature)){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>!r.gravityFeature);patch.prove_concentrazione=[];}
  Object.assign(patch,resetSongOfRest(attrs));
+ Object.assign(patch,elapseDeadSpeech(attrs,restRounds));
+ const speechRows=restSpeechEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(speechRows)patch.effetti_attivi=speechRows;
  const invocationRows=elapsePersonalInvocationEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(invocationRows)patch.effetti_attivi=invocationRows;
  Object.assign(patch,restConcentrationPatch(attrs,patch,restRounds));
  return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch})});

@@ -105,3 +105,16 @@ test("single named talisman holder is replaced and never persists through loss o
 });
 
 test("Ancient Secrets also casts an ordinarily known Warlock ritual, not another class’s spell",()=>{const {knownWarlockRitual}=require('./warlockPacts');let c=choose('tome');c={...c,...learnInvocation(c,catalog,'ancient-secrets'),incantesimi:[{nome:r1.name,classe_incantatrice:'warlock',livello_incantesimo:1,preparato:true}]};expect(knownWarlockRitual(c,r1,options)).toBe(true);expect(pactRitualAvailable(c,r1,options)).toBe(true);expect(ritualCastPlan(c,r1,options).casters.some(x=>x.id==='warlock')).toBe(true);const multi={...c,...multiclassComposition([{classe:'Warlock',livello:3},{classe:'Mago',livello:2}]),incantesimi:[{nome:r1.name,classe_incantatrice:'wizard',livello_incantesimo:1,preparato:true}]};expect(knownWarlockRitual(multi,r1,options)).toBe(false);expect(pactRitualAvailable(multi,r1,options)).toBe(false);});
+test("Tome copied ritual and replacement advance actual completed time once, preserve fixed cost record",()=>{
+ const {turnState}=require('./turnActions'),{setTomeBookPresence,tomeBookPresence,replacePactObject}=require('./warlockPacts');
+ let c=choose("tome");c={...c,...learnInvocation(c,catalog,"ancient-secrets")};
+ const effect={id:"test-clock",kind:"spell",name:"Effetto fittizio",concentration:false,mode:"rounds",remaining_rounds:3000,note:"",duration_label:"5 ore"};
+ c={...c,effetti_attivi:[effect]};
+ const opts={...options,ritualOrigin:"ritual-copy",copyCompleted:true,sourceFound:true,hours:4,cost:100};
+ const p=learnTomeRitual(c,r2,opts);expect(turnState({...c,...p}).round).toBe(turnState(c).round+2400);expect(p.effetti_attivi[0].remaining_rounds).toBe(600);expect(p.incantesimi.at(-1).copia_rituale).toEqual({ore:4,mo:100});
+ expect(tomeRitualPlan({...c,...p},r1,options).copiedGold).toBe(100);
+ const tracked=learnTomeRitual(c,r2,{...opts,alreadyTracked:true});expect(tracked.turno_gioco).toBeUndefined();expect(tracked.effetti_attivi).toBeUndefined();
+ expect(()=>learnTomeRitual(c,r2,{...opts,hours:4.0001})).toThrow();
+ c={...c,...setTomeBookPresence(c,"lost")};const q=replacePactObject(c,{minutes:60,completed:true});expect(turnState({...c,...q}).round).toBe(turnState(c).round+600);expect(q.effetti_attivi[0].remaining_rounds).toBe(2400);expect(tomeBookPresence({...c,...q})).toBe("carried");
+ expect(replacePactObject(c,{minutes:60,completed:true,alreadyTracked:true}).turno_gioco).toBeUndefined();
+});

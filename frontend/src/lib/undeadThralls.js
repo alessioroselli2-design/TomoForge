@@ -1,7 +1,7 @@
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {normalizeRuleName as norm} from "./transformationState";
-import {actionBlock,consumeTurnAction} from "./turnActions";
+import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 
 const names=["animare morti","animare i morti","animare non morti","animate dead"];
 const createNames=["creare non morti","creare i non morti","create undead"];
@@ -54,7 +54,7 @@ export function undeadCreationPlan(a,card,castLevel,{catalog,sourceRefs=[]}={}){
 export function thrallState(a={}){
  const s=a.servitori_non_morti_gioco;
  if(s==null)return {version:1,rows:[]};
- if(s.version!==1||!Array.isArray(s.rows)||s.rows.length>200||new Set(s.rows.map(r=>norm(r?.name))).size!==s.rows.length||s.rows.some(r=>!r||!validName(r.name)||!Object.hasOwn(profiles,r.kind)||r.source!==undefined&&r.source!==profiles[r.kind].source||!Number.isInteger(r.remaining)||r.remaining<0||r.remaining>duration||!Number.isInteger(r.hpBonus)||r.hpBonus<0||r.hpBonus>20||!Number.isInteger(r.baseHP)||r.baseHP<1||r.baseHP>999||!Number.isInteger(r.current)||r.current<0||r.current>r.baseHP+r.hpBonus||!Number.isInteger(r.damageBonus)||r.damageBonus<0||r.damageBonus>6||typeof r.command!=="string"||r.command.length>160||r.fortitude!==undefined&&(!Number.isInteger(r.fortitude?.dc)||r.fortitude.dc<6||r.fortitude.dc>10004||!Number.isInteger(r.fortitude.total)||r.fortitude.total<-9||r.fortitude.total>50||r.fortitude.success!==(r.fortitude.total>=r.fortitude.dc))))throw Error("Registro dei non morti animati non riconosciuto.");
+ if(s.version!==1||!Array.isArray(s.rows)||s.rows.length>200||new Set(s.rows.map(r=>norm(r?.name))).size!==s.rows.length||s.rows.some(r=>!r||!validName(r.name)||!Object.hasOwn(profiles,r.kind)||r.source!==undefined&&r.source!==profiles[r.kind].source||!Number.isInteger(r.remaining)||r.remaining<0||r.remaining>duration||!Number.isInteger(r.hpBonus)||r.hpBonus<0||r.hpBonus>20||!Number.isInteger(r.baseHP)||r.baseHP<1||r.baseHP>999||!Number.isInteger(r.current)||r.current<0||r.current>r.baseHP+r.hpBonus||!Number.isInteger(r.damageBonus)||r.damageBonus<0||r.damageBonus>6||typeof r.command!=="string"||r.command.length>160||r.attackRound!==undefined&&(!Number.isInteger(r.attackRound)||r.attackRound<1||r.attackRound>999999)||r.lastAttack!==undefined&&!validThrallAttackEvent(r.lastAttack,r.attackRound)||r.lastIncoming!==undefined&&!validThrallIncoming(r.lastIncoming)||r.fortitude!==undefined&&(!Number.isInteger(r.fortitude?.dc)||r.fortitude.dc<6||r.fortitude.dc>10004||!Number.isInteger(r.fortitude.total)||r.fortitude.total<-9||r.fortitude.total>50||r.fortitude.success!==(r.fortitude.total>=r.fortitude.dc))))throw Error("Registro dei non morti animati non riconosciuto.");
  return s;
 }
 const patch=rows=>({servitori_non_morti_gioco:{version:1,rows}});
@@ -136,3 +136,47 @@ export function thrallDamageResult(a,name,input={}){
  return {total:parts.reduce((n,p)=>n+p.total,0),parts,note:profile.note??"",bonus};
 }
 export function thrallDamage(a,name,input={}){return thrallDamageResult(a,name,input).total;}
+
+// PHB/MM 2014 standard skeleton: shortsword 1.5 m, shortbow 24/96 m;
+// zombie: slam 1.5 m. The undead rolls its own d20, not the caster's.
+// https://www.dndbeyond.com/monsters/17015-skeleton
+const weaponRanges={skeleton:{sword:[1.5,1.5],bow:[24,96]},zombie:{slam:[1.5,1.5]}};
+const thrallDefenses=["normal","resistant","immune","vulnerable","nonmagical-resistant","nonmagical-immune"];
+const distance=(v,max)=>String(v??"").trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=max;
+const damageAgainst=(n,d)=>d==="immune"||d==="nonmagical-immune"?0:d==="resistant"||d==="nonmagical-resistant"?Math.floor(n/2):d==="vulnerable"?n*2:n;
+function validThrallAttackEvent(e,round){
+ return e&&e.round===round&&validName(e.target)&&["sword","bow","slam"].includes(e.attack)&&["normal","advantage","disadvantage"].includes(e.rollMode)&&Number.isInteger(e.natural)&&e.natural>=1&&e.natural<=20&&Number.isInteger(e.total)&&Number.isInteger(e.ac)&&e.ac>=1&&e.ac<=104&&["hit","miss","critical"].includes(e.outcome)&&e.outcome===(e.natural===20?"critical":e.natural===1?"miss":e.total>=e.ac?"hit":"miss")&&Number.isInteger(e.raw)&&e.raw>=0&&e.raw<=100&&thrallDefenses.includes(e.defense)&&e.damage===damageAgainst(e.raw,e.defense)&&(e.outcome!=="miss"||e.raw===0);
+}
+export function thrallActualAttackHint(a,name,input={}){
+ const row=thrallState(a).rows.find(r=>norm(r.name)===norm(name)),profile=row&&thrallAttackProfiles(row.kind).find(p=>p.id===input.attack),range=weaponRanges[row?.kind]?.[profile?.id],cover=input.cover??"none",external=input.mode??"normal";
+ if(!row||!row.remaining||!row.current||!profile||!range||!validName(input.target)||!distance(input.distance,range[1])||!["none","half","three-quarters"].includes(cover)||!["normal","advantage","disadvantage"].includes(external))throw Error("Attacco del non morto: bersaglio reale in gittata, senza copertura totale.");
+ const adv=external==="advantage"||input.targetCannotSee===true,dis=external==="disadvantage"||input.unseenTarget===true||profile.id==="bow"&&(Number(input.distance)>range[0]||input.adjacentThreat===true),rollMode=adv===dis?"normal":adv?"advantage":"disadvantage";
+ const first=int(input.first,1,20),second=int(input.second,1,20),baseAC=int(input.ac,1,99);
+ if(first===null||baseAC===null||rollMode!=="normal"&&second===null)throw Error("Registra CA e tutti i d20 effettivi del non morto.");
+ const natural=rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,total=natural+profile.attack,ac=baseAC+(cover==="half"?2:cover==="three-quarters"?5:0),outcome=natural===20?"critical":natural===1?"miss":total>=ac?"hit":"miss";
+ return {row,profile,rollMode,natural,total,ac,outcome,dice:outcome==="miss"?0:profile.dice[0][0]*(outcome==="critical"?2:1),sides:profile.dice[0][1]};
+}
+export function recordThrallActualAttack(a,name,input={}){
+ const h=thrallActualAttackHint(a,name,input),round=turnState(a).round,defense=input.defense??"normal";
+ if(h.row.attackRound===round||(!h.row.command&&input.selfDefense!==true)||!thrallDefenses.includes(defense))throw Error("Serve il turno effettivo del non morto, un ordine attivo o difesa di sé, e un solo attacco per turno.");
+ const raw=h.outcome==="miss"?0:thrallDamageResult(a,name,{attack:input.attack,outcome:h.outcome,rolls:input.rolls??[]}).total;
+ const event={round,target:input.target.trim(),attack:input.attack,rollMode:h.rollMode,natural:h.natural,total:h.total,ac:h.ac,outcome:h.outcome,raw,defense,damage:damageAgainst(raw,defense),type:h.profile.dice[0][2]};
+ return patch(thrallState(a).rows.map(r=>norm(r.name)===norm(h.row.name)?{...r,attackRound:round,lastAttack:event}:r));
+}
+const incomingTypes=["acido","contundente","freddo","fulmine","fuoco","forza","necrotico","perforante","psichico","radioso","tagliente","tuono","veleno"];
+export const thrallIncomingTypes=incomingTypes;
+function validThrallIncoming(e){return e&&Number.isInteger(e.raw)&&e.raw>=1&&e.raw<=9999&&incomingTypes.includes(e.type)&&typeof e.critical==="boolean"&&typeof e.immune==="boolean"&&typeof e.vulnerable==="boolean"&&e.damage===(e.immune?0:e.vulnerable?2*e.raw:e.raw);}
+export function thrallIncomingPlan(a,name,{amount,type,critical=false}={}){
+ const row=thrallState(a).rows.find(r=>norm(r.name)===norm(name)),raw=int(amount,1,9999);
+ if(!row||!row.current||!["skeleton","zombie"].includes(row.kind)||raw===null||!incomingTypes.includes(type)||typeof critical!=="boolean")throw Error("Danno effettivo allo scheletro o zombie presente.");
+ const immune=type==="veleno",vulnerable=row.kind==="skeleton"&&type==="contundente",damage=immune?0:vulnerable?raw*2:raw;
+ if(damage>9999)throw Error("Danno risultante oltre il limite del registro.");
+ return {row,raw,type,critical,immune,vulnerable,damage,fortitude:row.kind==="zombie"&&damage>=row.current&&type!=="radioso"&&!critical,dc:5+damage};
+}
+export function recordThrallIncoming(a,name,input={}){
+ const p=thrallIncomingPlan(a,name,input),extra=int(input.extra??0,-13,27),roll=p.fortitude?int(input.roll,1,20):null;
+ if(p.fortitude&&(roll===null||extra===null))throw Error("Registra il d20 e gli eventuali modificatori aggiuntivi di Tenacia dei Non Morti.");
+ const hpPatch=p.damage?thrallVitals(a,name,"damage",p.damage,{kind:p.type==="radioso"?"radiant":p.critical?"critical":"normal",roll,modifier:3+(extra??0)}):{},rows=thrallState({...a,...hpPatch}).rows;
+ const event={raw:p.raw,type:p.type,critical:p.critical,immune:p.immune,vulnerable:p.vulnerable,damage:p.damage};
+ return patch(rows.map(r=>norm(r.name)===norm(name)?{...r,lastIncoming:event}:r));
+}

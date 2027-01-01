@@ -95,3 +95,28 @@ test("Create Undead verifies each slot tier and its different creature groups, c
  expect(renewed.servitori_non_morti_gioco.rows[0].remaining).toBe(14400);
  expect(renewed.servitori_non_morti_gioco.rows[1].remaining).toBe(9580);
 });
+test("Animated skeleton actual ranged attack: independent turn, cover, long range, defenses, duplicate block",()=>{
+ const {recordThrallActualAttack,thrallActualAttackHint}=require("./undeadThralls");let a=base();a=add(a,activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[target("Uno")]}}));
+ const input={attack:"bow",target:"Orco",distance:30,ac:15,first:18,second:13,cover:"half",rolls:[5],defense:"resistant"};
+ expect(()=>recordThrallActualAttack(a,"Uno",input)).toThrow(/ordine/);
+ a=add(a,thrallCommand(a,[{name:"Uno",inRange:true}],"Attacca l’Orco"));
+ expect(thrallActualAttackHint(a,"Uno",input)).toMatchObject({rollMode:"disadvantage",natural:13,total:17,ac:17,outcome:"hit"});
+ const p=recordThrallActualAttack(a,"Uno",input),b=add(a,p);expect(p.turno_gioco).toBeUndefined();expect(b.servitori_non_morti_gioco.rows[0].lastAttack).toMatchObject({raw:11,damage:5,defense:"resistant",outcome:"hit"});
+ expect(()=>recordThrallActualAttack(b,"Uno",input)).toThrow(/solo attacco/);
+ const n=add(b,nextRound(b));expect(()=>recordThrallActualAttack(n,"Uno",{...input,cover:"full"})).toThrow(/copertura/);
+ const q=recordThrallActualAttack(n,"Uno",{...input,first:1,second:20,rolls:[]});expect(q.servitori_non_morti_gioco.rows[0].lastAttack).toMatchObject({outcome:"miss",damage:0});
+});
+test("Zombie can defend itself without a command; actual critical doubles dice only, no caster action",()=>{
+ const {recordThrallActualAttack}=require("./undeadThralls");let a=base();a=add(a,activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[target("Zombie","zombie")]}}));
+ const p=recordThrallActualAttack(a,"Zombie",{attack:"slam",target:"Orco",distance:1.5,ac:40,first:20,selfDefense:true,rolls:[4,3],defense:"nonmagical-immune"});
+ expect(p.servitori_non_morti_gioco.rows[0].lastAttack).toMatchObject({outcome:"critical",raw:12,damage:0});expect(p.turno_gioco).toBeUndefined();
+ expect(()=>recordThrallActualAttack(a,"Zombie",{attack:"slam",target:"Orco",distance:2,ac:15,first:20,selfDefense:true,rolls:[4,3]})).toThrow();
+});
+test("Skeleton incoming bludgeoning vulnerability and poison immunity, zombie Tenacity uses printed +3",()=>{
+ const {recordThrallIncoming,thrallIncomingPlan}=require("./undeadThralls");let a=base();a=add(a,activateSpell(a,spell,{...opts,animateDead:{mode:"create",targets:[target("Ossa"),target("Zombie","zombie")]}}));
+ let p=recordThrallIncoming(a,"Ossa",{amount:5,type:"contundente"});let b=add(a,p);expect(b.servitori_non_morti_gioco.rows[0]).toMatchObject({current:9,lastIncoming:{raw:5,damage:10,vulnerable:true}});
+ p=recordThrallIncoming(b,"Ossa",{amount:99,type:"veleno"});expect(p.servitori_non_morti_gioco.rows[0]).toMatchObject({current:9,lastIncoming:{damage:0,immune:true}});
+ expect(thrallIncomingPlan(a,"Zombie",{amount:28,type:"tagliente"})).toMatchObject({fortitude:true,dc:33});
+ p=recordThrallIncoming(a,"Zombie",{amount:28,type:"tagliente",roll:20,extra:10});expect(p.servitori_non_morti_gioco.rows[1]).toMatchObject({current:1,fortitude:{dc:33,total:33,success:true}});
+ p=recordThrallIncoming(a,"Zombie",{amount:28,type:"radioso"});expect(p.servitori_non_morti_gioco.rows[1].current).toBe(0);
+});

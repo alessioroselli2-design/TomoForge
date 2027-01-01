@@ -1255,7 +1255,10 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
 // Mantello di Mosche: action pool and incapacity, actual Charisma mode, poison defenses and per-creature turn ledger.
 // Dono degli Imperituri: actual familiar range; verified self-healing sources, owned potions and received healing dice.
 // Investitura: actual familiar movement, independent attack/reaction, magic defenses, save DC and special action clocks.
-const invocationLinked=new Set(["investment-chain","gift-ever-living","cloak-flies","devil","gaze-two-minds","one-shadows","gift-protectors","gift-depths","armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
+// Libro degli Antichi Segreti: class-level cap, two free rituals, actual copy time and recorded cost, ritual casts and book lifecycle.
+// Schiavitù Immortale: actual free Animate Dead, independent undead attacks/defenses, control renewal and long-rest-only recharge.
+// Lingue delle Bestie and Sussurri dalla Tomba: at-will casts, actual external dialogue, duration, five questions and ten-day corpse gate.
+const invocationLinked=new Set(["beast-speech","whispers-grave","undying-servitude","ancient-secrets","investment-chain","gift-ever-living","cloak-flies","devil","gaze-two-minds","one-shadows","gift-protectors","gift-depths","armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
 const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 165–166, 170: dedicated socialFeats/movementRules/multiclassLevelUp tests verify each personal effect; world facts remain actual input.

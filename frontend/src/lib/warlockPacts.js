@@ -1,3 +1,4 @@
+import {elapsedActivityPatch} from "./characterLivingCards";
 import {equipmentState,inEquipmentInventory} from "./characterEquipment";
 import {actionBlock,consumeTurnAction} from "./turnActions";
 import {gameClassContexts,classState,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
@@ -39,7 +40,7 @@ export function setTomeBookPresence(a,presence,refs=[]){const old=tomeBookPresen
 // Lost originals may be found until replaced. A destroyed original cannot return.
 export function recoverPactObject(a,refs=[]){const pact=warlockPact(a,refs),k=pact==="tome"?tomeStateKey:talismanStateKey,old=pact==="tome"?tomeBookPresence(a,refs):pact==="talisman"?talismanWearer(a,refs):null;if(old!=="lost")throw Error("Solo un oggetto effettivamente smarrito può essere ritrovato.");return objectPatch(a,k,pact==="tome"?"carried":"away");}
 function clearDestroyedTomePages(a){const s=a.suppliche_azioni_gioco;return s?{suppliche_azioni_gioco:{...s,scribe:[],protector:[],scribeMessages:[]}}:{};}
-export function replacePactObject(a,{minutes,completed}={},refs=[]){const pact=warlockPact(a,refs),k=pact==="tome"?tomeStateKey:talismanStateKey,old=pact==="tome"?tomeBookPresence(a,refs):pact==="talisman"?talismanWearer(a,refs):null;if(!["lost","destroyed"].includes(old)||completed!==true||String(minutes??"").trim()===""||!Number.isInteger(Number(minutes))||Number(minutes)<60||classIncapacitated(a))throw Error("Serve il rituale effettivamente completato di almeno un’ora per sostituire l’oggetto perduto.");return {...objectPatch(a,k,pact==="tome"?"carried":"away"),...(pact==="tome"?clearDestroyedTomePages(a):{})};}
+export function replacePactObject(a,{minutes,completed,alreadyTracked=false}={},refs=[]){const pact=warlockPact(a,refs),k=pact==="tome"?tomeStateKey:talismanStateKey,old=pact==="tome"?tomeBookPresence(a,refs):pact==="talisman"?talismanWearer(a,refs):null,m=Number(minutes);if(!["lost","destroyed"].includes(old)||completed!==true||String(minutes??"").trim()===""||!Number.isInteger(m)||m<60||m>99999||typeof alreadyTracked!=="boolean"||classIncapacitated(a))throw Error("Serve il rituale effettivamente completato di almeno un’ora per sostituire l’oggetto perduto.");const time=alreadyTracked?{}:elapsedActivityPatch(a,m*10),actor={...a,...time};return {...time,...objectPatch(actor,k,pact==="tome"?"carried":"away"),...(pact==="tome"?clearDestroyedTomePages(actor):{})};}
 export function endPactObjectsOnDeath(a,refs=[]){const p=warlockPact(a,refs);if(p==="tome")return {...objectPatch(a,tomeStateKey,"destroyed"),...clearDestroyedTomePages(a)};if(p==="talisman")return objectPatch(a,talismanStateKey,"destroyed");if(p==="blade"){if(pactBladeBinding(a,refs))return releasePactBladeLink(a,{reason:"death"},refs);const s=classState(a);return {...bladePositionPatch(null),privilegi_classe_gioco:{...s,items:{...s.items,"warlock-pact-blade":[]}}};}return {};}
 function verifiedCantrip(card,catalog){
  return levelOf(card)===0&&catalog?.edition==="2014"&&(catalog.baseSpellAccess||[]).some(r=>key(r.name)===key(card?.name)&&r.spellLevel===0&&r.classes?.length);
@@ -75,13 +76,15 @@ export function tomeRitualPlan(a,card,options={}){
  if(!ref||level>cap)return null;
  const rows=ritualRecords(a),already=rows.some(r=>key(nameOf(r))===key(card.name)&&r.livello_incantesimo===level);
  const freeUsed=rows.filter(r=>r.origine_pattoo==="ritual-free"&&r.livello_incantesimo===1).length;
- return {already,canFree:level===1&&freeUsed<2,freeUsed,level,hours:2*level,gp:50*level};
+ const copiedGold=rows.filter(r=>r.origine_pattoo==="ritual-copy").reduce((n,r)=>Number.isFinite(Number(r.copia_rituale?.mo))?n+Math.max(0,Number(r.copia_rituale.mo)):n,0);
+ return {already,canFree:level===1&&freeUsed<2,freeUsed,level,hours:2*level,gp:50*level,copiedGold};
 }
 export function learnTomeRitual(a,card,options={}){
- const plan=tomeRitualPlan(a,card,options),mode=options.ritualOrigin??"ritual-free";
+ const plan=tomeRitualPlan(a,card,options),mode=options.ritualOrigin??"ritual-free",alreadyTracked=options.alreadyTracked??false;
  const enough=(v,min)=>String(v??"").trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=min;
- if(!plan||plan.already||!["ritual-free","ritual-copy"].includes(mode)||mode==="ritual-free"&&!plan.canFree||mode==="ritual-copy"&&(options.copyCompleted!==true||options.sourceFound!==true||!enough(options.hours,plan.hours)||!enough(options.cost,plan.gp)))throw Error("Libro degli Antichi Segreti: rituale verificato, per la copia il testo effettivamente trovato, tempo e costo degli inchiostri completati.");
- return {incantesimi:[...list(a.incantesimi),{nome:card.name,classe_incantatrice:"warlock",livello_incantesimo:plan.level,preparato:false,prepared:false,origine_pattoo:mode,...(mode==="ritual-copy"?{copia_rituale:{ore:Number(options.hours),mo:Number(options.cost)}}:{}),...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
+ if(!plan||plan.already||!["ritual-free","ritual-copy"].includes(mode)||mode==="ritual-free"&&!plan.canFree||mode==="ritual-copy"&&(options.copyCompleted!==true||options.sourceFound!==true||!enough(options.hours,plan.hours)||!enough(options.cost,plan.gp)||!Number.isSafeInteger(Number(options.hours)*600)||typeof alreadyTracked!=="boolean"||classIncapacitated(a)))throw Error("Libro degli Antichi Segreti: rituale verificato, per la copia il testo effettivamente trovato, tempo e costo degli inchiostri completati.");
+ const time=mode==="ritual-copy"&&!alreadyTracked?elapsedActivityPatch(a,Number(options.hours)*600):{};
+ return {...time,incantesimi:[...list(a.incantesimi),{nome:card.name,classe_incantatrice:"warlock",livello_incantesimo:plan.level,preparato:false,prepared:false,origine_pattoo:mode,...(mode==="ritual-copy"?{copia_rituale:{ore:Number(options.hours),mo:Number(options.cost)}}:{}),...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
 }
 // PHB pp.118–119: knowing a Warlock ritual normally also grants ritual
 // casting through Ancient Secrets; a spell known only by another class does not.
