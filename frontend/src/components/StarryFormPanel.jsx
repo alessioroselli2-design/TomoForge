@@ -1,3 +1,4 @@
+import {starryFlightInfo} from "@/lib/classMovementSpeed";
 import {selfBaned} from "@/lib/baneSpellRules";
 import {selfShrouded} from "@/lib/shroudSpellRules";
 import {heldMonster} from "@/lib/holdMonsterRules";
@@ -28,8 +29,8 @@ const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",
 const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
 const signed=n=>n===null?"?":n>=0?"+"+n:String(n);
 
-function StarryCalculator({attrs,form,dynamic,disabled,refs,onAttack,bonusBlock}){
- const dragon=form==="dragon",count=dragon?1:starryDiceCount(attrs);
+function StarryCalculator({attrs,form,dynamic,disabled,refs,onAttack,bonusBlock,catalog}){
+ const dragon=form==="dragon",count=dragon?1:starryDiceCount(attrs),flight=dragon?starryFlightInfo(attrs,refs,dynamic,catalog):null;
  const [rolls,setRolls]=React.useState(()=>Array(count).fill("")),[attackInput,setAttackInput]=React.useState({target:"",distance:"",ac:"",first:"",mode:"normal",second:"",extra:"",cover:"none"});
  let plan=null;try{if(form==="archer")plan=starryArcherPlan(attrs,attackInput,refs,dynamic);}catch{}
  let t={};try{t=turnState(attrs);}catch{}
@@ -47,7 +48,7 @@ function StarryCalculator({attrs,form,dynamic,disabled,refs,onAttack,bonusBlock}
  return <div className="space-y-3 border border-gold-deep/35 bg-obsidian/50 p-3">
   {form==="archer"&&<><p className="text-sm font-heading text-gold">Attacco a distanza · azione bonus</p><p className="text-sm">18 m · danno radiante {count}d8 {signed(mod)}{attack&&<> · attacco magico in scheda {attack}</>}</p><p className="text-xs text-muted-foreground">Compila il bersaglio e il tiro per calcolare e registrare il risultato; nessun PF avversario viene modificato automaticamente.</p></>}
   {form==="chalice"&&<><p className="text-sm font-heading text-gold">Cura aggiuntiva · su incantesimo di cura con slot</p><p className="text-sm">{count}d8 {signed(mod)} PF · te stesso o una creatura entro 9 m.</p><p className="text-xs text-muted-foreground">Per Cura Ferite e Parola Guaritrice il grimorio gestisce anche il Calice. Per altri effetti usa il calcolatore.</p></>}
-  {dragon&&<><p className="text-sm font-heading text-gold">Risultato minimo del d20: 10</p><p className="text-sm">Prove di Intelligenza, Saggezza e TS di Costituzione per la concentrazione.</p>{starryLevel(attrs)>=10&&<p className="text-sm text-gold">Volo 6 m, anche stazionario.</p>}</>}
+  {dragon&&<><p className="text-sm font-heading text-gold">Risultato minimo del d20: 10</p><p className="text-sm">Prove di Intelligenza, Saggezza e TS di Costituzione per la concentrazione.</p>{flight&&<p className="text-sm text-gold" data-testid="starry-dragon-flight">Volo effettivo {flight.effective===null?"—":flight.effective.toLocaleString("it-IT")+" m"}, anche stazionario.</p>}</>}
   {form==="archer"&&<div className="space-y-2" data-testid="starry-actual-attack">
    <p className="text-xs text-gold">{initial?"Attacco iniziale incluso nell’azione bonus di trasformazione (facoltativo).":bonusBlock?"Azione bonus non disponibile in questo turno.":"Attacco con azione bonus del turno."}</p>
    {selfBaned(attrs)&&<label className="block">Anatema · d4 reale da sottrarre<input className={input} type="number" min="1" max="4" value={attackInput.baneDie??""} onChange={e=>updateAttack("baneDie",e.target.value)}/></label>}
@@ -136,7 +137,7 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
    {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}
    {row?<>
     <div className="flex flex-wrap items-center justify-between gap-2 border-y border-gold-deep/35 py-3"><span className="text-sm"><Hourglass className="inline h-4 w-4 text-gold mr-1"/><strong data-testid="starry-remaining">{row.remaining_rounds}</strong> round rimanenti</span><Button type="button" size="sm" variant="outline" data-testid="starry-end" disabled={disabled} onClick={()=>{if(apply(a=>endEffect(a,STARRY_ID)))setSelecting(false);}}><X className="h-4 w-4 mr-1"/> TERMINA</Button></div>
-    {eligible.ok&&<StarryCalculator key={`${row.variant}:${starryDiceCount(attributes)}:${attributes.turno_gioco?.round??1}`} attrs={attributes} form={row.variant} dynamic={dynamic} disabled={disabled||blocked} refs={sourceRefs} bonusBlock={bonusBlock} onAttack={p=>apply(()=>p)}/>}
+    {eligible.ok&&<StarryCalculator key={`${row.variant}:${starryDiceCount(attributes)}:${attributes.turno_gioco?.round??1}`} attrs={attributes} form={row.variant} dynamic={dynamic} catalog={catalog} disabled={disabled||blocked} refs={sourceRefs} bonusBlock={bonusBlock} onAttack={p=>apply(()=>p)}/>}
     {eligible.ok&&starryLevel(attributes)>=14&&<p className="text-sm text-gold">Resistenza a danni contundenti, perforanti e taglienti. Registra i danni originali: la scheda applica la resistenza.</p>}
     <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" data-testid="starry-next-round" disabled={disabled||Boolean(error)} onClick={()=>apply(nextRound)}>AVANZA DI UN ROUND</Button>{canChoose&&eligible.ok&&<Button type="button" variant="outline" data-testid="starry-change" disabled={blocked||switchBlocked} onClick={()=>setSelecting(s=>!s)}>CAMBIA COSTELLAZIONE</Button>}</div>
     <p className="text-xs text-muted-foreground">Luce intensa 3 m, altri 3 m di luce fioca. Il round avanza anche gli altri effetti a tempo. La forma non occupa la concentrazione.</p>

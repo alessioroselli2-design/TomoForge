@@ -68,3 +68,16 @@ test("legion can maintain two, third replaces both; exhausted resource restored 
  b=merge(b,nextRound(b));b=merge(b,manifestEcho(b,{distances:[3],visible:true,clear:true}));expect(echoState(b).echoes.map(x=>x.id)).toEqual([3]);
  b={...b,eco_gioco:{...b.eco_gioco,unleashUsed:2}};const c=merge(b,echoInitiative(b));expect(echoInfo(c).unleashAvailable).toBe(1);expect(echoInitiative(c)).toEqual({});
 });
+
+test('Echo saves inherit multiclass base bonuses, not character conditions or resources',()=>{
+ const {recordEchoSave}=require('./echoKnight');
+ const {multiclassComposition}=require('./classFeatures');
+ const b=spawn({...a,...multiclassComposition([{classe:'Ladro',livello:3},{classe:'Guerriero',livello:3,sottoclasse:a.sottoclasse}]),livello:6,des:16,for:14,cos:14,talenti:[{nome:'Resiliente',caratteristica:'cos'}]});
+ const result=recordEchoSave(b,1,{ability:'des',roll:5,second:13,mode:'advantage',dc:19});
+ expect(result.eco_gioco.lastSave).toMatchObject({bonus:6,die:13,total:19,success:true});
+ expect(result).not.toHaveProperty('turno_gioco');expect(result).not.toHaveProperty('risorse_gioco');
+ expect(recordEchoSave(b,1,{ability:'for',roll:8,dc:11,extra:-1}).eco_gioco.lastSave).toMatchObject({bonus:2,total:9,success:false});
+ expect(recordEchoSave(b,1,{ability:'cos',roll:12,dc:15}).eco_gioco.lastSave.bonus).toBe(5);
+ expect(()=>recordEchoSave(b,2,{ability:'des',roll:12,dc:15})).toThrow();
+ expect(()=>recordEchoSave(b,1,{ability:'des',roll:12,mode:'advantage',dc:15})).toThrow();
+});

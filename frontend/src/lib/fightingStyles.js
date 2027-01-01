@@ -1,5 +1,5 @@
 import {removeStyleCantrips} from "./styleCantrips";
-import {martialTalent} from "./martialTalentRules";
+import {martialTalent,updateMartialTalent} from "./martialTalentRules";
 // The 2014 PHB choices are independent class-level grants, not a
 // single total-level slot. Duplicate styles never stack.
 import {gameClassContexts,classState,classIncapacitated} from "./classFeatures";
@@ -50,6 +50,19 @@ export function martialVersatilityPatch(a,className,nextLevel,choice={},refs=[])
  if(!from||!to)throw Error("Versatilità Marziale: scegli uno stile conosciuto e uno diverso della classe che avanza, al livello di aumento di caratteristica.");
  const s=classState(a),chosen=fightingStyleSelections(a,refs),overrides=validStyleOverrides(a,refs).filter(r=>r.grant!==from.grant);
  return {...removeStyleCantrips(a,from.style),privilegi_classe_gioco:{...s,items:{...s.items,"fighting-styles":chosen.map(r=>r.grant+":"+(r.grant===from.grant?to.id:r.style)),"fighting-style-overrides":[...overrides.map(r=>[r.grant,r.cls,r.at,r.style].join(":")),[from.grant,p.cls,nextLevel,to.id].join(":")],...(from.style==="superior-technique"?{"battle-technique":[]}: {})}}};
+}
+// Tasha p.80: Fighting Initiate can replace the style on any actual
+// Ability Score Improvement, even when the advancing class is not martial.
+export function fightingInitiateReplacementOptions(a,refs=[]){
+ const selected=fightingStyleSelections(a,refs);
+ const from=selected.find(r=>r.grant==="feat-fighting-initiate");
+ return {from:from?.style??null,to:from?fighterStyleOptions().filter(r=>!selected.some(v=>v.style===r.id)):[]};
+}
+export function fightingInitiateReplacementPatch(a,style,refs=[]){
+ const p=fightingInitiateReplacementOptions(a,refs),selected=fightingStyleSelections(a,refs);
+ if(!p.from||!p.to.some(r=>r.id===style))throw Error("Rudimenti da Guerriero: scegli uno stile diverso, non già posseduto.");
+ const grant="feat-fighting-initiate",s=classState(a);
+ return {...removeStyleCantrips(a,p.from),...updateMartialTalent(a,"fighting-initiate",{stile:style}),privilegi_classe_gioco:{...s,items:{...s.items,"fighting-styles":selected.map(r=>r.grant+":"+(r.grant===grant?style:r.style)),"fighting-style-overrides":(s.items["fighting-style-overrides"]??[]).filter(r=>!r.startsWith(grant+":"))}}};
 }
 export function fightingStyleSelections(a,refs=[]){
  const grants=fightingStyleGrants(a,refs);

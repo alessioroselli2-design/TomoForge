@@ -265,3 +265,22 @@ test('Warlock pact and Arcanum are linked only at documented class tiers with ac
 });
 
 test("Eldritch Adept has source-gated selections, prerequisites and replacement with all invocation engines reviewed",()=>{const r=auditRuleCoverage2014({edition:"2014",featInventory:[{id:"eldritch",name:"Adepto Occulto",source}]});expect(r.feats[0].status).toBe("linked");expect(r.complete).toBe(false);});
+
+test('Fighter optional combat styles are linked only for exact Tasha source and available maneuver grant',()=>{
+ const t={edition:'2014',title:'Calderone Omnicomprensivo di Tasha',page:43};
+ const names=['Combattere Alla Cieca','Combattere Con Armi Da Lancio','Combattere Disarmato','Intercettazione','Tecnica Superiore','Opzioni Dello Stile Di Combattimento'];
+ const catalog={edition:'2014',classes:[{name:'Guerriero',source,progression:[]}],subclasses:[{name:'Maestro di Battaglia',parent:'Guerriero',source,progression:[{level:3,label:'Superiorità in Combattimento'}]}],featureInventory:names.map((name,i)=>({name,id:'style-'+i,parent:'Guerriero',level:1,source:t}))};
+ expect(auditRuleCoverage2014(catalog).profiles[0].issues).toEqual([]);
+ const wrong={...catalog,subclasses:[],featureInventory:catalog.featureInventory.map((r,i)=>i===0?{...r,source:{...t,page:44}}:r)};
+ expect(auditRuleCoverage2014(wrong).profiles[0].issues.map(r=>r.name)).toEqual(expect.arrayContaining([names[0],names[4],names[5]]));
+});
+
+test('Echo Knight verified resource effects retain exact source and tiers; manifest save calculation remains partial',()=>{
+ const w=page=>({edition:'2014',title:"Explorer's Guide to Wildemount",page});
+ const name="Cavaliere dell'Eco",features=[["Manifestare Eco",3,183],["Incarnazione Scatenata",3,183],["Avatar dell'Eco",7,183],["Martire d'Ombra",10,183],["Recuperare Potenziale",15,184],["Legione di Uno",18,184]];
+ const cat={edition:'2014',classes:[{name:'Guerriero',source,progression:[]}],subclasses:[{name,parent:'Guerriero',source:w(183),progression:features.map(([label,level])=>({label,level}))}],featureInventory:features.map(([n,level,page],i)=>({id:'echo-'+i,name:n,parent:'Guerriero',subclass:name,level,source:w(page)}))};
+ const profile=auditRuleCoverage2014(cat).profiles.find(p=>p.subclass===name);
+ expect(profile.issues.map(r=>r.name)).toEqual(['Manifestare Eco']);
+ const wrong={...cat,featureInventory:cat.featureInventory.map((r,i)=>i===1?{...r,source:w(184)}:r)};
+ expect(auditRuleCoverage2014(wrong).profiles.find(p=>p.subclass===name).issues.map(r=>r.name)).toContain('Incarnazione Scatenata');
+});

@@ -258,3 +258,26 @@ test('Starry Archer actual Lucky initial and later attacks consume shared points
 test('Starry Archer multiclass Warlock Devil Sight removes darkness only; true blindness remains disadvantage',()=>{
  const {starryArcherPlan,resolveStarryArcherAttack}=require('./starryForm'),{multiclassComposition}=require('./classFeatures');const raw={...druid,...multiclassComposition([{classe:'Druido',livello:6,sottoclasse:'Circolo delle Stelle'},{classe:'Warlock',livello:2}]),livello:8,suppliche_conosciute:['devil'],sag:18};const a=activate(raw,'archer'),v={target:'Orco',distance:12,ac:15,first:12,unseenTarget:true,darknessOnly:true,rolls:[5]};expect(starryArcherPlan(a,v)).toMatchObject({mode:'normal',outcome:'hit'});expect(resolveStarryArcherAttack(a,v).turno_gioco.lastStarryArcher).toMatchObject({roll:'normal',damage:9});expect(starryArcherPlan(a,{...v,darknessOnly:false,second:1})).toMatchObject({mode:'disadvantage',outcome:'miss'});expect(starryArcherPlan({...a,effetti_attivi:[{kind:'condition',name:'Accecato'}]},{...v,second:1})).toMatchObject({mode:'disadvantage',outcome:'miss'});
 });
+
+test('Dragon flight is temporary, uses actual Druid tier and restrictions, not total multiclass level or printed speed',()=>{
+ const {multiclassComposition}=require('./classFeatures'),{starryFlightInfo,movementDeclaredModes,movementSpeedText}=require('./classMovementSpeed');
+ const make=(l,f)=>({...druid,...multiclassComposition([{classe:'Druido',livello:l,sottoclasse:'Circolo delle Stelle'},{classe:'Guerriero',livello:f}]),velocita:'9 m'});
+ const low=activate(make(9,2),'dragon');expect(starryFlightInfo(low)).toBeNull();
+ const high=activate(make(10,2),'dragon');expect(starryFlightInfo(high)).toMatchObject({base:6,declared:6,effective:6,hover:true});
+ expect(movementDeclaredModes(high).fly).toBe(6);expect(movementSpeedText(high)).toBe('9 m');
+ const grabbed={...high,effetti_attivi:[{id:'grab',kind:'condition',name:'Afferrato',mode:'manual',note:'',duration_label:'',concentration:false}]};
+ expect(starryFlightInfo(grabbed)).toMatchObject({effective:0,hover:true});
+ const next={...high,...nextRound(high)},archer={...next,...switchStarryForm(next,'archer')};expect(starryFlightInfo(archer)).toBeNull();expect(movementDeclaredModes(archer).fly).toBeNull();
+});
+
+test('Dragon minimum applies only to actual INT/WIS checks and concentration in multiclass sheet',()=>{
+ const {multiclassComposition}=require('./classFeatures'),{resolveCheck,resolveConcentrationSave}=require('./checkRules');
+ const a=activate({...druid,...multiclassComposition([{classe:'Druido',livello:6,sottoclasse:'Circolo delle Stelle'},{classe:'Guerriero',livello:2}]),livello:8,int:12,sag:18,cos:14,des:14},'dragon');
+ expect(resolveCheck(a,{kind:'ability',ability:'int',roll:3}).die).toBe(10);
+ expect(resolveCheck(a,{kind:'skill',skill:'Percezione',roll:2}).die).toBe(10);
+ expect(resolveCheck(a,{kind:'save',ability:'cos',roll:3}).die).toBe(3);
+ expect(resolveCheck(a,{kind:'ability',ability:'des',roll:4}).die).toBe(4);
+ expect(resolveCheck(a,{kind:'save',ability:'cos',roll:3,concentration:true}).die).toBe(10);
+ const pending={...a,effetti_attivi:[{id:'spell',concentration:true}],prove_concentrazione:[{effect:'spell',dc:12}]};
+ expect(resolveConcentrationSave(pending,{roll:3})).toMatchObject({success:true,total:12});
+});

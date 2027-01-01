@@ -12,7 +12,7 @@ import {sorcererVersatilityPatch} from "./sorcererVersatility";
 import {racialSpellFeatAvailable} from "./racialMagicFeats";
 import {exhaustionEffectiveHPMax} from "./exhaustionRules";
 import {warlockVersatilityPatch} from "./warlockVersatility";
-import {martialVersatilityPatch} from "./fightingStyles";
+import {martialVersatilityPatch,fightingInitiateReplacementPatch} from "./fightingStyles";
 import {preserveExpertiseOrigins} from "./expertiseOrigins";
 import {bardExpertisePatch} from "./bardVersatility";
 import {versatileCantripPatch} from "./versatileCantripRules";
@@ -151,6 +151,11 @@ export function abilityAdvancePatch(a,base,{name,level,edition="2014",choice,cat
   result.for=String(Math.min(24,strength+4));result.cos=String(Math.min(24,constitution+4));
   addHP((mod(result.cos)-mod(a.cos))*newTotal);
   result.campione_primordiale_gioco={version:1,fromLevel:19,for:strength,cos:constitution};
+ }
+ if(choice?.featStyleTo){
+  if(!abilityAdvanceDue(name,level,edition)||!gameClassContexts(a,sourceRefs).some(c=>c.name===name&&c.edition==="2014"&&c.level+1===Number(level))||choice.styleFrom==="feat-fighting-initiate")throw Error("Rudimenti da Guerriero: una sola sostituzione del talento a un aumento di caratteristica effettivo.");
+  const current={...a,...(result.privilegi_classe_gioco?{privilegi_classe_gioco:result.privilegi_classe_gioco}:{}),...(result.talenti?{talenti:result.talenti}:{}),...(result.trucchetti_stile_gioco?{trucchetti_stile_gioco:result.trucchetti_stile_gioco}:{})};
+  Object.assign(result,fightingInitiateReplacementPatch(current,choice.featStyleTo,sourceRefs));
  }
  if(!abilityAdvanceDue(name,level,edition))return result;
  if(!choice?.mode)throw Error("Scegli l’aumento di caratteristica o un talento verificato.");

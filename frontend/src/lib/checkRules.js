@@ -118,6 +118,20 @@ const aliases={for:"forza",des:"destrezza",cos:"costituzione",int:"intelligenza"
 const readList=v=>Array.isArray(v)?v:typeof v==="string"?v.split(/[,;\n]/):[];
 const names=v=>readList(v).map(r=>norm(typeof r==="string"?r:r?.nome||r?.name)).filter(Boolean);
 const mod=s=>Math.floor((s-10)/2);
+// Base inherited save modifier (without conditions or situational bonuses).
+// Separate creatures such as an Echo use this numeric modifier without
+// performing the owning character's save or spending its resources.
+function savingThrowProficient(a,key,refs=[]){
+ const list=names(a.tiri_salvezza);
+ return Boolean(key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||ironMindSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]));
+}
+export function baseSavingThrowBonus(a,key,refs=[],dynamic){
+ if(!Object.hasOwn(aliases,key)||!gameClassContexts(a,refs).length||gameClassContexts(a,refs).some(c=>c.edition!=="2014"))return null;
+ const level=gameNumber(a.livello,20),score=gameNumber(liveCheckScore(a,key,dynamic),30);if(!level||!score)return null;
+ const proficiency=2+Math.floor((level-1)/4),own=savingThrowProficient(a,key,refs),ability=mod(score);
+ const merged=mergedWildCheckBonus(a,"save",key,null,{own,ownBonus:own?proficiency:0,abilityModifier:ability});
+ return {ability,proficiency:merged.bonus,total:ability+merged.bonus};
+}
 const has=(list,key)=>list.includes(norm(key));
 const checkProfs=(a,refs=[])=>[...royalSkills(a,refs).map(norm),...invocationSkills(a,refs).map(norm),...totemSkills(a,refs).map(norm),...(feySkill(a,refs)?[feySkill(a,refs)]:[]),...(samuraiTraining(a,refs)?.kind==="skill"?[norm(samuraiTraining(a,refs).name)]:[]),...(cavalierSkill(a,refs)?[norm(cavalierSkill(a,refs))]:[]),...(archerSkill(a,refs)?[norm(archerSkill(a,refs))]:[]),...(phantomTraining(a,refs)?.kind==="skill"?[phantomTraining(a,refs).key]:[]),...scoutSkills(a,refs),...clericSkillTraining(a,refs).skills.map(norm),...drunkenSkill(a,refs),...mercySkills(a,refs),...names(a.competenze),...names(a.abilita),...names(a.competenze_abilita),...(bladesinger(a)?["intrattenere"]:[]),...(Array.isArray(a.effetti_attivi)?a.effetti_attivi.filter(r=>r.id==="tf:knowledge-skill").map(r=>norm(r.note)):[])];
 export function expertiseLimit(a,refs=[]){
@@ -307,8 +321,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  let proficient=false,expert=false;
  if(abjurationCheck&&!(kind==="ability"&&abjurer(a,refs)?.level>=10))throw Error("Abiurazione Migliorata richiede una prova di caratteristica durante un incantesimo di Abiurazione.");
  if(kind==="save"){
-  const list=names(a.tiri_salvezza);
-  proficient=key==="cos"&&stoneConSave(a,refs)||independentSave(a,key,refs)||samuraiSave(a,key,refs)||ironMindSave(a,key,refs)||list.includes(key)||list.includes(aliases[key]);
+  proficient=savingThrowProficient(a,key,refs);
  }else if(kind==="skill"){
   proficient=has(checkProfs(a,refs),skill);
   expert=proficient&&(royalPersuasion(a,skill,refs)||deftExpertise(a,skill,refs)||scoutExpertise(a,skill,refs)||clericSkillTraining(a,refs).expertise.some(s=>norm(s)===norm(skill))||skillExpertise(a).some(s=>norm(s)===norm(skill))||learnedExpertise(a,refs).includes(norm(skill)));

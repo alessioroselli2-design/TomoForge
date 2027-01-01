@@ -1,3 +1,4 @@
+import {baseSavingThrowBonus} from "./checkRules";
 import {clearVigorTemp} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -65,6 +66,15 @@ export function removeEcho(a,id,{reason,damage,reclaimRolls}={},refs=[]){
  if(reclaimRolls!=null){if(reason!=="damage"||p.level<15||!p.reclaimAvailable||Number(a.pf_temporanei??0)!==0||!Array.isArray(reclaimRolls)||reclaimRolls.length!==2||reclaimRolls.some(v=>int(v,1,6)===null))throw Error("Recuperare Potenziale: Eco distrutto da danni, nessun PF temporaneo e utilizzo disponibile.");
  const hp=Math.max(0,reclaimRolls.map(Number).reduce((x,y)=>x+y,0)+p.mod);s={...s,reclaimUsed:s.reclaimUsed+1,lastReclaim:hp};patch.pf_temporanei=String(hp);Object.assign(patch,clearVigorTemp(a));}
  return change(a,s,patch);
+}
+// A separate Echo save: do not call the character's check engine, transfer
+// its conditions, or consume its own resources. Any situational modifier
+// belongs to the actual Echo save, rather than the owner's own event.
+export function recordEchoSave(a,id,{ability,roll,second,mode="normal",extra=0,dc}={},refs=[],dynamic){
+ const {p,r}=requireEcho(a,id,refs),bonus=baseSavingThrowBonus(a,ability,refs,dynamic),first=int(roll,1,20),other=mode==="normal"?null:int(second,1,20),target=int(dc,1,99),adjust=typeof extra==="number"||typeof extra==="string"&&extra.trim()?Number(extra):null;
+ if(!bonus||first===null||!["normal","advantage","disadvantage"].includes(mode)||mode!=="normal"&&other===null||!Number.isInteger(adjust)||adjust<-20||adjust>20||target===null)throw Error("Eco: registra il tiro salvezza effettivo, i dadi richiesti e la CD.");
+ const die=mode==="advantage"?Math.max(first,other):mode==="disadvantage"?Math.min(first,other):first,total=die+bonus.total+adjust;
+ return statePatch({...p.state,lastSave:{id:r.id,ability,first,second:other,mode,die,bonus:bonus.total,extra:adjust,dc:target,total,success:total>=target}});
 }
 export function startEchoAvatar(a,id,refs=[]){
  const {p,r}=requireEcho(a,id,refs);if(p.level<7||p.state.avatar)throw Error("Avatar dell’Eco non disponibile.");

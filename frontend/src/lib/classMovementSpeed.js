@@ -11,7 +11,7 @@ import {gameClassContexts} from "./classFeatures";
 import {equipmentState} from "./characterEquipment";
 import {activeWildForm,wildDefenseTraits} from "./wildShapeRules";
 import {activePolymorph} from "./shapechanger";
-import {normalizeRuleName as norm} from "./transformationState";
+import {readStarryState,normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,turnState} from "./turnActions";
 // Owner PHB 2014 p.91 Monk, p.49 Barbarian. Store provenance instead of
 // blindly adding class bonuses to legacy character speeds which may already
@@ -143,6 +143,14 @@ export function movementWalkingBase(a,refs=[],dynamic,catalog){
  const b=classMovementBonuses(a,refs,dynamic,catalog);
  return b.unknown?null:round(raw+b.total);
 }
+// The Dragon constellation gains a separate temporary flight mode at
+// actual Druid level 10. Its hover is not a permanent printed statistic.
+export function starryFlightInfo(a,refs=[],dynamic,catalog){
+ const form=readStarryState(a),druid=gameClassContexts(a,refs).find(c=>c.id==="druid"&&c.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(c.sub));
+ if(form?.variant!=="dragon"||!(druid?.level>=10)||activeWildForm(a)||activePolymorph(a))return null;
+ const bonuses=classMovementBonuses(a,refs,dynamic,catalog),declared=bonuses.unknown?null:round(6+bonuses.total+travelSelfBonuses(a,refs).speed);
+ return {base:6,declared,effective:applyMovementRestriction(a,declared,refs),hover:true};
+}
 export function movementDeclaredModes(a,refs=[],dynamic,catalog){
  const raw=activeWildForm(a)?.form.speed??activePolymorph(a)?.form.speed??a?.velocita;
  const mode={walk:rawWalkingSpeed(raw),climb:null,swim:null,fly:null,burrow:null};
@@ -150,7 +158,7 @@ export function movementDeclaredModes(a,refs=[],dynamic,catalog){
  for(const p of pieces(raw).slice(1)){const m=otherPart(p);if(m)mode[labels[norm(m[1])]]=num(m[2]);}
  const travel=travelSelfBonuses(a,refs).speed;
  for(const k of Object.keys(mode))if(mode[k]!==null&&mode[k]>0)mode[k]=round(mode[k]+travel);
- const aquatic=()=>{if((alterSelfAquatic(a)||giftDepthsKnown(a,refs)||deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a))&&mode.walk!==null)mode.swim=Math.max(mode.swim??0,mode.walk);if(deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a)&&mode.walk!==null)mode.climb=Math.max(mode.climb??0,mode.walk);return mode;};
+ const aquatic=()=>{if((alterSelfAquatic(a)||giftDepthsKnown(a,refs)||deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a))&&mode.walk!==null)mode.swim=Math.max(mode.swim??0,mode.walk);if(deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a)&&mode.walk!==null)mode.climb=Math.max(mode.climb??0,mode.walk);const flight=starryFlightInfo(a,refs,dynamic,catalog);if(flight?.declared!=null)mode.fly=Math.max(mode.fly??0,flight.declared);return mode;};
  if(!movementBaseKnown(a)||activeWildForm(a)||activePolymorph(a))return aquatic();
  const b=classMovementBonuses(a,refs,dynamic,catalog);
  for(const k of Object.keys(mode))if(mode[k]!==null&&mode[k]>0)mode[k]=b.unknown?null:round(mode[k]+b.total);

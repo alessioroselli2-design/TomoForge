@@ -49,3 +49,25 @@ test("Eldritch Adept permits no-prerequisite invocations for non-warlock caster,
  expect(knownInvocations({...b,livello:5,...selectFeatInvocation({...b,livello:5},catalog,"devil")})).toEqual(["devil"]);
  expect(()=>learnInvocation(b,catalog,"devil")).toThrow();
 });
+
+test('Fighting Initiate can replace only its own style at an actual nonmartial class ASI',()=>{
+ const original={...a,classe:'Mago',livello:3,talenti:[{nome:'Rudimenti da Guerriero',automazione:'fighting-initiate',stile:'dueling'}]};
+ const choice={mode:'scores',first:'int',second:'int',featStyleTo:'archery'};
+ const patch=abilityAdvancePatch(original,{...base,livello:4},{name:'Mago',level:4,catalog,choice});
+ const next={...original,...patch};expect(next.int).toBe('15');
+ expect(fightingStyleSelections(next)).toEqual([{grant:'feat-fighting-initiate',style:'archery'}]);
+ expect(next.talenti[0].stile).toBe('archery');
+ expect(()=>abilityAdvancePatch(original,{...base,livello:4},{name:'Mago',level:4,catalog,choice:{...choice,featStyleTo:'dueling'}})).toThrow();
+ expect(()=>abilityAdvancePatch(original,{...base,livello:4},{name:'Mago',level:5,catalog,choice})).toThrow();
+});
+
+test('Fighting Initiate replacement preserves other class style and refuses using same grant twice',()=>{
+ const original={...a,...require('./classFeatures').multiclassComposition([{classe:'Ladro',livello:3,sottoclasse:'Furfante'},{classe:'Guerriero',livello:3,sottoclasse:'Maestro di Battaglia'}]),livello:6,talenti:[{nome:'Rudimenti da Guerriero',automazione:'fighting-initiate',stile:'archery'}],privilegi_classe_gioco:{version:1,active:{},marks:{},items:{'fighting-styles':['fighter-1:dueling'],'battle-maneuvers':['trip','disarm','rally']},short:false,long:false}};
+ const choice={mode:'scores',first:'int',second:'int',featStyleTo:'defense'};
+ const advancement={...base,...require('./classFeatures').multiclassComposition([{classe:'Ladro',livello:4,sottoclasse:'Furfante'},{classe:'Guerriero',livello:3,sottoclasse:'Maestro di Battaglia'}])};
+ const patch=abilityAdvancePatch(original,advancement,{name:'Ladro',level:4,catalog,choice});
+ expect(fightingStyleSelections({...original,...patch})).toEqual([{grant:'fighter-1',style:'dueling'},{grant:'feat-fighting-initiate',style:'defense'}]);
+ expect(patch.privilegi_classe_gioco.items['battle-maneuvers']).toEqual(['trip','disarm','rally']);
+ expect(()=>abilityAdvancePatch(original,{...base,livello:7},{name:'Ladro',level:4,catalog,choice:{...choice,featStyleTo:'dueling'}})).toThrow();
+ expect(()=>abilityAdvancePatch(original,{...base,livello:7},{name:'Guerriero',level:4,catalog,choice:{...choice,styleFrom:'feat-fighting-initiate',styleTo:'protection'}})).toThrow();
+});
