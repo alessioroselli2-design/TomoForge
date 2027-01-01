@@ -275,12 +275,53 @@ test('Fighter optional combat styles are linked only for exact Tasha source and 
  expect(auditRuleCoverage2014(wrong).profiles[0].issues.map(r=>r.name)).toEqual(expect.arrayContaining([names[0],names[4],names[5]]));
 });
 
-test('Echo Knight verified resource effects retain exact source and tiers; manifest save calculation remains partial',()=>{
+test('Echo Knight verified resource effects and independent save retain exact source and tiers',()=>{
  const w=page=>({edition:'2014',title:"Explorer's Guide to Wildemount",page});
  const name="Cavaliere dell'Eco",features=[["Manifestare Eco",3,183],["Incarnazione Scatenata",3,183],["Avatar dell'Eco",7,183],["Martire d'Ombra",10,183],["Recuperare Potenziale",15,184],["Legione di Uno",18,184]];
  const cat={edition:'2014',classes:[{name:'Guerriero',source,progression:[]}],subclasses:[{name,parent:'Guerriero',source:w(183),progression:features.map(([label,level])=>({label,level}))}],featureInventory:features.map(([n,level,page],i)=>({id:'echo-'+i,name:n,parent:'Guerriero',subclass:name,level,source:w(page)}))};
  const profile=auditRuleCoverage2014(cat).profiles.find(p=>p.subclass===name);
- expect(profile.issues.map(r=>r.name)).toEqual(['Manifestare Eco']);
+ expect(profile.issues).toEqual([]);
  const wrong={...cat,featureInventory:cat.featureInventory.map((r,i)=>i===1?{...r,source:w(184)}:r)};
  expect(auditRuleCoverage2014(wrong).profiles.find(p=>p.subclass===name).issues.map(r=>r.name)).toContain('Incarnazione Scatenata');
+});
+
+
+test('Stars constellation tier and Fighting Initiate verified actual changes are linked, not a wrong source',()=>{
+ const t={edition:'2014',title:'Calderone Omnicomprensivo di Tasha',page:41},name='Circolo delle Stelle';
+ const cat={edition:'2014',classes:[{name:'Druido',source,progression:[]}],subclasses:[{name,parent:'Druido',source:t,progression:[{level:10,label:"Costellazioni Scintillanti; Drago volo 6 m, fluttuazione; può cambiare costellazione durante l’effetto"}]}],featureInventory:[{id:'stars10',name:'Costellazioni Scintillanti',parent:'Druido',subclass:name,level:10,source:t}],featInventory:[{id:'feat-fighting-initiate',name:'Rudimenti da Guerriero',source:t}]};
+ const r=auditRuleCoverage2014(cat);expect(r.profiles.find(p=>p.subclass===name).issues).toEqual([]);expect(r.feats[0].status).toBe('linked');
+ const wrong={...cat,featureInventory:[{...cat.featureInventory[0],source:{...t,page:40}}]};expect(auditRuleCoverage2014(wrong).profiles.find(p=>p.subclass===name).issues.map(x=>x.name)).toContain('Costellazioni Scintillanti');
+});
+
+test("Tasha exact supplemental Tactical Assessment and Bait and Switch are linked only with complete verified option set",()=>{
+ const t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43},sub="Maestro di Battaglia";
+ const names=["Imboscata","Scambio","Preparazione","Lancio Rapido","Colpo Afferrante","Presenza Imponente","Valutazione Tattica"];
+ const cat={edition:"2014",classes:[{name:"Guerriero",source,progression:[]}],subclasses:[{name:sub,parent:"Guerriero",source,progression:[{level:3,label:"Superiorità in Combattimento"}]}],featureInventory:names.map((name,i)=>({id:"supplement-"+i,name,parent:"Guerriero",subclass:sub,level:3,source:t}))};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub).issues.map(r=>r.name);
+ expect(issues(cat)).not.toContain("Valutazione Tattica");expect(issues(cat)).not.toContain("Scambio");
+ const incomplete={...cat,featureInventory:cat.featureInventory.filter(r=>r.name!=="Preparazione")};
+ expect(issues(incomplete)).toEqual(expect.arrayContaining(["Scambio","Valutazione Tattica"]));
+ const wrong={...cat,featureInventory:cat.featureInventory.map(r=>r.name==="Valutazione Tattica"?{...r,source:{...t,page:44}}:r)};
+ expect(issues(wrong)).toContain("Valutazione Tattica");
+});
+
+test("Stars level two constellations and Cosmic Omen require the actual reviewed Italian source and exact tier",()=>{
+ const t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:40},sub="Circolo delle Stelle";
+ const cat={edition:"2014",classes:[{name:"Druido",source,progression:[]}],subclasses:[{name:sub,parent:"Druido",source:t,progression:[{level:2,label:"Forma Siderale: Arciere 1d8+Saggezza radioso; Calice cura 1d8+Saggezza extra; Drago minimo 10 nei tiri pertinenti"},{level:6,label:"Presagio Cosmico: reazione per aggiungere o sottrarre 1d6 a un tiro, usi pari alla competenza per riposo lungo"}]}],featureInventory:[{id:"stars",name:"Forma Siderale",parent:"Druido",subclass:sub,level:2,source:t},{id:"omen",name:"Profezia Cosmica",parent:"Druido",subclass:sub,level:6,source:t}]};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub).issues.map(r=>r.name);
+ expect(issues(cat)).toEqual([]);
+ const wrong={...cat,featureInventory:cat.featureInventory.map(r=>({...r,source:{...t,page:41}}))};
+ expect(issues(wrong)).toEqual(expect.arrayContaining(["Forma Siderale","Calice cura 1d8+Saggezza extra","Profezia Cosmica"]));
+});
+
+test("Battle Master original PHB tool and superiority tiers have exact source and actual class-level resources",()=>{
+ const phb=page=>({edition:"2014",title:"Manuale del Giocatore",page}),t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43},sub="Maestro di Battaglia";
+ const specs=[["Studioso di Guerra",3,73],["Superiorità in Combattimento",3,73],["Superiorità in Combattimento Migliorata (d10)",10,74],["Superiorità in Combattimento Migliorata (d12)",18,74]];
+ const names=["Imboscata","Scambio","Preparazione","Lancio Rapido","Colpo Afferrante","Presenza Imponente","Valutazione Tattica"];
+ const cat={edition:"2014",classes:[{name:"Guerriero",source:phb(72),progression:[]}],subclasses:[{name:sub,parent:"Guerriero",source:phb(73),progression:[{level:3,label:"Superiorità in Combattimento: manovre e dadi di superiorità; Studente di Guerra: competenza in strumenti artigianali"},{level:10,label:"Superiorità in Combattimento Migliorata: i dadi di superiorità diventano d10"},{level:18,label:"Superiorità in Combattimento Migliorata: dadi di superiorità d12"}]}],tools:[{id:"smith",name:"Strumenti da fabbro",key:"fabbro",kind:"artisan",source:phb(154)}],featureInventory:[...specs.map(([name,level,page],i)=>({id:"core-"+i,name,parent:"Guerriero",subclass:sub,level,source:phb(page)})),...names.map((name,i)=>({id:"supplement-"+i,name,parent:"Guerriero",subclass:sub,level:3,source:t}))]};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub).issues.map(r=>r.name);
+ for(const [name] of specs)expect(issues(cat)).not.toContain(name);
+ expect(issues({...cat,tools:[]})).toContain("Studioso di Guerra");
+ const wrong={...cat,featureInventory:cat.featureInventory.map(r=>r.name.endsWith("(d12)")?{...r,source:phb(73)}:r)};
+ expect(issues(wrong)).toContain("Superiorità in Combattimento Migliorata (d12)");
 });

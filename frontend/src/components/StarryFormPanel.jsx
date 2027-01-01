@@ -23,7 +23,7 @@ import {toast} from "sonner";
 import {actionBlock,turnState} from "@/lib/turnActions";
 import {activeEffects,endEffect,nextRound} from "@/lib/characterLivingCards";
 import {readStarryState,STARRY_VARIANTS,STARRY_ID} from "@/lib/transformationState";
-import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,starryArcherPlan,resolveStarryArcherAttack,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenLast,cosmicOmenPool,rollCosmicOmen,cosmicOmenBlock,applyCosmicOmen,recordCosmicOmenTableResult} from "@/lib/starryForm";
+import {isStarsCharacter,starryEligibility,starryLevel,sharedWildShape,adjustWildShape,activateStarryForm,starryArcherPlan,resolveStarryArcherAttack,starrySwitchBlocked,switchStarryForm,starryDiceCount,wisdomModifier,starryRollTotal,cosmicOmenAvailable,cosmicOmenState,cosmicOmenLast,cosmicOmenPool,rollCosmicOmen,cosmicOmenBlock,applyCosmicOmen,recordCosmicOmenTableResult} from "@/lib/starryForm";
 
 const forms=[{id:"archer",Icon:Target,summary:"Attacco radiante"},{id:"chalice",Icon:Wine,summary:"Cura aggiuntiva"},{id:"dragon",Icon:Shield,summary:"Prove e concentrazione"}];
 const input="h-11 w-full rounded-none border border-gold-deep/50 bg-obsidian px-3 text-base tabular-nums";
@@ -125,7 +125,7 @@ export default function StarryFormPanel({attributes,sourceRefs,disabled,onChange
  const choose=variant=>{if(row){if(apply(a=>switchStarryForm(a,variant,sourceRefs)))setSelecting(false);}else setSelected(variant);};
  const activate=()=>{if(apply(a=>activateStarryForm(a,selected,sourceRefs)))setSelecting(false);};
  const canChoose=!row||starryLevel(attributes)>=10;
- let switchBlocked=false;try{const t=turnState(attributes);switchBlocked=t.action||t.bonus||t.reaction||classState(attributes).marks['starry-switch']===t.round;}catch{switchBlocked=true;}
+ let switchBlocked=false;try{switchBlocked=starrySwitchBlocked(attributes);}catch{switchBlocked=true;}
  return <section data-testid="starry-form-panel" className="overflow-hidden border border-gold-deep/65 bg-[linear-gradient(145deg,#131f35,#10101b_65%,#241910)] text-foreground">
   <div className="flex items-start gap-3 p-4">
    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gold-deep/70 bg-indigo-950/70 text-gold"><Sparkles className="h-6 w-6"/></div>

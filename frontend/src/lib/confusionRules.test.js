@@ -38,3 +38,14 @@ test("self forced melee uses one actual weapon attack against random target; no 
  expect(attackRemaining(a,context,c)).toBe(1);expect(()=>recordClassAttack(a,context,c,{...input,confusionTarget:"A"})).toThrow(/creatura estratta/);
  a=m(a,recordClassAttack(a,context,c,input));expect(attackLedger(a)).toHaveLength(1);expect(confusionSelf(a).behavior.outcome).toBe("hit");expect(confusionSelf(a).phase).toBe("end");expect(attackRemaining(a,context,c)).toBe(0);
 });
+
+test('Ordinary Wizard Sorcerer Confusion chooses actual class DC and seventh-slot area',()=>{
+ const a={...base,...multiclassComposition([{classe:'Mago',livello:7},{classe:'Stregone',livello:7}]),livello:14,int:18,car:14,suppliche_conosciute:[],incantesimi:[{nome:spell.name,classe_incantatrice:'wizard',livello_incantesimo:4},{nome:spell.name,classe_incantatrice:'sorcerer',livello_incantesimo:4}],slot_incantesimi:[{livello:7,totale:1,usati:0,recupero:'lungo'}]};
+ const c={...catalog,baseSpellAccess:[{name:spell.name,spellLevel:4,classes:['wizard','sorcerer'],coreIndexed:true}]};
+ const options={catalog:c,id:'ordinary-confusion',confusionStart:{...start,targets:[save('Orco',16,7.5)]}};
+ expect(()=>activateSpell(a,spell,options)).toThrow(/classe effettiva/);
+ const w=activateSpell(a,spell,{...options,confusionCaster:'wizard'}),s=activateSpell(a,spell,{...options,confusionCaster:'sorcerer'});
+ expect(w.effetti_attivi[0].confusion).toMatchObject({dc:17,slotLevel:7,radius:7.5,caster:'wizard'});
+ expect(s.effetti_attivi??[]).toHaveLength(0);expect(w.slot_incantesimi[0].usati).toBe(1);
+ expect(()=>activateSpell(a,spell,{...options,confusionCaster:'wizard',confusionStart:{...start,targets:[save('Orco',10,7.6)]}})).toThrow(/sfera/);
+});

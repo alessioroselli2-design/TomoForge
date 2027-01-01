@@ -326,3 +326,38 @@ test("Strength-save maneuvers use the named stunned hit automatically, not a Wis
  expect(attackLedger(merge(unnamed,applyBattleHit(unnamed,catalog,{...input,stunnedTarget:"Orco due"})))[0].maneuver.monkStunnedSave.target).toBe("Orco due");
  expect(()=>applyBattleHit(unnamed,catalog,{...input,stunnedTarget:"Goblin"})).toThrow(/effettivamente colpito/);
 });
+
+test("Scambio uses the verified walking remainder, shares movement with normal segments, and refuses overspending",()=>{
+ const {walkingStatus,recordWalkingMovement}=require("./walkingLedger");
+ const data={...catalog,featureInventory:[{name:"Scambio",parent:"Guerriero",subclass:"Maestro di Battaglia",source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43}}]};
+ let c=merge({...a,velocita:"9 m"},learnBattleManeuver(a,data,"switch"));
+ c=merge(c,recordWalkingMovement(c,{distance:6,terrain:"normal"},[],null,data));
+ expect(walkingStatus(c,[],null,data).remaining).toBe(3);
+ const input={ally:"Compagno",distance:1.5,status:"willing",recipient:"self",die:4};
+ expect(()=>battleSwitch(c,data,{...input,remaining:4},[],null)).toThrow();
+ c=merge(c,battleSwitch(c,data,input,[],null));
+ expect(c.turno_gioco.battleSwitch[0]).toMatchObject({remaining:1.5,cost:1.5});
+ expect(walkingStatus(c,[],null,data).remaining).toBe(1.5);
+ expect(()=>recordWalkingMovement(c,{distance:3,terrain:"normal"},[],null,data)).toThrow();
+ c=merge(c,battleSwitch(c,data,input,[],null));expect(walkingStatus(c,[],null,data).remaining).toBe(0);
+ expect(()=>battleSwitch(c,data,input,[],null)).toThrow();
+ expect(battleMasterInfo(c,data).pool.available).toBe(2);
+ expect(walkingStatus(merge(c,advanceTurn(c)),[],null,data).remaining).toBe(9);
+ const missing=merge({...a,velocita:"9 m"},learnBattleManeuver(a,data,"switch"));
+ const adjusted=merge(missing,battleSwitch(missing,data,{...input,remaining:3},[],null));
+ expect(walkingStatus(adjusted,[],null,data).remaining).toBe(1.5);
+});
+
+test("Only actual creature hits allow post-hit maneuvers and Grappling Strike; Precision cannot target an object",()=>{
+ const data={...catalog,featureInventory:[{name:"Colpo Afferrante",parent:"Guerriero",subclass:"Maestro di Battaglia",source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43}}]};
+ let c=learn(a,"trip");c=merge(c,learnBattleManeuver(c,data,"grapple-strike"));c=learn(c,"precision");
+ const input={weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,targetCreature:false,hostileTarget:false};
+ const object=merge(c,recordClassAttack(c,classContext(c),data,input));
+ expect(battleHitOptions(object,data)).toEqual([]);expect(battleGrappleOption(object,data)).toBeNull();
+ expect(()=>recordClassAttack(c,classContext(c),data,{...input,naturalRoll:10,battleManeuver:"precision",battleDice:[4]})).toThrow(/creatura/);
+ const creature=merge(c,recordClassAttack(c,classContext(c),data,{...input,targetCreature:true,hostileTarget:true}));
+ expect(battleHitOptions(creature,data)).toHaveLength(1);expect(battleGrappleOption(creature,data)).not.toBeNull();
+ const {BATTLE_MANEUVERS}=require("./battleMaster");
+ expect(BATTLE_MANEUVERS.find(r=>r.id==="rally")).toMatchObject({name:"Incoraggiamento",aliases:["Radunare"]});
+ expect(BATTLE_MANEUVERS.find(r=>r.id==="riposte").name).toBe("Replica");
+});

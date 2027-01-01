@@ -1,9 +1,7 @@
 import {walkingStatus} from "./walkingLedger";
 import {normalizeRuleName as norm} from "./transformationState";
-import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
-import {gameRuleset,turnState} from "./turnActions";
-import {spellClassCandidates} from "./classFeatures";
-import {invocationSpell,invocationPactSlot} from "./warlockInvocations";
+import {reviewedControlSpell,controlSpellCasters,controlSpellContext} from "./controlSpellSource";
+import {turnState} from "./turnActions";
 const names=new Set(["confusione","confusion"]);
 const text=v=>typeof v==="string"&&v.trim().length>0&&v.trim().length<=100;
 const numeric=(v,min,max)=>typeof v!=="boolean"&&String(v??"").trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max;
@@ -19,11 +17,13 @@ const validSave=(r,dc)=>r&&typeof r.immune==="boolean"&&typeof r.legendaryResist
 // 2014 Parola Temibile (Dreadful Word): actual pact slot sets area, not total
 // character level. Every creature in the chosen sphere is recorded, not only
 // enemies. A player can register a real external creature's own turns.
+const confusionConfig={names,tier:4,invocation:"dreadful-word",name:"Confusione",casterField:"confusionCaster"};
+export function confusionSpellProfile(a,card,options={}){return reviewedControlSpell(a,card,options,confusionConfig);}
+export function confusionCasterOptions(a,card,options={}){return controlSpellCasters(a,card,options,confusionConfig);}
 export function confusionCastPlan(a,card,options={}){
- if(options.invocation!==true||invocationSpell(a,card,options.sourceRefs)?.key!=="dreadful-word")return null;
- const mechanics=verifiedSpellMechanics(card,options.catalog),slot=invocationPactSlot(a,4,options.sourceRefs),dc=spellClassCandidates(a,mechanics,4,options).find(c=>c.id==="warlock")?.dc,p=options.confusionStart;
- if(gameRuleset(a,options.sourceRefs)!=="2014"||!reviewedSpellCandidates(card,options.catalog).length||!names.has(norm(card.name))||!/^4(?:\s*°)?(?:\s*livello)?$/.test(String(mechanics.attributes?.livello??"").trim())||!slot||!Number.isInteger(dc))throw Error("Confusione: fonte, CD e slot del Patto verificati richiesti.");
- const radius=3+(Number(slot.level)-4)*1.5,range=options.metamagic==="distant"?54:27;
+ const source=controlSpellContext(a,card,options,confusionConfig);if(!source)return null;
+ const {dc,slotLevel}=source,p=options.confusionStart;
+ const radius=3+(slotLevel-4)*1.5,range=options.metamagic==="distant"?54:27;
  if(!p||!text(p.center)||!numeric(p.centerDistance,0,range)||p.clearPath!==true||!Array.isArray(p.targets)||p.targets.length<1||p.targets.length>50)throw Error("Confusione: centro entro "+range+" m, percorso libero e tutte le creature effettive nella sfera.");
  const castRound=turnState(a).round,all=p.targets.map(r=>{
   if(!r||typeof r.self!=="boolean"||!text(r.name)||!numeric(r.distance,r.self?Number(p.centerDistance):0,r.self?Number(p.centerDistance):radius)||r.self&&r.name.trim()!=="Te stesso"||!r.self&&norm(r.name)==="te stesso")throw Error("Creatura o distanza dal centro della sfera non valida.");
@@ -31,11 +31,11 @@ export function confusionCastPlan(a,card,options={}){
  });
  if(new Set(all.map(r=>norm(r.name))).size!==all.length||all.filter(r=>r.self).length!==(Number(p.centerDistance)<=radius?1:0))throw Error("Registra tutte le creature distinte; includi te stesso se sei nella sfera.");
  const targets=all.filter(r=>!r.initial.success).map(r=>({...r,turn:0,turnRound:r.self?castRound:null,phase:r.self?"end":"start",behavior:null,lastSave:null}));
- return {version:1,slotLevel:Number(slot.level),dc,radius,center:p.center.trim(),castRound,targets,initial:all};
+ return {version:1,...source,radius,center:p.center.trim(),castRound,targets,initial:all};
 }
 export function validConfusionEffect(row){
  const p=row?.confusion;
- if(row?.kind!=="spell"||!names.has(norm(row.name))||row.concentration!==true||row.mode!=="rounds"||!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>20||p?.version!==1||![4,5].includes(p.slotLevel)||p.radius!==3+(p.slotLevel-4)*1.5||!Number.isInteger(p.dc)||p.dc<1||p.dc>40||!text(p.center)||!Number.isInteger(p.castRound)||!Array.isArray(p.targets)||!p.targets.length||p.targets.length>50||new Set(p.targets.map(r=>norm(r.name))).size!==p.targets.length||!Array.isArray(p.initial)||p.initial.length<1||p.initial.length>50||new Set(p.initial.map(r=>norm(r.name))).size!==p.initial.length)return false;
+ if(row?.kind!=="spell"||!names.has(norm(row.name))||row.concentration!==true||row.mode!=="rounds"||!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>20||p?.version!==1||!integer(p.slotLevel,4,9)||p.caster!==undefined&&!text(p.caster)||p.radius!==3+(p.slotLevel-4)*1.5||!Number.isInteger(p.dc)||p.dc<1||p.dc>40||!text(p.center)||!Number.isInteger(p.castRound)||!Array.isArray(p.targets)||!p.targets.length||p.targets.length>50||new Set(p.targets.map(r=>norm(r.name))).size!==p.targets.length||!Array.isArray(p.initial)||p.initial.length<1||p.initial.length>50||new Set(p.initial.map(r=>norm(r.name))).size!==p.initial.length)return false;
  const validTarget=r=>r&&text(r.name)&&typeof r.self==="boolean"&&Number.isFinite(r.distance)&&r.distance>=0&&r.distance<=p.radius&&validSave(r.initial,p.dc);
  if(p.initial.some(r=>!validTarget(r))||p.targets.filter(r=>r.self).length>1)return false;
  return p.targets.every(r=>validTarget(r)&&p.initial.some(z=>norm(z.name)===norm(r.name)&&!z.initial.success)&&!r.initial.success&&Number.isInteger(r.turn)&&r.turn>=0&&r.turn<=100&&["start","resolve","end"].includes(r.phase)&&(!r.self||Number.isInteger(r.turnRound))&&(r.lastSave===null||validSave(r.lastSave,p.dc)&&!r.lastSave.success)&&(r.behavior===null||validBehavior(r.behavior)));

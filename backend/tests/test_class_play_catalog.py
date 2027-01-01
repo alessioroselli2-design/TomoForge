@@ -1434,3 +1434,48 @@ def test_exact_great_old_one_phb_table_alias_resolves_existing_canonical_spell_o
     assert [(x["name"], x["classLevel"], x["spellLevel"], x["mode"]) for x in access] == [("Individuazione dei Pensieri", 3, 2, "expanded"), ("Allucinazione di Forza", 3, 2, "expanded")]
     for wrong, src in (({**row, "id": "wrong"}, source), ({**row, "parent_subclass": "Il Signore Fatato"}, source), (row, {**source, "page": 118})):
         assert _spell_access(wrong, src)[1]["name"] == "Forza Fantasmagorica"
+
+
+def test_tasha_tactical_assessment_reference_only_recovers_exact_missing_seventh_maneuver():
+    expected = {
+        "ref_547eee2bced95f538acd2e8a1411cfd0": "Imboscata",
+        "ref_59812715028255cab323d5b78015b9e0": "Scambio",
+        "ref_1041479655b053aca7c7227194fd16d7": "Preparazione",
+        "ref_78d08557ed1b57f4af45c5c4018dd941": "Lancio Rapido",
+        "ref_7ba271f5cfac5556b68680da460974b1": "Colpo Afferrante",
+        "ref_c7768b9b6a945a01bb2ae21d6dab95a5": "Presenza Imponente",
+    }
+    refs = [{"logical_source_id": "tce_2020_it", "source_role": "owner_original_pdf_visual_verified", "page": 43}]
+    def maneuver(rid, name):
+        return {**base(name, "class_feature", {"livello": 3}, refs), "id": rid,
+                "parent_class": "Guerriero", "parent_subclass": "Maestro di Battaglia"}
+    rows = [maneuver(k, n) for k, n in expected.items()]
+    inventory = class_play_catalog(rows, "2014")["featureInventory"]
+    recovered = [r for r in inventory if r["name"] == "Valutazione Tattica"]
+    assert recovered == [{"id": "manual-rule:tce_2020_it:tactical-assessment", "name": "Valutazione Tattica",
+                          "parent": "Guerriero", "subclass": "Maestro di Battaglia", "level": 3, "referenceOnly": True,
+                          "source": {"title": "Calderone Omnicomprensivo di Tasha", "page": 43, "physicalPage": 44,
+                                     "edition": "2014", "verification": "owner_rule_visual_20270101"}}]
+    original = maneuver("actual-tactical", "Valutazione Tattica")
+    assert [r["id"] for r in class_play_catalog(rows + [original], "2014")["featureInventory"] if r["name"] == "Valutazione Tattica"] == ["actual-tactical"]
+    for invalid in [rows[:-1], [*rows[:-1], {**rows[-1], "review_status": "needs_review"}],
+                    [*rows[:-1], {**rows[-1], "parent_subclass": "Campione"}],
+                    [*rows[:-1], {**rows[-1], "source_refs": [{**refs[0], "page": 44}]}]]:
+        assert not any(r.get("referenceOnly") for r in class_play_catalog(invalid, "2014")["featureInventory"])
+    assert not any(r.get("referenceOnly") for r in class_play_catalog(rows, "2024")["featureInventory"])
+
+
+def test_exact_battle_master_two_dice_tiers_recover_owner_phb_page_74_read_only():
+    refs = [{"logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "source_title": "Manuale del Giocatore"}]
+    fighter = base("Guerriero", "class", {}, [{**refs[0], "page": 72}])
+    def feature(rid, die, level):
+        return {**base(f"Superiorità in Combattimento Migliorata ({die})", "class_feature", {"livello": level}, refs),
+                "id": rid, "parent_class": "Guerriero", "parent_subclass": "Maestro di Battaglia"}
+    rows = [feature("ref_65b858a91158664ef13ad9041ef111b6", "d10", 10), feature("ref_1be904840c8896979878912b0c42fcf1", "d12", 18)]
+    result = class_play_catalog([fighter, *rows], "2014")["featureInventory"]
+    assert [r["source"]["page"] for r in result] == [74, 74]
+    assert all(r["source"]["verification"] == "owner_rule_visual_20270101" for r in result)
+    for wrong in [{**rows[0], "id": "unrelated"}, {**rows[0], "parent_subclass": "Campione"}, {**rows[0], "level": 9}, {**rows[0], "source_refs": [{**refs[0], "page": 72}]}]:
+        assert class_play_catalog([fighter, wrong], "2014")["featureInventory"][0]["source"].get("verification") != "owner_rule_visual_20270101"
+    assert class_play_catalog(rows, "2014")["featureInventory"][0]["source"].get("verification") != "owner_rule_visual_20270101"
+    assert all(r["source"] is None for r in class_play_catalog([fighter, *rows], "2024")["featureInventory"])

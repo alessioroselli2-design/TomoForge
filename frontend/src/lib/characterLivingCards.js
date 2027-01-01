@@ -855,6 +855,12 @@ export function distantHealingTarget(attrs,card,slotLevel,options={}){
  if(!name||name.length>100||!self&&["me stesso","me stessa","self","io"].includes(cleanRule(name))||!self&&(String(options.distantHealDistance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>p.range||options.distantHealType!=="living"))throw Error("Incantesimo Distante: indica una creatura valida, distinta da te, entro "+p.range+" m.");
  return {spell:card.name,level:slotLevel,name,self,distance,range:p.range};
 }
+// The dynamic equipped sheet is authoritative for a real casting modifier.
+function healingAbilityScore(attrs,ability,dynamic){
+ if(dynamic?.hasActive&&dynamic.status!=="ready")return null;
+ const n=gameNumber(dynamic?.status==="ready"?dynamic.scores?.[ability]??attrs[ability]:attrs[ability],30);
+ return n>0?n:null;
+}
 export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs,input.catalog,input);
  if(!plan)throw Error("Non è disponibile una regola di guarigione per questo lancio.");
@@ -864,7 +870,7 @@ export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  if(input.healOther===true&&(!plan.multi||input.healTarget!=="self"))throw Error("Scelta dei bersagli non valida.");
  let amount=plan.fixed,divinePatch={};
  if(amount===null){
-  const score=gameNumber(attrs[caster.ability],30);if(!score)throw Error("Caratteristica da incantatore non valida.");
+  const score=healingAbilityScore(attrs,caster.ability,input.dynamic);if(!score)throw Error("Attendi una caratteristica effettiva da incantatore valida.");
   const graveTarget=plan.grave&&(input.healTarget==="self"?String(attrs.pf_attuali)==="0":input.graveTargetZero===true);
   const giftMax=plan.selfMaximized&&input.healTarget==="self";
   let rolled=plan.maximized||graveTarget||giftMax?plan.dice*plan.sides:gameNumber(input.healRoll,plan.dice*plan.sides);
@@ -916,24 +922,26 @@ export function resolveTwinnedHealing(attrs,card,slotLevel,options={}){
 export function starryChalicePlan(attrs,card,slotLevel,options={}){
  if(options.ritual||options.arcanum||options.invocation||options.slot==="free"||options.specialCast)return null;
  const druid=gameClassContexts(attrs,options.sourceRefs).find(c=>c.id==="druid"&&c.edition==="2014"&&c.sub==="circolo delle stelle"&&c.level>=2);
- if(!druid||!spellHealingPlan(attrs,card,slotLevel,options.sourceRefs,options.catalog))return null;
+ if(!druid||!spellHealingPlan(attrs,card,slotLevel,options.sourceRefs,options.catalog,options))return null;
  let shape;try{shape=readStarryState(attrs);}catch{return null;}
  if(shape?.variant!=="chalice")return null;
  const time=spellCastingTime(verifiedSpellMechanics(card,options.catalog));
  if(time.kind==="long"&&shape.remaining_rounds<=(castingTimeRounds(time)??Infinity))return null;
- const wisdom=gameNumber(attrs.sag,30);
- if(!wisdom)return null;
- return {dice:druid.level>=10?2:1,modifier:Math.floor((wisdom-10)/2)};
+ const wisdom=healingAbilityScore(attrs,"sag",options.dynamic);
+ return {dice:druid.level>=10?2:1,modifier:wisdom===null?null:Math.floor((wisdom-10)/2)};
 }
 export function resolveStarryChalice(attrs,card,slotLevel,input){
  const plan=starryChalicePlan(attrs,card,slotLevel,input);
  if(!plan)throw Error("Calice non disponibile per questo lancio.");
+ if(plan.modifier===null)throw Error("Attendi il calcolo della Saggezza effettiva del Druido.");
  if(!["self","ally"].includes(input.chaliceTarget))throw Error("Scegli il bersaglio del Calice.");
- if(input.chaliceTarget==="ally"&&(input.chaliceDistance==null||String(input.chaliceDistance).trim()===""||!Number.isFinite(Number(input.chaliceDistance))||Number(input.chaliceDistance)<0||Number(input.chaliceDistance)>9))throw Error("Il bersaglio del Calice deve essere entro 9 m.");
- const rolled=input.chaliceTarget==="self"&&giftEverLiving(attrs,input.sourceRefs)?plan.dice*8:gameNumber(input.chaliceRoll,plan.dice*8);
+ const self=input.chaliceTarget==="self",name=self?"Me stesso":String(input.chaliceName??"").trim(),distance=self?0:Number(input.chaliceDistance);
+ if(!self&&(input.chaliceDistance==null||String(input.chaliceDistance).trim()===""||!Number.isFinite(distance)||distance<0||distance>9))throw Error("Il bersaglio del Calice deve essere entro 9 m.");
+ if(!name||name.length>100||!self&&["me stesso","me stessa","self","io","te stesso","te stessa"].includes(cleanRule(name)))throw Error("Indica il nome effettivo della creatura distinta da te.");
+ const rolled=self&&giftEverLiving(attrs,input.sourceRefs)?plan.dice*8:gameNumber(input.chaliceRoll,plan.dice*8);
  if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d8 del Calice.");
  const amount=Math.max(0,rolled+plan.modifier);
- return {amount,patch:input.chaliceTarget==="self"&&amount?changeVitals(attrs,"heal",amount):{}};
+ return {amount,event:{spell:card.name,level:slotLevel,name,self,distance,dice:plan.dice,rolled,modifier:plan.modifier,amount},patch:self&&amount?changeVitals(attrs,"heal",amount):{}};
 }
 export function chronurgyBeadPlan(attrs,card,options={}){
  const p=chronurgyInfo(attrs,options.sourceRefs),level=cardSpellLevel(card),slots=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===Number(options.slot));
@@ -1076,12 +1084,12 @@ export function activateSpell(attrs,card,options={}){
  if(twinHeal){
   Object.assign(patch,twinHeal.patch);patch.turno_gioco={...patch.turno_gioco,lastTwinnedHealing:twinHeal.event};
   if(level>0&&!ritual&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)&&twinHeal.amount>0)Object.assign(patch,recordUnicornCast({...attrs,...patch},card,options.id,options.sourceRefs));
-  if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
+  if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);patch.turno_gioco={...patch.turno_gioco,lastStarryChalice:extra.event};}
   else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
  }else if(options.healTarget){
   const result=resolveSpellHealing({...attrs,...patch},card,healingLevel,options,options.sourceRefs);Object.assign(patch,result.patch);const distant=distantHealingTarget(attrs,card,healingLevel,options);if(distant)patch.turno_gioco={...patch.turno_gioco,lastDistantHealing:{...distant,amount:result.amount}};if(options.arcanaBreak)Object.assign(patch,arcanaSpellBreaker({...attrs,...patch},{...options.arcanaBreak,healing:result.amount,slotLevel:healingLevel,healTarget:options.healTarget,spentSlot:Boolean(chosenSlot)&&!ritual&&!options.specialCast&&!options.arcanum&&!options.invocation&&options.slot!=="free",catalog:options.catalog,sourceRefs:options.sourceRefs}));Object.assign(patch,shareCompanionHealing({...attrs,...patch},sharedCompanion,result.amount,options.catalog,options.sourceRefs));
   if(level>0&&!ritual&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)&&result.amount>0)Object.assign(patch,recordUnicornCast({...attrs,...patch},card,options.id,options.sourceRefs));
-  if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
+  if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);patch.turno_gioco={...patch.turno_gioco,lastStarryChalice:extra.event};}
   else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
  }else if(options.chaliceTarget||options.arcanaBreak)throw Error("Registra prima la guarigione dell’incantesimo.");
  if(hold&&(rules.mode!=="rounds"||![10,20].includes(rules.rounds)||!rules.concentration))throw Error("Blocca Mostri: durata o concentrazione non verificata.");
@@ -1100,7 +1108,7 @@ export function activateSpell(attrs,card,options={}){
   if(bane){row.bane=bane;activeEffects({effetti_attivi:[row]});}
   if(signCurse){row.sign_curse=signCurse;activeEffects({effetti_attivi:[row]});}
   if(slow){row.slow=slow;activeEffects({effetti_attivi:[row]});}
-  if(sculptor){row.sculptor=sculptor;activeEffects({effetti_attivi:[row]});if(sculptor.targets.some(t=>t.self))Object.assign(patch,activateSculptorForm(attrs,row.id,sculptor.targets.find(t=>t.self)));}
+  if(sculptor){row.sculptor=sculptor;activeEffects({effetti_attivi:[row]});if(sculptor.targets.some(t=>t.self))Object.assign(patch,activateSculptorForm(attrs,row.id,sculptor.targets.find(t=>t.self),Boolean(sculptor.caster)));}
   const levitation=levitationProvenance(attrs,card,rules,options);if(levitation){row.levitation=levitation;activeEffects({effetti_attivi:[row]});patch.levitazione_atterraggio_gioco=null;}
   const freedom=freedomCastProvenance(attrs,card,rules,options,invPlan?.invocation.key);if(freedom){row.freedom_movement=freedom;activeEffects({effetti_attivi:[row]});}
   const visualIllusion=visualIllusionProvenance(attrs,card,rules,options);if(visualIllusion){row.visual_illusion=visualIllusion;activeEffects({effetti_attivi:[row]});}

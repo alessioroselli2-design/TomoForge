@@ -15,7 +15,8 @@ const round=n=>Math.round(n*100)/100;
 const prone=a=>activeEffects(a).some(r=>r.kind==='condition'&&['prono','prona','prone'].includes(norm(r.name)));
 export function walkingStatus(a,refs=[],dynamic,catalog,knownSpeed){
  const t=turnState(a),speed=knownSpeed===undefined?currentWalkingSpeed(a,refs,dynamic,catalog):knownSpeed,dash=turnDashBudget(a,speed),record=t.walkingMovement??{distance:0,cost:0,segments:0};
- return {...record,prone:prone(a),speed,dashes:dash?.count??0,budget:dash?.budget??null,freedomSpent:t.freedomEscapeSpent??0,levitationSpent:t.levitationMovement?.cost??0,compulsionSpent:t.compulsionMovementSpent??0,confusionSpent:t.confusionMovementSpent??0,remaining:dash?round(Math.max(0,dash.budget-record.cost-(t.freedomEscapeSpent??0)-(t.levitationMovement?.cost??0)-(t.compulsionMovementSpent??0)-(t.confusionMovementSpent??0))):null};
+ const battleSwitchSpent=(t.battleSwitch??[]).reduce((sum,r)=>sum+(r.cost??1.5),0);
+ return {...record,prone:prone(a),speed,dashes:dash?.count??0,budget:dash?.budget??null,freedomSpent:t.freedomEscapeSpent??0,levitationSpent:t.levitationMovement?.cost??0,compulsionSpent:t.compulsionMovementSpent??0,confusionSpent:t.confusionMovementSpent??0,battleSwitchSpent,remaining:dash?round(Math.max(0,dash.budget-record.cost-(t.freedomEscapeSpent??0)-(t.levitationMovement?.cost??0)-(t.compulsionMovementSpent??0)-(t.confusionMovementSpent??0)-battleSwitchSpent)):null};
 }
 // A jump cannot exceed the verified walking budget (including Dash and
 // segments already recorded). A smaller declared remainder accommodates

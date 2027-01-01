@@ -34,7 +34,7 @@ test('Circle of Stars self Chalice and healing spell both maximize, external Cha
  const card={type:'spell',id:'cure',name:'Cura Ferite',attributes:{livello:1,tempo_lancio:'1 azione',durata:'Istantanea',concentrazione:'No'}};
  const opts={id:'cure',healTarget:'self',healClass:'druid',chaliceTarget:'self',slot:0};
  expect(resolveStarryChalice(a,card,1,opts).amount).toBe(11);
- expect(resolveStarryChalice(a,card,1,{...opts,chaliceTarget:'ally',chaliceDistance:1,chaliceRoll:2}).amount).toBe(5);
+ expect(resolveStarryChalice(a,card,1,{...opts,chaliceTarget:'ally',chaliceName:'Alleato',chaliceDistance:1,chaliceRoll:2}).amount).toBe(5);
  const p=activateSpell(a,card,opts);expect(p.pf_attuali).toBe('42');expect(p.turno_gioco.action).toBe(true);
  expect(()=>resolveStarryChalice(far(a),card,1,opts)).toThrow();
 });

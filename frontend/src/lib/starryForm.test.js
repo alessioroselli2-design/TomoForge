@@ -281,3 +281,30 @@ test('Dragon minimum applies only to actual INT/WIS checks and concentration in 
  const pending={...a,effetti_attivi:[{id:'spell',concentration:true}],prove_concentrazione:[{effect:'spell',dc:12}]};
  expect(resolveConcentrationSave(pending,{roll:3})).toMatchObject({success:true,total:12});
 });
+
+test("Chalice records the actual named external healing with effective Wisdom, not a second slot or own HP",()=>{
+ const spellCard={type:"spell",id:"cure",name:"Cura Ferite",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No"}};
+ const a=activate({...druid,livello:5,pf_attuali:10,incantesimi:["Cura Ferite"],effetti_attivi:[]},"chalice");
+ const dynamic={status:"ready",hasActive:true,scores:{sag:22}};
+ const opts={id:"cure-external",healTarget:"self",healRoll:4,healClass:"druid",chaliceTarget:"ally",chaliceName:"Alleato",chaliceDistance:9,chaliceRoll:6,dynamic};
+ expect(starryChalicePlan(a,spellCard,1,{dynamic})).toEqual({dice:1,modifier:6});
+ const p=activateSpell(a,spellCard,opts);
+ expect(p.pf_attuali).toBe("20");
+ expect(p.slot_incantesimi[0].usati).toBe(2);
+ expect(p.turno_gioco.lastStarryChalice).toEqual({spell:"Cura Ferite",level:1,name:"Alleato",self:false,distance:9,dice:1,rolled:6,modifier:6,amount:12});
+ const {turnState}=require("./turnActions");expect(turnState({...a,...p}).lastStarryChalice.amount).toBe(12);
+ expect(()=>activateSpell(a,spellCard,{...opts,chaliceName:""})).toThrow(/nome/);
+ expect(()=>activateSpell(a,spellCard,{...opts,chaliceName:"Me stesso"})).toThrow(/distinta/);
+ expect(()=>activateSpell(a,spellCard,{...opts,dynamic:{status:"loading",hasActive:true}})).toThrow(/caratteristica|Saggezza/);
+});
+
+test("Stars Druid cannot change constellation after actual recorded walking in a multiclass turn",()=>{
+ const {recordWalkingMovement}=require("./walkingLedger");
+ const {multiclassComposition}=require("./classFeatures");
+ const base={...druid,...multiclassComposition([{classe:"Druido",livello:10,sottoclasse:"Circolo delle Stelle"},{classe:"Guerriero",livello:2}]),velocita:"9 m",effetti_attivi:[]};
+ const started={...base,...activateStarryForm(base,"dragon")},ready={...started,...nextRound(started)};
+ expect(switchStarryForm(ready,"chalice").trasformazione_attiva.variant).toBe("chalice");
+ const moved={...ready,...recordWalkingMovement(ready,{distance:3,terrain:"normal"})};
+ expect(()=>switchStarryForm(moved,"chalice")).toThrow(/inizio/);
+ const later={...moved,...nextRound(moved)};expect(switchStarryForm(later,"chalice").trasformazione_attiva.variant).toBe("chalice");
+});

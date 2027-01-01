@@ -111,7 +111,7 @@ export function combatFeatReactionOptions(a,context,catalog){
  if(hunterChoice(a,"giant"))opts.push({key:"giant-slayer",label:"Uccisore di Giganti · una creatura almeno Grande ti attacca",weaponRequired:true});
  if(monsterSlayer(a)?.level>=15&&slayerPrey(a))opts.push({key:"slayer-counter",label:"Contrattacco dell’Uccisore · la preda impone un tiro salvezza",weaponRequired:true});
  if(battleManeuverAvailable(a,catalog,"brace")){const ids=held.filter(isWeaponMelee).map(w=>w.id);if(ids.length)opts.push({key:"brace",label:"Preparazione · una creatura entra nella portata dell’arma impugnata",weaponIds:ids,weaponRequired:true});}
- if(battleManeuverAvailable(a,catalog,"riposte"))opts.push({key:"riposte",label:"Risposta · una creatura ti manca con un attacco in mischia"});
+ if(battleManeuverAvailable(a,catalog,"riposte"))opts.push({key:"riposte",label:"Replica · una creatura ti manca con un attacco in mischia"});
  if(has(a,"polearm-master")){
   const ids=held.filter(w=>polearmReach.has(name(w))).map(w=>w.id);
   if(ids.length)opts.push({key:"enter",label:"Un nemico entra nella portata dell’arma su asta",weaponIds:ids});

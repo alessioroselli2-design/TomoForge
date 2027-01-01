@@ -1,3 +1,4 @@
+import {starryEligibility,starryDiceCount,cosmicOmenAvailable,cosmicOmenPool} from "./starryForm";
 import {pactOptions} from "./warlockPacts";
 import {invocationClassLimit} from "./warlockInvocations";
 import {chooseGenie} from "./geniePatron";
@@ -10,6 +11,7 @@ import {destroyUndeadCR} from "./turnUndead";
 import {weaponAttackProfile} from "./weaponAttackRules";
 import {ordinaryAttackCapacity} from "./combatActions";
 import {isZealotContext} from "./zealotRules";
+import {availableBattleManeuvers,battleMasterInfo,studentToolOptions} from "./battleMaster";
 import {fightingStyleGrants} from "./fightingStyles";
 import {advanceFeatKey,abilityAdvanceDue} from "./abilityAdvance";
 import {gameClassContexts,classFeatures,classSpellcasting,classSlots,arcanumFeature,subclassUnlock,subclassSpellAccess,spellClassCandidates} from "./classFeatures";
@@ -171,13 +173,56 @@ function reviewedFighterStyles(c,r,catalog){
  const techniques=(catalog.subclasses??[]).some(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)==="guerriero"&&clean(s.name)==="maestro di battaglia"&&s.progression?.some(p=>p.level===3&&clean(p.label).includes("superiorit")));
  return n==="opzioni dello stile di combattimento"?Object.values(ids).every(id=>grant?.choices.includes(id))&&techniques:Boolean(ids[n]&&grant?.choices.includes(ids[n])&&(ids[n]!=="superior-technique"||techniques));
 }
+// Owner Italian PHB pp.73–74: exact class-level superiority pool and die
+// progression, plus the single verified artisan-tool choice.
+function reviewedBattleCore(c,r,sub,catalog){
+ if(c.id!=="fighter"||c.edition!=="2014"||clean(c.sub)!=="maestro di battaglia"||clean(r.origin)!=="maestro di battaglia"||!r.fromInventory||r.source?.edition!=="2014"||r.source.title!=="Manuale del Giocatore"||sub?.source?.edition!=="2014"||sub.source.title!==r.source.title)return false;
+ const n=clean(r.label),level=Number(r.level),progression=sub.progression?.find(p=>p.level===level);
+ if(!progression||c.level<level)return false;
+ const a={classe:c.name,sottoclasse:sub.name,livello:level,regolamento:"2014",for:16,des:16},info=battleMasterInfo(a,catalog);
+ if(!info?.isBattleMaster)return false;
+ if(n==="studioso di guerra")return level===3&&Number(r.source.page)===73&&/stud(?:ioso|ente) di guerra/.test(clean(progression.label))&&studentToolOptions(a,catalog).length>0;
+ if(n==="superiorita in combattimento")return level===3&&Number(r.source.page)===73&&clean(progression.label).includes(n)&&info.die===8&&info.classLimit===3&&info.pool.total===4&&info.choices.length===23;
+ const updated=n==="superiorita in combattimento migliorata (d10)"?10:n==="superiorita in combattimento migliorata (d12)"?18:null;
+ return Boolean(updated&&level===updated&&Number(r.source.page)===74&&clean(progression.label).includes("superiorita in combattimento migliorata")&&clean(progression.label).includes(level===10?"d10":"d12")&&info.die===(level===10?10:12)&&info.pool.total===(level===10?5:6));
+}
+// Tasha p.43: the seven actual supplemental choices are source-gated.
+// Valutazione Tattica and Scambio have individual saved-sheet events;
+// unrelated rows or an unverified subset are not promoted.
+function reviewedBattleManeuver(c,r,catalog){
+ if(c.id!=="fighter"||c.edition!=="2014"||clean(c.sub)!=="maestro di battaglia"||clean(r.origin)!=="maestro di battaglia"||!r.fromInventory||Number(r.level)!==3||c.level<3||r.source?.edition!=="2014"||r.source.title!=="Calderone Omnicomprensivo di Tasha"||Number(r.source.page)!==43)return false;
+ const id={"valutazione tattica":"tactical-assessment","scambio":"switch"}[clean(r.label)],choices=availableBattleManeuvers(catalog);
+ return Boolean(id&&choices.length===23&&choices.some(m=>m.id===id));
+}
 // Wildemount pp.183–184: exact Echo Knight resources and decisions have
-// actual attack/turn/save-reopen tests. Manifest itself retains partial
-// status until the independent saving-throw workflow passes the compiled sheet.
+// actual attack/turn/save-reopen tests, including the independent Echo
+// saving throw with inherited sheet modifier and no owner resource spend.
 function reviewedEchoFeature(c,r,sub){
  if(c.id!=="fighter"||c.edition!=="2014"||clean(c.sub)!=="cavaliere dell eco"||clean(r.origin)!=="cavaliere dell eco"||!r.fromInventory)return false;
- const n=clean(r.label),expected={"incarnazione scatenata":[3,183],"avatar dell eco":[7,183],"martire d ombra":[10,183],"recuperare potenziale":[15,184],"legione di uno":[18,184]}[n];
+ const n=clean(r.label),expected={"manifestare eco":[3,183],"incarnazione scatenata":[3,183],"avatar dell eco":[7,183],"martire d ombra":[10,183],"recuperare potenziale":[15,184],"legione di uno":[18,184]}[n];
  return Boolean(expected&&Number(r.level)===expected[0]&&c.level>=expected[0]&&r.source?.edition==="2014"&&r.source.title==="Explorer's Guide to Wildemount"&&Number(r.source.page)===expected[1]&&sub?.source?.edition==="2014"&&sub.source.title===r.source.title&&sub.progression?.some(p=>p.level===expected[0]&&clean(p.label).includes(n)));
+}
+// Owner Tasha physical 41 / printed 40: the three constellations and
+// cosmic omen now have actual saved-sheet events. Require their own reviewed
+// source row, tier and progression; never upgrade a same-name rule elsewhere.
+function reviewedStarsBase(c,r,sub,catalog){
+ if(c.id!=="druid"||c.edition!=="2014"||clean(c.sub)!=="circolo delle stelle"||clean(r.origin)!=="circolo delle stelle"||sub?.source?.edition!=="2014"||sub.source.title!=="Calderone Omnicomprensivo di Tasha")return false;
+ const n=clean(r.label),level=Number(r.level),title=level===2?"forma siderale":level===6?"profezia cosmica":null;
+ if(!title||c.level<level||r.fromInventory&&(r.source?.edition!=="2014"||r.source.title!==sub.source.title||Number(r.source.page)!==40))return false;
+ const row=(catalog.featureInventory??[]).some(v=>canonicalClassName(v.parent)==="druido"&&clean(v.subclass)==="circolo delle stelle"&&Number(v.level)===level&&clean(v.name)===title&&v.source?.edition==="2014"&&v.source.title===sub.source.title&&Number(v.source.page)===40);
+ const progression=sub.progression?.find(p=>p.level===level);
+ if(!row||!progression)return false;
+ const a={classe:c.name,sottoclasse:sub.name,livello:level,regolamento:"2014",sag:16};
+ if(level===2)return ["forma siderale","arciere 1d8+saggezza radioso","calice cura 1d8+saggezza extra","drago minimo 10 nei tiri pertinenti"].includes(n)&&clean(progression.label).includes(n)&&starryEligibility(a).ok&&starryDiceCount(a)===1;
+ return ["profezia cosmica","presagio cosmico","presagio cosmico: reazione per aggiungere o sottrarre 1d6 a un tiro, usi pari alla competenza per riposo lungo"].includes(n)&&(/(?:presagio cosmico|profezia cosmica)/.test(clean(progression.label)))&&cosmicOmenAvailable(a,[],catalog)&&cosmicOmenPool(a)?.feature?.total===3;
+}
+// Tasha p.41: 2d8, actual start-of-turn switch and the temporary
+// Dragon fly/hover mode have dedicated tests and a compiled multiclass sheet.
+function reviewedStarsConstellations(c,r,sub){
+ if(c.id!=="druid"||c.edition!=="2014"||clean(c.sub)!=="circolo delle stelle"||clean(r.origin)!=="circolo delle stelle"||Number(r.level)!==10||c.level<10||sub?.source?.edition!=="2014"||sub.source.title!=="Calderone Omnicomprensivo di Tasha")return false;
+ const n=clean(r.label),source=r.fromInventory?r.source:sub.source;
+ if(source?.edition!=="2014"||source.title!==sub.source.title||r.fromInventory&&Number(source.page)!==41)return false;
+ return ["costellazioni scintillanti","drago volo 6 m, fluttuazione","puo cambiare costellazione durante l effetto"].includes(n)&&Boolean(sub.progression?.some(p=>p.level===10&&clean(p.label).includes(n)));
 }
 function verifiedSpellcastingPartial(c,r,main,catalog){
  if(c.edition!=="2014"||canonicalClassName(r.origin)!==canonicalClassName(c.name))return false;
@@ -1263,7 +1308,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const deliberatePartial=(c.edition==="2014"&&c.id==="paladin"&&["percezione del divino","divine sense"].includes(n)&&matched?.id==="divine-sense")||c.edition==="2014"&&(c.id==="warlock"&&(["versatilita occulta","magia del patto","pact magic","maestro dell occulto","maestro occulto","eldritch master"].includes(n)||/^arcanum mistico(?: [—–-]?\s*(?:livello )?[6-9](?:° livello)?)?$/.test(n))||c.id==="barbarian"&&["difesa senza armatura","difesa senza armatura (barbaro)","movimento veloce","fast movement"].includes(n))||styleOptionalPartial||(c.id==="ranger"&&c.edition==="2014"&&["nascondersi in piena vista","hide in plain sight","svanire","vanish","sensi ferini","feral senses","sterminatore di nemici","foe slayer"].includes(n))||monkOptionalPartial||rangerOptionalPartial||deftPartial||magicalGuidancePartial||crownPartial||apostatePartial||arcanaPartial||longDeathPartial||purplePartial||battleragerPartial||chronurgyPartial||gravityPartial||echoPartial||scribesPartial||wizardFormulaPartial||magicInspirationPartial||steadyPartial||bardVersatilityPartial||blessedPartial||pouncePartial||versatileCantrips||starsDruidPartial||recoveredSubclassPartial||astralMonkPartial||elementalMonkPartial||totemBarbarianPartial||giantBarbarianPartial||rangerCompanionPartial||tashaRangerPartial||sporeDruidPartial||wildfireDruidPartial||wildSorcererPartial||tashaSorcererPartial||shadowSorcererPartial||divineSoulPartial||sorcererOriginPartial||undeadPatronPartial||fathomlessPartial||geniePartial||artificerBasePartial||artificerSpecialtyPartial||samuraiDeathPartial||cavalierPartial||psiWarriorPartial||runePartial||archerPartial||eldritchPartial||clericSharedPartial||soulknifePartial||phantomPartial||tricksterPartial||thiefPartial||mastermindPartial||inquisitivePartial||redemptionPartial||conquestPartial||oathPartial||berserkerPartial||wildBarbPartial||beastPartial||stormPartial||ancestralPartial||archfeyPartial||creationPartial||glamourPartial||eloquencePartial||sunPartial||drunkPartial||shadowMonkPartial||kenseiPartial||handPartial||whispersPartial||valorPartial||swordsPartial||hunterPartial||scoutPartial||slayerPartial||horizonPartial||landPartial||dreamsPartial||shepherdPartial||gloomPartial||celestialPartial||ancientPartial||fiendPartial||hexPartial||bladePartial||bardBasePartial;
    const partial=versatileCantrips||starsDruidPartial||recoveredSubclassPartial||astralMonkPartial||elementalMonkPartial||totemBarbarianPartial||giantBarbarianPartial||rangerCompanionPartial||tashaRangerPartial||sporeDruidPartial||wildfireDruidPartial||wildSorcererPartial||tashaSorcererPartial||shadowSorcererPartial||divineSoulPartial||sorcererOriginPartial||undeadPatronPartial||fathomlessPartial||geniePartial||artificerBasePartial||artificerSpecialtyPartial||samuraiDeathPartial||cavalierPartial||psiWarriorPartial||runePartial||archerPartial||eldritchPartial||clericSharedPartial||soulknifePartial||phantomPartial||tricksterPartial||thiefPartial||mastermindPartial||inquisitivePartial||redemptionPartial||conquestPartial||oathPartial||berserkerPartial||wildBarbPartial||beastPartial||stormPartial||ancestralPartial||archfeyPartial||creationPartial||glamourPartial||eloquencePartial||sunPartial||drunkPartial||shadowMonkPartial||kenseiPartial||handPartial||whispersPartial||valorPartial||swordsPartial||hunterPartial||scoutPartial||slayerPartial||horizonPartial||landPartial||dreamsPartial||shepherdPartial||gloomPartial||celestialPartial||ancientPartial||fiendPartial||hexPartial||bladePartial||transmuterPartial||illusionPartial||conjurationPartial||enchantmentPartial||necromancyPartial||evocationPartial||divinationPartial||interventionPartial||assassinPartial||abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
-   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
+   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
   });
   return {...c,available:Boolean(main),subAvailable:Boolean(!c.sub||sub),entries};
  });
@@ -1313,7 +1358,7 @@ const invocationLinked=new Set(["mire-mind","sculptor-flesh","sign-ill-omen","sh
 const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 2014 pp.165–170, Tasha and Xanathar: source-gated feat progression, dedicated rule tests, and actual character-sheet/attack flows verify these personal effects; world facts remain actual input.
-const reviewedFeatAutomation=Object.freeze({"alert":"linked","actor":"linked","observant":"linked","athlete":"linked","resilient":"linked","durable":"linked","savage-attacker":"linked","weapon-master":"linked","skilled":"linked","mage-slayer":"linked","medium-armor-master":"linked","heavy-armor-master":"linked","defensive-duelist":"linked","shield-master":"linked","great-weapon-master":"linked","sharpshooter":"linked","tough":"linked","healer":"linked","linguist":"linked","poisoner":"linked","gunner":"linked","fey-teleportation":"linked","dragon-fear":"linked","lucky":"linked","eldritch-adept":"linked","elemental-adept":"partial"});
+const reviewedFeatAutomation=Object.freeze({"alert":"linked","actor":"linked","observant":"linked","athlete":"linked","resilient":"linked","durable":"linked","savage-attacker":"linked","weapon-master":"linked","skilled":"linked","mage-slayer":"linked","medium-armor-master":"linked","heavy-armor-master":"linked","defensive-duelist":"linked","shield-master":"linked","great-weapon-master":"linked","sharpshooter":"linked","tough":"linked","healer":"linked","linguist":"linked","poisoner":"linked","gunner":"linked","fey-teleportation":"linked","dragon-fear":"linked","lucky":"linked","eldritch-adept":"linked","fighting-initiate":"linked","elemental-adept":"partial"});
 export function auditRuleCoverage2014(catalog){
  if(catalog?.edition!=="2014")throw Error("Catalogo 2014 non disponibile.");
  const subjects=[],uncatalogued=[],identity=new Set(),headings=new Set(),aliased=new Set();

@@ -26,3 +26,14 @@ test("A self-chosen creature follows direction only on its next turn and actual 
  a=m(a,nextRound(a));expect(compulsionSelfPending(a)).toBe(true);expect(()=>recordWalkingMovement(a,{distance:3,terrain:"normal"})).toThrow(/Compulsione/);expect(()=>nextRound(a)).toThrow(/Compulsione/);
  a=move(a,"Te stesso",16,{moved:6,available:6});expect(compulsionSelfPending(a)).toBe(false);expect(a.turno_gioco.action).toBe(false);expect(walkingStatus(a).remaining).toBe(3);
 });
+
+test('Ordinary Compulsion from Bard uses ordinary slot or Pact slot without invocation and actual Bard DC',()=>{
+ const a={...base,...multiclassComposition([{classe:'Bardo',livello:7},{classe:'Warlock',livello:7,sottoclasse:'L’Immondo'}]),livello:14,car:18,suppliche_conosciute:['bewitching-whispers'],incantesimi:[{nome:spell.name,classe_incantatrice:'bard',livello_incantesimo:4}],slot_incantesimi:[{livello:4,totale:2,usati:0,recupero:'lungo'},{livello:4,totale:2,usati:0,recupero:'breve',origine:'tf:pact'}]};
+ const c={...catalog,baseSpellAccess:[{name:spell.name,spellLevel:4,classes:['bard'],coreIndexed:true}]};
+ const o={catalog:c,id:'ordinary-compulsion',compulsionStart:{targets:[save('Orco',16)]}};
+ const p=activateSpell(a,spell,{...o,slot:0});expect(p.effetti_attivi[0].compulsion).toMatchObject({dc:17,slotLevel:4,caster:'bard'});
+ expect(p.slot_incantesimi.map(r=>r.usati)).toEqual([1,0]);expect(p.suppliche_gioco).toBeUndefined();
+ expect(activateSpell(a,spell,{...o,slot:1}).slot_incantesimi.map(r=>r.usati)).toEqual([0,1]);
+ expect(()=>activateSpell(a,spell,{...o,compulsionCaster:'warlock'})).toThrow(/classe effettiva/);
+ const inv=activateSpell(a,spell,{...o,invocation:true});expect(inv.slot_incantesimi.map(r=>r.usati)).toEqual([0,1]);expect(inv.suppliche_gioco.used).toEqual(['bewitching-whispers']);
+});

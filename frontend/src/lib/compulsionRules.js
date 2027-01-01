@@ -1,8 +1,6 @@
 import {normalizeRuleName as norm} from "./transformationState";
-import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
-import {gameRuleset,turnState,consumeTurnAction} from "./turnActions";
-import {spellClassCandidates} from "./classFeatures";
-import {invocationSpell,invocationPactSlot} from "./warlockInvocations";
+import {reviewedControlSpell,controlSpellCasters,controlSpellContext} from "./controlSpellSource";
+import {turnState,consumeTurnAction} from "./turnActions";
 import {walkingStatus} from "./walkingLedger";
 const names=new Set(["compulsione","compulsion"]);
 const text=v=>typeof v==="string"&&v.trim().length>0&&v.trim().length<=100;
@@ -18,20 +16,22 @@ function save(input,dc){
 const validSave=(r,dc)=>r&&typeof r.immune==="boolean"&&typeof r.legendaryResistance==="boolean"&&typeof r.success==="boolean"&&(r.immune?r.total===null&&!r.legendaryResistance&&r.success:Number.isInteger(r.total)&&r.total>=-20&&r.total<=100&&(!r.legendaryResistance||r.total<dc)&&r.success===(r.legendaryResistance||r.total>=dc));
 // 2014 Compulsion: immunity to charm qualifies, but the effect doesn't
 // impose the charmed condition. Its movement instruction is per command.
+const compulsionConfig={names,tier:4,invocation:"bewitching-whispers",name:"Compulsione",casterField:"compulsionCaster"};
+export function compulsionSpellProfile(a,card,options={}){return reviewedControlSpell(a,card,options,compulsionConfig);}
+export function compulsionCasterOptions(a,card,options={}){return controlSpellCasters(a,card,options,compulsionConfig);}
 export function compulsionCastPlan(a,card,options={}){
- if(options.invocation!==true||invocationSpell(a,card,options.sourceRefs)?.key!=="bewitching-whispers")return null;
- const mechanics=verifiedSpellMechanics(card,options.catalog),slot=invocationPactSlot(a,4,options.sourceRefs),dc=spellClassCandidates(a,mechanics,4,options).find(c=>c.id==="warlock")?.dc,p=options.compulsionStart;
- if(gameRuleset(a,options.sourceRefs)!=="2014"||!reviewedSpellCandidates(card,options.catalog).length||!names.has(norm(card.name))||!/^4(?:\s*°)?(?:\s*livello)?$/.test(String(mechanics.attributes?.livello??"").trim())||!slot||!Number.isInteger(dc))throw Error("Compulsione: fonte, CD e slot del Patto verificati richiesti.");
+ const source=controlSpellContext(a,card,options,compulsionConfig);if(!source)return null;
+ const {dc}=source,p=options.compulsionStart;
  const range=options.metamagic==="distant"?18:9;
  if(!p||!Array.isArray(p.targets)||!p.targets.length||p.targets.length>50)throw Error("Compulsione: indica le creature scelte visibili entro "+range+" m.");
  const initial=p.targets.map(r=>{if(!r||!text(r.name)||typeof r.self!=="boolean"||r.visible!==true||!numeric(r.distance,0,range)||r.self&&(r.name.trim()!=="Te stesso"||Number(r.distance)!==0)||!r.self&&norm(r.name)==="te stesso")throw Error("Bersaglio di Compulsione non valido o fuori gittata.");return {name:r.name.trim(),self:r.self,distance:Number(r.distance),initial:save(r,dc)};});
  if(new Set(initial.map(r=>norm(r.name))).size!==initial.length)throw Error("Scegli creature distinte.");
  const targets=initial.filter(r=>!r.initial.success).map(r=>({...r,processed:0,last:null}));
- return {version:1,dc,slotLevel:Number(slot.level),range,serial:0,direction:null,directionRound:null,initial,targets};
+ return {version:1,...source,range,serial:0,direction:null,directionRound:null,initial,targets};
 }
 export function validCompulsionEffect(row){
  const p=row?.compulsion;
- if(row?.kind!=="spell"||!names.has(norm(row.name))||row.concentration!==true||row.mode!=="rounds"||!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>20||p?.version!==1||![4,5].includes(p.slotLevel)||![9,18].includes(p.range)||!Number.isInteger(p.dc)||p.dc<1||p.dc>40||!Number.isInteger(p.serial)||p.serial<0||p.serial>100||p.serial===0&&(p.direction!==null||p.directionRound!==null)||p.serial>0&&(!text(p.direction)||!Number.isInteger(p.directionRound)||p.directionRound<1)||!Array.isArray(p.targets)||!p.targets.length||p.targets.length>50||new Set(p.targets.map(r=>norm(r.name))).size!==p.targets.length||!Array.isArray(p.initial)||!p.initial.length||p.initial.length>50)return false;
+ if(row?.kind!=="spell"||!names.has(norm(row.name))||row.concentration!==true||row.mode!=="rounds"||!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>20||p?.version!==1||!integer(p.slotLevel,4,9)||p.caster!==undefined&&!text(p.caster)||![9,18].includes(p.range)||!Number.isInteger(p.dc)||p.dc<1||p.dc>40||!Number.isInteger(p.serial)||p.serial<0||p.serial>100||p.serial===0&&(p.direction!==null||p.directionRound!==null)||p.serial>0&&(!text(p.direction)||!Number.isInteger(p.directionRound)||p.directionRound<1)||!Array.isArray(p.targets)||!p.targets.length||p.targets.length>50||new Set(p.targets.map(r=>norm(r.name))).size!==p.targets.length||!Array.isArray(p.initial)||!p.initial.length||p.initial.length>50)return false;
  const validTarget=r=>r&&text(r.name)&&typeof r.self==="boolean"&&Number.isFinite(r.distance)&&r.distance>=0&&r.distance<=p.range&&validSave(r.initial,p.dc);
  if(p.initial.some(r=>!validTarget(r))||new Set(p.initial.map(r=>norm(r.name))).size!==p.initial.length)return false;
  return p.targets.every(r=>validTarget(r)&&p.initial.some(z=>norm(z.name)===norm(r.name)&&!z.initial.success)&&!r.initial.success&&Number.isInteger(r.processed)&&r.processed>=0&&r.processed<=p.serial&&(r.processed===0?r.last===null:r.last&&text(r.last.direction)&&Number.isFinite(r.last.moved)&&Number.isFinite(r.last.available)&&r.last.moved>=0&&r.last.available>=r.last.moved&&r.last.available<=1000&&typeof r.last.hazard==="boolean"&&(r.last.moved===r.last.available||r.last.hazard)&&validSave(r.last.save,p.dc)&&!r.last.save.success));

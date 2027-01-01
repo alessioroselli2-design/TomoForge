@@ -351,3 +351,19 @@ it.each([['Chierico','Dominio della Morte',2],['Chierico','Dominio della Tempest
  const onChange=jest.fn(),container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
  try{await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={cat} onChange={onChange}/>));await act(async()=>container.querySelector('[data-testid="play-attack"]').click());expect(onChange).not.toHaveBeenCalled();expect(Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO')).toBeTruthy();}finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('records the real object target for Battle Master so creature-only maneuvers cannot be offered',async()=>{
+ const attrs={...sandboxCharacter('Guerriero',3,'Maestro di Battaglia'),equipaggiamento:['Mazza'],privilegi_classe_gioco:{version:1,active:{},marks:{},items:{'battle-maneuvers':['trip','grapple-strike','precision']},short:false,long:false}},onChange=jest.fn();
+ const localCatalog={edition:'2014',classes:[{name:'Guerriero',source,progression:[]}],subclasses:[{name:'Maestro di Battaglia',parent:'Guerriero',source,progression:[{level:3,label:'Superiorità in Combattimento'}]}],featureInventory:[{name:'Colpo Afferrante',parent:'Guerriero',subclass:'Maestro di Battaglia',source:{edition:'2014',title:'Calderone Omnicomprensivo di Tasha',page:43}}],weapons:[{name:'Mazza',id:'mace',source,category:'semplice_mischia',damageDice:'1d6'}]};
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const label=prefix=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector('select');
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={localCatalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(label('Arma'),'mace');await set(label('Bersaglio reale'),'object');await set(label('Esito del tiro'),'hit');
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');
+  expect(button.disabled).toBe(false);await act(async()=>button.click());expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({outcome:'hit',targetCreature:false,hostileTarget:false});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

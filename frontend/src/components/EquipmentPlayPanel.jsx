@@ -79,6 +79,7 @@ export default function EquipmentPlayPanel({attributes,disabled,onChange,dynamic
       effect.kind==="weapon"&&effect.attack!=null?"Attacco "+(effect.attack>=0?"+":"")+effect.attack:"",
       effect.forMin!=null?"FOR ≥ "+effect.forMin:"",
       effect.cosMin!=null?"COS ≥ "+effect.cosMin:"",
+      ...["des","int","sag","car"].map(key=>effect[key+"Min"]!=null?key.toUpperCase()+" ≥ "+effect[key+"Min"]:""),
       effect.extraAc!=null?"CA +"+effect.extraAc:"",
       effect.resistances?.length?"Resistenze":"",
       effect.requiresAttunement&&!effect.attuned?"Sintonia da confermare":""

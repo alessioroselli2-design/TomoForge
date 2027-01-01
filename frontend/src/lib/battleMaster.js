@@ -1,3 +1,7 @@
+import {walkingStatus} from "./walkingLedger";
+import {endOneShadows} from "./warlockInvocationFeatures";
+import {endRangerCamouflage} from "./rangerBaseRules";
+import {compulsionSelfPending} from "./compulsionRules";
 import {heldMonster,heldMonsterNames} from "./holdMonsterRules";
 import {hasFightingStyle} from "./fightingStyles";
 import {automaticStunnedSave,knownStunnedHitTarget,monkStunAdvantage} from "./monkStunRules";
@@ -14,21 +18,21 @@ import {normalizeRuleName as norm} from "./transformationState";
 import {canonicalClassName} from "./classPlayCatalog";
 export const BATTLE_MANEUVERS=[
  {id:"disarm",name:"Attacco Disarmante",mode:"hit",save:"for"},
- {id:"distract",name:"Attacco Distraente",mode:"hit"},
- {id:"maneuver",name:"Attacco di Manovra",mode:"hit"},
+ {id:"distract",name:"Colpo Distraente",aliases:["Attacco Distraente"],mode:"hit"},
+ {id:"maneuver",name:"Attacco con Manovra",aliases:["Attacco di Manovra"],mode:"hit"},
  {id:"menace",name:"Attacco Minaccioso",mode:"hit",save:"sag"},
  {id:"push",name:"Attacco con Spinta",mode:"hit",save:"for",size:true},
  {id:"trip",name:"Attacco Sbilanciante",mode:"hit",save:"for",size:true},
- {id:"rally",name:"Radunare",mode:"rally"},
+ {id:"rally",name:"Incoraggiamento",aliases:["Radunare"],mode:"rally"},
  {id:"precision",name:"Attacco Preciso",mode:"attack"},
  {id:"parry",name:"Parata",mode:"reaction"},
- {id:"riposte",name:"Risposta",mode:"attack"},
- {id:"feint",name:"Finta",mode:"attack"},
+ {id:"riposte",name:"Replica",aliases:["Risposta"],mode:"attack"},
+ {id:"feint",name:"Attacco con Finta",aliases:["Finta"],mode:"attack"},
  {id:"lunging",name:"Attacco con Affondo",mode:"attack"},
- {id:"sweep",name:"Attacco a Spazzata",mode:"hit"},
+ {id:"sweep",name:"Attacco con Spazzata",aliases:["Attacco a Spazzata"],mode:"hit"},
  {id:"command",name:"Colpo del Comandante",mode:"command"},
- {id:"evasive",name:"Passo Elusivo",mode:"movement"},
- {id:"goad",name:"Attacco Provocatorio",mode:"hit",save:"sag"},
+ {id:"evasive",name:"Scarto Elusivo",aliases:["Passo Elusivo"],mode:"movement"},
+ {id:"goad",name:"Attacco Adescante",aliases:["Attacco Provocatorio"],mode:"hit",save:"sag"},
  {id:"ambush",name:"Imboscata",mode:"check",supplement:true},
  {id:"commanding-presence",name:"Presenza Imponente",mode:"check",supplement:true},
  {id:"tactical-assessment",name:"Valutazione Tattica",mode:"check",supplement:true},
@@ -122,7 +126,7 @@ export function battleHitOptions(a,catalog,refs=[]){
  if(!info||info.pool.available<1||classIncapacitated(a))return [];
  const known=info.known.map(byId).filter(m=>m.mode==="hit");
  if(!known.length)return [];
- return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&!r.maneuver&&(r.meleeWeapon||r.rangedWeapon||r.weapon==="Colpo senz’armi")).map(r=>({...r,maneuvers:known.filter(m=>m.id!=="sweep"||r.mode==="melee")})).filter(r=>r.maneuvers.length);
+ return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&r.targetCreature!==false&&!r.maneuver&&(r.meleeWeapon||r.rangedWeapon||r.weapon==="Colpo senz’armi")).map(r=>({...r,maneuvers:known.filter(m=>m.id!=="sweep"||r.mode==="melee")})).filter(r=>r.maneuvers.length);
 }
 export function battleStunnedSaveInfo(a,hit,maneuver){
  if(!hit||hit.targetCreature===false||!["for","des"].includes(maneuver?.save))return null;
@@ -179,7 +183,7 @@ export function rallyAvailable(a,catalog,refs=[]){
 }
 export function battleRally(a,catalog,{die,ally}={},refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),name=String(ally??"").trim(),cha=score(a,"car",dynamic);
- if(!rallyAvailable(a,catalog,refs)||!info||!name||name.length>100||cha===null||!integer(die,1,info.die))throw Error("Radunare richiede un dado disponibile, un’azione bonus e un alleato che possa vederti o sentirti.");
+ if(!rallyAvailable(a,catalog,refs)||!info||!name||name.length>100||cha===null||!integer(die,1,info.die))throw Error("Incoraggiamento richiede un dado disponibile, un’azione bonus e un alleato che possa vederti o sentirti.");
  const action=consumeTurnAction(a,"bonus");
  return {...adjustClassPool(a,info.feature,1),turno_gioco:{...action.turno_gioco,battleRally:{ally:name,temporaryHP:Math.max(0,Number(die)+cha)}}};
 }
@@ -205,17 +209,18 @@ export function pendingBattleFeint(a,{channel,reactionOutside}={}){
  return row&&!row.used&&(channel!=="reaction"||reactionOutside===false)?row:null;
 }
 export function battleFeintMatches(a,input){const pending=pendingBattleFeint(a,input);return Boolean(pending&&input.battleTarget&&input.battleTarget!=="__other"&&norm(input.battleTarget)===norm(pending.target));}
-export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,reactionOutside,mode,outcome,natural,battleTarget,bonusFeature}={},refs=[]){
+export function battleAttackEffect(a,catalog,{id,dice,channel,reactionTrigger,reactionOutside,mode,outcome,natural,battleTarget,bonusFeature,targetCreature}={},refs=[]){
  const feint=battleFeintMatches(a,{channel,reactionOutside,battleTarget});
  const forced=channel==="reaction"&&["riposte","brace"].includes(reactionTrigger)?reactionTrigger:channel==="bonus"&&bonusFeature==="quick-toss"?"quick-toss":"";
  if(feint&&(id&&id!=="feint"||forced))throw Error("La Finta è già la manovra di questo attacco.");
  const chosen=feint?"feint":forced||id;
  if(!chosen)return null;
+ if(targetCreature===false&&["precision","feint","riposte","brace"].includes(chosen))throw Error("La manovra richiede una creatura, non un oggetto.");
  if(!["precision","riposte","lunging","feint","quick-toss","brace"].includes(chosen)||id&&id!==chosen||chosen==="feint"&&!feint||chosen!=="feint"&&!battleManeuverAvailable(a,catalog,chosen,refs))throw Error("Manovra non disponibile o non conosciuta.");
  const info=battleMasterInfo(a,catalog,refs);
  if(!info||!info.known.includes(chosen))throw Error("Manovra non verificata.");
  if(chosen==="lunging"&&(mode!=="melee"||channel==="reaction"&&reactionOutside!==false))throw Error("Affondo è utilizzabile solo per un attacco in mischia durante il tuo turno.");
- if(chosen==="riposte"&&(channel!=="reaction"||reactionTrigger!=="riposte"||mode!=="melee"))throw Error("Risposta richiede un attacco in mischia mancato contro di te e la tua reazione.");
+ if(chosen==="riposte"&&(channel!=="reaction"||reactionTrigger!=="riposte"||mode!=="melee"))throw Error("Replica richiede un attacco in mischia mancato contro di te e la tua reazione.");
  if(chosen==="quick-toss"&&(channel!=="bonus"||bonusFeature!=="quick-toss"||mode!=="ranged"))throw Error("Lancio Rapido richiede un attacco da lancio come azione bonus.");
  if(chosen==="brace"&&(channel!=="reaction"||reactionTrigger!=="brace"||mode!=="melee"))throw Error("Preparazione richiede la reazione all’ingresso di una creatura nella portata dell’arma da mischia impugnata.");
  if(chosen==="precision"&&!integer(natural,1,20))throw Error("Indica il risultato naturale del d20 per Attacco Preciso.");
@@ -243,12 +248,12 @@ export function battleFootworkBonus(a,refs=[]){
 }
 export function startBattleFootwork(a,catalog,die,refs=[]){
  const info=battleMasterInfo(a,catalog,refs);
- if(!info||!battleFootworkAvailable(a,catalog,refs)||!integer(die,1,info.die))throw Error("Passo Elusivo richiede una manovra conosciuta e un dado di superiorità valido all’inizio del movimento.");
+ if(!info||!battleFootworkAvailable(a,catalog,refs)||!integer(die,1,info.die))throw Error("Scarto Elusivo richiede una manovra conosciuta e un dado di superiorità valido all’inizio del movimento.");
  return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turnState(a),battleFootwork:{bonus:Number(die),die:info.die}}};
 }
 export function endBattleFootwork(a){
  const {battleFootwork,...turn}=turnState(a);
- if(!battleFootwork)throw Error("Nessun movimento con Passo Elusivo in corso.");
+ if(!battleFootwork)throw Error("Nessun movimento con Scarto Elusivo in corso.");
  return {turno_gioco:turn};
 }
 
@@ -301,18 +306,19 @@ export function battleSwitchBonus(a,refs=[]){
  if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept")&&!hasFightingStyle(a,"superior-technique",refs))return 0;
  return Math.max(0,...(turnState(a).battleSwitch??[]).filter(r=>r.recipient==="self").map(r=>r.bonus));
 }
-export function battleSwitch(a,catalog,{ally,distance,remaining,status,recipient,die}={},refs=[]){
+export function battleSwitch(a,catalog,{ally,distance,remaining,status,recipient,die}={},refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),name=String(ally??"").trim(),meters=v=>v!==undefined&&v!==null&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0;
- if(!info||!battleManeuverAvailable(a,catalog,"switch",refs)||!name||name.length>100||!meters(distance)||Number(distance)>1.5||!meters(remaining)||Number(remaining)<1.5||Number(remaining)>1000||status!=="willing"||!["self","ally"].includes(recipient)||!integer(die,1,info.die))throw Error("Scambio richiede una creatura consenziente, non incapacitata, entro 1,5 m, almeno 1,5 m di movimento residuo e un dado di superiorità valido.");
- const turn=turnState(a),entry={ally:name,recipient,bonus:Number(die),die:info.die,remaining:Number(remaining)-1.5};
- return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turn,battleSwitch:[...(turn.battleSwitch??[]),entry].slice(-30)}};
+ const ledger=walkingStatus(a,refs,dynamic,catalog),declared=remaining!==undefined&&remaining!==null&&String(remaining).trim()!=="",available=declared?Number(remaining):ledger.remaining;
+ if(!info||!battleManeuverAvailable(a,catalog,"switch",refs)||compulsionSelfPending(a)||!name||name.length>100||!meters(distance)||Number(distance)>1.5||!meters(available)||available<1.5||available>1000||ledger.remaining!==null&&available>ledger.remaining||status!=="willing"||!["self","ally"].includes(recipient)||!integer(die,1,info.die))throw Error("Scambio richiede una creatura consenziente, non incapacitata, entro 1,5 m, almeno 1,5 m di movimento residuo e un dado di superiorità valido.");
+ const turn=turnState(a),cost=Math.round(((ledger.remaining===null?0:ledger.remaining-available)+1.5)*100)/100,entry={ally:name,recipient,bonus:Number(die),die:info.die,remaining:available-1.5,cost};
+ return {...endOneShadows(a),...endRangerCamouflage(a),...adjustClassPool(a,info.feature,1),turno_gioco:{...turn,battleSwitch:[...(turn.battleSwitch??[]),entry].slice(-30)}};
 }
 
 const sizeKey=v=>({minuscola:"tiny",piccola:"small",media:"medium",grande:"large",mastodontica:"gargantuan",enorme:"huge"})[norm(v??"")]??norm(v??"");
 export function battleGrappleOption(a,catalog,refs=[]){
  if(!battleManeuverAvailable(a,catalog,"grapple-strike",refs)||actionBlock(a,"bonus"))return null;
  const entries=attackLedger(a),row=entries.at(-1);
- return row&&row.mode==="melee"&&row.outcome!=="miss"&&!row.maneuver&&!(row.channel==="reaction"&&row.reactionOutside)?{...row,index:entries.length-1}:null;
+ return row&&row.mode==="melee"&&row.outcome!=="miss"&&row.targetCreature!==false&&!row.maneuver&&!(row.channel==="reaction"&&row.reactionOutside)?{...row,index:entries.length-1}:null;
 }
 export function battleGrapple(a,catalog,{index,target,distance,ownSize,targetSize,freeHand,roll,second="",externalMode="normal",die,targetTotal}={},refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),hit=battleGrappleOption(a,catalog,refs),name=String(target??"").trim(),own=sizeKey(a.taglia||ownSize),other=sizeKey(targetSize),equipment=equipmentState(a);

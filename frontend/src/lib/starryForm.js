@@ -28,6 +28,7 @@ export function starryEligibility(attrs,sourceRefs=[]){
  if(!isStarsCharacter(attrs))return {ok:false,reason:"Disponibile per il Druido del Circolo delle Stelle."};
  if((Array.isArray(sourceRefs)&&sourceRefs.some(r=>String(r?.ruleset)==="2024"))||String(attrs.regolamento||"").includes("2024"))return {ok:false,reason:"Questa automazione usa le regole 2014; per il regolamento 2024 gestisci gli utilizzi manualmente."};
  if(!(starryLevel(attrs)>=2))return {ok:false,reason:"La Forma Siderale è disponibile dal livello 2 da druido."};
+ if(activePolymorph(attrs))return {ok:false,reason:"La Metamorfosi sostituisce le capacità della classe: termina prima la forma."};
  return {ok:true};
 }
 export function sharedWildShape(attrs){
@@ -103,6 +104,11 @@ export function resolveStarryArcherAttack(attrs,input={},refs=[],dynamic){
  Object.assign(patch,endSelfShroud({...attrs,...patch}));
  return patch;
 }
+// A recorded movement segment also ends the start-of-turn window.
+export function starrySwitchBlocked(attrs){
+ const t=turnState(attrs);
+ return Boolean(t.action||t.bonus||t.reaction||classState(attrs).marks["starry-switch"]===t.round||t.walkingMovement?.cost||t.battleSwitch?.length||t.freedomEscapeSpent||t.levitationMovement?.cost||t.compulsionMovementSpent||t.confusionMovementSpent||t.instinctivePounce);
+}
 export function switchStarryForm(attrs,variant,sourceRefs=[]){
  if(!starryEligibility(attrs,sourceRefs).ok||starryLevel(attrs)<10)throw Error("Il cambio di costellazione è disponibile dal livello 10.");
  if(!Object.hasOwn(STARRY_VARIANTS,variant))throw Error("Scegli una costellazione.");
@@ -110,7 +116,7 @@ export function switchStarryForm(attrs,variant,sourceRefs=[]){
  if(!row)throw Error("Nessuna Forma Siderale attiva.");
  if(row.variant===variant)return {};
  const turn=turnState(attrs),state=classState(attrs);
- if(turn.action||turn.bonus||turn.reaction||state.marks["starry-switch"]===turn.round)throw Error("Puoi cambiare costellazione una volta all’inizio del tuo turno.");
+ if(starrySwitchBlocked(attrs))throw Error("Puoi cambiare costellazione una volta all’inizio del tuo turno.");
  return {trasformazione_attiva:{...row,variant},privilegi_classe_gioco:{...state,marks:{...state.marks,"starry-switch":turn.round}}};
 }
 export const starryDiceCount=attrs=>starryLevel(attrs)>=10?2:1;

@@ -2099,6 +2099,23 @@ def class_play_catalog(records, edition):
             source = {"title": "Manuale del Giocatore", "page": 118, "edition": "2014", "verification": "owner_rule_visual_20261231"}
         if edition == "2014" and rid == "ref_3fad7e6a862155acbfdd18951ec4f5ee" and kind == "class_feature" and normalize_reference_name(name) == "patto del talismano" and row.get("parent_class") == "Warlock" and row.get("review_status") == "verified" and reference_is_trusted(row) and any(isinstance(r, dict) and r.get("filename") == "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf" and r.get("page") == 75 for r in row.get("source_refs") or []):
             source = {"title": "Calderone Omnicomprensivo di Tasha", "page": 74, "physicalPage": 75, "edition": "2014", "verification": "owner_rule_visual_20261231"}
+        # Exact two legacy headings lack a page in the historical projection.
+        # Owner Italian PHB SHA 1d0fd1702bf1104484d95bf992daef5c89331e271c65d0a1d69e4332241c9422,
+        # physical/printed p.74 explicitly confirms d10 at Fighter 10 and d12 at 18.
+        dice_tier = {
+            "ref_65b858a91158664ef13ad9041ef111b6": ("superiorita in combattimento migliorata (d10)", 10),
+            "ref_1be904840c8896979878912b0c42fcf1": ("superiorita in combattimento migliorata (d12)", 18),
+        }.get(rid)
+        if (edition == "2014" and phb_fighter and dice_tier and kind == "class_feature"
+                and row.get("review_status") == "verified" and reference_is_trusted(row)
+                and normalize_reference_name(name) == normalize_reference_name(dice_tier[0])
+                and normalize_reference_name(str(row.get("parent_class", ""))) == "guerriero"
+                and normalize_reference_name(str(row.get("parent_subclass", ""))) == "maestro di battaglia"
+                and str(row.get("level") or attrs.get("livello")) == str(dice_tier[1])
+                and source and source.get("title") == "Manuale del Giocatore"
+                and source.get("edition") == "2014" and source.get("page") in (None, 74)):
+            source = {"title": "Manuale del Giocatore", "page": 74, "physicalPage": 74,
+                      "edition": "2014", "verification": "owner_rule_visual_20270101"}
         if kind in ("class_feature", "feat") and row.get("review_status") == "verified" and reference_is_trusted(row):
             parent = row.get("parent_class") or attrs.get("classe_genitore") or attrs.get("classe")
             subclass = row.get("parent_subclass") or attrs.get("sottoclasse_genitore") or attrs.get("sottoclasse")
@@ -2215,6 +2232,36 @@ def class_play_catalog(records, edition):
                 **({"firearm": True, "loading": True} if firearm else {}),
                 "damageDice": attrs.get("danno") if isinstance(attrs.get("danno"), str) and re.fullmatch(r"(?:[1-9][0-9]?d[1-9][0-9]?|[0-9])", attrs["danno"]) else None,
                 "damageType": "perforante" if firearm else attrs.get("tipo_danno") if isinstance(attrs.get("tipo_danno"), str) else None,
+            })
+    # The owner's Italian Tasha scan, printed p.43 / physical p.44
+    # (SHA-256 3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e)
+    # explicitly contains Valutazione Tattica. Recover only the missing
+    # rule identity when all six companion maneuvers are already verified
+    # in the same original catalog. Never fabricate a stored reference/card.
+    if edition == "2014":
+        tasha_maneuvers = {
+            "ref_547eee2bced95f538acd2e8a1411cfd0": "imboscata",
+            "ref_59812715028255cab323d5b78015b9e0": "scambio",
+            "ref_1041479655b053aca7c7227194fd16d7": "preparazione",
+            "ref_78d08557ed1b57f4af45c5c4018dd941": "lancio rapido",
+            "ref_7ba271f5cfac5556b68680da460974b1": "colpo afferrante",
+            "ref_c7768b9b6a945a01bb2ae21d6dab95a5": "presenza imponente",
+        }
+        def tasha_maneuver_source(item):
+            source = item.get("source") or {}
+            return (source.get("edition") == "2014"
+                    and normalize_reference_name(str(source.get("title", ""))) == "calderone omnicomprensivo di tasha"
+                    and source.get("page") == 43
+                    and normalize_reference_name(item["parent"]) == "guerriero"
+                    and normalize_reference_name(item["subclass"]) == "maestro di battaglia")
+        verified_maneuvers = {r["id"]: normalize_reference_name(r["name"]) for r in feature_inventory if tasha_maneuver_source(r)}
+        existing_tactical = any(tasha_maneuver_source(r) and normalize_reference_name(r["name"]) == "valutazione tattica" for r in feature_inventory)
+        if not existing_tactical and all(verified_maneuvers.get(rid) == name for rid, name in tasha_maneuvers.items()):
+            feature_inventory.append({
+                "id": "manual-rule:tce_2020_it:tactical-assessment", "name": "Valutazione Tattica",
+                "parent": "Guerriero", "subclass": "Maestro di Battaglia", "level": 3, "referenceOnly": True,
+                "source": {"title": "Calderone Omnicomprensivo di Tasha", "page": 43, "physicalPage": 44,
+                           "edition": "2014", "verification": "owner_rule_visual_20270101"},
             })
     if edition == "2014" and phb_warlock:
         existing_invocations = {r["key"] for r in invocations}

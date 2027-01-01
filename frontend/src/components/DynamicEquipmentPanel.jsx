@@ -30,6 +30,7 @@ export default function DynamicEquipmentPanel({dynamic,disabled,onChange}){
     {row.extraAc!==undefined&&<p className="text-sm">Bonus CA: {signed(row.extraAc)}</p>}
     {row.forMin!=null&&<p className="text-sm">Forza minima: {row.forMin}</p>}
     {row.cosMin!=null&&<p className="text-sm">Costituzione minima: {row.cosMin}</p>}
+    {[["des","Destrezza"],["int","Intelligenza"],["sag","Saggezza"],["car","Carisma"]].filter(([key])=>row[key+"Min"]!=null).map(([key,label])=><p key={key} className="text-sm">{label} minima: {row[key+"Min"]}</p>)}
     {row.kind==="weapon"&&<>
      <p className="text-sm">Bonus magico: {signed(row.weaponBonus)}</p>
      <div className="grid grid-cols-2 gap-2"><p className="border border-gold-deep/40 p-2 text-sm">Attacco <strong className="block text-xl text-gold">{signed(row.attack)}</strong></p><p className="border border-gold-deep/40 p-2 text-sm">Danno base <strong className="block text-xl text-gold">{row.dice&&row.damageBonus!==null?row.dice+(row.damageBonus?" "+signed(row.damageBonus):""):"—"}</strong>{typeof row.damageType==="string"&&row.damageType}</p></div>

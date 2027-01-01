@@ -1,6 +1,6 @@
 import {selfSlowed,slowSelfAttackAvailable,slowActionBlock,slowExternalTargets,slowedTarget} from "./slowSpellRules";
 import {signCurseDamageTargets,signCurseDamage} from "./bestowCurseRules";
-import {selfBaned,banePenalty} from "./baneSpellRules";
+import {banePenalty} from "./baneSpellRules";
 import {endSelfShroud} from "./shroudSpellRules";
 import {confusionSelfMelee,confusionActionBlock,confusionEvent} from "./confusionRules";
 import {heldWeaponTarget,heldMonsterCritical} from "./holdMonsterRules";
@@ -456,7 +456,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  }
  let favored=null;
  if(input.favoredDice!==undefined){
-  const precision=input.battleManeuver==="precision"?battleAttackEffect(a,catalog,{id:"precision",dice:input.battleDice,channel,reactionTrigger,reactionOutside:input.reactionOutside,mode:input.mode,outcome,natural,battleTarget:input.battleTarget,bonusFeature:bonus})?.row.attackBonus:0;
+  const precision=input.battleManeuver==="precision"?battleAttackEffect(a,catalog,{id:"precision",dice:input.battleDice,channel,reactionTrigger,reactionOutside:input.reactionOutside,mode:input.mode,outcome,natural,battleTarget:input.battleTarget,bonusFeature:bonus,targetCreature:input.targetCreature})?.row.attackBonus:0;
   const base=weaponAttackProfile(a,weapon,{wildBarbDie:input.wildBarbDie,...input,bonusFeature:channel==="bonus"?bonus:"",outcome,attackExtra:(featFacts.attackModifier??0)+precision},catalog,dynamic);
   favored=favoredGodsAttack(a,{natural,modifier:base?.attackModifier,dice:input.favoredDice,ac:input.favoredAC,initialOutcome:outcome,finalOutcome:input.favoredOutcome,critical});
   outcome=assassinateOutcome(assassination,favored.outcome);
@@ -552,7 +552,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   Object.assign(patch,adjustClassPool(a,classFeatures(a).find(f=>f.id==="ki"),1));
   patch.turno_gioco.bonusAttack={key:"flurry",remaining:1};if(drunkenMonk(a))patch.turno_gioco.drunkenTechnique=true;
  }
- const battle=battleAttackEffect({...a,...patch},catalog,{id:input.battleManeuver,dice:input.battleDice,channel,reactionTrigger,reactionOutside:input.reactionOutside,mode:input.mode,outcome,natural,battleTarget:input.battleTarget,bonusFeature:bonus});
+ const battle=battleAttackEffect({...a,...patch},catalog,{id:input.battleManeuver,dice:input.battleDice,channel,reactionTrigger,reactionOutside:input.reactionOutside,mode:input.mode,outcome,natural,battleTarget:input.battleTarget,bonusFeature:bonus,targetCreature:input.targetCreature});
  if(battle){if(battle.feature)Object.assign(patch,adjustClassPool({...a,...patch},battle.feature,1));else if(battle.row.id==="feint")patch.turno_gioco={...patch.turno_gioco,battleFeint:{...patch.turno_gioco.battleFeint,used:true}};if(battle.row.attackBonus)featFacts.attackModifier=(featFacts.attackModifier??0)+battle.row.attackBonus;}
  const attackActions=channel!=="action"||continuing?taken:taken+1;
  if(shadowAdv)patch.turno_gioco={...patch.turno_gioco,shadowStep:false};

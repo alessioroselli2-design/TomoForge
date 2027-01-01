@@ -78,6 +78,7 @@ function staged(card,reference){
 }
 function stageEffects(lines){
  let weaponBonus=0,armorBonus=0,forMin=null;
+ const scoreFloors={};
  const resistances=new Set();
  for(const line of lines.flatMap(line=>line.split(";"))){
   const t=norm(line).replace(/[.!]$/,"");
@@ -86,15 +87,15 @@ function stageEffects(lines){
   if(m)weaponBonus=Number(m[1]||m[2]||m[3]);
   m=t.match(/^\+(\d)\s*(?:alla\s+)?ca(?:\s*(?:\(al posto di \+\d\)|al posto di \+\d))?$/);
   if(m)armorBonus=Number(m[1]);
-  m=t.match(/^forza diventa\s+(\d+)(?:\s*\(?se\s+(?:è\s+)?(?:più bassa|inferiore)\)?)$/);
-  if(m)forMin=int(m[1],1,30);
+  m=t.match(/^(forza|destrezza|costituzione|intelligenza|saggezza|carisma) diventa\s+(\d+)(?:\s*\(?se\s+(?:è\s+)?(?:più bass[ao]|inferiore)\)?)$/);
+  if(m){const key={forza:"forMin",destrezza:"desMin",costituzione:"cosMin",intelligenza:"intMin",saggezza:"sagMin",carisma:"carMin"}[m[1]],floor=int(m[2],1,30);if(key==="forMin")forMin=floor;else if(floor!==null)scoreFloors[key]=floor;}
   m=t.match(/^resistenza\s+(?:ai\s+|al\s+|a\s+)?(?:danni\s+(?:da\s+)?)?([a-zàèéìòù,\s]+?)(?:\s+(?:mentre impugni l'arma|finché porti l'arma))?$/);
   if(m){
    const parts=m[1].split(/,\s*|\s+e\s+/).map(s=>s.trim());
    if(parts.every(s=>damageTypes.includes(s)))parts.forEach(s=>resistances.add(s));
   }
  }
- return {weaponBonus,armorBonus,forMin,resistances:[...resistances]};
+ return {weaponBonus,armorBonus,forMin,...scoreFloors,resistances:[...resistances]};
 }
 // Use explicit weapon rules and saved proficiencies only; a choice always overrides automation.
 const ordinaryMelee=new Set(["randello","pugnale","randello pesante","ascia da mano","giavellotto","martello leggero","mazza","bastone ferrato","falcetto","lancia","ascia da battaglia","mazzafrusto","falcione","ascia bipenne","spadone","alabarda","lancia da cavaliere","spada lunga","maglio","mazza ferrata","stocco","scimitarra","spada corta","tridente","piccone da guerra","martello da guerra","frusta","morning star"]);
@@ -151,7 +152,11 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
    if(trusted&&evolution)Object.assign(row,stageEffects(evolution.lines));
    const structured=a.proprieta_e_effetti;
    if(trusted&&structured&&typeof structured==="object"){
-    row.cosMin=int(structured.costituzione_impostata,1,30);
+    // Only explicit verified minimum-score facts are applied, never text
+    // inferred from a name, generated description, or unattuned item.
+    for(const [key,field] of [["forMin","forza_impostata"],["desMin","destrezza_impostata"],["cosMin","costituzione_impostata"],["intMin","intelligenza_impostata"],["sagMin","saggezza_impostata"],["carMin","carisma_impostato"]]){
+     const floor=int(structured[field],1,30);if(floor!==null)row[key]=Math.max(row[key]??0,floor);else if(key==="cosMin"&&row[key]===undefined)row[key]=null;
+    }
     if(!evolution&&kind==="weapon")row.weaponBonus=int(structured.bonus_attacco_danno,1,3)??0;
    }
    if(custom.for_min!==undefined)row.forMin=custom.for_min;
@@ -161,7 +166,7 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
     if(kind==="armor")row.armorBonus=custom.ac_bonus;
     else if(kind==="item"||kind==="shield")row.extraAc=custom.ac_bonus;
    }
-   for(const [key,floor] of [["for",row.forMin],["cos",row.cosMin]])if(floor!=null&&scores[key]!==null)scores[key]=Math.max(scores[key],floor);
+   for(const [key,floor] of abilityKeys.map(key=>[key,row[key+"Min"]]))if(floor!=null&&scores[key]!==null)scores[key]=Math.max(scores[key],floor);
    result.resistances.push(...(row.resistances||[]));
   }
   // Infusions on a uniquely identified, equipped mundane card contribute
