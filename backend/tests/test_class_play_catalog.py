@@ -1497,3 +1497,23 @@ def test_exact_battle_master_two_dice_tiers_recover_owner_phb_page_74_read_only(
         assert class_play_catalog([fighter, wrong], "2014")["featureInventory"][0]["source"].get("verification") != "owner_rule_visual_20270101"
     assert class_play_catalog(rows, "2014")["featureInventory"][0]["source"].get("verification") != "owner_rule_visual_20270101"
     assert all(r["source"] is None for r in class_play_catalog([fighter, *rows], "2024")["featureInventory"])
+
+
+def test_absorb_elements_original_xanathar_mechanics_and_class_lists_win_over_ranger_extract():
+    from class_play_catalog import base_spell_access
+    src = {"logical_source_id": "xgte_2017_it", "ruleset": "2014", "source_status": "active", "page": 151,
+           "source_title": "Guida Onnicomprensiva di Xanathar", "source_role": "authority", "authority_class": "licensed_translation"}
+    attrs = {"livello": "1", "scuola": "Abiurazione", "gittata": "Incantatore", "durata": "1 round", "tempo_lancio": "1 reazione, che l'incantatore effettua", "componenti": "S"}
+    spell = {**base("Assorbire Elementi", "spell", attrs, [src]), "id": "canonical"}
+    extract = {**base("Assorbire Elementi", "spell", {**attrs, "scuola": "Invocazione"}, [{**src, "logical_source_id": "derived_class_ranger", "source_role": "extraction_aid", "authority_class": "extraction_aid", "page": 1}]), "id": "extract"}
+    access = base_spell_access([spell, extract], "2014")
+    assert access == [{"name": "Assorbire Elementi", "spellLevel": 1, "classes": ["druid", "ranger", "sorcerer", "wizard"], "coreIndexed": True}]
+    assert base_spell_access([extract, spell], "2014") == access
+    result = subclass_spell_cards([extract, spell], access, "2014")[0]
+    assert result["id"] == "reference:canonical"
+    assert result["attributes"]["absorb_elements_verified"] == {"types": ["acido", "freddo", "fulmine", "fuoco", "tuono"], "sides": 6, "up": 1, "resistance": "next-turn", "rider": "first-melee-hit-next-turn"}
+    assert result["attributes"]["infligge_danno"] is False and result["attributes"]["concentrazione"] is False
+    for bad in [extract, {**spell, "source_refs": [{**src, "page": 152}]}, {**spell, "source_refs": [{**src, "source_text_scope": "heading_only"}]}, {**spell, "review_status": "needs_review"}]:
+        assert not base_spell_access([bad], "2014")
+        assert not any("absorb_elements_verified" in r["attributes"] for r in subclass_spell_cards([bad], access, "2014"))
+    assert not subclass_spell_cards([spell], access, "2024")

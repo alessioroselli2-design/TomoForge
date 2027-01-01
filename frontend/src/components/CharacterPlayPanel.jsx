@@ -189,7 +189,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
  const automaticIntervention=interventionCleric(attributes,sourceRefs);
  const resources=gameResources(attributes).filter(r=>(!automaticIntervention||!interventionResource(r))&&(!managedShape||!isWildShapeResource(r.name))&&!managedClassResource(attributes,r,sourceRefs));
- const validAmount=gameNumber(amount)!==null,needsDamageRules=canResolveDamage(attributes,sourceRefs,dynamic);
+ const validAmount=gameNumber(amount)!==null,needsDamageRules=canResolveDamage(attributes,sourceRefs,dynamic,catalog);
  const apply=fn=>{try{onChange(fn(attributes));}catch(e){toast.error(e.message);}};
  const add=()=>{try{if(automaticIntervention&&interventionResource({name}))throw Error("Intervento Divino è già gestito automaticamente.");if(classFeatures(attributes,sourceRefs).some(f=>Object.hasOwn(f,"total")&&matchesFeature(f,{nome:name})))throw Error("Questa risorsa è già gestita dal pannello dei privilegi.");if(managedShape&&isWildShapeResource(name))throw Error("La Forma Selvatica e Siderale condividono già il contatore nella trasformazione.");const patch=addGameResource(attributes,{id:globalThis.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),name,total,recovery});onChange(patch);setName("");setTotal("1");setRecovery("manuale");}catch(e){toast.error(e.message);}};
  let recoveryPlan={pools:[],budget:0,needsChoice:false};try{recoveryPlan=hitDiceRecoveryPlan(attributes,sourceRefs);}catch{}

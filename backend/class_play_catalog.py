@@ -2360,6 +2360,27 @@ RUNE_CARVER_SPELLS = (
 )
 
 
+# Owner original Italian XGtE PDF, SHA-256 2d692fad6bbb7d156ad5c33d82eeaef9495ce021417f1d15ba8f00e281a9914d.
+# Physical pages 148–150: druid, wizard, ranger, sorcerer; p.151: spell.
+# Keep the derived Ranger extract as membership support, never mechanics.
+def _reviewed_absorb_elements(row, edition):
+    attrs = row.get("attributes") or {}
+    if edition != "2014" or row.get("reference_type") != "spell" or row.get("review_status") != "verified" or not reference_is_trusted(row):
+        return False
+    if (normalize_reference_name(str(row.get("name", ""))) != "assorbire elementi" or str(attrs.get("livello")) != "1"
+            or normalize_reference_name(str(attrs.get("scuola", ""))) != "abiurazione"
+            or normalize_reference_name(str(attrs.get("gittata", ""))) != "incantatore"
+            or normalize_reference_name(str(attrs.get("durata", ""))) != "1 round"
+            or not normalize_reference_name(str(attrs.get("tempo_lancio", ""))).startswith("1 reazione")
+            or normalize_reference_name(str(attrs.get("componenti", ""))) != "s"):
+        return False
+    return any(isinstance(ref, dict) and ref.get("logical_source_id") == "xgte_2017_it"
+               and ref.get("ruleset") == "2014" and ref.get("source_status") == "active"
+               and ref.get("source_role") == "authority" and ref.get("authority_class") == "licensed_translation"
+               and ref.get("page") == 151 and ref.get("source_text_scope") not in ("heading_only", "headings_only", "section_headings_only")
+               for ref in row.get("source_refs") or [])
+
+
 def subclass_spell_cards(records, access, edition):
     """Read-only spell mechanics for granted subclass spells.
 
@@ -2410,6 +2431,14 @@ def subclass_spell_cards(records, access, edition):
                 data.update({"bersagli_massimi": 1, "bersagli_solo_creature": True, "bersagli_aumento_slot": False})
             if key == ("passo veloce", 1):  # PHB 2014 p.260: one creature, +1 per upcast level
                 data.update({"bersagli_massimi": 1, "bersagli_solo_creature": True, "bersagli_aumento_slot": True})
+        if _reviewed_absorb_elements(row, edition):
+            rank = 3
+            # The incoming damage and the later melee rider are separate events.
+            # Never model this reaction as an immediate outgoing damage spell.
+            data.update({"tempo_lancio": "1 reazione", "durata": "1 round", "concentrazione": False,
+                         "scuola": "Abiurazione", "gittata": "Incantatore", "rituale": False,
+                         "infligge_danno": False, "absorb_elements_verified": {"types": ["acido", "freddo", "fulmine", "fuoco", "tuono"],
+                         "sides": 6, "up": 1, "resistance": "next-turn", "rider": "first-melee-hit-next-turn"}})
         tasha_spell = _reviewed_tasha_origin_spell_source(row, edition)
         if tasha_spell and key == ("scheggia della mente", 0):
             data.update({"danno_dadi_verificati": {"count": 1, "sides": 6, "up": 0, "fixed": 0, "mode": "save", "saveSuccess": "none"},
@@ -2778,6 +2807,8 @@ def base_spell_access(records, edition, artificer_tables=(), optional_tables=(),
             continue
         key = (normalize_reference_name(name), int(level))
         core = set(SRD_SPELL_CLASSES.get(key, ())) | phb.get(key, set())
+        if _reviewed_absorb_elements(row, edition):
+            core.update(("druid", "wizard", "ranger", "sorcerer"))
         extra = optional.get(key, set())
         classes = set(core)
         # Explicit class fields in a verified spell record are positive
@@ -2801,7 +2832,8 @@ def base_spell_access(records, edition, artificer_tables=(), optional_tables=(),
         classes -= extra - core
         if not classes and not extra:
             continue
-        result[key] = {"name": name, "spellLevel": int(level), "classes": sorted(classes), "coreIndexed": bool(core)}
+        result[key] = {"name": name, "spellLevel": int(level), "classes": sorted(classes),
+                       "coreIndexed": bool(core) or result.get(key, {}).get("coreIndexed", False)}
         if extra - classes:
             result[key]["optionalClasses"] = sorted(extra - classes)
             result[key]["optionalIndexed"] = True

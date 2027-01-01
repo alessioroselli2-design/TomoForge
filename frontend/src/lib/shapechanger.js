@@ -1,3 +1,4 @@
+import {resolveAbsorbSequence,validAbsorbRiderEvent} from "./absorbElementsRules";
 import {validSculptorEffect,sculptorSelfEnd} from "./sculptorPolymorph";
 import {requireFreeConcentration,concentrationStartBlock} from "./concentrationGuard";
 import {clearVigorTemp} from "./vigorTempHp";
@@ -18,7 +19,7 @@ const patch=s=>({mutarforma_gioco:s});
 const generalPolymorphOrigin=r=>["sculptor-flesh","polymorph-spell"].includes(r?.origin);
 export function shapechangerState(a={}){
  const s=a.mutarforma_gioco;if(s==null)return empty();
- if(s.version!==1||typeof s.used!=="boolean"||s.active!==null&&(!validPolymorphForm(s.active?.form,generalPolymorphOrigin(s.active)?s.active.maximumCR:1)||generalPolymorphOrigin(s.active)&&!int(s.active.maximumCR,1,20)||!validName(s.active.name)||s.active.name!==s.active.form.name||!Number.isInteger(s.active.hp)||s.active.hp<1||s.active.hp>s.active.form.hp||typeof s.active.id!=="string"||!s.active.id||s.active.id.length>160)||s.lastAttack!==null&&(!Array.isArray(s.lastAttack)||s.lastAttack.length>3||s.lastAttack.some(r=>!validName(r.target)||!validName(r.name)||!["miss","hit","critical"].includes(r.outcome)||!Number.isInteger(r.total)||r.damage!==null&&!Number.isInteger(r.damage))))throw Error("Registro Mutarforma non riconosciuto.");
+ if(s.version!==1||typeof s.used!=="boolean"||s.active!==null&&(!validPolymorphForm(s.active?.form,generalPolymorphOrigin(s.active)?s.active.maximumCR:1)||generalPolymorphOrigin(s.active)&&!int(s.active.maximumCR,1,20)||!validName(s.active.name)||s.active.name!==s.active.form.name||!Number.isInteger(s.active.hp)||s.active.hp<1||s.active.hp>s.active.form.hp||typeof s.active.id!=="string"||!s.active.id||s.active.id.length>160)||s.lastAttack!==null&&(!Array.isArray(s.lastAttack)||s.lastAttack.length>3||s.lastAttack.some(r=>!validName(r.target)||!validName(r.name)||!["miss","hit","critical"].includes(r.outcome)||!Number.isInteger(r.total)||r.damage!==null&&!Number.isInteger(r.damage)||r.absorbElements!==undefined&&!validAbsorbRiderEvent(r.absorbElements,r.outcome))))throw Error("Registro Mutarforma non riconosciuto.");
  return s;
 }
 export function activePolymorph(a={}){
@@ -116,7 +117,10 @@ export function shapechangerAttack(a,input={}){
   if(!Array.isArray(rolls)||rolls.length&&rolls.length!==dice||Array.from(rolls).some(v=>int(v,1,p.sides)===null))throw Error("Registra i risultati dei dadi effettivi della forma.");
   return {name:p.name,target,modifier:p.attackBonus,total,outcome,dice,sides:p.sides,damage:outcome==="miss"?0:rolls.length?Math.max(0,rolls.reduce((n,v)=>n+Number(v),0)+p.fixed):null,type:p.damageType,natural,rider:p.rider??null};
  });
- return {results,patch:{...consumeTurnAction(a,kind==="opportunity"?"reaction":"action"),...patch({...shapechangerState(a),lastAttack:results})}};
+ if(input.previewOnly===true)return {results,patch:null};
+ const absorb=resolveAbsorbSequence(a,results.map((r,i)=>({mode:plan.attacks.find(p=>p.id===rows[i].profileId).mode,outcome:r.outcome,outside:kind==="opportunity"})),rows.map(r=>r.absorbRolls));
+ if(absorb)results[absorb.index].absorbElements=absorb.event;
+ return {results,patch:{...consumeTurnAction(a,kind==="opportunity"?"reaction":"action"),...patch({...shapechangerState(a),lastAttack:results}),...absorb?.patch}};
 }
 
 export function activateSculptorForm(a,id,target,ordinary=false){const s=shapechangerState(a);if(!target?.self||!validPolymorphForm(target.form,target.maximumCR)||activePolymorph(a)||!id)throw Error("Metamorfosi non valida.");return patch({...s,active:{id,name:target.form.name,form:{...target.form},hp:target.form.hp,origin:ordinary?"polymorph-spell":"sculptor-flesh",maximumCR:target.maximumCR},lastAttack:null});}

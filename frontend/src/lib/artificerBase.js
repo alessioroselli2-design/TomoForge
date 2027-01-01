@@ -1,6 +1,8 @@
+import {knownToolKeys} from "./proficiencyRules";
+import {armorerInfo} from "./artificerArmorSmith";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {concentrationStartBlock,requireFreeConcentration} from "./concentrationGuard";
-import {artificerLevel,infusionState} from "./artificerInfusions";
+import {artificerLevel,infusionState,equippedInfusion} from "./artificerInfusions";
 import {classState,classIncapacitated} from "./classFeatures";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
 import {actionBlock,consumeTurnAction} from "./turnActions";
@@ -18,6 +20,19 @@ const aliases={"strumenti da alchimista":"scorte da alchimista","strumenti da so
 const toolKey=v=>aliases[key(v)]??key(v);
 const artisanal=new Set(["scorte da alchimista","scorte da calligrafo","scorte da mescitore","strumenti da calzolaio","strumenti da cartografo","strumenti da conciatore","strumenti da costruttore","strumenti da fabbro","strumenti da falegname","strumenti da gioielliere","strumenti da intagliatore","strumenti da inventore","strumenti da pittore","strumenti da soffiatore","strumenti da tessitore","strumenti da vasaio","utensili da cuoco"]);
 const actualTool=v=>artisanal.has(toolKey(v))||toolKey(v)==="arnesi da scasso";
+// Owner Tasha physical p.12: a proficient artisan/thieves' tool held, or
+// an item bearing the artificer's infusion from level 2. P.16 allows the
+// actively worn Arcane Armor as an artificer focus. A stored item is not held.
+export function artificerCastingFocus(a,refs=[]){
+ const level=artificerLevel(a,refs);if(!level)return null;
+ const eq=equipmentState(a),held=[eq.main,eq.off].filter(Boolean),tools=knownToolKeys(a,refs).map(toolKey);
+ const tool=held.find(r=>r.type==="item"&&actualTool(r.name)&&tools.includes(toolKey(r.name)));
+ if(tool)return {kind:"tool",id:tool.card_id,name:tool.name,held:true};
+ const infused=level>=2?held.find(r=>equippedInfusion(a,r,held)):null;
+ if(infused)return {kind:"infused",id:infused.card_id,name:infused.name,held:true};
+ const armor=armorerInfo(a,refs);if(armor?.active&&eq.armor)return {kind:"arcane-armor",id:eq.armor.card_id,name:eq.armor.name,held:false};
+ return null;
+}
 const able=a=>!classIncapacitated(a)&&!activePolymorph(a);
 const intMod=a=>{const n=integer(a.int,1,30);if(n===null)throw Error("Imposta l’Intelligenza.");return Math.floor((n-10)/2);};
 export function rightToolOptions(a,catalog,refs=[]){

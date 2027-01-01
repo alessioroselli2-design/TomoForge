@@ -49,3 +49,13 @@ test("Soul of Artifice saving throws count distinct actual attunements and real 
  expect(saved.pf_attuali).toBe("1");expect(saved.turno_gioco.reaction).toBe(true);expect(saved.infusioni_artefice.active.map(r=>r.key)).toEqual(["y"]);
  expect(resolveDamageEvent(b,{amount:160,kind:"other",type:"Fuoco"}).survivalOffer.options).toEqual([]);
 });
+
+test('Artificer spell focus is a proficient tool actually held, a held infused item, or active worn Arcane Armor',()=>{
+ const {artificerCastingFocus}=require('./artificerBase');
+ expect(artificerCastingFocus(a)).toBeNull();
+ const tools={...a,equipaggiamento_attivo:{main:{card_id:'tool',name:'Arnesi da Scasso',type:'item'}}};expect(artificerCastingFocus(tools)).toEqual({kind:'tool',id:'tool',name:'Arnesi da Scasso',held:true});
+ const untrained={...a,equipaggiamento_attivo:{main:{card_id:'tool',name:'Strumenti da Fabbro',type:'item'}}};expect(artificerCastingFocus(untrained)).toBeNull();
+ const trained={...untrained,strumenti:['Strumenti da Fabbro']};expect(artificerCastingFocus(trained)?.kind).toBe('tool');
+ const infused={...a,equipaggiamento_attivo:{off:{card_id:'mace',name:'Mazza',type:'weapon'}},infusioni_artefice:{version:1,known:['arma potenziata'],active:[{key:'arma potenziata',target:'mace',item:'Mazza',name:'Arma Potenziata',attune:false}],replacedAt:0}};expect(artificerCastingFocus(infused)).toMatchObject({kind:'infused',id:'mace',held:true});
+ const armor={...a,sottoclasse:'Armaiolo',equipaggiamento_attivo:{armor:{card_id:'armor',name:'Armatura di piastre',type:'armor'}},armaiolo_gioco:{version:1,armor:{id:'armor',name:'Armatura di piastre'},model:'guardian',used:0,pullUsed:0,fieldActive:false,marks:[],last:null}};expect(artificerCastingFocus(armor)).toEqual({kind:'arcane-armor',id:'armor',name:'Armatura di piastre',held:false});expect(artificerCastingFocus({...armor,equipaggiamento_attivo:{}})).toBeNull();
+});

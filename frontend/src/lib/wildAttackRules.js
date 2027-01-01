@@ -1,3 +1,4 @@
+import {resolveAbsorbSequence} from "./absorbElementsRules";
 import {selfSlowed} from "./slowSpellRules";
 import {banePenalty} from "./baneSpellRules";
 import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
@@ -141,6 +142,8 @@ export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}
  Object.assign(patch,furyPatch,portentPatch,foePatch,endFadeAway(a),endGiantCloud(a),endSelfShroud({...a,...patch}));
  if(luckyCount)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,luckyCount));
  if(resolved[0]?.omenModifier)Object.assign(patch,recordCosmicOmenAttack(a,resolved[0].total,refs));
+ const absorb=resolveAbsorbSequence(a,resolved.map(r=>({mode:r.profile.mode,outcome:r.outcome,outside:reaction})),results.map(r=>r.absorbRolls),{...a,...patch});
+ if(absorb){Object.assign(patch,absorb.patch);rows[absorb.index].absorbElements=absorb.event;}
  patch.turno_gioco={...patch.turno_gioco,...(kind==="attack"?{attackAction:true,attackActions:group}:{}),attacks:[...attackLedger(a),...rows]};
  if(classState(a).active.rage&&resolved.some(r=>r.targetCreature&&r.hostileTarget))Object.assign(patch,sustainRage({...a,...patch}));
  return consumeSteadyAim(a,patch,reaction,refs);

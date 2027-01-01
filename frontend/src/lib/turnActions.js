@@ -1,3 +1,4 @@
+import {validAbsorbRiderEvent} from "./absorbElementsRules";
 import {validShieldSpellEvent} from "./shieldSpellRules";
 import {validMagicMissileRecord} from "./magicMissileRules";
 import {slowActionBlock} from "./slowSpellRules";
@@ -49,6 +50,7 @@ export function turnState(attrs={}){
  if(row.lastMetamagicSave!==undefined&&!validMetamagicSave(row.lastMetamagicSave))throw Error("Registro Metamagia dei tiri salvezza non riconosciuto.");
  if(row.surprised!==undefined&&row.surprised!==true)throw Error("Registro sorpresa non valido.");
  if(row.lastEldritchBeams!==undefined&&(!Array.isArray(row.lastEldritchBeams)||row.lastEldritchBeams.length<1||row.lastEldritchBeams.length>4||row.lastEldritchBeams.some(r=>!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>100||!Number.isInteger(r.natural)||r.natural<1||r.natural>20||!["hit","miss","critical"].includes(r.outcome)||!Number.isInteger(r.force)||r.force<0||r.rawForce!==undefined&&(!Number.isInteger(r.rawForce)||r.rawForce<0||!validRayDefense(r.rawForce,r.defense,r.force))||!Number.isInteger(r.necrotic)||r.necrotic<0||r.rawNecrotic!==undefined&&(!Number.isInteger(r.rawNecrotic)||r.rawNecrotic<0||!validRayDefense(r.rawNecrotic,r.hexDefense,r.necrotic))||r.genieDamage!==undefined&&(!Number.isInteger(r.genieDamage)||!Number.isInteger(r.genieWrath?.amount)||!validRayDefense(r.genieWrath.amount,r.genieDefense,r.genieDamage))||r.outcome==="miss"&&(r.force!==0||r.necrotic!==0||Boolean(r.genieDamage))||!Number.isFinite(r.push)||r.push<0||r.push>3||![0,3].includes(r.pull)||![0,3].includes(r.slow))))throw Error("Registro Deflagrazione Occulta non riconosciuto.");
+ if(row.lastAbsorbSpellRider!==undefined&&(!validAbsorbRiderEvent(row.lastAbsorbSpellRider,row.lastAbsorbSpellRider.outcome)||typeof row.lastAbsorbSpellRider.name!=="string"||!row.lastAbsorbSpellRider.name.trim()||row.lastAbsorbSpellRider.name.length>200))throw Error("Registro Assorbire Elementi non riconosciuto.");
  if(row.lastShieldSpell!==undefined&&!validShieldSpellEvent(row.lastShieldSpell))throw Error("Registro Scudo non riconosciuto.");
  if(row.lastMagicMissiles!==undefined&&!validMagicMissileRecord(row.lastMagicMissiles))throw Error("Registro Dardo Incantato non riconosciuto.");
  if(row.lastScorchingCastId!==undefined&&(typeof row.lastScorchingCastId!=="string"||!row.lastScorchingCastId||row.lastScorchingCastId.length>200||!Array.isArray(row.lastScorchingRays)))throw Error("Registro lancio Raggio Rovente non riconosciuto.");
