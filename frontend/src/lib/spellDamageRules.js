@@ -1,3 +1,4 @@
+import {metamagicCharismaCap} from "./effectiveAbility";
 import {poisonerKnown} from "./tableCombatFeats";
 import {flegestoTalent} from "./flegestoRules";
 import {foeSlayerPlan} from "./rangerFoeSlayer";
@@ -27,12 +28,15 @@ import {potentCantrip,empoweredEvocationPlan,overchannelPlan} from "./evocationR
 // A DM provides a target's actual save/attack outcome; we calculate the dice,
 // critical, half damage, spending and limited rerolls without guessing it.
 const integer=(v,min,max)=>["number","string"].includes(typeof v)&&String(v).trim()!==""&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max;
+// A verified War Caster opportunity spell uses its actual reaction timing,
+// not the printed action casting time. The cast itself validates the trigger.
+const damageOutsideTurn=(card,input)=>input.reactionOutside===true&&(Boolean(input.warCaster)||/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio)));
 const levelOf=card=>{const s=String(card?.attributes?.livello??"").trim().toLowerCase();const m=s.match(/^([0-9])(?:\s*°)?(?:\s*livello)?$/);return s==="trucchetto"?0:m?Number(m[1]):null;};
 export function spellDamagePlan(a,card,slotLevel,input={}){
  const row=card?.attributes?.danno_dadi_verificati,base=levelOf(card),total=Number(a.livello);
  if(!row||base===null||!integer(slotLevel,base,9)||!integer(total,1,20)||!integer(row.count,1,40)||![4,6,8,10,12].includes(row.sides)||!integer(row.up,0,4)||!integer(row.fixed,0,100)||!["attack","save","direct"].includes(row.mode)||row.mode==="save"&&!["half","none"].includes(row.saveSuccess)||row.per&&!["beam","ray"].includes(row.per))return null;
  const scale=base===0&&!row.per?1+(total>=5?1:0)+(total>=11?1:0)+(total>=17?1:0):1;
- let count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0);let outcome=input.damageOutcome??"";const outside=/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true;
+ let count=row.count*scale+(base>0?row.up*(Number(slotLevel)-base):0);let outcome=input.damageOutcome??"";const outside=damageOutsideTurn(card,input);
  const cursed=hexCurseMatches(a,input.hexTarget,input.sourceRefs);
  let hexError=input.hexTarget&&!cursed?"Il bersaglio indicato non è quello maledetto.":"";
  if(cursed&&row.mode==="attack"&&String(input.hexNatural??"").trim()!==""){const n=Number(input.hexNatural);if(!integer(n,1,20))hexError="Registra il d20 effettivo contro la creatura maledetta.";else if(n===1)outcome="miss";else if(n>=19)outcome="critical";else if(outcome==="critical"&&!input.assassinSpell)hexError="Il d20 non è un critico della Maledizione.";}
@@ -64,7 +68,7 @@ export function spellDamagePlan(a,card,slotLevel,input={}){
  const tempestMaximized=input.destructiveWrath===true&&destructive?.pool.available>0;
  const wildMaximized=wildSurgeActive(a,"maximize",input.sourceRefs),maximized=input.overchannel===true&&overchannel?.validCaster===true||tempestMaximized||wildMaximized;
  const saveSuccess=potent?"half":row.saveSuccess;
- const agonizing=row.per==="beam"?agonizingBeamBonus(a,card,input.sourceRefs):0;
+ const agonizing=row.per==="beam"?agonizingBeamBonus(a,card,input.sourceRefs,input.dynamic):0;
  const noDamage=outcome==="miss"||outcome==="success"&&saveSuccess==="none";
  const flamesReroll=flegestoTalent(a,input.sourceRefs)&&damageType==="fuoco"&&!maximized&&!noDamage;
  return {...row,flamesReroll,stunnedSaveInfo,stunnedSave,stunnedSaveError,scribeDamage,scribeError,agonizing,wildMaximized,dragonAffinity,graveTouch,graveError,graveAvailable:row.mode==="attack"&&graveTouchAvailable(a,input.sourceRefs)&&Boolean(damageType)&&!outside,alchemical,firearm,destructive,tempestMaximized,coronaPlan,corona,coronaError,damageType,necrotic,clericPotent,saveSuccess,base,slotLevel:Number(slotLevel),outcomes:valid,outcome,count:noDamage?0:count*(outcome==="critical"&&row.mode==="attack"?2:1),noDamage,baseCount:count,perCount,potent,empowered,overchannel,maximized,elementalAdept:element,poisonResistance:poisonerKnown(a,input.sourceRefs)&&damageType==="veleno",hexBonus:cursed?hexCurseBonus(a,input.hexTarget,input.sourceRefs):0,hexError,radiantSoul:radiant};
@@ -94,7 +98,7 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const values=Array.from({length:p.count},(_,i)=>p.maximized?p.sides:rolls[i]);
  if(values.some(v=>!integer(v,1,p.sides))||Object.keys(rolls).some(k=>String(rolls[k]??"").trim()!==""&&(!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count)))throw Error("Registra tutti i risultati dei "+p.count+"d"+p.sides+".");
  const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");
- const raw=a.car,cha=integer(raw,1,30)?Math.max(1,Math.floor((Number(raw)-10)/2)):null;
+ const cha=metamagicCharismaCap(a,input.dynamic);
  if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||!integer(rerolls[k],1,p.sides))||keys.length&&!empowered||empowered&&(!cha||keys.length===0||keys.length>cha))throw Error("Incantesimo Potenziato richiede da uno a "+(cha??"modificatore di Carisma (minimo uno)")+" dadi ritirati validi. Usa i nuovi risultati.");
  const afterEmpowered=values.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v));
  const fire=input.flamesRerolls??{};if(!fire||typeof fire!=="object"||Array.isArray(fire))throw Error("Registro ritiri Fiamme di Flegesto non riconosciuto.");
@@ -102,7 +106,7 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(fireKeys.length&&(!p.flamesReroll||fireKeys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=p.count||afterEmpowered[Number(k)]!==1||!integer(fire[k],1,p.sides))))throw Error("Fiamme di Flegesto: ritira soltanto i risultati di 1 dei dadi da fuoco effettivi e usa i nuovi risultati.");
  const final=afterEmpowered.map((v,i)=>fireKeys.includes(String(i))?Number(fire[i]):v),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v);
  let bombardment=null;
- if(input.wildBombardment){if(/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true&&!String(input.wildBombardment.turnOwner??"").trim())throw Error("Indica la creatura nel cui turno avviene il danno.");if(p.noDamage||p.maximized)throw Error("Bombardamento Magico richiede un dado effettivamente tirato al massimo su un singolo calcolo.");bombardment=wildBombardment(a,{rolls:final,sides:p.sides,extra:input.wildBombardment.extra,turnOwner:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true?input.wildBombardment.turnOwner:"self"},input.sourceRefs);}
+ if(input.wildBombardment){if(damageOutsideTurn(card,input)&&!String(input.wildBombardment.turnOwner??"").trim())throw Error("Indica la creatura nel cui turno avviene il danno.");if(p.noDamage||p.maximized)throw Error("Bombardamento Magico richiede un dado effettivamente tirato al massimo su un singolo calcolo.");bombardment=wildBombardment(a,{rolls:final,sides:p.sides,extra:input.wildBombardment.extra,turnOwner:damageOutsideTurn(card,input)?input.wildBombardment.turnOwner:"self"},input.sourceRefs);}
  const flameRaw=wildfireBondBonus(a,card,slotLevel,input,"damage"),bombardmentRaw=bombardment?.extra??0;
  // Elemental Adept treats each 1 on a die rolled as part of this actual
  // spell's damage roll as 2, including verified extra damage dice.
@@ -117,7 +121,7 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(input.spellAugment?.foeSlayer?.mode==="damage"){
   if(p.mode!=="attack"||p.perCount!==1||p.noDamage||input.splitEnchantment||input.eldritchBeams)throw Error("Sterminatore di Nemici: singolo tiro effettivo di danno da attacco.");
   const v=input.spellAugment;
-  foeSlayerDamage=foeSlayerPlan(a,{...v.foeSlayer,target:v.target},{target:v.target,creature:v.targetCreature!==false,outcome:p.outcome,outside:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true},input.sourceRefs).bonus;
+  foeSlayerDamage=foeSlayerPlan(a,{...v.foeSlayer,target:v.target},{target:v.target,creature:v.targetCreature!==false,outcome:p.outcome,outside:damageOutsideTurn(card,input)},input.sourceRefs).bonus;
  }
  const sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+bombardmentBonus+flameBonus+foeSlayerDamage+p.fixed+p.agonizing+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0)+focusBonus+(p.dragonAffinity&&!p.dragonAffinity.decline?p.dragonAffinity.bonus:0);
  let total=Math.max(0,p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum);
@@ -127,6 +131,6 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const deathDefense=input.deathTargetDefense??"";
  if(deathDefense&&(!p.necrotic||!["normal","resistant","immune","vulnerable"].includes(deathDefense)))throw Error("Difesa necrotica non verificata per questo lancio.");
  if(deathDefense==="immune")total=0;else if(deathDefense==="vulnerable")total*=2;else if(deathDefense==="resistant"&&!p.necrotic.ignore)total=Math.floor(total/2);
- const wrath=p.mode==="attack"?genieWrath(a,{outcome:p.outcome,outside:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true,decline:input.genieWrathDecline===true},input.sourceRefs):null;
+ const wrath=p.mode==="attack"?genieWrath(a,{outcome:p.outcome,outside:damageOutsideTurn(card,input),decline:input.genieWrathDecline===true},input.sourceRefs):null;
  return {total,...(p.stunnedSave?{monkStunnedSave:p.stunnedSave}:{}),...(foeSlayerDamage?{foeSlayerDamage}:{}),...(p.agonizing&&!p.noDamage?{agonizing:p.agonizing}:{}),...(flameBonus&&!p.noDamage?{wildfireBond:flameBonus}:{}),...(bombardment?{wildBombardment:{extra:bombardmentBonus,state:bombardment.patch.magia_selvaggia_stregone_gioco.lastBombardment,turns:bombardment.patch.magia_selvaggia_stregone_gioco.bombardmentTurns}}:{}),...(p.graveTouch?{graveTouch:p.graveTouch}:{}),...(wrath?{genieWrath:wrath}:{}),...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,...(fireKeys.length?{flamesRerolled:fireKeys.length}:{}),outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.poisonResistance?{poisonResistance:true,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length+Object.keys(additionalAdjusted).length,...(Object.keys(additionalAdjusted).length?{additionalAdeptDice:additionalAdjusted}:{}),resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

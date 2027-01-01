@@ -1,3 +1,4 @@
+import {effectiveAbilityModifier} from "./effectiveAbility";
 import {selfSlowed} from "./slowSpellRules";
 import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
 import {banePenalty} from "./baneSpellRules";
@@ -106,7 +107,7 @@ export function alchemicalBonus(a,card,level,options={},healing=false){
  const casters=spellClassCandidates(a,card,level,options).filter(r=>r.maxKnownLevel>=level);
  if(!casters.some(r=>r.id==="artificer"))return null;
  const selected=options.artificerFocusCaster??(healing?options.healClass:undefined)??(casters.length===1?"artificer":"");
- return {casters,selected,bonus:score(a),valid:selected==="artificer"};
+ const bonus=effectiveAbilityModifier(a,"int",options.dynamic);return {casters,selected,bonus:bonus??0,valid:selected==="artificer"&&bonus!==null};
 }
 export function alchemicalFreeSpell(a,card,options={}){
  const c=specialty(a,"alchemist",options.sourceRefs),n=key(card?.name),level=String(card?.attributes?.livello??"").trim();

@@ -1,3 +1,4 @@
+import {metamagicCharismaCap,effectiveAbilityModifier} from "./effectiveAbility";
 import {selfSlowed} from "./slowSpellRules";
 import {signCurseDamageTargets,signCurseDamage} from "./bestowCurseRules";
 import {selfBaned} from "./baneSpellRules";
@@ -49,7 +50,7 @@ export function scorchingRayPlan(a,card,slotLevel,options={}){
  const sniper=hasSpellSniper(a,options.sourceRefs),feral=feralSenses(a,options.sourceRefs),senses=feral||devilSightKnown(a,options.sourceRefs)||ghostGazeActive(a,options.sourceRefs)||borrowedSensesActive(a,options.sourceRefs)||ownSenseBlocked(a,"sight",options.sourceRefs);
  const lucky=classFeatures(a,options.sourceRefs).find(f=>f.id==="lucky");
  const f=genieInfo(a,options.sourceRefs);
- return {ray:true,damageType,destructiveAvailable:destructiveWrathPlan(a,c,damageType,options)?.pool.available??0,casters,caster:caster?.id??null,attack:caster?.attack??null,count:selfSlowed(a)?1:1+Number(slotLevel),slotLevel:Number(slotLevel),distance:36*(sniper?2:1)*(options.metamagic==="distant"?2:1),sniper,feral,senses,steady:steadyAimPending(a,false,options.sourceRefs),gunner:gunnerKnown(a,options.sourceRefs)||hasAdvanceFeat(a,"crossbow-expert"),strokeLuck:Boolean(strokeLuckFeature(a,options.sourceRefs)),cosmicOmen:cosmicOmenAttackPending(a,options.sourceRefs)?.modifier??0,foeSlayer:foeSlayerInfo(a,options.sourceRefs,options.dynamic)?.canUse===true,luckyAvailable:lucky?featurePool(a,lucky).available:0,wildBarbBoost:wildBarbBolsterActive(a,options.sourceRefs),stunned:Boolean(turnState(a).monkStuns?.length),exhausted:exhaustionAttackDisadvantage(a,options.sourceRefs),curseTargets:signCurseDamageTargets(a),bane:selfBaned(a),shroudInvisible:selfShrouded(a),invisible:oneShadowsActive(a,options.sourceRefs),adept:elementalAdeptLearned(a).includes(damageType),poisonResistance:damageType==="veleno"&&poisonerKnown(a,options.sourceRefs),flames:damageType==="fuoco"&&flegestoTalent(a,options.sourceRefs),empowered:options.metamagic==="empowered"||options.empowered===true,seeking:options.metamagic==="seeking"||options.seeking===true,closeRangeFeat:gunnerKnown(a,options.sourceRefs)?"Pistolero":hasAdvanceFeat(a,"crossbow-expert")?"Esperto di Balestre":null,genieType:f?.damageType??null,push:false,pull:false,slow:false,agonizing:0};
+ return {ray:true,damageType,destructiveAvailable:destructiveWrathPlan(a,c,damageType,options)?.pool.available??0,casters,caster:caster?.id??null,attack:caster?.attack??null,count:selfSlowed(a)?1:1+Number(slotLevel),slotLevel:Number(slotLevel),distance:36*(sniper?2:1)*(options.metamagic==="distant"?2:1),sniper,feral,senses,steady:steadyAimPending(a,options.reactionOutside===true,options.sourceRefs),gunner:gunnerKnown(a,options.sourceRefs)||hasAdvanceFeat(a,"crossbow-expert"),strokeLuck:Boolean(strokeLuckFeature(a,options.sourceRefs)),cosmicOmen:cosmicOmenAttackPending(a,options.sourceRefs)?.modifier??0,foeSlayer:foeSlayerInfo(a,options.sourceRefs,options.dynamic)?.canUse===true,luckyAvailable:lucky?featurePool(a,lucky).available:0,wildBarbBoost:wildBarbBolsterActive(a,options.sourceRefs),stunned:Boolean(turnState(a).monkStuns?.length),exhausted:exhaustionAttackDisadvantage(a,options.sourceRefs),curseTargets:signCurseDamageTargets(a),bane:selfBaned(a),shroudInvisible:selfShrouded(a),invisible:oneShadowsActive(a,options.sourceRefs),adept:elementalAdeptLearned(a).includes(damageType),poisonResistance:damageType==="veleno"&&poisonerKnown(a,options.sourceRefs),flames:damageType==="fuoco"&&flegestoTalent(a,options.sourceRefs),empowered:options.metamagic==="empowered"||options.empowered===true,seeking:options.metamagic==="seeking"||options.seeking===true,closeRangeFeat:gunnerKnown(a,options.sourceRefs)?"Pistolero":hasAdvanceFeat(a,"crossbow-expert")?"Esperto di Balestre":null,genieType:f?.damageType??null,push:false,pull:false,slow:false,agonizing:0};
 }
 export function scorchingRayHint(a,plan,r,options={}){
  if(!plan?.caster||plan.attack===null)return null;
@@ -83,13 +84,13 @@ export function resolveScorchingRays(a,card,slotLevel,options={}){
   if(!valid(fkeys,flame)||fkeys.length&&(!plan.flames||fkeys.some(k=>after[Number(k)]!==1)))throw Error("Fiamme di Flegesto: ritira soltanto 1 effettivi da fuoco.");
   return {values:r.destructive===true?Array(hints[i].count).fill(6):after.map((v,j)=>fkeys.includes(String(j))?Number(flame[j]):v),rerolled:ekeys.length,flamesRerolled:fkeys.length};
  });
- const rerolled=finalDice.reduce((n,r)=>n+r.rerolled,0),cap=Math.max(1,Math.floor((Number(a.car)-10)/2));
+ const rerolled=finalDice.reduce((n,r)=>n+r.rerolled,0),cap=metamagicCharismaCap(a,options.dynamic);
  if(plan.empowered&&(!rerolled||!Number.isFinite(cap)||rerolled>cap))throw Error("Incantesimo Potenziato richiede da uno a "+cap+" dadi ritirati complessivamente, anche su raggi diversi.");
  const firstHit=hints.findIndex(h=>h.outcome!=="miss"),selected=options.rayBonusIndex==null||options.rayBonusIndex===""?firstHit:Number(options.rayBonusIndex);
  if(selected===-1&&firstHit!==-1||selected!==-1&&(!integer(selected,0,hints.length-1)||hints[selected].outcome==="miss"))throw Error("Scegli un raggio riuscito per i bonus che si applicano una sola volta.");
  const selectedMax=selected>=0&&rows[selected].destructive===true;
  const affinity=dragonAffinityPlan(a,c,plan.damageType,options);
- const evocation=evoker(a,options.sourceRefs)?.level>=10&&plan.caster==="wizard"&&reviewedEvocation(c,options.catalog)?Math.max(0,Math.floor((Number(a.int)-10)/2)):0;
+ const evocation=evoker(a,options.sourceRefs)?.level>=10&&plan.caster==="wizard"&&reviewedEvocation(c,options.catalog)?Math.max(0,effectiveAbilityModifier(a,"int",options.dynamic)??0):0;
  const wildfire=wildfireBondEvent(a,card,slotLevel,options);
  let extraFocus=0,flatFocus=0;
  if(options.spiritFocus?.kind==="damage"){if(plan.caster!=="bard"||options.artificerFocus)throw Error("Il focus spirituale richiede il lancio da Bardo.");extraFocus=spiritFocusBonus(a,c,selectedMax?{...options,spiritFocus:{...options.spiritFocus,roll:6}}:options,"damage");}
@@ -101,7 +102,7 @@ export function resolveScorchingRays(a,card,slotLevel,options={}){
  const die=v=>plan.adept&&Number(v)===1?2:Number(v);
  const results=hints.map((h,i)=>{
   const r=rows[i],hit=h.outcome!=="miss",once=i===selected,rolls=finalDice[i].values,hexRolls=r.hexRolls??[];
-  const wrath=!genie&&hit?genieWrath(a,{outcome:h.outcome,decline:r.genieDecline===true},options.sourceRefs):null;
+  const wrath=!genie&&hit?genieWrath(a,{outcome:h.outcome,decline:r.genieDecline===true,outside:options.reactionOutside===true},options.sourceRefs):null;
   if(wrath)genie=true;
   const rawFire=hit?rolls.reduce((n,v)=>n+die(v),0)+(h.cursed?hexCurseBonus(a,h.name,options.sourceRefs):0)+(h.foeSlayer?.mode==="damage"?h.foeSlayer.bonus:0)+(once?(affinity&&!affinity.decline?affinity.bonus:0)+evocation+flatFocus+die(extraFocus)+die(wildfire?.kind==="damage"?wildfire.die:0)+(radiant??0):0):0;
   const fire=applyDefense(Math.max(0,rawFire),r.defense??"normal",plan.adept||plan.poisonResistance);

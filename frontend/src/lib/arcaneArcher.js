@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {heldMonster} from "./holdMonsterRules";
 import {exhaustionAttackDisadvantage} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
@@ -21,7 +22,7 @@ export function arcaneArcherState(a){
  if(s.version!==1||int(s.used,0,2)===null||!Array.isArray(s.learned)||s.learned.length>6||s.learned.some(k=>!Object.hasOwn(arcaneShots,k))||new Set(s.learned).size!==s.learned.length||![null,"Arcano","Natura"].includes(s.skill)||![null,"Druidcraft","Prestidigitazione"].includes(s.cantrip)||!Array.isArray(s.effects)||s.effects.length>100||s.effects.some(r=>!text(r.target)||!Object.hasOwn(arcaneShots,r.key)||int(r.rounds,1,10)===null))throw Error("Registro Arciere Arcano non riconosciuto.");
  return s;
 }
-export function archerInfo(a,refs=[]){const c=arcaneArcher(a,refs),wis=int(a.int,1,30),level=int(a.livello,1,20);if(!c||wis===null||level===null)return null;const s=arcaneArcherState(a);return {level:c.level,dc:10+Math.floor((level-1)/4)+Math.floor((wis-10)/2),known:2+[7,10,15,18].filter(n=>c.level>=n).length,available:2-s.used,learned:s.learned};}
+export function archerInfo(a,refs=[],dynamic){const c=arcaneArcher(a,refs),wis=effectiveAbilityScore(a,"int",dynamic),level=int(a.livello,1,20);if(!c||wis===null||level===null)return null;const s=arcaneArcherState(a);return {level:c.level,dc:10+Math.floor((level-1)/4)+Math.floor((wis-10)/2),known:2+[7,10,15,18].filter(n=>c.level>=n).length,available:2-s.used,learned:s.learned};}
 export function learnArcaneShot(a,key,refs=[]){
  const p=archerInfo(a,refs),s=arcaneArcherState(a);if(!p||!Object.hasOwn(arcaneShots,key)||s.learned.includes(key)||s.learned.length>=p.known)throw Error("Tiro Arcano non disponibile o limite di tiri conosciuti raggiunto.");
  return {arciere_arcano_gioco:{...s,learned:[...s.learned,key]}};
@@ -42,16 +43,16 @@ export function archerShotDice(p,key,critical=false){
  const n=key==="banishing"?(p.level>=18?2:0):["piercing","seeking"].includes(key)?(p.level>=18?2:1):p.level>=18?4:2;
  return n*(critical&&key!=="bursting"&&!arcaneShots[key].replace?2:1);
 }
-export function archerHitCandidates(a,refs=[]){
- if(!archerInfo(a,refs)?.available||turnState(a).arcaneShotUsed)return [];
+export function archerHitCandidates(a,refs=[],dynamic){
+ if(!archerInfo(a,refs,dynamic)?.available||turnState(a).arcaneShotUsed)return [];
  return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.channel==="action"&&r.mode==="ranged"&&archerBow(r.weapon)&&r.targetCreature!==false&&["hit","critical"].includes(r.outcome)&&!r.foregone);
 }
 const dice=(rolls,count)=>{if(!Array.isArray(rolls)||rolls.length!==count||rolls.some(v=>int(v,1,6)===null))throw Error("Registra tutti i d6 effettivi del Tiro Arcano.");return rolls.reduce((n,r)=>n+Number(r),0);};
-function shotReady(a,key,refs){
- const p=archerInfo(a,refs);if(!p?.available||!p.learned.includes(key)||classIncapacitated(a)||activePolymorph(a)||turnState(a).arcaneShotUsed)throw Error("Tiro Arcano: opzione conosciuta, un tiro per turno e utilizzi disponibili.");return p;
+function shotReady(a,key,refs,dynamic){
+ const p=archerInfo(a,refs,dynamic);if(!p?.available||!p.learned.includes(key)||classIncapacitated(a)||activePolymorph(a)||turnState(a).arcaneShotUsed)throw Error("Tiro Arcano: opzione conosciuta, un tiro per turno e utilizzi disponibili.");return p;
 }
-export function applyArcherHit(a,{index,key,target,rolls,save,immune,ally,nearby=[]}={},refs=[]){
- const p=shotReady(a,key,refs),s=arcaneArcherState(a),r=archerHitCandidates(a,refs).find(t=>t.index===int(index,0,99)),rule=arcaneShots[key];
+export function applyArcherHit(a,{index,key,target,rolls,save,immune,ally,nearby=[]}={},refs=[],dynamic){
+ const p=shotReady(a,key,refs,dynamic),s=arcaneArcherState(a),r=archerHitCandidates(a,refs,dynamic).find(t=>t.index===int(index,0,99)),rule=arcaneShots[key];
  if(!r||rule.replace||!text(target)||(r.curvingShot?.target||r.archerTarget)&&norm(r.curvingShot?.target||r.archerTarget)!==norm(target)||rule.save&&int(save,-30,99)===null||rule.save&&typeof immune!=="boolean"||key==="beguiling"&&!text(ally))throw Error("Tiro Arcano: colpo reale con arco durante Attacco, creatura e TS previsti.");
  const total=dice(rolls,archerShotDice(p,key,r.outcome==="critical")),success=rule.save?Number(save)>=p.dc||immune:null;
  const results=key==="bursting"?[target,...nearby.map(t=>t.name)]:[target];
@@ -62,7 +63,7 @@ export function applyArcherHit(a,{index,key,target,rolls,save,immune,ally,nearby
  return {arciere_arcano_gioco:{...s,used:s.used+1,effects:effect?[...s.effects.filter(x=>x.key!==key||norm(x.target)!==norm(target)),effect]:s.effects,lastShot:event},turno_gioco:{...turnState(a),arcaneShotUsed:true,attacks:attackLedger(a).map((t,i)=>i===r.index?{...t,arcaneShot:event}:t)}};
 }
 export function archerySaveArrow(a,{key,weaponId,targets,weaponRolls,rolls}={},catalog,dynamic,refs=[]){
- const p=shotReady(a,key,refs),s=arcaneArcherState(a),c=arcaneArcher(a,refs),w=ownedWeapons(a,catalog,c).find(x=>x.id===weaponId&&archerBow(x));
+ const p=shotReady(a,key,refs,dynamic),s=arcaneArcherState(a),c=arcaneArcher(a,refs),w=ownedWeapons(a,catalog,c).find(x=>x.id===weaponId&&archerBow(x));
  if(!w||!arcaneShots[key].replace||!Array.isArray(targets)||!targets.length||targets.length>100||key==="seeking"&&targets.length!==1||new Set(targets.map(t=>norm(t.name))).size!==targets.length||targets.some(t=>!text(t.name)||!(monkStunAdvantage(a,t.name)||Boolean(t.name&&heldMonster(a,t.name)))&&int(t.save,-30,99)===null||key==="piercing"&&t.inLine!==true||key==="seeking"&&(t.seenLastMinute!==true||t.path!==true||t.inRange!==true)))throw Error("Freccia speciale: arco posseduto, creature effettive nella linea o bersaglio visto nell’ultimo minuto entro gittata con percorso libero.");
  const base=resolveWeaponDice(weaponAttackProfile(a,w,{mode:"ranged",outcome:"hit"},catalog,dynamic,refs),weaponRolls).total,extra=dice(rolls,archerShotDice(p,key)),total=base+extra,results=targets.map(t=>{const stunned=automaticStunnedSave(a,t.name,"Destrezza",t.legendaryResistance??false,refs);if(!stunned&&int(t.save,-30,99)===null)throw Error("Registra il tiro salvezza effettivo della creatura non stordita.");const success=stunned?stunned.outcome==="success":Number(t.save)>=p.dc;return {target:t.name.trim(),save:stunned?null:Number(t.save),success,damage:success?Math.floor(total/2):total,...(stunned?{monkStunnedSave:stunned}:{}),...(key==="seeking"?{locationRevealed:!success}:{})};});
  const event={key,weapon:w.name,dc:p.dc,base,extra,results};
@@ -84,8 +85,8 @@ export function graspingMove(a,{target,turnOwner,moved,teleport,rolls}={},refs=[
  if(!arcaneArcher(a,refs)||!r||!text(turnOwner)||moved!==true||teleport!==false||r.movementKeys.includes(key)||r.movementKeys.length>=100)throw Error("Freccia Avvinghiante: primo movimento effettivo di almeno 30 cm senza teletrasporto nel turno.");
  const total=dice(rolls,r.dice);return {arciere_arcano_gioco:{...s,effects:s.effects.map(x=>x===r?{...x,movementKeys:[...r.movementKeys,key]}:x),lastMovement:{target:r.target,damage:total,type:"tagliente"}}};
 }
-export function endArcherEffect(a,{target,key,athletics="",endedByAttack=false}={},refs=[]){
- const s=arcaneArcherState(a),r=s.effects.find(x=>x.key===key&&norm(x.target)===norm(target)),p=archerInfo(a,refs);
+export function endArcherEffect(a,{target,key,athletics="",endedByAttack=false}={},refs=[],dynamic){
+ const s=arcaneArcherState(a),r=s.effects.find(x=>x.key===key&&norm(x.target)===norm(target)),p=archerInfo(a,refs,dynamic);
  if(!r||!p||key==="grasping"&&(int(athletics,-30,99)===null||Number(athletics)<p.dc)||key==="beguiling"&&endedByAttack!==true||!["grasping","beguiling"].includes(key))throw Error("Termina Avvinghiante con prova Atletica riuscita, Ammaliante quando l’alleato attacca o danneggia.");
  return {arciere_arcano_gioco:{...s,effects:s.effects.filter(x=>x!==r)}};
 }

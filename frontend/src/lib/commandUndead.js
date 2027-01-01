@@ -11,9 +11,9 @@ export function commandUndeadState(a={}){
  if(row.version!==1||!Array.isArray(row.immune)||row.immune.length>100||row.immune.some(v=>!validName(v))||new Set(row.immune.map(norm)).size!==row.immune.length||row.active!==null&&(!validTarget(row.active)||!Number.isInteger(row.active.hours)||row.active.hours<0||row.active.hours>100000||row.immune.some(t=>norm(t)===norm(row.active.name)))||row.last!==null&&(!validTarget(row.last)||typeof row.last.success!=="boolean"||!(row.last.total===null||Number.isInteger(row.last.total)&&row.last.total>=-20&&row.last.total<=60)))throw Error("Registro Comandare Non Morti non riconosciuto.");
  return row;
 }
-export function commandUndeadInfo(a,refs=[]){
+export function commandUndeadInfo(a,refs=[],dynamic){
  if(!(necromancer(a,refs)?.level>=14))return null;
- const dc=classSpellcasting(a,refs).find(c=>c.id==="wizard")?.dc;
+ const dc=classSpellcasting(a,refs,dynamic).find(c=>c.id==="wizard")?.dc;
  return {dc,state:commandUndeadState(a),block:classIncapacitated(a)?"Personaggio incapacitato.":actionBlock(a,"action")||""};
 }
 export function commandSaveMode(intelligence,external="normal"){
@@ -37,8 +37,8 @@ function addImmune(state,name){
  if(state.immune.length>=100)throw Error("Registro dei non morti resistenti pieno.");
  return [...state.immune,name];
 }
-export function commandUndead(a,input={},refs=[]){
- const info=commandUndeadInfo(a,refs),name=String(input.name??"").trim(),distance=Number(input.distance),intelligence=int(input.intelligence,1,30);
+export function commandUndead(a,input={},refs=[],dynamic){
+ const info=commandUndeadInfo(a,refs,dynamic),name=String(input.name??"").trim(),distance=Number(input.distance),intelligence=int(input.intelligence,1,30);
  if(!info||info.block||!Number.isInteger(info.dc))throw Error(info?.block||"Comandare Non Morti richiede 14 livelli da Mago Necromante e una CD valida.");
  if(!validName(name)||input.undead!==true||input.visible!==true||String(input.distance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>18||intelligence===null)throw Error("Indica il non morto reale, visibile entro 18 m, e la sua Intelligenza effettiva.");
  if(info.state.immune.some(t=>norm(t)===norm(name)))throw Error("Questo non morto ha già superato il tiro: non puoi tentare nuovamente.");

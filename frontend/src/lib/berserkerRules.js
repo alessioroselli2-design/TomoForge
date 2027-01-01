@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {exhaustionLevelPatch} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -20,17 +21,17 @@ export function berserkerState(a){
  if(s.version!==1||!Array.isArray(s.immune)||s.immune.length>100||s.immune.some(r=>!text(r.target)||int(r.rounds,1,14400)===null)||s.fear!==null&&(!text(s.fear.target)||int(s.fear.rounds,1,2)===null)||s.damage!==null&&(int(s.damage.amount,1,9999)===null||int(s.damage.round,1,999999)===null))throw Error("Registro Berserker non riconosciuto.");
  return s;
 }
-export function intimidationDC(a,refs=[]){const c=berserker(a,refs),cha=int(a.car,1,30),level=int(a.livello,1,20);return c?.level>=10&&cha!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2):null;}
-export function intimidatingPresence(a,{target,distance,visible,hearsOrSees,save}={},refs=[]){
- const s=berserkerState(a),dc=intimidationDC(a,refs),n=int(save,-30,99);
+export function intimidationDC(a,refs=[],dynamic){const c=berserker(a,refs),cha=effectiveAbilityScore(a,"car",dynamic),level=int(a.livello,1,20);return c?.level>=10&&cha!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2):null;}
+export function intimidatingPresence(a,{target,distance,visible,hearsOrSees,save}={},refs=[],dynamic){
+ const s=berserkerState(a),dc=intimidationDC(a,refs,dynamic),n=int(save,-30,99);
  if(dc===null||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,"action")||!text(target)||!meters(distance,9)||visible!==true||hearsOrSees!==true||n===null||s.immune.some(r=>norm(r.target)===norm(target)))throw Error("Presenza Intimidatoria: azione, creatura visibile entro 9 m che ti vede o sente, TS Saggezza reale; se ha già superato il TS è immune per 24 ore.");
  const success=n>=dc,immune=success?[...s.immune,{target:target.trim(),rounds:14400}]:s.immune;
  if(immune.length>100)throw Error("Troppi bersagli immuni nel registro.");
  return {...consumeTurnAction(a,"action"),berserker_gioco:{...s,fear:success?null:{target:target.trim(),rounds:2},immune,lastFear:{target:target.trim(),save:n,dc,success}}};
 }
-export function extendIntimidation(a,{distance,lineOfSight}={},refs=[]){
+export function extendIntimidation(a,{distance,lineOfSight}={},refs=[],dynamic){
  const s=berserkerState(a);
- if(intimidationDC(a,refs)===null||!s.fear||classIncapacitated(a)||actionBlock(a,"action")||!meters(distance,18)||lineOfSight!==true)throw Error("Prolunga Presenza Intimidatoria con un’azione se la creatura è entro 18 m e in linea di vista.");
+ if(intimidationDC(a,refs,dynamic)===null||!s.fear||classIncapacitated(a)||actionBlock(a,"action")||!meters(distance,18)||lineOfSight!==true)throw Error("Prolunga Presenza Intimidatoria con un’azione se la creatura è entro 18 m e in linea di vista.");
  return {...consumeTurnAction(a,"action"),berserker_gioco:{...s,fear:{...s.fear,rounds:2}}};
 }
 export function endIntimidation(a,{outOfSight,beyond18}={}){

@@ -20,3 +20,11 @@ test("Visions actual time and one per rest; temporary tool proficiency",()=>{
  expect(knowledgeState({...a,...p,...restGame({...a,...p},"breve")}).visionsUsed).toBe(false);
  const q=applyDomainChannel(a,catalog,"knowledge",{kind:"tool",tool:"t"}).patch;expect(knownToolKeys({...a,...q})).toContain("arnesi da scasso");
 });
+test('Read Thoughts and Visions use effective Wisdom in DC, minutes and lookback, not saved base',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{sag:22}};
+ const p=readThoughts(a,{target:'Orco',distance:9,visible:true,save:19},[],dynamic);
+ expect(p.conoscenza_gioco.lastRead).toMatchObject({dc:20,save:19,success:false});
+ const q=visionsOfPast(a,{mode:'area',subject:'Castello',minutes:20,events:['Evento'],meditated:true},[],dynamic);
+ expect(q.conoscenza_gioco.lastVision).toMatchObject({minutes:20,lookbackDays:22});
+ expect(a.sag).toBe(16);
+});

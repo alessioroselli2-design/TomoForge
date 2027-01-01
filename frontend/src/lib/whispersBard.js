@@ -1,3 +1,5 @@
+import {featureSaveResult} from "./featureSaveResult";
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -19,7 +21,7 @@ export function whisperState(a){
 export function whisperInfo(a,id,refs=[]){
  const f=classFeatures(a,refs).find(r=>r.id===id);return f?{feature:f,pool:featurePool(a,f)}:null;
 }
-export function whisperDC(a,refs=[]){const cha=int(a.car,1,30),level=int(a.livello,1,20);return whispersBard(a,refs)&&cha!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2):null;}
+export function whisperDC(a,refs=[],dynamic){const cha=effectiveAbilityScore(a,"car",dynamic),level=int(a.livello,1,20);return whispersBard(a,refs)&&cha!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2):null;}
 export function psychicBladesDice(a,refs=[]){const c=whispersBard(a,refs);return !c?0:c.level>=15?8:c.level>=10?5:c.level>=5?3:2;}
 export function psychicBladesCandidates(a,refs=[]){
  if(!able(a,refs)||turnState(a).psychicBlades||!whisperInfo(a,"inspiration",refs)?.pool.available)return [];
@@ -31,11 +33,11 @@ export function psychicBlades(a,{index,rolls}={},refs=[]){
  const total=rolls.reduce((sum,v)=>sum+Number(v),0);
  return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turnState(a),psychicBlades:{index:hit.index,dice,total},attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,psychicBlades:{dice,total,type:"psichico"}}:r)}};
 }
-export function wordsOfTerror(a,{target,fear,humanoid,alone,minuteSpoken,save}={},refs=[]){
- const info=whisperInfo(a,"words-terror",refs),dc=whisperDC(a,refs);
- if(!able(a,refs)||!info?.pool.available||dc===null||!text(target)||!text(fear)||humanoid!==true||alone!==true||minuteSpoken!==true||!["success","failure"].includes(save))throw Error("Parole di Terrore: parla da solo con un umanoide per un minuto effettivo, poi registra il TS Saggezza.");
- const elapsed=elapsedActivityPatch(a,10),working={...a,...elapsed},s=whisperState(working),result={target:target.trim(),fear:fear.trim(),dc,save};
- return {...elapsed,...adjustClassPool(working,info.feature,1),sussurri_gioco:{...s,lastTerror:result,...(save==="failure"?{terror:{target:result.target,fear:result.fear,rounds:600}}:{})}};
+export function wordsOfTerror(a,{target,fear,humanoid,alone,minuteSpoken,save,saveTotal}={},refs=[],dynamic){
+ const info=whisperInfo(a,"words-terror",refs),dc=whisperDC(a,refs,dynamic),outcome=featureSaveResult(dc,saveTotal,save);
+ if(!able(a,refs)||!info?.pool.available||dc===null||!text(target)||!text(fear)||humanoid!==true||alone!==true||minuteSpoken!==true||!outcome)throw Error("Parole di Terrore: parla da solo con un umanoide per un minuto effettivo, poi registra il TS Saggezza.");
+ const elapsed=elapsedActivityPatch(a,10),working={...a,...elapsed},s=whisperState(working),result={target:target.trim(),fear:fear.trim(),dc,...outcome};
+ return {...elapsed,...adjustClassPool(working,info.feature,1),sussurri_gioco:{...s,lastTerror:result,...(outcome.save==="failure"?{terror:{target:result.target,fear:result.fear,rounds:600}}:{})}};
 }
 export function captureWhisperShadow(a,{name,humanoid,died,distance}={},refs=[]){
  const info=whisperInfo(a,"mantle-whispers",refs);
@@ -52,11 +54,11 @@ export function endWhisperDisguise(a,refs=[]){
  return {...consumeTurnAction(a,"bonus"),sussurri_gioco:{...s,disguise:null}};
 }
 export const whisperDisguiseBonus=(a,refs=[])=>whispersBard(a,refs)?.level>=6&&whisperState(a).disguise&&!activePolymorph(a)?5:0;
-export function shadowLore(a,{target,distance,hears,sharesLanguage,save}={},refs=[]){
- const info=whisperInfo(a,"shadow-lore",refs),dc=whisperDC(a,refs);
- if(!able(a,refs)||!info?.pool.available||actionBlock(a,"action")||dc===null||!text(target)||!meters(distance,9)||hears!==true||sharesLanguage!==true||!["success","failure"].includes(save))throw Error("Conoscenze dell’Ombra: creatura che ti sente entro 9 m, lingua condivisa e TS Saggezza effettivo.");
- const s=whisperState(a),result={target:target.trim(),dc,save};
- return {...consumeTurnAction(a,"action"),...adjustClassPool(a,info.feature,1),sussurri_gioco:{...s,lastLore:result,...(save==="failure"?{lore:{target:result.target,rounds:4800}}:{})}};
+export function shadowLore(a,{target,distance,hears,sharesLanguage,save,saveTotal}={},refs=[],dynamic){
+ const info=whisperInfo(a,"shadow-lore",refs),dc=whisperDC(a,refs,dynamic),outcome=featureSaveResult(dc,saveTotal,save);
+ if(!able(a,refs)||!info?.pool.available||actionBlock(a,"action")||dc===null||!text(target)||!meters(distance,9)||hears!==true||sharesLanguage!==true||!outcome)throw Error("Conoscenze dell’Ombra: creatura che ti sente entro 9 m, lingua condivisa e TS Saggezza effettivo.");
+ const s=whisperState(a),result={target:target.trim(),dc,...outcome};
+ return {...consumeTurnAction(a,"action"),...adjustClassPool(a,info.feature,1),sussurri_gioco:{...s,lastLore:result,...(outcome.save==="failure"?{lore:{target:result.target,rounds:4800}}:{})}};
 }
 export function breakWhisperEffect(a,{kind,target,trigger}={},refs=[]){
  const s=whisperState(a),r=s[kind],valid=kind==="terror"?["attacked","damaged","witness-ally-attacked","witness-ally-damaged"]:kind==="lore"?["bard-ally-attacked","bard-ally-damaged"]:[];

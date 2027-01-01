@@ -73,3 +73,7 @@ test("Actual weapon attack even on miss, and actual spell targeted creature; not
  expect(activateSpell(a,spell,{catalog,id:"x",redemptionTargets:["Orco","Alleato"]}).redenzione_gioco.excluded).toEqual(["Orco","Alleato"]);
  expect(activateSpell(a,spell,{catalog,id:"x",redemptionTargets:[] })).not.toHaveProperty("redenzione_gioco");
 });
+test('Rebuke the Violent uses equipped CHA DC and preserves base CHA',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{car:22}},p=rebukeViolent(a,{attacker:'Orco',victim:'Compagno',distance:9,hit:true,other:true,damage:14,save:19},[],dynamic);
+ expect(p.redenzione_gioco.lastRebuke).toMatchObject({dc:20,save:19,success:false,damage:14});expect(a.car).toBe(18);
+});

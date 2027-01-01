@@ -37,3 +37,11 @@ test("Desert fury requires actual incoming hit and DEX failure, uses reaction",(
  expect(()=>ragingStorm(c,{target:"A",distance:3,save:1,hitByTarget:true})).toThrow();
  expect(()=>ragingStorm(b,{target:"A",distance:3,save:1,hitByTarget:false})).toThrow();
 });
+test('Sea aura and Raging Storm use actual CON and fail closed while active equipment is unresolved',()=>{
+ const b=rage('sea'),dynamic={status:'ready',hasActive:true,scores:{cos:22}};
+ const p=stormAura(b,{targets:[{...target,save:18}],completeArea:true,dice:[3,4,5]},[],dynamic);
+ expect(p.tempesta_barbaro_gioco.lastAura.results[0]).toMatchObject({dc:19,damage:12,save:18});
+ expect(ragingStorm(b,{target:'A',distance:3,save:18,hitTarget:true},[],dynamic).tempesta_barbaro_gioco.lastReaction).toMatchObject({dc:19,prone:true});
+ expect(()=>ragingStorm(b,{target:'A',distance:3,save:18,hitTarget:true},[],{status:'loading',hasActive:true})).toThrow();
+ expect(b.cos).toBe(16);
+});

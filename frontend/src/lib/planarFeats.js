@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 // Planescape, verified player-options pages 11–13. Only game statistics and
 // table events: no guessed plane, spell, result, portal or external creature.
 import {campaignFeatSetting} from './campaignFeatSetting';
@@ -27,11 +28,11 @@ export const planarDefinitions={
 };
 function campaign(a,refs=[]){return gameRuleset(a,refs)==='2014'&&campaignFeatSetting(a)==='planescape';}
 function talent(a,id){const p=planarDefinitions[id];return p?names(a).find(t=>[key(p.name),p.english].includes(key(t)))??null:null;}
-export function planarScion(a,refs=[]){
+export function planarScion(a,refs=[],dynamic){
  if(!campaign(a,refs))return null;
  const row=talent(a,'planar-scion');if(!row&&!background(a))return null;
  const setting=row&&typeof row==='object'?row:a.discendente_planare_background;
- const plane=Object.hasOwn(planarTypes,setting?.piano_planare)?setting.piano_planare:null,ability=abilities.includes(setting?.caratteristica_planare)?setting.caratteristica_planare:null,n=int(a.livello,1,20),score=int(a[ability],1,30),pb=n===null?null:2+Math.floor((n-1)/4),mod=score===null?null:Math.floor((score-10)/2);
+ const plane=Object.hasOwn(planarTypes,setting?.piano_planare)?setting.piano_planare:null,ability=abilities.includes(setting?.caratteristica_planare)?setting.caratteristica_planare:null,n=int(a.livello,1,20),score=effectiveAbilityScore(a,ability,dynamic),pb=n===null?null:2+Math.floor((n-1)/4),mod=score===null?null:Math.floor((score-10)/2);
  return {row,plane,ability,pb,dc:mod===null||pb===null?null:8+pb+mod,attack:mod===null||pb===null?null:pb+mod,configured:Boolean(plane&&ability)};
 }
 const lvl=r=>/^trucchetto$/i.test(String(r?.attributes?.livello))?0:/^[0-9](?:\s*°(?:\s*livello)?)?$/.test(String(r?.attributes?.livello))?Number(String(r.attributes.livello)[0]):null;
@@ -62,7 +63,7 @@ export function planarResources(a,refs=[]){
 }
 function pool(a,resource,refs=[]){const feature=classFeatures(a,refs).find(r=>r.id===resource);return feature?{feature,...featurePool(a,feature)}:null;}
 export function planarSpellPlan(a,card,options={}){
- const p=planarScion(a,options.sourceRefs),catalog=options.catalog,level=lvl(card);
+ const p=planarScion(a,options.sourceRefs,options.dynamic),catalog=options.catalog,level=lvl(card);
  if(!p?.configured||p.dc===null||!spell(catalog,card?.name,level)||!reviewedSpellCandidates(card,catalog).length)return null;
  const def=planarTypes[p.plane];if(level===0&&key(card.name)===key(def.spell))return {row:{key:'planar-scion',label:planarDefinitions['planar-scion'].name},ability:p.ability,dc:p.dc,attack:p.attack,cantrip:true,materialFree:true};
  if(!planarKnown(a,'planar-outlands',options.sourceRefs))return null;

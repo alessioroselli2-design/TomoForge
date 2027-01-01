@@ -108,3 +108,11 @@ test('Fortunato opposing cancellation on one actual ray preserves original advan
  const {multiclassComposition,classFeatures,featurePool}=require('./classFeatures'),hero={...a,...multiclassComposition([{classe:'Warlock',livello:2},{classe:'Guerriero',livello:3}]),car:18,suppliche_conosciute:['agonizing'],talenti:['Fortunato'],incantesimi:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}]};const cat={...catalog,baseSpellAccess:[{...catalog.baseSpellAccess[0],coreIndexed:true}]};
  const rows=[row('A',1,[6],{mode:'advantage',second:18,lucky:{opposingLuck:true,extra:'',choice:'original'}}),row('B',1,[])];const opts={catalog:cat,id:'cancel-lucky-rays',eldritchBeams:rows};const result=resolveEldritchBeams(hero,card,opts);expect(result.results[0]).toMatchObject({natural:18,outcome:'hit',lucky:{opposingLuck:true,extra:null,choice:'original'},force:10});expect(result.results[1].outcome).toBe('miss');const p=activateSpell(hero,card,opts),next={...hero,...p};expect(featurePool(next,classFeatures(next).find(f=>f.id==='lucky')).available).toBe(2);expect(turnState(next).lastEldritchBeams[0].lucky.opposingLuck).toBe(true);expect(()=>resolveEldritchBeams(hero,card,{...opts,eldritchBeams:[{...rows[0],lucky:{...rows[0].lucky,extra:20}},rows[1]]})).toThrow();
 });
+
+test("equipped Charisma updates ranged spell attack and Agonizing Blast per actual hit",()=>{
+ const dynamic={status:"ready",hasActive:true,scores:{car:22}};
+ const p=eldritchBeamPlan(a,card,{catalog,dynamic});expect(p).toMatchObject({attack:10,agonizing:6});
+ const r=resolveEldritchBeams(a,card,{catalog,dynamic,eldritchBeams:[row("A",5,[4]),row("B",1,[]),row("C",1,[])]});
+ expect(r.results[0]).toMatchObject({attack:15,outcome:"hit",force:10});expect(a.car).toBe(18);
+ expect(eldritchBeamPlan(a,card,{catalog,dynamic:{status:"loading",hasActive:true}})).toBeNull();
+});

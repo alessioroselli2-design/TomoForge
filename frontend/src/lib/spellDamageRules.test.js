@@ -69,3 +69,11 @@ test("a named sculpted creature cannot also be assigned the same spell's auto-fa
  expect(()=>resolveSpellDamage(a,c,1,{...opts,sculptTargets:"Lia; ORCO"})).toThrow(/Plasmare/);
  expect(resolveSpellDamage(a,c,1,{...opts,sculptTargets:"Lia"}).total).toBe(9);
 });
+
+test("Empowered uses the actual equipped Charisma cap instead of the saved base",()=>{
+ const c=spell(3,save(8,6,1)),v={damageOutcome:"failure",damageRolls:Array(8).fill(2),metamagic:"empowered",damageRerolls:{0:3,1:3,2:3,3:3}};
+ expect(()=>resolveSpellDamage(actor,c,3,v)).toThrow(/Potenziato/);
+ const result=resolveSpellDamage(actor,c,3,{...v,dynamic:{status:"ready",hasActive:true,scores:{car:20}}});
+ expect(result.rerolled).toBe(4);expect(result.total).toBe(20);expect(actor.car).toBe(16);
+ expect(()=>resolveSpellDamage(actor,c,3,{...v,dynamic:{status:"loading",hasActive:true}})).toThrow(/Potenziato/);
+});

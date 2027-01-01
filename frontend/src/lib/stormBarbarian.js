@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {clearVigorIfHigher} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -27,14 +28,14 @@ export function stormRageStart(a,refs=[]){
  if(!stormChoice(a,refs))throw Error(stormRageBlock(a,refs));
  return {tempesta_barbaro_gioco:{...stormState(a),initial:turnState(a).round,lastAura:null,lastReaction:null}};
 }
-export function stormDC(a,refs=[]){const con=int(a.cos,1,30),level=int(a.livello,1,20);return stormBarbarian(a,refs)&&con!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((con-10)/2):null;}
-export function stormAuraPlan(a,refs=[]){
+export function stormDC(a,refs=[],dynamic){const con=effectiveAbilityScore(a,"cos",dynamic),level=int(a.livello,1,20);return stormBarbarian(a,refs)&&con!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((con-10)/2):null;}
+export function stormAuraPlan(a,refs=[],dynamic){
  const c=stormBarbarian(a,refs),choice=stormChoice(a,refs);if(!c||!choice)return null;
  const n=c.level>=20?6:c.level>=15?5:c.level>=10?4:c.level>=5?3:2;
- return {choice,amount:n,dice:c.level>=20?4:c.level>=15?3:c.level>=10?2:1,dc:stormDC(a,refs),initial:stormState(a).initial===turnState(a).round};
+ return {choice,amount:n,dice:c.level>=20?4:c.level>=15?3:c.level>=10?2:1,dc:stormDC(a,refs,dynamic),initial:stormState(a).initial===turnState(a).round};
 }
-export function stormAura(a,{targets,completeArea,dice=[],freezeTarget="",freezeDistance="",freezeSave=""}={},refs=[]){
- const c=stormBarbarian(a,refs),p=stormAuraPlan(a,refs),s=stormState(a),round=turnState(a).round;
+export function stormAura(a,{targets,completeArea,dice=[],freezeTarget="",freezeDistance="",freezeSave=""}={},refs=[],dynamic){
+ const c=stormBarbarian(a,refs),p=stormAuraPlan(a,refs,dynamic),s=stormState(a),round=turnState(a).round;
  if(!p||!raging(a)||classIncapacitated(a)||(!p.initial&&actionBlock(a,"bonus"))||p.dc===null||!Array.isArray(targets)||targets.length>50||new Set(targets.map(r=>norm(r.name))).size!==targets.length||targets.some(r=>!text(r.name)||!meters(r.distance,3)||r.other!==true&&p.choice!=="tundra")||p.choice==="desert"&&completeArea!==true||p.choice==="sea"&&targets.length>1||p.choice==="sea"&&targets.some(r=>r.visible!==true||int(r.save,-30,99)===null))throw Error("Aura Tempestosa: Ira attiva, creature effettive entro 3 m, azione bonus dopo l’iniziale; Deserto tutte le altre creature, Mare una visibile con TS Destrezza, Tundra creature scelte.");
  if(p.choice==="sea"&&targets.length&&(!Array.isArray(dice)||dice.length!==p.dice||dice.some(n=>int(n,1,6)===null)))throw Error("Registra "+p.dice+"d6 reali di fulmine.");
  if(p.choice!=="sea"&&dice.length)throw Error("Dadi non previsti per questo ambiente.");
@@ -58,9 +59,9 @@ export function shieldingStorm(a,{target,distance,chosen,damage,type}={},refs=[]
  if(c?.level<10||!soul||!raging(a)||!text(target)||!meters(distance,3)||chosen!==true||n===null||norm(type)!==soul.resistance)throw Error("Tempesta Protettrice: creatura scelta nell’aura, danno dello stesso tipo di resistenza.");
  return {target:target.trim(),damage:Math.floor(n/2),resisted:n-Math.floor(n/2)};
 }
-export function ragingStorm(a,{target,distance,save,hitByTarget,hitTarget}={},refs=[]){
- const c=stormBarbarian(a,refs),p=stormAuraPlan(a,refs),s=stormState(a),n=int(save,-30,99);
- if(c?.level<14||!p||!raging(a)||classIncapacitated(a)||actionBlock(a,"reaction")||!text(target)||!meters(distance,3)||n===null||p.choice==="desert"&&hitByTarget!==true||p.choice==="sea"&&hitTarget!==true||!["desert","sea"].includes(p.choice))throw Error("Tempesta Furibonda: reazione durante Ira al colpo effettivo nella tua aura; TS Destrezza (Deserto) o Forza (Mare).");
+export function ragingStorm(a,{target,distance,save,hitByTarget,hitTarget}={},refs=[],dynamic){
+ const c=stormBarbarian(a,refs),p=stormAuraPlan(a,refs,dynamic),s=stormState(a),n=int(save,-30,99);
+ if(c?.level<14||!p||p.dc===null||!raging(a)||classIncapacitated(a)||actionBlock(a,"reaction")||!text(target)||!meters(distance,3)||n===null||p.choice==="desert"&&hitByTarget!==true||p.choice==="sea"&&hitTarget!==true||!["desert","sea"].includes(p.choice))throw Error("Tempesta Furibonda: reazione durante Ira al colpo effettivo nella tua aura; TS Destrezza (Deserto) o Forza (Mare).");
  return {...consumeTurnAction(a,"reaction"),tempesta_barbaro_gioco:{...s,lastReaction:{target:target.trim(),save:n,dc:p.dc,...(p.choice==="desert"?{damage:n<p.dc?Math.floor(c.level/2):0,type:"fuoco"}:{prone:n<p.dc})}}};
 }
 export function elapseStorm(a,rounds){

@@ -40,3 +40,11 @@ test("Dark Delirium uses actual save and concentration, ends on actual target da
  expect(activeDelirium({...b,effetti_attivi:[]})).toBeNull();
  const c={...a,...darkDelirium(a,{target:"A",distance:18,visible:true,mode:"fear",save:18})};expect(activeDelirium(c)).toBeNull();expect(archfeyInfo(c,"dark-delirium").pool.available).toBe(0);
 });
+test('Fey Presence and charm reflection use verified equipped CHA without changing base or class levels',()=>{
+ const b={...a,livelli_classi:[{classe:'Warlock',livello:10,sottoclasse:a.sottoclasse},{classe:'Guerriero',livello:4,sottoclasse:''}]},dynamic={status:'ready',hasActive:true,scores:{car:22}};
+ const p=feyPresence(b,{mode:'fear',targets:[{name:'Orco',inCube:true,save:18}]},[],dynamic);
+ expect(p.signore_fatato_gioco.lastPresence[0]).toMatchObject({dc:19,save:18,success:false});
+ expect(reflectCharm(b,{target:'Incantatore',attemptedCharm:true,save:18},[],dynamic).signore_fatato_gioco.lastReflection).toMatchObject({dc:19,success:false});
+ expect(b.car).toBe(18);
+ expect(()=>feyPresence(b,{mode:'fear',targets:[{name:'Orco',inCube:true,save:18}]},[],{status:'loading',hasActive:true})).toThrow();
+});

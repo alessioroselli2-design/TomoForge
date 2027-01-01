@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -57,8 +58,8 @@ export function redemptionReflect(a,{source,protectedSource,kind,damage},refs=[]
  if(!redemptionCapstone(a,refs)||!protectedSource||!String(kind).includes("hit")||!damage)return null;
  return {target:source.trim(),damage:Math.floor(damage/2),type:"radioso"};
 }
-export function rebukeViolent(a,{attacker,victim,distance,hit,other,damage,save}={},refs=[]){
- const d=int(damage,1,9999),ts=int(save,-30,99),cha=int(a.car,1,30),level=int(a.livello,1,20);
+export function rebukeViolent(a,{attacker,victim,distance,hit,other,damage,save}={},refs=[],dynamic){
+ const d=int(damage,1,9999),ts=int(save,-30,99),cha=effectiveAbilityScore(a,"car",dynamic),level=int(a.livello,1,20);
  if(!redemption(a,refs)||!text(attacker)||!text(victim)||norm(attacker)===norm(victim)||!meters(distance,9)||hit!==true||other!==true||d===null||ts===null||cha===null||level===null)throw Error("Risposta ai Violenti: danno effettivo di un attacco contro un’altra creatura, aggressore entro 9 m, TS Saggezza reale.");
  const dc=8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2),amount=ts>=dc?Math.floor(d/2):d;
  const patch=spend(a,"reaction",refs),betrayal=amount&&redemptionCapstone(a,refs)?redemptionBetrayal(a,{targets:[attacker],kind:"damage"},refs):{};

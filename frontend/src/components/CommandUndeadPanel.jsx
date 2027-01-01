@@ -13,12 +13,12 @@ function SaveFields({value,onChange,intelligence,dc}){
  {value.roll&&<label className="block">Modificatore totale reale del TS<input className={field} type="number" min="-20" max="30" value={value.modifier} onChange={e=>onChange({modifier:e.target.value})}/></label>}
  <label className="block">Esito del Master se necessario<select className={field} value={value.outcome} onChange={e=>onChange({outcome:e.target.value})}><option value="">Calcola dai dati reali</option><option value="success">Riuscito</option><option value="failure">Fallito</option></select></label></div>;
 }
-export default function CommandUndeadPanel({attrs,refs,disabled,onChange}){
+export default function CommandUndeadPanel({attrs,refs,disabled,onChange,dynamic}){
  const [form,setForm]=React.useState(blank),[again,setAgain]=React.useState(blank);
  let info=null,error="",first=null,repeat=null;
- try{info=commandUndeadInfo(attrs,refs);}catch(e){error=e.message;}
+ try{info=commandUndeadInfo(attrs,refs,dynamic);}catch(e){error=e.message;}
  if(!info&&!error)return null;
- if(form.name&&info&&!info.block&&(form.roll||form.outcome))try{first=commandUndead(attrs,form,refs);}catch(e){error=e.message;}
+ if(form.name&&info&&!info.block&&(form.roll||form.outcome))try{first=commandUndead(attrs,form,refs,dynamic);}catch(e){error=e.message;}
  if(info?.state.active?.intelligence>=12&&again.elapsedHours&&(again.roll||again.outcome))try{repeat=repeatCommandSave(attrs,again,refs);}catch(e){error=e.message;}
  const update=p=>setForm(f=>({...f,...p})),updateAgain=p=>setAgain(f=>({...f,...p}));
  const apply=fn=>{try{onChange(fn());return true;}catch(e){toast.error(e.message);return false;}};
@@ -35,6 +35,6 @@ export default function CommandUndeadPanel({attrs,refs,disabled,onChange}){
  <label className="block">Intelligenza effettiva della creatura<input className={field} type="number" min="1" max="30" value={form.intelligence} onChange={e=>update({intelligence:e.target.value,second:"",outcome:""})}/></label>
  <SaveFields value={form} onChange={update} intelligence={form.intelligence} dc={info.dc}/>
  {first&&<p className="text-gold">{first.success?"Il bersaglio resiste":"Il bersaglio obbedisce"}</p>}
- <Button type="button" className="w-full" disabled={disabled||!first} onClick={()=>{if(apply(()=>commandUndead(attrs,form,refs).patch)){setForm(blank);setAgain(blank);}}}>REGISTRA COMANDO</Button></details>}</>}
+ <Button type="button" className="w-full" disabled={disabled||!first} onClick={()=>{if(apply(()=>commandUndead(attrs,form,refs,dynamic).patch)){setForm(blank);setAgain(blank);}}}>REGISTRA COMANDO</Button></details>}</>}
  {error&&<p className="text-xs text-amber-200">{error}</p>}</section>;
 }

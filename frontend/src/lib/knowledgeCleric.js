@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {requireFreeConcentration} from "./concentrationGuard";
 import {clericDomain} from "./clericDomainRules";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
@@ -17,8 +18,8 @@ export function knowledgeState(a){
  return s;
 }
 const able=a=>!classIncapacitated(a)&&!activePolymorph(a);
-export function readThoughts(a,{target,distance,visible,save}={},refs=[]){
- const c=knowledgeContext(a,refs),s=knowledgeState(a),f=classFeatures(a,refs).find(r=>r.id==="channel"),wis=int(a.sag,1,30),level=int(a.livello,1,20),ts=int(save,-30,99);
+export function readThoughts(a,{target,distance,visible,save}={},refs=[],dynamic){
+ const c=knowledgeContext(a,refs),s=knowledgeState(a),f=classFeatures(a,refs).find(r=>r.id==="channel"),wis=effectiveAbilityScore(a,"sag",dynamic),level=int(a.livello,1,20),ts=int(save,-30,99);
  if(!(c?.level>=6)||!able(a)||!f||!featurePool(a,f).available||actionBlock(a,"action")||wis===null||level===null||!text(target)||!dist(distance,18)||visible!==true||ts===null||s.blocked.some(t=>norm(t)===norm(target))||s.blocked.length>=500)throw Error("Lettura del Pensiero: creatura visibile entro 18 m, TS Saggezza effettivo, nessun precedente successo prima del riposo lungo.");
  const dc=10+Math.floor((level-1)/4)+Math.floor((wis-10)/2),success=ts>=dc;
  return {...consumeTurnAction(a,"action"),...adjustClassPool(a,f,1),conoscenza_gioco:{...s,blocked:success?[...s.blocked,target.trim()]:s.blocked,read:success?s.read:{target:target.trim(),rounds:10},lastRead:{target:target.trim(),save:ts,dc,success}}};
@@ -39,9 +40,9 @@ export function knowledgeSuggestion(a,{target,distance,hears,understands,immune,
  const rows=activeEffects(a),event={target:s.read.target,request:request.trim(),immune,saveFailure:!immune};
  return {...p,...(!immune?{effetti_attivi:[...rows,{id:"tf:knowledge-suggestion",kind:"spell",name:card.name,concentration:true,mode:"rounds",remaining_rounds:4800,note:s.read.target+": "+request.trim(),duration_label:"8 ore"}],prove_concentrazione:[]}:{effetti_attivi:rows,prove_concentrazione:[]}),conoscenza_gioco:{...s,read:null,lastSuggestion:event}};
 }
-export function visionsOfPast(a,{mode,subject,minutes,events,meditated}={},refs=[]){
+export function visionsOfPast(a,{mode,subject,minutes,events,meditated}={},refs=[],dynamic){
  requireFreeConcentration(a);
- const c=knowledgeContext(a,refs),s=knowledgeState(a),wis=int(a.sag,1,30),length=int(minutes,1,wis??0);
+ const c=knowledgeContext(a,refs),s=knowledgeState(a),wis=effectiveAbilityScore(a,"sag",dynamic),length=int(minutes,1,wis??0);
  if(!(c?.level>=17)||s.visionsUsed||!able(a)||wis===null||length===null||!["object","area"].includes(mode)||!text(subject)||meditated!==true||!Array.isArray(events)||events.length>length||events.some(t=>!text(t,300)))throw Error("Visioni del Passato: meditazione effettiva di massimo il punteggio SAG in minuti, una visione per minuto, recupero dopo un riposo.");
  const p=elapsedActivityPatch(a,length*10);
  const current=knowledgeState({...a,...p});return {...p,effetti_attivi:activeEffects({...a,...p}).filter(r=>!r.concentration),prove_concentrazione:[],conoscenza_gioco:{...current,visionsUsed:true,lastVision:{mode,subject:subject.trim(),minutes:length,events:events.map(t=>t.trim()),lookbackDays:wis}}};

@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {retireFamiliarInvestment} from "./pactFamiliarInvestment";
 import {equipmentState} from "./characterEquipment";
 import {scribeTarget,validScribeMessage,scribeDeliveryPlan,recordScribeWrite} from "./warlockInvocationFeatures";
@@ -165,8 +166,8 @@ export function spendInvocation(a,plan,refs=[]){
 export function restInvocations(a,rest){return rest==="lungo"&&a.suppliche_gioco!=null?{suppliche_gioco:{version:1,used:[],chains:[]}}:{};}
 export function invocationSkills(a,refs=[]){return knownInvocations(a,refs).includes("beguiling-influence")?["Inganno","Persuasione"]:[];}
 export function invocationNote(k){return defs[k]?.note??(defs[k]?.spell?`${defs[k].spell} · ${defs[k].pactSlot?"slot del Patto": "senza slot"}${defs[k].once?" · una volta/riposo lungo":""}${defs[k].perTarget?" · una volta per bersaglio/riposo lungo":""}${defs[k].selfOnly?" · su di te":""}`:"");}
-export function agonizingBeamBonus(a,card,refs=[]){const score=gameNumber(a.car,30);return keyName(card?.name)==="deflagrazione occulta"&&spellLevel(card)===0&&knownInvocations(a,refs).includes("agonizing")&&score!==null?Math.floor((score-10)/2):0;}
-export function lifedrinkerBonus(a,weapon,refs=[]){const score=gameNumber(a.car,30);return weapon?.pactWeapon===true&&knownInvocations(a,refs).includes("lifedrinker")&&score!==null?Math.max(1,Math.floor((score-10)/2)):0;}
+export function agonizingBeamBonus(a,card,refs=[],dynamic){const score=effectiveAbilityScore(a,"car",dynamic);return keyName(card?.name)==="deflagrazione occulta"&&spellLevel(card)===0&&knownInvocations(a,refs).includes("agonizing")&&score!==null?Math.floor((score-10)/2):0;}
+export function lifedrinkerBonus(a,weapon,refs=[],dynamic){const score=effectiveAbilityScore(a,"car",dynamic);return weapon?.pactWeapon===true&&knownInvocations(a,refs).includes("lifedrinker")&&score!==null?Math.max(1,Math.floor((score-10)/2)):0;}
 
 // Replacement is earned on an actual Warlock class level, not total level.
 export function invocationReplacementGrant(before,after,refs=[]){const old=level(before,refs),next=level(after,refs);return old>=2&&next===old+1?{suppliche_sostituzione_livello:next}:{};}

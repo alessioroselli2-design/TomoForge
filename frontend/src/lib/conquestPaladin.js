@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {clericDomain} from "./clericDomainRules";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -14,15 +15,15 @@ export function conquestState(a){
  return s;
 }
 export function conquestPool(a,id="channel",refs=[]){const f=classFeatures(a,refs).find(r=>r.id===id);return f?{feature:f,pool:featurePool(a,f)}:null;}
-export function conquestDC(a,refs=[]){const c=conquest(a,refs),cha=int(a.car,1,30),level=int(a.livello,1,20);return c&&cha!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2):null;}
-export function conqueringPresence(a,{targets}={},refs=[]){
- const s=conquestState(a),pool=conquestPool(a,"channel",refs),dc=conquestDC(a,refs);
+export function conquestDC(a,refs=[],dynamic){const c=conquest(a,refs),cha=effectiveAbilityScore(a,"car",dynamic),level=int(a.livello,1,20);return c&&cha!==null&&level!==null?8+2+Math.floor((level-1)/4)+Math.floor((cha-10)/2):null;}
+export function conqueringPresence(a,{targets}={},refs=[],dynamic){
+ const s=conquestState(a),pool=conquestPool(a,"channel",refs),dc=conquestDC(a,refs,dynamic);
  if(!conquest(a,refs)||!able(a)||!pool?.pool.available||actionBlock(a,"action")||dc===null||!Array.isArray(targets)||!targets.length||targets.length>100||new Set(targets.map(r=>norm(r.name))).size!==targets.length||targets.some(r=>!text(r.name)||!meters(r.distance,9)||r.visible!==true||int(r.save,-30,99)===null||typeof r.immune!=="boolean"))throw Error("Presenza Conquistatrice: creature scelte visibili entro 9 m, TS Saggezza reale.");
  const results=targets.map(r=>({target:r.name.trim(),save:Number(r.save),dc,success:Number(r.save)>=dc||r.immune,immune:r.immune})),names=new Set(results.map(r=>norm(r.target))),fear=[...s.fear.filter(r=>!names.has(norm(r.target))),...results.filter(r=>!r.success).map(r=>({target:r.target,rounds:10}))];
  return {...consumeTurnAction(a,"action"),...adjustClassPool(a,pool.feature,1),conquista_gioco:{...s,fear,lastPresence:results}};
 }
-export function conquestFearSave(a,{target,save,endTurn}={},refs=[]){
- const s=conquestState(a),dc=conquestDC(a,refs),n=int(save,-30,99);
+export function conquestFearSave(a,{target,save,endTurn}={},refs=[],dynamic){
+ const s=conquestState(a),dc=conquestDC(a,refs,dynamic),n=int(save,-30,99);
  if(!s.fear.some(r=>norm(r.target)===norm(target))||n===null||dc===null||endTurn!==true)throw Error("Presenza Conquistatrice: nuovo TS Saggezza alla fine del turno della creatura impaurita.");
  return {conquista_gioco:{...s,fear:n>=dc?s.fear.filter(r=>norm(r.target)!==norm(target)):s.fear,lastFearSave:{target:target.trim(),save:n,dc,success:n>=dc}}};
 }
@@ -39,8 +40,8 @@ export function conquestAuraHit(a,{target,distance,frightenedByMe,startTurn,turn
  const row={target:target.trim(),turnNumber:n,damage:p.damage,speedZero:true,round:turnState(a).round};
  return {conquista_gioco:{...s,auraHits:[...s.auraHits,row],lastAura:row}};
 }
-export function scornfulRebuke(a,{target,hit}={},refs=[]){
- const c=conquest(a,refs),cha=int(a.car,1,30),s=conquestState(a);
+export function scornfulRebuke(a,{target,hit}={},refs=[],dynamic){
+ const c=conquest(a,refs),cha=effectiveAbilityScore(a,"car",dynamic),s=conquestState(a);
  if(!(c?.level>=15)||!able(a)||!text(target)||hit!==true||cha===null)throw Error("Intimorire Sprezzante: una creatura ti colpisce effettivamente con un attacco mentre non sei incapacitato.");
  const damage=Math.max(1,Math.floor((cha-10)/2));return {conquista_gioco:{...s,lastRebuke:{target:target.trim(),damage,type:"psichico"}}};
 }

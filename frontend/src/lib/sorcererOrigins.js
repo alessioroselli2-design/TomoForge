@@ -1,3 +1,4 @@
+import {effectiveAbilityModifier} from "./effectiveAbility";
 import {requireFreeConcentration} from "./concentrationGuard";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -32,7 +33,7 @@ export function draconicResistance(a,refs=[]){const c=sorcererOrigin(a,"draconic
 export function dragonAffinityPlan(a,card,damageType,options={}){
  const c=sorcererOrigin(a,"draconic",options.sourceRefs);
  if(!c||c.level<6||!dragonElements[dragonState(a).ancestor]||!reviewedSpellCandidates(card,options.catalog).length||damageType!==dragonElements[dragonState(a).ancestor])return null;
- const n=cha(a);return n===null?null:{bonus:n,element:damageType,decline:options.dragonAffinityDecline===true};
+ const n=effectiveAbilityModifier(a,"car",options.dynamic);return n===null?null:{bonus:n,element:damageType,decline:options.dragonAffinityDecline===true};
 }
 export function dragonResistanceCast(a,card,options={}){
  if(options.dragonResistance!==true)return {};

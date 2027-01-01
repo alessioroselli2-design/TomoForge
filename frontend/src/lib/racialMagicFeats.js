@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {racialTalent,racialTalentKey} from './racialTalentRules';
 import {spellTrainingOptions} from './spellTrainingFeats';
 import {classFeatures,featurePool,adjustClassPool} from './classFeatures';
@@ -29,7 +30,7 @@ export function racialMagicPlan(a,card,options={}){
   if(Array.isArray(chosen)&&chosen.length===1&&chosen[0].level===0&&names(chosen[0].name)===name&&spellTrainingOptions(options.catalog,'druid',0).some(r=>r.id===chosen[0].id&&names(r.name)===name))s={key:'wood-elf-magic',ability:'sag',label:'Magia degli Elfi dei Boschi',level:0};
  }
  if(!s||!reviewedSpellCandidates(card,options.catalog).length)return null;
- const score=integer(a[s.ability],1,30),charLevel=integer(a.livello,1,20);if(score===null||charLevel===null)return null;
+ const score=effectiveAbilityScore(a,s.ability,options.dynamic),charLevel=integer(a.livello,1,20);if(score===null||charLevel===null)return null;
  const pb=2+Math.floor((charLevel-1)/4),mod=Math.floor((score-10)/2),common={racialMagic:true,spec:s,row:{key:s.key,label:s.label},ability:s.ability,dc:8+pb+mod,attack:pb+mod,cantrip:level===0};
  if(level===0)return common;
  const feature=s.atWill?{id:s.id,label:s.label+' · '+s.name}:classFeatures(a,options.sourceRefs).find(f=>f.id===s.id);

@@ -40,3 +40,9 @@ test("Retaliation requires actual damage event and actual attacker within 1.5m",
  expect(()=>recordClassAttack(b,classContext(b),catalog,{...input,retaliationDistance:2})).toThrow();
  const c={...b,...recordClassAttack(b,classContext(b),catalog,input)};expect(c.turno_gioco.reaction).toBe(true);expect(retaliationAvailable(c)).toBe(false);
 });
+test('Intimidating Presence calculates save from effective equipped CHA',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{car:22}};
+ const p=intimidatingPresence(a,{target:'Orco',distance:9,visible:true,hearsOrSees:true,save:18},[],dynamic);
+ expect(p.berserker_gioco.lastFear).toMatchObject({dc:19,save:18,success:false});
+ expect(a.car).toBe(14);
+});

@@ -264,5 +264,7 @@ def phb_spell_mechanics(name_key, level):
     if single:
         facts.update(bersagli_massimi=1, bersagli_solo_creature=True, bersagli_aumento_slot=upcast)
     elif name_key == "dardo di fuoco":
-        facts["bersagli_solo_creature"] = False
+        # PHB 2014: one creature OR object; not eligible for Twinned Spell,
+        # but a single selected creature may be targeted by War Caster.
+        facts.update(bersagli_massimi=1, bersagli_solo_creature=False, bersagli_aumento_slot=False)
     return facts

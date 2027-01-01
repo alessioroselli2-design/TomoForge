@@ -292,3 +292,15 @@ test("Tasha optional class lists are independent and preserve legacy global choi
  expect(choices(d,"Aura di Vitalità",3)).toEqual([]);
  expect(spellClassCandidates(b,{...card("Fortezza della Mente",3),attributes:{livello:3,classi:["Bardo"]}},3,{catalog,learning:false})).toEqual([]);
 });
+
+test("equipped casting abilities update independent multiclass DC and attacks without affecting spell access or base values",()=>{
+ const a={...multiclassComposition([{classe:"Mago",livello:3},{classe:"Chierico",livello:2}]),regolamento:"2014",int:16,sag:18};
+ const dynamic={status:"ready",hasActive:true,scores:{int:22,sag:20}};
+ const base=classSpellcasting(a),live=classSpellcasting(a,[],dynamic);
+ expect(base.map(c=>[c.id,c.dc,c.attack])).toEqual([["wizard",14,6],["cleric",15,7]]);
+ expect(live.map(c=>[c.id,c.dc,c.attack,c.maxSpellLevel])).toEqual([["wizard",17,9,2],["cleric",16,8,1]]);
+ const c=spell("Individuazione del Magico",1),catalog={edition:"2014",baseSpellAccess:[{name:c.name,spellLevel:1,classes:["wizard","cleric"],coreIndexed:true}]};
+ expect(spellClassCandidates(a,c,1,{catalog,dynamic}).map(r=>[r.id,r.dc])).toEqual([["wizard",17],["cleric",16]]);
+ expect(classSpellcasting(a,[],{status:"loading",hasActive:true}).every(r=>r.dc===null&&r.attack===null)).toBe(true);
+ expect(a.int).toBe(16);expect(a.sag).toBe(18);
+});

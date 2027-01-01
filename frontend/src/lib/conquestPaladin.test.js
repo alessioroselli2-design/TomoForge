@@ -22,3 +22,11 @@ test("Scornful Rebuke actual hit, Invincible transformation resistance, attack c
  expect(attackRemaining(c,classContext(c),catalog)).toBe(3);expect(criticalThreshold(c,[],"melee")).toBe(19);expect(criticalThreshold(c,[],"ranged")).toBe(20);
  expect(resolveDamageEvent(c,{amount:15,kind:"other",type:"Fuoco"},[],null,catalog).damage).toBe(7);
 });
+test('Conquering Presence and Scornful Rebuke resolve actual equipped CHA',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{car:22}},target={name:'Orco',distance:9,visible:true,immune:false,save:19};
+ const p=conqueringPresence(a,{targets:[target]},[],dynamic);
+ expect(p.conquista_gioco.lastPresence[0]).toMatchObject({dc:20,success:false});
+ expect(conquestFearSave({...a,...p},{target:'Orco',save:19,endTurn:true},[],dynamic).conquista_gioco.lastFearSave).toMatchObject({dc:20,success:false});
+ expect(scornfulRebuke(a,{target:'Orco',hit:true},[],dynamic).conquista_gioco.lastRebuke.damage).toBe(6);
+ expect(a.car).toBe(18);
+});

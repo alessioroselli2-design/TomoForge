@@ -1,3 +1,4 @@
+import {metamagicCharismaCap} from "./effectiveAbility";
 import {signCurseIncomingTargets,signCurseIncomingCheck} from "./bestowCurseRules";
 import {banePenalty,selfBaned} from "./baneSpellRules";
 import {shroudIncomingMode,selfShrouded,endSelfShroud} from "./shroudSpellRules";
@@ -57,7 +58,6 @@ import {swashbuckler} from "./swashbuckler";
 import {combatArmorClass,warMage,arcaneDeflectionAvailable,arcaneDeflectionDefense,arcaneDeflectionPatch,durableMagicBonus,powerSurgeInfo} from "./warMagic";
 import {resolveSpellDamage} from "./spellDamageRules";
 import {metamagicDefinitions,transmutableDamageTypes} from "./metamagicOptions";
-export {metamagicDefinitions} from "./metamagicOptions";
 import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleMaster";
 // Explicit 2014 rules; all level gates use the level of the relevant class.
 // A player records facts of an event, never whether a rule is applicable.
@@ -69,6 +69,7 @@ import {resolveCheck,checkRollMode} from "./checkRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {shieldMasterBonus,defensiveDuelistAC} from "./combatFeats";
 import {normalizeRuleName as norm} from "./transformationState";
+export {metamagicDefinitions} from "./metamagicOptions";
 
 const cls=(a,id,refs=[])=>gameClassContexts(a,refs).find(c=>c.id===id&&c.edition==="2014");
 export const classLevel=(a,id,refs=[])=>cls(a,id,refs)?.level??0;
@@ -374,7 +375,8 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
  const features=classFeatures(a,refs),f=features.find(r=>r.id==="sorcery"),feat=features.find(r=>r.id==="metamagic-adept");
  if(!f&&!feat)throw Error("Punti stregoneria non disponibili.");
  let total=0,note=[],nextTime=time,nextRules=rules,damageTypes=null,seekingAttack=null;
- const fields=card?.attributes||{},charisma=Math.max(1,mod(a,"car")??1);
+ const fields=card?.attributes||{},charisma=metamagicCharismaCap(a,options.dynamic);
+ if(charisma===null&&ids.some(id=>["careful","empowered"].includes(id)))throw Error("Attendi il Carisma effettivo per questa Metamagia.");
  for(const id of ids){
   const d=metamagicDefinitions.find(r=>r.id===id);
   if(!d)throw Error("Metamagia sconosciuta.");

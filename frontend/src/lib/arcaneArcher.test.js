@@ -49,3 +49,10 @@ test("curving shot reassesses the actual new creature: exhaustion selects the lo
  expect(()=>curvingShot(b,{...input,second:""})).toThrow(/d20/);
  expect(curvingShot(b,{...input,target:"Orco",second:""}).turno_gioco.attacks[0].curvingShot).toMatchObject({natural:18,outcome:"hit",roll:"normal",monkStunnedTarget:"Orco"});
 });
+test('Arcane Shot real target save from equipped INT and actual weapon ledger',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{int:22}},b=learn(a,['shadow']),c={...b,...attack(b)};
+ expect(archerInfo(c,[],dynamic).dc).toBe(20);
+ const p=applyArcherHit(c,{index:0,key:'shadow',target:'Orco',rolls:[1,2,3,4],save:19,immune:false},[],dynamic);
+ expect(p.arciere_arcano_gioco.lastShot).toMatchObject({dc:20,success:false,damage:10});
+ expect(a.int).toBe(16);
+});

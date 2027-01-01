@@ -38,7 +38,7 @@ export default function ClericDomainPanel({attrs,refs,disabled,onChange,dynamic,
  <ClericNatureLightPanel attrs={attrs} refs={refs} disabled={disabled} onChange={onChange}/>
  <TempestClericPanel attrs={attrs} refs={refs} dynamic={dynamic} catalog={catalog} disabled={disabled} onChange={onChange}/>
  <GraveClericPanel attrs={attrs} refs={refs} disabled={disabled} onChange={onChange}/>
- <KnowledgeClericPanel attrs={attrs} refs={refs} catalog={catalog} disabled={disabled} onChange={onChange}/>
+ <KnowledgeClericPanel attrs={attrs} refs={refs} catalog={catalog} dynamic={dynamic} disabled={disabled} onChange={onChange}/>
  <TrickeryClericPanel attrs={attrs} refs={refs} disabled={disabled} onChange={onChange}/>
  <DeathClericPanel attrs={attrs} refs={refs} disabled={disabled} onChange={onChange}/>
  <OrderClericPanel attrs={attrs} refs={refs} disabled={disabled} onChange={onChange}/>

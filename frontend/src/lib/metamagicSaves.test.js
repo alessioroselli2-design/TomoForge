@@ -33,3 +33,12 @@ test('ongoing non-damage spell keeps the actual named pending first save without
  const v={target:'Guardia',mode:'later'},o={...opts,metamagic:'heightened',metamagicSave:v};
  const b={...a,...activateSpell(a,hold,o)};expect(activeEffects(b)[0].metamagic_save).toMatchObject({target:'Guardia',caster:'sorcerer',dc:14,pending:true});expect(activeEffects(b)[0].note).toContain('svantaggio al primo TS');expect(()=>activateSpell(a,burn,o)).toThrow(); const saved=resolvePendingMetamagicSave(b,opts.id,{first:14,second:4,modifier:2}),c={...b,...saved};expect(activeEffects(c)[0].metamagic_save).toMatchObject({pending:false,die:4,total:6,success:false});expect(pool(c)).toBe(pool(b));expect(c.slot_incantesimi).toEqual(b.slot_incantesimi);expect(()=>resolvePendingMetamagicSave(c,opts.id,{first:20,second:20,modifier:0})).toThrow(/non è in attesa/);
 });
+
+test("Careful uses actual equipped Charisma limit and Heightened the equipped class-specific Intelligence DC",()=>{
+ const dynamic={status:"ready",hasActive:true,scores:{car:22,int:22}},care={...opts,dynamic,metamagic:"careful",metamagicSave:{targets:["A","B","C","D","E","F"]},damageOutcome:"failure",damageRolls:[3,4,5]};
+ expect(metamagicSaveChoices(a,burn,1,care).limit).toBe(6);
+ expect(metamagicSaveEvent(a,burn,1,care).targets).toHaveLength(6);
+ expect(metamagicSaveEvent(a,burn,1,{...opts,dynamic,metamagic:"heightened",metamagicSave:{target:"Orco",caster:"wizard",first:17,second:16,modifier:0}})).toMatchObject({caster:"wizard",dc:17,total:16,success:false});
+ expect(a.car).toBe(16);expect(a.int).toBe(18);
+ expect(()=>metamagicSaveEvent(a,burn,1,{...care,dynamic:{status:"loading",hasActive:true}})).toThrow();
+});

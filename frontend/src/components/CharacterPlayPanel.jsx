@@ -179,7 +179,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
  const [scribeScroll,setScribeScroll]=React.useState({spellId:"",paper:false,quillUsed:false,bookDistance:""});
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes),polymorph=activePolymorph(attributes);
- const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
+ const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs,dynamic):[];
  const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"),contexts.some(c=>c.id==="druid"&&c.sub==="circolo del pastore"&&c.level>=6),needsBeastCompanionCatalog(attributes,sourceRefs));
  const catalog=demo?demoCatalog:catalogState.data;
  const dedicatedChoices=confirmRest?dedicatedWeaponChoices(attributes,catalog,sourceRefs):[];
@@ -247,7 +247,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <OptionalStylesPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
-   <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <CommandUndeadPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <UndeadThrallsPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
    <DurableSummonsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <LandDruidPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
@@ -261,7 +261,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <ShadowMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <KenseiPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <OpenHandPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   <WhispersPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <WhispersPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <SpiritsBardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ChronurgyPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <GravityPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
@@ -274,16 +274,16 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <HorizonWalkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <GloomStalkerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GreatOldOnePanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
-   <ArchfeyPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <ArchfeyPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <AncestralPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   <StormBarbarianPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <StormBarbarianPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <BeastBarbarianPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   <BerserkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <BerserkerPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <CrownPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <OathbreakerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <PaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <TashaPaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
-   <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <SamuraiTrainingPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <CavalierPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

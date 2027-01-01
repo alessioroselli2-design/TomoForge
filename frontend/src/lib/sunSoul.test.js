@@ -46,3 +46,10 @@ test('Sun Soul multiclass Lucky affects actual Radiant Bolt d20 and uses one poi
 test('Radiant Bolt uses Warlock Devil Sight and Spell Sniper cover, not extra range',()=>{
  const {multiclassComposition}=require('./classFeatures'),b={...a,...multiclassComposition([{classe:'Monaco',livello:3,sottoclasse:"Via dell'Anima Solare"},{classe:'Warlock',livello:2}]),livello:5,suppliche_conosciute:['devil'],talenti:['Cecchino Magico']};const row={...bolt,roll:12,ac:18,cover:'half',unseenTarget:true,darknessOnly:true,damageRolls:[3]};expect(sunBoltFacts(b,row)).toMatchObject({mode:'normal',outcome:'hit',total:19});expect(sunBoltFacts(b,{...row,darknessOnly:false,second:1,damageRolls:[]}).outcome).toBe('miss');expect(()=>sunBoltFacts(b,{...row,distance:10})).toThrow(/9 m/);
 });
+test('Sunburst compares actual CON save totals against effective Wisdom and shield uses same ability',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{sag:22}},opts={point:'Piazza',distance:9,rolls:[3,4],targets:[{name:'Orco',distance:3,totalCover:false,saveTotal:19},{name:'Goblin',distance:3,totalCover:false,saveTotal:20}]};
+ const p=sunBurst(a,opts,[],dynamic);
+ expect(p.anima_solare_gioco.lastBurst).toMatchObject({dc:20,targets:[{saveTotal:19,save:'failure',damage:7},{saveTotal:20,save:'success',damage:0}]});
+ expect(sunShieldReaction({...a,...toggleSunShield(a)},{target:'A',meleeHit:true},[],dynamic).anima_solare_gioco.lastShield.damage).toBe(11);
+ expect(()=>sunBurst(a,{...opts,targets:[{...opts.targets[0],save:'success'}]},[],dynamic)).toThrow();expect(a.sag).toBe(16);
+});

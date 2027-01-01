@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {arcanaGrantedCantrip} from "./arcanaCleric";
 import {gameClassContexts,classIncapacitated,spellClassCandidates} from "./classFeatures";
 import {attackLedger} from "./combatActions";
@@ -36,7 +37,7 @@ export function clericPotentCantrip(a,card,level,options={}){
  const candidates=spellClassCandidates(a,card,0,options).filter(r=>r.maxKnownLevel>=0);
  if(!candidates.some(r=>r.id==="cleric"))return null;
  const selected=options.clericPotentCaster??(candidates.length===1?"cleric":"");
- const caster=candidates.find(r=>r.id===selected),wis=int(a.sag,1,30);
+ const caster=candidates.find(r=>r.id===selected),wis=effectiveAbilityScore(a,"sag",options.dynamic);
  return {candidates,selected,valid:Boolean(caster)&&wis!==null,bonus:selected==="cleric"&&wis!==null?Math.floor((wis-10)/2):0};
 }
 export function clericDomainTraining(a,refs=[]){

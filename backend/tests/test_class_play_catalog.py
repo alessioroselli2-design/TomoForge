@@ -255,6 +255,9 @@ def test_extended_reviewed_spell_facts_keep_single_creature_and_variable_damage_
     assert phb_spell_mechanics("guardiani spirituali", 3)["tiro_salvezza"] == "saggezza"
     assert phb_spell_mechanics("guardiani spirituali", 3)["tipi_danno"] == ["radioso", "necrotico"]
     assert phb_spell_mechanics("globo cromatico", 1)["bersagli_massimi"] == 1
+    fire_bolt = phb_spell_mechanics("dardo di fuoco", 0)
+    assert fire_bolt["bersagli_massimi"] == 1 and fire_bolt["bersagli_solo_creature"] is False
+    assert fire_bolt["bersagli_aumento_slot"] is False
     assert phb_spell_mechanics("velocita", 3)["bersagli_aumento_slot"] is False
     assert phb_spell_mechanics("esilio", 4)["bersagli_aumento_slot"] is True
     assert "bersagli_massimi" not in phb_spell_mechanics("fatale", 9)

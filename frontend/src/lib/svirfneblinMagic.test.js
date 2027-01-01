@@ -35,3 +35,9 @@ test("Blindness/Deafness is real CON save on visible target, repeat on target tu
  b=m(b,svirfBlindRepeat(b,{id:"cast",saveTotal:14,endTurn:true}));expect(activeEffects(b)).toEqual([]);
  const c=m(a,activateSpell(a,blind,{...v,svirfBlind:{...v.svirfBlind,saveTotal:15}}));expect(activeEffects(c)).toEqual([]);expect(pool(c,"svirf-blindness")).toBe(0);
 });
+test('equipped INT changes innate DC consistently and unresolved active equipment cannot supply stale DC',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{int:22}},opts={...opt,freeFeature:'svirf-blindness',dynamic};
+ expect(svirfPlan(a,blind,opts)).toMatchObject({dc:16,attack:8});
+ expect(svirfPlan(a,blind,{...opts,dynamic:{status:'loading',hasActive:true}})).toBeNull();
+ expect(a.int).toBe(16);
+});

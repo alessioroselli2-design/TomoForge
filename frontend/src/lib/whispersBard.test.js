@@ -51,3 +51,12 @@ test("Shadow Lore requires hearing, language, real Wisdom save, actual charm lif
  const long={...b,...restGame(b,"lungo")};expect(whisperInfo(long,"shadow-lore").pool.available).toBe(1);expect(whisperState(long).lore).toBeNull();
  expect(shadowLore(a,{...input,save:"success"}).sussurri_gioco.lore).toBeNull();
 });
+test('Words of Terror and Shadow Lore compare actual save total to equipped CHA DC; reported-only still supported',()=>{
+ const dynamic={status:'ready',hasActive:true,scores:{car:22}},v={target:'Orco',fear:'Drago',humanoid:true,alone:true,minuteSpoken:true,saveTotal:18};
+ const p=wordsOfTerror(a,v,[],dynamic);
+ expect(p.sussurri_gioco.lastTerror).toMatchObject({dc:19,saveTotal:18,save:'failure'});
+ expect(p.sussurri_gioco.terror.target).toBe('Orco');
+ expect(shadowLore(a,{target:'Orco',distance:3,hears:true,sharesLanguage:true,saveTotal:19},[],dynamic).sussurri_gioco.lastLore).toMatchObject({dc:19,save:'success',saveTotal:19});
+ expect(()=>wordsOfTerror(a,{...v,save:'success'},[],dynamic)).toThrow();
+ expect(a.car).toBe(18);
+});

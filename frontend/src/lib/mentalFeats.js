@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {normalizeRuleName as norm} from "./transformationState";
 import {reviewedSpellCandidates} from "./verifiedSpellMechanics";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -26,7 +27,7 @@ export function mentalFeatRows(a){
  const talents=Array.isArray(a.talenti)?a.talenti:[];
  return talents.flatMap(t=>{const k=mentalFeatKey(typeof t==="string"?t:t?.nome??t?.name);return k&&abilities.includes(t?.caratteristica)?[{...t,key:k,label:labels[k]}]:[];});
 }
-export function mentalFeatScores(a,key){const row=mentalFeatRows(a).find(r=>r.key===key),score=int(a[row?.caratteristica],1,30),level=int(a.livello,1,20);if(!row||score===null||level===null)return null;const mod=Math.floor((score-10)/2),pb=2+Math.floor((level-1)/4);return {row,ability:row.caratteristica,dc:8+pb+mod,attack:pb+mod};}
+export function mentalFeatScores(a,key,dynamic){const row=mentalFeatRows(a).find(r=>r.key===key),score=effectiveAbilityScore(a,row?.caratteristica,dynamic),level=int(a.livello,1,20);if(!row||score===null||level===null)return null;const mod=Math.floor((score-10)/2),pb=2+Math.floor((level-1)/4);return {row,ability:row.caratteristica,dc:8+pb+mod,attack:pb+mod};}
 export function mentalFeatResources(a,refs=[]){
  if(gameRuleset(a,refs)!=="2014")return [];
  return mentalFeatRows(a).flatMap(r=>r.key==="telekinetic"?[]:[{id:"feat-"+r.key+"-fixed",label:r.label+" · "+fixed[r.key].name,level:1,total:1,recovery:"lungo",mode:"spell-event"},...(r.incantesimo_talento&&["fey-touched","shadow-touched"].includes(r.key)?[{id:"feat-"+r.key+"-choice",label:r.label+" · "+r.incantesimo_talento.name,level:1,total:1,recovery:"lungo",mode:"spell-event"}]:[])]);
@@ -37,7 +38,7 @@ export function mentalFeatSpellPlan(a,card,options={}){
   const f=fixed[row.key],level=levelOf(card),isFixed=f.aliases.includes(spellKey(card.name))&&f.level===level;
   const chosen=row.incantesimo_talento,choice=!isFixed&&level===1&&chosen&&spellKey(chosen.name)===spellKey(card.name)&&reviewedSpellCandidates(card,catalog).some(r=>allowedSchool(row.key,r));
   if(!isFixed&&!choice)continue;
-  const scores=mentalFeatScores(a,row.key);if(!scores)return null;
+  const scores=mentalFeatScores(a,row.key,options.dynamic);if(!scores)return null;
   if(row.key==="telekinetic")return {...scores,cantrip:true};
   const feature=classFeatures(a,options.sourceRefs).find(r=>r.id==="feat-"+row.key+(isFixed?"-fixed":"-choice"));if(!feature)return null;
   return {...scores,feature,...featurePool(a,feature),cantrip:false};

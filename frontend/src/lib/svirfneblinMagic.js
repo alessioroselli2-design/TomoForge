@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {racialTalent} from "./racialTalentRules";
 import {classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {reviewedSpellCandidates} from "./verifiedSpellMechanics";
@@ -18,7 +19,7 @@ export const svirfFeat=(a,refs=[])=>racialTalent(a,"svirfneblin-magic",refs);
 export const svirfResources=specs.filter(r=>!r.atWill).map(r=>({id:r.id,label:"Magia Svirfneblin · "+r.label}));
 export function svirfPlan(a,card,options={}){
  if(!svirfFeat(a,options.sourceRefs))return null;
- const raw=String(card?.attributes?.livello??"").trim().toLowerCase(),level=/^[1-9](?:\s*°)?(?:\s*livello)?$/.test(raw)?Number(raw[0]):null,spec=specs.find(r=>r.level===level&&r.names.some(n=>n.replace(/ /g,"")===key(card?.name).replace(/ /g,""))),score=integer(a.int,1,30),charLevel=integer(a.livello,1,20);
+ const raw=String(card?.attributes?.livello??"").trim().toLowerCase(),level=/^[1-9](?:\s*°)?(?:\s*livello)?$/.test(raw)?Number(raw[0]):null,spec=specs.find(r=>r.level===level&&r.names.some(n=>n.replace(/ /g,"")===key(card?.name).replace(/ /g,""))),score=effectiveAbilityScore(a,"int",options.dynamic),charLevel=integer(a.livello,1,20);
  if(!spec||score===null||charLevel===null||!reviewedSpellCandidates(card,options.catalog).length)return null;
  const feature=spec.atWill?{id:spec.id}:classFeatures(a,options.sourceRefs).find(f=>f.id===spec.id);
  if(!feature)return null;

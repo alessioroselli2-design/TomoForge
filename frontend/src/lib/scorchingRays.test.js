@@ -98,3 +98,11 @@ test('opposing Lucky on a Scorching Ray cancels the extra die, leaving the true 
 test('Crossbow Expert applies to ranged spell rays in close combat, not other disadvantage',()=>{
  const b={...a,talenti:[...a.talenti,'Esperto di Balestre']},opts={catalog};expect(scorchingRayPlan(b,card,2,opts)).toMatchObject({gunner:true,closeRangeFeat:'Esperto di Balestre'});const rows=[{...row('A',12,[2,3]),adjacentThreat:true},row('B',1,[]),{...row('C',12,[]),adjacentThreat:true,mode:'disadvantage',second:1}];expect(resolveScorchingRays(b,card,2,{...opts,scorchingRays:rows}).results.map(r=>r.outcome)).toEqual(['hit','miss','miss']);
 });
+
+test("equipped casting ability changes ray hit outcomes without overwriting base Intelligence",()=>{
+ const dynamic={status:"ready",hasActive:true,scores:{int:22,car:20}};
+ expect(scorchingRayPlan(a,card,2,{catalog,dynamic}).attack).toBe(9);
+ const r=resolveScorchingRays(a,card,2,{catalog,dynamic,scorchingRays:[row("A",8,[3,4]),row("B",1,[]),row("C",1,[])]});
+ expect(r.results[0]).toMatchObject({attack:17,outcome:"hit",fire:7});expect(a.int).toBe(16);
+ expect(scorchingRayPlan(a,card,2,{catalog,dynamic:{status:"loading",hasActive:true}})).toBeNull();
+});

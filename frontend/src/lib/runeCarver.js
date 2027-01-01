@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset} from "./turnActions";
 import {classSpellcasting,classState,classFeatures,featurePool} from "./classFeatures";
@@ -31,9 +32,9 @@ export function runeCarverSelection(a,catalog,choice,targetTotal=a.livello,refs=
  if(!runeCarverEligible(a,catalog,targetTotal,refs)||!abilities.includes(choice.runeAbility)||!Array.isArray(runes)||runes.length!==quota(targetTotal)||new Set(runes).size!==runes.length||runes.some(k=>!options.some(r=>r.id===k)))throw Error("Forgiarune: scegli la caratteristica e il numero di rune distinte e verificate consentito dal bonus competenza.");
  return {caratteristica_rune:choice.runeAbility,rune_conosciute:runes,rune_livello: Number(targetTotal)};
 }
-export function runeCarverInfo(a,refs=[]){
+export function runeCarverInfo(a,refs=[],dynamic){
  const row=runeCarverRow(a,refs);if(!row)return null;
- const n=int(a.livello,1,20),ability=row?.caratteristica_rune,score=int(a[ability],1,30);
+ const n=int(a.livello,1,20),ability=row?.caratteristica_rune,score=effectiveAbilityScore(a,ability,dynamic);
  const known=Array.isArray(row?.rune_conosciute)?row.rune_conosciute:[],cap=quota(n);
  if(new Set(known).size!==known.length||known.some(k=>!Object.hasOwn(runeCarverRunes,k))||known.length>cap)throw Error("Rune conosciute non riconosciute.");
  return {row,level:n,ability:abilities.includes(ability)?ability:null,known,quota:cap,dc:n!==null&&score!==null&&abilities.includes(ability)?8+2+Math.floor((n-1)/4)+Math.floor((score-10)/2):null,attack:n!==null&&score!==null&&abilities.includes(ability)?2+Math.floor((n-1)/4)+Math.floor((score-10)/2):null,configured:abilities.includes(ability)&&known.length===cap};
@@ -80,7 +81,7 @@ export function runeCarverResources(a,refs=[]){
  return [{id:"rune-carver-understand",label:"Forgiarune · Comprensione dei Linguaggi",level:1,total:1,recovery:"lungo",mode:"spell-event"},...[...new Set([...p.known,...state(a).items.map(r=>r.rune)])].map(k=>({id:"rune-carver-"+k,label:"Forgiarune · Runa "+runeCarverRunes[k].name,level:1,total:1,recovery:"lungo",mode:"spell-event"}))];
 }
 export function runeCarverSpellPlan(a,card,options={}){
- const p=runeCarverInfo(a,options.sourceRefs);if(!p||p.dc===null||levelOf(card)!==1||!actualSpell(options.catalog,card.name)||!reviewedSpellCandidates(card,options.catalog).length)return null;
+ const p=runeCarverInfo(a,options.sourceRefs,options.dynamic);if(!p||p.dc===null||levelOf(card)!==1||!actualSpell(options.catalog,card.name)||!reviewedSpellCandidates(card,options.catalog).length)return null;
  const s=state(a),r=s.items.find(r=>key(runeCarverRunes[r.rune].spell)===key(card.name)&&carried(a,r));
  const k=key(card.name)===key(understand)?"understand":r?.rune;
  if(!k)return null;

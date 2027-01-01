@@ -25,3 +25,9 @@ test("intelligence 8+ advantage, 12+ actual hourly repeated save; no second acti
  expect(commandUndead(a,{...input,intelligence:8,externalMode:"disadvantage"}).mode).toBe("normal");
  expect(commandUndeadInfo(sandboxMultiCharacter([{classe:"Mago",livello:13,sottoclasse:"Scuola di Necromanzia"},{classe:"Guerriero",livello:2}]))).toBeNull();
 });
+test('Command Undead initial DC uses equipped INT, hourly repeat retains the original event DC',()=>{
+ const a=attrs(),dynamic={status:'ready',hasActive:true,scores:{int:22}},r=commandUndead(a,{...input,intelligence:12,roll:18,second:12,modifier:0},[],dynamic);
+ expect(r).toMatchObject({dc:19,success:false,total:18});
+ const b=merge(a,r.patch),repeat=repeatCommandSave(b,{roll:17,second:18,modifier:0,elapsedHours:1});
+ expect(repeat).toMatchObject({dc:19,success:false,total:18});expect(a.int).toBe(16);
+});

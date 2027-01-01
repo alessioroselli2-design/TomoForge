@@ -1,3 +1,4 @@
+import {effectiveAbilityModifier} from "./effectiveAbility";
 import {overchannelUses} from "./overchannelState";
 import {gameClassContexts,spellClassCandidates} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -28,7 +29,7 @@ export function empoweredEvocationPlan(a,card,row,perCount,options={}){
  const claimed=[options.overchannel===true&&"wizard",options.evocationCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass,options.periodicCaster,options.powerSurgeSpell&&"wizard"].filter(Boolean);
  const consistent=new Set(claimed).size<=1;
  const caster=consistent?(claimed.length?casters.find(c=>c.id===claimed[0]):casters.length===1?casters[0]:null):null;
- const int=Number(a.int),bonus=Number.isInteger(int)&&int>=1&&int<=30?Math.max(0,Math.floor((int-10)/2)):null;
+ const mod=effectiveAbilityModifier(a,"int",options.dynamic),bonus=mod===null?null:Math.max(0,mod);
  return {casters,caster:caster?.id??null,needsCaster:!caster,bonus:caster?.id==="wizard"?bonus:0,valid:consistent&&bonus!==null};
 }
 export function sculptSpellPlan(a,card,castLevel,options={}){

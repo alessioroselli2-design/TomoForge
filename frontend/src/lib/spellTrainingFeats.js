@@ -1,9 +1,10 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {racialFeatEligible} from "./racialTalentRules";
 import {normalizeRuleName as norm} from "./transformationState";
 import {equipmentState} from "./characterEquipment";
 import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {gameRuleset} from "./turnActions";
-import {classFeatures,featurePool,gameClassContexts,classSpellcasting,spellClassCandidates} from "./classFeatures";
+import {classFeatures,featurePool,classSpellcasting,spellClassCandidates} from "./classFeatures";
 const keys={"rudimenti da artefice":"artificer-initiate","artificer initiate":"artificer-initiate","magia degli elfi dei boschi":"wood-elf-magic","wood elf magic":"wood-elf-magic","iniziato alla magia":"magic-initiate","magic initiate":"magic-initiate","incantatore rituale":"ritual-caster","ritual caster":"ritual-caster","cecchino magico":"spell-sniper","tiratore di incantesimi":"spell-sniper","spell sniper":"spell-sniper"};
 export const spellTrainingKey=name=>keys[norm(name)]??null;
 export const featSpellClasses=[["bard","Bardo","car"],["cleric","Chierico","sag"],["druid","Druido","sag"],["sorcerer","Stregone","car"],["warlock","Warlock","car"],["wizard","Mago","int"]];
@@ -52,8 +53,8 @@ export function spellTrainingSelection(k,catalog,choice){
  if(!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2||ids.some(i=>!free.some(r=>r.id===i)))throw Error("Incantatore Rituale: due rituali distinti di 1° dalla stessa lista.");
  return {classe_talento:cls.id,rituali_talento:ids.map(i=>free.find(r=>r.id===i))};
 }
-function scores(a,row){
- const cls=[...featSpellClasses,artificerClass].find(r=>r[0]===row?.classe_talento),n=int(a[cls?.[2]],1,30),level=int(a.livello,1,20);if(!cls||n===null||level===null)return null;
+function scores(a,row,dynamic){
+ const cls=[...featSpellClasses,artificerClass].find(r=>r[0]===row?.classe_talento),n=effectiveAbilityScore(a,cls?.[2],dynamic),level=int(a.livello,1,20);if(!cls||n===null||level===null)return null;
  const mod=Math.floor((n-10)/2),pb=2+Math.floor((level-1)/4);
  return {classId:cls[0],className:cls[1],ability:cls[2],dc:8+pb+mod,attack:pb+mod};
 }
@@ -70,7 +71,7 @@ export function magicInitiatePlan(a,card,options={}){
  if(gameRuleset(a,options.sourceRefs)!=="2014"||!row?.classe_talento||!reviewedSpellCandidates(card,catalog).length)return null;
  const level=levelOf(card),cantrip=level===0&&Array.isArray(row.trucchetti_talento)&&row.trucchetti_talento.some(r=>verifiedLearned(r,card,catalog,row.classe_talento)),first=level===1&&verifiedLearned(row.incantesimo_talento,card,catalog,row.classe_talento);
  if(!cantrip&&!first)return null;
- const p=scores(a,row);if(!p)return null;
+ const p=scores(a,row,options.dynamic);if(!p)return null;
  if(cantrip)return {...p,row:{key:"magic-initiate",label:"Iniziato alla Magia · "+p.className},cantrip:true};
  const feature=classFeatures(a,options.sourceRefs).find(f=>f.id==="magic-initiate");if(!feature)return null;
  return {...p,row:{key:"magic-initiate",label:"Iniziato alla Magia · "+p.className},feature,...featurePool(a,feature),cantrip:false};
@@ -88,7 +89,7 @@ export function artificerInitiatePlan(a,card,options={}){
  if(!tool||!artificerInitiateTools(catalog).some(r=>r.id===tool.id&&r.key===tool.key&&r.name===tool.name)||!reviewedSpellCandidates(card,catalog).length)return null;
  const level=levelOf(card),learned=level===0&&row.trucchetti_talento?.length===1?row.trucchetti_talento[0]:level===1?row.incantesimo_talento:null;
  if(!learned||!verifiedLearned(learned,card,catalog,"artificer")||!spellTrainingOptions(catalog,"artificer",level).some(r=>r.id===learned.id&&key(r.name)===key(learned.name)))return null;
- const p=scores(a,row);if(!p)return null;
+ const p=scores(a,row,options.dynamic);if(!p)return null;
  const origin={...p,row:{key:"artificer-initiate",label:"Rudimenti da Artefice"},cantrip:level===0,tool};
  if(level===0)return origin;
  const feature=classFeatures(a,options.sourceRefs).find(f=>f.id==="artificer-initiate");
@@ -111,11 +112,11 @@ export function hasSpellSniper(a,refs=[]){return gameRuleset(a,refs)==="2014"&&B
 export function spellSniperPlan(a,card,options={}){
  const row=spellTrainingRow(a,"spell-sniper"),catalog=options.catalog;
  if(!hasSpellSniper(a,options.sourceRefs)||!row?.classe_talento||levelOf(card)!==0||!Array.isArray(row.trucchetti_talento)||row.trucchetti_talento.length!==1||!row.trucchetti_talento.some(r=>verifiedLearned(r,card,catalog,row.classe_talento))||!spellTrainingOptions(catalog,row.classe_talento,0,false,true).some(r=>key(r.name)===key(card.name)))return null;
- const p=scores(a,row);return p?{...p,row:{key:"spell-sniper",label:"Cecchino Magico · "+p.className},cantrip:true}:null;
+ const p=scores(a,row,options.dynamic);return p?{...p,row:{key:"spell-sniper",label:"Cecchino Magico · "+p.className},cantrip:true}:null;
 }
 export function magicInitiateSlotAllowed(a,card,options={}){
  const p=magicInitiatePlan(a,card,options);if(!p||p.cantrip)return false;
- const cls=classSpellcasting(a,options.sourceRefs).find(c=>c.id===p.classId&&c.maxSpellLevel>=1);
+ const cls=classSpellcasting(a,options.sourceRefs,options.dynamic).find(c=>c.id===p.classId&&c.maxSpellLevel>=1);
  if(!cls)return false;
  // A wizard's first-level spell must be in the spellbook and prepared
  // for normal slots. The feat's free casting never needs preparation.
@@ -125,7 +126,7 @@ export function magicInitiateSlotAllowed(a,card,options={}){
 export function ritualTrainingPlan(a,card,options={}){
  const row=spellTrainingRow(a,"ritual-caster"),catalog=options.catalog,level=levelOf(card),total=int(a.livello,1,20),cap=total===null?0:Math.ceil(total/2);
  if(gameRuleset(a,options.sourceRefs)!=="2014"||!(Number(a.int)>=13||Number(a.sag)>=13)||!row?.classe_talento||!Number.isInteger(level)||level<1||level>cap||!ritualVerified(card,catalog)||!spellTrainingOptions(catalog,row.classe_talento,level,true).some(r=>key(r.name)===key(card.name)))return null;
- const p=scores(a,row);if(!p)return null;const known=Array.isArray(row.rituali_talento)?row.rituali_talento:[];
+ const p=scores(a,row,options.dynamic);if(!p)return null;const known=Array.isArray(row.rituali_talento)?row.rituali_talento:[];
  return {...p,level,cap,known:known.some(r=>r?.level===level&&key(r.name)===key(card.name)),hours:level*2,cost:level*50};
 }
 export function copyRitualTraining(a,card,{catalog,hours,cost,copyCompleted,sourceRefs}={}){

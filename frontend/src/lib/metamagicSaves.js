@@ -1,3 +1,4 @@
+import {metamagicCharismaCap} from "./effectiveAbility";
 import {spellClassCandidates} from './classFeatures';
 import {reviewedSpellCandidates,verifiedSpellMechanics} from './verifiedSpellMechanics';
 import {normalizeRuleName as norm} from './transformationState';
@@ -14,8 +15,8 @@ export function metamagicSaveChoices(a,card,level,options={}){
  if(!['careful','heightened'].includes(options.metamagic)||options.catalog?.edition!=='2014'||!reviewedSpellCandidates(card,options.catalog).length)return null;
  const mechanics=verifiedSpellMechanics(card,options.catalog);
  if(!saveType(mechanics.attributes))return null;
- const cha=int(a.car,1,30),casters=spellClassCandidates(a,mechanics,level,options).filter(c=>c.dc!==null&&Number.isInteger(c.dc)&&c.dc>0&&c.maxKnownLevel>=level);
- return {kind:options.metamagic,limit:cha===null?null:Math.max(1,Math.floor((cha-10)/2)),casters,damageSave:mechanics.attributes.danno_dadi_verificati?.mode==='save',instant:['istantanea','instantaneous'].includes(norm(mechanics.attributes.durata??''))};
+ const cha=metamagicCharismaCap(a,options.dynamic),casters=spellClassCandidates(a,mechanics,level,options).filter(c=>c.dc!==null&&Number.isInteger(c.dc)&&c.dc>0&&c.maxKnownLevel>=level);
+ return {kind:options.metamagic,limit:cha,casters,damageSave:mechanics.attributes.danno_dadi_verificati?.mode==='save',instant:['istantanea','instantaneous'].includes(norm(mechanics.attributes.durata??''))};
 }
 export function metamagicSaveEvent(a,card,level,options={}){
  const kind=options.metamagic,v=options.metamagicSave;

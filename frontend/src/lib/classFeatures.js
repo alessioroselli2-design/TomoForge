@@ -1,3 +1,4 @@
+import {effectiveAbilityScore} from "./effectiveAbility";
 import {levitationLandingPatch} from "./levitationRules";
 import {clearVigorIfHigher} from "./vigorTempHp";
 import {cunningChoice} from "./rogueCunning";
@@ -170,10 +171,10 @@ export function classSlots(a,refs=[]){
  const combined=casters.length>1;
  return [...ordinarySlots(casters.reduce((n,c)=>n+casterLevel(c,combined),0)),...(warlock?pactSlots(warlock.level,contexts.length>1):[])];
 }
-export function classSpellcasting(a,refs=[]){
+export function classSpellcasting(a,refs=[],dynamic){
  return gameClassContexts(a,refs).filter(c=>ordinaryCaster(c)||c.id==="warlock").map(c=>{
   const ability=({bard:"car",cleric:"sag",druid:"sag",sorcerer:"car",wizard:"int",artificer:"int",paladin:"car",ranger:"sag",warlock:"car",fighter:"int",rogue:"int"})[c.id];
-  const score=integer(a[ability],1,30),prof=2+Math.floor((Number(a.livello)-1)/4),mod=score==null?null:Math.floor((score-10)/2);
+  const score=effectiveAbilityScore(a,ability,dynamic),prof=2+Math.floor((Number(a.livello)-1)/4),mod=score==null?null:Math.floor((score-10)/2);
   return {...c,ability,maxSpellLevel:c.id==="warlock"?pactSlots(c.level)[0].livello:ordinarySlots(casterLevel(c)).length,maxKnownLevel:c.id==="warlock"?Math.max(pactSlots(c.level)[0].livello,c.level>=17?9:c.level>=15?8:c.level>=13?7:c.level>=11?6:0):ordinarySlots(casterLevel(c)).length,dc:mod==null?null:8+prof+mod,attack:mod==null?null:prof+mod};
  });
 }
@@ -193,11 +194,25 @@ export function missingCastingSummary(a={},refs=[]){
 }
 // Different spellcasting abilities must never inherit one class's saved CD.
 // This read-only display projection does not rewrite a manual character field.
-export function mixedCasterValues(a,refs=[]){
+export function mixedCasterValues(a,refs=[],dynamic){
  if(!multiclassContexts(a,refs).length)return [];
- const rows=classSpellcasting(a,refs);
+ const rows=classSpellcasting(a,refs,dynamic);
  if(new Set(rows.map(r=>r.ability)).size<2)return [];
  return rows;
+}
+// Keep saved campaign overrides intact, but show/print the exact change
+// caused by a verified equipped casting ability; never write the base.
+export function liveCastingFields(a,refs=[],dynamic){
+ if(!dynamic||(!dynamic.hasActive&&dynamic.status!=="ready")||gameClassContexts(a,refs).some(c=>c.edition!=="2014"))return {};
+ const rows=classSpellcasting(a,refs),live=classSpellcasting(a,refs,dynamic);
+ if(!rows.length||new Set(rows.map(c=>c.ability)).size!==1||rows[0].attack===null)return {};
+ const base=rows[0],current=live[0],names={for:"Forza",des:"Destrezza",cos:"Costituzione",int:"Intelligenza",sag:"Saggezza",car:"Carisma"};
+ if(a.caratteristica_incantatore&&![norm(base.ability),norm(names[base.ability])].includes(norm(a.caratteristica_incantatore)))return {};
+ if(current.attack===null)return {modificatore_incantatore:"—",cd_incantesimi:"—",bonus_attacco_incantesimi:"—"};
+ const delta=current.attack-base.attack;if(!delta)return {};
+ const pb=2+Math.floor((Number(a.livello)-1)/4),format=(v,signed)=>(signed&&v>=0?"+":"")+v;
+ const read=(key,fallback,signed)=>{const x=String(a[key]??"").trim();return format(/^[+-]?\d+$/.test(x)?Number(x)+delta:fallback,signed);};
+ return {caratteristica_incantatore:names[base.ability],modificatore_incantatore:read("modificatore_incantatore",current.attack-pb,true),cd_incantesimi:read("cd_incantesimi",current.dc,false),bonus_attacco_incantesimi:read("bonus_attacco_incantesimi",current.attack,true)};
 }
 // Slot level is not the level of spell a class can know. A higher shared
 // slot may upcast a known lower-level spell, not unlock new class spells.
@@ -237,7 +252,7 @@ export function setOptionalSpellLists(a,enabled,refs=[],listId){
 }
 export function spellClassCandidates(a,card,level,options={}){
  const innate=svirfCaster(a,card,options)||racialMagicCaster(a,card,options);if(innate)return [innate];
- const casters=classSpellcasting(a,options.sourceRefs),access=subclassSpellAccess(a,card,level,options),primal=rangerPrimalKnown(a,card,options),styleCasters=styleCantripKnown(a,card,options);
+ const casters=classSpellcasting(a,options.sourceRefs,options.dynamic),access=subclassSpellAccess(a,card,level,options),primal=rangerPrimalKnown(a,card,options),styleCasters=styleCantripKnown(a,card,options);
  if(primal&&options.specialCast&&primalSpells.some(r=>r.id===options.freeFeature&&r.level===level&&norm(r.name)===norm(card?.name)))return casters.filter(c=>c.id==="ranger");
  if(options.invocation===true&&invocationSpell(a,card,options.sourceRefs)){const warlock=casters.find(c=>c.id==="warlock");return warlock?[{...warlock,maxSpellLevel:Math.max(warlock.maxSpellLevel,level),maxKnownLevel:Math.max(warlock.maxKnownLevel,level)}]:casters.length===1?casters:[];}
  const listed=card?.attributes?.classi??card?.classes??card?.attributes?.classes??card?.attributes?.classe;
@@ -390,6 +405,7 @@ function featuresFor(a,c){
   feature("infuse","Infondere Oggetti",2,"Tieni traccia delle infusioni applicate dopo il riposo lungo; oggetti e proprietà devono rispettare le infusioni conosciute.",{mode:"items",limit:l>=18?6:l>=14?5:l>=10?4:l>=6?3:2}),
   resource("flash","Lampo di Genio",7,modifier(a,"int"),"lungo","Aggiungi il modificatore di Intelligenza a una prova o tiro salvezza di una creatura idonea.",{action:"reaction",aliases:["flash of genius","lampo di genio"]})
  ];break;
+ default:break;
  }
  return [...rows,...(old?extendedClassFeatures(a,c):[])].filter(r=>r.level<=l).map(r=>({...r,classId:c.id}));
 }
