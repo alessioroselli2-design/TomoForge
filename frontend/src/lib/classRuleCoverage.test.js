@@ -154,9 +154,9 @@ test('reviewed PHB personal feats link only after dedicated effect coverage',()=
  expect(r.feats.map(x=>x.status)).toEqual(['linked','linked','linked','linked','linked','linked','partial']);
 });
 test('source-reviewed Talisman and Far Scribe are linked but Ancient Secrets and Investment retain partial coverage',()=>{
- const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon'];
+ const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor'];
  const r=auditRuleCoverage2014({edition:'2014',classes:[],invocations:keys.map(key=>({id:key,key,name:key,source}))});
- expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||k==='improved-pact-weapon'?'linked':'partial']));
+ expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||['improved-pact-weapon','armor','leap','vigor'].includes(k)?'linked':'partial']));
  expect(r.complete).toBe(false);
 });
 

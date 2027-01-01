@@ -22,3 +22,13 @@ test('Stars Druid / Warlock: pending Omen affects only the first actual blast ra
  expect(eldritchBeamPlan(a,beam,opts)).toMatchObject({cosmicOmen:3,count:2});expect(resolveEldritchBeams(a,beam,opts).results).toMatchObject([{outcome:'hit',omenModifier:3,force:5},{outcome:'miss'}]);
  const p=activateSpell(a,beam,opts);expect(p.presagio_cosmico_gioco.last.applied).toEqual({via:'sheet',total:18});expect(p.turno_gioco.lastEldritchBeams[0].omenModifier).toBe(3);expect(p.turno_gioco.lastEldritchBeams[1]).not.toHaveProperty('omenModifier');
 });
+
+test('Stars Druid / Warlock: Lucky selects an actual die and predeclared self Omen modifies only the first ray, both spent once',()=>{
+ const {classFeatures,featurePool}=require('./classFeatures');
+ const beam={...bolt,id:'beam',name:'Deflagrazione Occulta',attributes:{...bolt.attributes,livello:0,tipi_danno:['forza'],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:'attack',per:'beam'}}};
+ const c={...catalog,baseSpells:[bolt,beam],baseSpellAccess:[{name:beam.name,spellLevel:0,classes:['warlock']}]};
+ const a=omen({...base,...multiclassComposition([{classe:'Druido',livello:6,sottoclasse:'Circolo delle Stelle'},{classe:'Warlock',livello:2,sottoclasse:"L'Immondo"}]),talenti:['Fortunato'],incantesimi:[{nome:beam.name,classe_incantatrice:'warlock',livello_incantesimo:0,card_id:beam.id}]},c);
+ const row={name:'Orco',distance:9,first:2,ac:17,mode:'normal',extra:0,rolls:[],hexRolls:[]};
+ const p=activateSpell(a,beam,{catalog:c,id:'combined',eldritchBeams:[{...row,lucky:{extra:9,choice:'extra'},rolls:[5]},row]}),b={...a,...p};
+ expect(b.turno_gioco.lastEldritchBeams[0]).toMatchObject({natural:9,attack:18,outcome:'hit',omenModifier:3,lucky:{extra:9}});expect(b.turno_gioco.lastEldritchBeams[1].outcome).toBe('miss');expect(b.presagio_cosmico_gioco.last.applied).toEqual({via:'sheet',total:18});expect(featurePool(b,classFeatures(b).find(f=>f.id==='lucky')).available).toBe(2);expect(cosmicOmenPool(b).available).toBe(2);
+});

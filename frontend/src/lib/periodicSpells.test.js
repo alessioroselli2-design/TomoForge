@@ -81,3 +81,24 @@ test("Canonical fire type may be transmuted at the actual cast; later ticks use 
  const r=resolvePeriodicDamage(p,"effect",{trigger:"end",target:"Orco",damageOutcome:"failure",damageRolls:{0:1,1:2}},c);
  expect(r).toMatchObject({total:3,type:"freddo"});expect(r.patch).not.toHaveProperty("risorse_gioco");
 });
+
+test('Stars Druid multiclass Moonbeam uses its original caster DC and actual precommitted enemy Omen without spending another slot or reaction',()=>{
+ const {rollCosmicOmen,applyCosmicOmen,cosmicOmenPool}=require('./starryForm');
+ const {periodicOmenSavePlan,resolvePeriodicOmenSave}=require('./periodicSpells');
+ const source={edition:'2014'},cat={...catalog,subclasses:[{name:'Circolo delle Stelle',parent:'Druido',source}]};
+ let a={...caster([{classe:'Druido',livello:6,sottoclasse:'Circolo delle Stelle'},{classe:'Guerriero',livello:1}],moon,'druid'),sag:18};
+ a=merge(a,activateSpell(a,moon,{catalog:cat,id:'moon',slot:a.slot_incantesimi.findIndex(r=>r.livello===3)}));
+ expect(a.effetti_attivi[0].periodic_spell).toMatchObject({caster:'druid',dc:15,slotLevel:3});
+ a=merge(a,rollCosmicOmen(a,3,[],cat));a=merge(a,applyCosmicOmen(a,{event:'save',target:'visible',name:'Orco',distance:6,roll:3,beforeRoll:true},[],cat).patch);
+ const p=periodicEffectPlan(a,'moon',cat);expect(periodicOmenSavePlan(a,p,'',[])).toMatchObject({name:'Orco',modifier:-3,casters:[{id:'druid',dc:15}]});
+ const input={trigger:'start',target:'Orco',cosmicOmenSave:{name:'Orco',before:16,caster:'druid'},damageRolls:{0:3,1:4,2:5}};
+ const r=resolvePeriodicDamage(a,'moon',input,cat);expect(r).toMatchObject({total:12,outcome:'failure',target:'Orco'});
+ expect(r.patch.presagio_cosmico_gioco.last.applied).toEqual({via:'table',before:16,total:13});
+ expect(r.patch.turno_gioco.reaction).toBe(true);expect(r.patch.slot_incantesimi).toBeUndefined();expect(cosmicOmenPool(merge(a,r.patch)).available).toBe(2);
+ expect(()=>resolvePeriodicDamage(merge(a,r.patch),'moon',{...input,trigger:'enter',turnOwner:'Goblin'},cat)).toThrow(/Presagio/);
+ expect(()=>resolvePeriodicOmenSave(a,p,{...input,target:'Goblin'},[])).toThrow(/Presagio/);
+ expect(()=>resolvePeriodicDamage(a,'moon',{...input,damageOutcome:'success'},cat)).toThrow(/Presagio/);
+ expect(resolvePeriodicDamage(a,'moon',{...input,cosmicOmenSave:{...input.cosmicOmenSave,before:19}},cat).total).toBe(6);
+ expect(resolvePeriodicDamage(a,'moon',{...input,cosmicOmenSave:{...input.cosmicOmenSave,legendary:true}},cat).total).toBe(6);
+ expect(()=>resolvePeriodicDamage(a,'moon',{...input,cosmicOmenSave:{...input.cosmicOmenSave,before:19,legendary:true}},cat)).toThrow(/Resistenza/);
+});

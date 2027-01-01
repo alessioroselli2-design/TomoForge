@@ -83,3 +83,17 @@ test("Actual movement prevents Steady Aim; a vertical fall uses shared damage an
  expect(Number(d.pf_attuali)).toBe(41);expect(d.effetti_attivi.some(x=>x.name==="Prono")).toBe(true);
  expect(()=>finishMonkSurfaceFall(d,{height:6,rolls:[4,5],damage:0,damagePatch:{}})).toThrow();
 });
+
+
+test('Otherworldly Leap is Warlock-level gated, triples both jump modes, stacks with actual Monk Step of the Wind and expires after one minute',()=>{
+ const {activateSpell,elapsedActivityPatch}=require('./characterLivingCards'),{classSlots}=require('./classFeatures');
+ const spell={id:'leap',name:'Salto',type:'spell',attributes:{livello:1,tempo_lancio:'1 azione',durata:'1 minuto',concentrazione:'No'}};
+ const mk=(warlock,monk)=>{const a={...base,car:16,sag:16,...multiclassComposition([{classe:'Warlock',livello:warlock},{classe:'Monaco',livello:monk}]),suppliche_conosciute:['leap']};return {...a,slot_incantesimi:classSlots(a)};};
+ expect(()=>activateSpell(mk(8,3),spell,{invocation:true,id:'wrong-level'})).toThrow();
+ const a=mk(9,2),cast=activateSpell(a,spell,{invocation:true,id:'jump'}),b={...a,...cast};
+ expect(cast.slot_incantesimi).toBeUndefined();expect(b.effetti_attivi[0]).toMatchObject({remaining_rounds:10,concentration:false,invocation_grant:'leap'});
+ expect(jumpPlan(b,{kind:'long',runUp:3,remaining:30}).maximum).toBe(14.4);expect(jumpPlan(b,{kind:'high',runUp:3,remaining:30}).maximum).toBe(5.4);expect(jumpPlan(b,{kind:'long',runUp:0,remaining:30}).maximum).toBe(7.2);
+ const c={...b,...applyClassFeature(b,'ki',{choice:'Passo del Vento',windAction:'dash'})};
+ expect(jumpPlan(c,{kind:'long',runUp:3,remaining:24}).maximum).toBe(24);expect(jumpPlan(c,{kind:'long',runUp:3,remaining:30}).maximum).toBe(28.8);expect(featurePool(c,classFeatures(c).find(f=>f.id==='ki')).available).toBe(1);
+ const elapsed={...c,...elapsedActivityPatch(c,10)};expect(jumpPlan(elapsed,{kind:'long',runUp:3,remaining:30}).maximum).toBe(4.8);expect(elapsed.effetti_attivi).toEqual([]);
+});

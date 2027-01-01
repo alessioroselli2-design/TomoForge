@@ -1,3 +1,4 @@
+import {clearVigorTemp,reconcileVigorTempPatch} from "./vigorTempHp";
 import {ageGoodberries} from "./goodberryRules";
 import {endPactObjectsOnDeath,elapsePactBlade} from "./warlockPacts";
 import {restVoiceChain} from "./warlockSenses";
@@ -29,6 +30,7 @@ import {restScribes,endScribesOnDeath} from "./scribesRules";
 import {wizardFormulaRestPatch} from "./versatileCantripRules";
 import {elapseWildCompanion} from "./wildCompanion";
 import {restInvocationFeatures,tombTempReplaced,protectorReady,consumeSelfProtector} from "./warlockInvocationFeatures";
+import {elapsePersonalInvocationEffects} from "./personalInvocationEffects";
 import {restInvocations} from "./warlockInvocations";
 import {restSpirits,clearSpiritTraveler} from "./spiritsBard";
 import {restLunar} from "./lunarSorcery";
@@ -164,7 +166,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(ward.absorbed&&deathSaveState(attrs,sourceRefs)?.status==="dead")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
   if(ward.absorbed)return {...ward.patch,...(ward.damage?changeVitals({...attrs,...ward.patch},kind,ward.damage,{skipConcentration,preserveOne,critical,sourceRefs,skipArcaneWard:true}):{})};
  }
- if(kind==="temporary")return {pf_temporanei:String(n),...clearBattleragerTemp(attrs),...tombTempReplaced(attrs),...clearSpiritTraveler(attrs),...sporesTempPatch(attrs,n,{replacement:true}),...(attrs.armaiolo_gioco?.fieldActive?{armaiolo_gioco:{...armorerState(attrs),fieldActive:false}}:{})};
+ if(kind==="temporary")return {pf_temporanei:String(n),...clearVigorTemp(attrs),...clearBattleragerTemp(attrs),...tombTempReplaced(attrs),...clearSpiritTraveler(attrs),...sporesTempPatch(attrs,n,{replacement:true}),...(attrs.armaiolo_gioco?.fieldActive?{armaiolo_gioco:{...armorerState(attrs),fieldActive:false}}:{})};
  const wild=activeWildForm(attrs);
  if(wild){
   const state=attrs.privilegi_classe_gioco;
@@ -178,7 +180,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
   const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{...archfeyDamageEvent(attrs,n,sourceRefs),...fadeAwayDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),pf_temporanei:String(hp.temporary-absorbed),...battleragerTempDamage(attrs,hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
-  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true,unpreventable})}:patch;
+  return reconcileVigorTempPatch(attrs,current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true,unpreventable})}:patch);
  }
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
  const death=deathSaveState(attrs,sourceRefs);
@@ -202,7 +204,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   const next=Math.max((preserveOne||ward||protector)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
   const forgeEnd=deathUpdate.tiri_salvezza_morte?.status==="dead"?{...forgeDeath(attrs),...endScribesOnDeath(attrs)}:{};
-  const damagePatch={...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...fadeAwayDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...sporesTempPatch(attrs,hp.temporary-absorbed),...battleragerTempDamage(attrs,hp.temporary-absorbed),...deathUpdate,...forgeEnd,...(ward?consumeSelfWard(attrs):{}),...(protector?consumeSelfProtector(attrs,sourceRefs):{})};if(deathUpdate.tiri_salvezza_morte?.status==="dead")Object.assign(damagePatch,endPactObjectsOnDeath({...attrs,...damagePatch},sourceRefs));return reconcileRangerCompanionPatch(attrs,reconcileWildfirePatch(attrs,damagePatch));
+  const damagePatch={...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...fadeAwayDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...sporesTempPatch(attrs,hp.temporary-absorbed),...battleragerTempDamage(attrs,hp.temporary-absorbed),...deathUpdate,...forgeEnd,...(ward?consumeSelfWard(attrs):{}),...(protector?consumeSelfProtector(attrs,sourceRefs):{})};if(deathUpdate.tiri_salvezza_morte?.status==="dead")Object.assign(damagePatch,endPactObjectsOnDeath({...attrs,...damagePatch},sourceRefs));return reconcileVigorTempPatch(attrs,reconcileRangerCompanionPatch(attrs,reconcileWildfirePatch(attrs,damagePatch)));
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -284,7 +286,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(rest==="lungo"){
   Object.assign(patch,recoverHitDice(attrs,sourceRefs,options.hitDiceRecovery));
   if(hp.max!==null&&hp.max>0)patch.pf_attuali=String(hp.max);
-  patch.pf_temporanei="0";
+  patch.pf_temporanei="0";Object.assign(patch,clearVigorTemp(attrs));
  }
  const slots=gameSlots(attrs);
  if(slots.length)patch.slot_incantesimi=attrs.slot_incantesimi.map((s,i)=>slots.some(row=>row.index===i&&restores(row.recovery))?{...s,usati:0}:s);
@@ -309,7 +311,8 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(rest==="lungo"&&exhaustionHPBaseKnown(attrs)&&rawExhaustionLevel2014(attrs,sourceRefs)>=4&&rawExhaustionLevel2014({...attrs,...patch},sourceRefs)<4){const max=exhaustionEffectiveHPMax({...attrs,...patch});if(max!==null&&max>0)patch.pf_attuali=String(max);}
  if(Array.isArray(patch.effetti_attivi??attrs.effetti_attivi)&&(patch.effetti_attivi??attrs.effetti_attivi).some(r=>r.gravityFeature)){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>!r.gravityFeature);patch.prove_concentrazione=[];}
  Object.assign(patch,resetSongOfRest(attrs));
- return {...patch,...syncEchoAvatar({...attrs,...patch})};
+ const invocationRows=elapsePersonalInvocationEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(invocationRows)patch.effetti_attivi=invocationRows;
+ return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch})});
 }
 
 

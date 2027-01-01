@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -58,7 +59,7 @@ export function infectiousFury(a,{index,target,save,mode,dice=[],otherTarget="",
 export function callHunt(a,{targets}={},refs=[]){
  const c=beastBarbarian(a,refs),s=beastState(a),info=beastInfo(a,"call-hunt",refs),con=int(a.cos,1,30),limit=con===null?0:Math.max(1,Math.floor((con-10)/2));
  if(!c||!beastForm(a,refs)||s.huntPending!==turnState(a).round||!info?.pool.available||!Array.isArray(targets)||!targets.length||targets.length>limit||new Set(targets.map(r=>norm(r.name))).size!==targets.length||targets.some(r=>!text(r.name)||!meters(r.distance,9)||r.willing!==true||r.otherCreature!==true||r.visible!==true))throw Error("Richiamo della Caccia: quando entri in Ira, altre creature consenzienti visibili entro 9 m, massimo modificatore di Costituzione.");
- return {...adjustClassPool(a,info.feature,1),pf_temporanei:String(Math.max(Number(a.pf_temporanei)||0,5*targets.length)),bestia_barbaro_gioco:{...s,huntPending:null,hunt:targets.map(r=>({target:r.name.trim(),used:[]}))}};
+ return {...adjustClassPool(a,info.feature,1),pf_temporanei:String(Math.max(Number(a.pf_temporanei)||0,5*targets.length)),...clearVigorIfHigher(a,5*targets.length),bestia_barbaro_gioco:{...s,huntPending:null,hunt:targets.map(r=>({target:r.name.trim(),used:[]}))}};
 }
 export function huntDamage(a,{target,turnOwner,turnNumber,hit,die}={},refs=[]){
  const s=beastState(a),row=s.hunt.find(r=>norm(r.target)===norm(target)),t=int(turnNumber,1,999999),d=int(die,1,6),key=norm(turnOwner)+":"+t;

@@ -1,3 +1,4 @@
+import {clearVigorTemp} from "./vigorTempHp";
 import {travelSelfBonuses} from "./travelSpellRules";
 import {exhaustionEffectiveHPMax} from "./exhaustionRules";
 import {transmuter,transmuterPolymorphReference} from "./transmuterRules";
@@ -52,7 +53,7 @@ export function restShapechanger(a,rest){
 export function shapechangerVitals(a,kind,n,options={}){
  const s=shapechangerState(a),r=activePolymorph(a);
  if(!r||!Number.isInteger(n)||n<0||n>9999)throw Error("Metamorfosi non attiva o quantità non valida.");
- if(kind==="temporary")return {pf_temporanei:String(n)};
+ if(kind==="temporary")return {pf_temporanei:String(n),...clearVigorTemp(a)};
  const maximum=exhaustionEffectiveHPMax(a,r.form.hp,true),current=Math.min(maximum,r.hp);
  if(kind==="heal"||kind==="current"){
   const next=kind==="heal"?Math.min(maximum,current+n):Math.min(maximum,n);
@@ -60,7 +61,7 @@ export function shapechangerVitals(a,kind,n,options={}){
  }
  if(kind!=="damage")throw Error("Operazione della forma non valida.");
  const temporary=gameNumber(a.pf_temporanei)??0,absorbed=Math.min(temporary,n),damage=n-absorbed,remaining=current-damage;
- const tempPatch={pf_temporanei:String(temporary-absorbed)};
+ const tempPatch={pf_temporanei:String(temporary-absorbed),...(temporary===absorbed?clearVigorTemp(a):{})};
  if(remaining<=0){const end=endShapechanger(a),working={...a,...end,...tempPatch};return {...end,...tempPatch,...(remaining<0?changeVitals(working,"damage",-remaining,{...options,skipConcentration:r.origin!=="wild-surge",skipArcaneWard:true}):{})};}
  return {...tempPatch,...patch({...s,active:{...r,hp:remaining}}),...(!options.skipConcentration&&n&&a.effetti_attivi?.some(e=>e.concentration)?{prove_concentrazione:[...pendingConcentration(a),{effect:a.effetti_attivi.find(e=>e.concentration).id,dc:Math.max(10,Math.floor(n/2))}]}:{})};
 }

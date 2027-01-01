@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {paladinConscious} from "./paladinAura";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {planarResistance} from "./planarFeats";
@@ -65,7 +66,7 @@ export function extendedClassFeatures(a,c){
  if(c.id==="ranger")out.push(atWill("vanish","Svanire",14,"Nascondersi come azione bonus.",{action:"bonus",input:"none",eventOnly:true}));
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("faithful-summons","Evocazioni Fedeli",14,1,"lungo","Se scendi a 0 PF o diventi incapacitato contro la tua volontà, quattro bestie GS ≤2 protettrici per un’ora senza concentrazione.",{mode:"damage-event",aliases:["Faithful Summons"]}));
  if(c.id==="druid"&&named(c,"Circolo del Pastore","Circle of the Shepherd"))out.push(row("spirit-totem","Totem Spirituale",2,1,"breve","Spirito Orso, Falco o Unicorno; aura 9 m, un minuto, azione bonus.",{mode:"attack-event",action:"bonus",aliases:["Spirit Totem"]}));
- if(c.id==="druid"&&named(c,"Circolo della Terra","Circle of the Land"))out.push(row("natural-recovery","Recupero Naturale",2,1,"lungo","Recupera slot spesi durante un riposo breve, per complessivi "+Math.ceil(l/2)+" livelli, senza slot sopra il 5°.",{mode:"arcane"}));
+ // Recupero Naturale is already defined by the base Druid progression; one shared pool and one control.
  if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("hidden-paths","Sentieri Nascosti",10,wi,"lungo","Teletrasporto: te stesso entro 18 m con azione bonus oppure creatura toccata consenziente entro 9 m con un’azione.",{mode:"attack-event",aliases:["Hidden Paths"]}),row("dream-walker","Viandante dei Sogni",14,1,"lungo","Dopo riposo breve, Sogno, Scrutare o Cerchio di Teletrasporto senza slot né materiali.",{mode:"spell-event",aliases:["Walker in Dreams"]}));
  if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("dreams-balm","Balsamo della Corte dell’Estate",2,l,"lungo","Cura a distanza con una riserva di d6 (al massimo metà del livello da druido, arrotondato per difetto, per utilizzo); 1 PF temporaneo per dado impiegato.",{action:"bonus",input:"healing-dice",diceLimit:Math.floor(l/2),tempPerDie:true}));
  if(c.id==="fighter"&&named(c,"Samurai"))out.push(row("fighting-spirit","Spirito Combattivo",3,3,"lungo","Vantaggio agli attacchi con arma per questo turno e "+(l>=15?15:l>=10?10:5)+" PF temporanei.",{action:"bonus",input:"none",temporary:l>=15?15:l>=10?10:5}));
@@ -149,7 +150,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer,refs=[]}){
  else if(f.eventOnly){}
  else if(f.input==="end-condition"){const effect=stillnessConditions(a).find(r=>r.id===input.effect);if(!effect)throw Error("Scegli una condizione idonea da terminare.");patch.effetti_attivi=a.effetti_attivi.filter(r=>r.id!==effect.id);}
  else if(f.temporary){
-  patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,f.temporary));
+  patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,f.temporary));Object.assign(patch,clearVigorIfHigher(a,f.temporary));
   state={...s,active:{...s.active,"fighting-spirit":{name:f.label,rounds:1}}};
  }else if(f.healing||f.belowHalf)Object.assign(patch,heal(a,f.healing||Math.floor(Number(a.punti_ferita)/2)));
  else if(f.input==="healing-dice"){
@@ -160,7 +161,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer,refs=[]}){
   else{
    const hp=integer(a.punti_ferita,1,9999),current=integer(a.pf_attuali,0,9999)??hp;
    if(current<hp)Object.assign(patch,heal(a,amount));
-   if(f.tempPerDie)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,cost));
+   if(f.tempPerDie){patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,cost));Object.assign(patch,clearVigorIfHigher(a,cost));}
   }
  }else if(f.input==="end-spell"){
   const list=a.effetti_attivi;

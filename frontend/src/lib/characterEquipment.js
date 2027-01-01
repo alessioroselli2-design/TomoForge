@@ -12,6 +12,10 @@ export const equipmentSlots=[
 const types=["weapon","armor","item"];
 const safeText=(v,max)=>typeof v==="string"&&v.trim().length>0&&v.length<=max;
 const norm=v=>typeof v==="string"?v.trim().normalize("NFC").toLocaleLowerCase("it"):"";
+// Armor of Shadows is an explicitly self-only Mage Armor effect. It ends
+// when body armor is donned; holding a shield or another item is not armor.
+export const isInvocationMageArmor=row=>row?.kind==="spell"&&norm(row.name)==="armatura magica"&&row.invocation_grant==="armor";
+function removeInvocationMageArmor(attrs){const rows=attrs.effetti_attivi;if(!Array.isArray(rows)||!rows.some(isInvocationMageArmor))return {};return {effetti_attivi:rows.filter(r=>!isInvocationMageArmor(r))};}
 export function isEquipmentCard(card){
  return Boolean(card&&types.includes(card.type)&&!isSealedMystery(card)&&safeText(card.id,160)&&safeText(card.name,300));
 }
@@ -71,6 +75,7 @@ export function equipCard(attributes,slotId,card,{addToInventory=false,move=fals
  if(previous)delete next[previous];
  next[slotId]={card_id:card.id,name:card.name,type:card.type};
  patch.equipaggiamento_attivo=next;
+ if(slotId==="armor")Object.assign(patch,removeInvocationMageArmor(attributes));
  // Donning or switching armor during a one-minute song cannot preserve it;
  // equipping a shield in a hand immediately ends it.
  if(slotId==="armor"&&attributes.armaiolo_gioco?.fieldActive&&attributes.armaiolo_gioco.armor?.id!==card.id)Object.assign(patch,{pf_temporanei:"0",armaiolo_gioco:{...attributes.armaiolo_gioco,fieldActive:false}});
@@ -84,5 +89,5 @@ export function unequipCard(attributes,slotId){
  if(current[slotId].card_id===attributes.arma_patto_legata_gioco?.card?.card_id)throw Error("Congeda o lascia l’arma magica dal pannello Patto della Lama.");
  const next={...current};
  delete next[slotId];
- return {equipaggiamento_attivo:next,...(slotId==="armor"&&attributes.armaiolo_gioco?.fieldActive&&attributes.armaiolo_gioco.armor?.id===current.armor?.card_id?{pf_temporanei:"0",armaiolo_gioco:{...attributes.armaiolo_gioco,fieldActive:false}}:{})};
+ return {equipaggiamento_attivo:next,...(slotId==="armor"?removeInvocationMageArmor(attributes):{}),...(slotId==="armor"&&attributes.armaiolo_gioco?.fieldActive&&attributes.armaiolo_gioco.armor?.id===current.armor?.card_id?{pf_temporanei:"0",armaiolo_gioco:{...attributes.armaiolo_gioco,fieldActive:false}}:{})};
 }

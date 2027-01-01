@@ -1,3 +1,4 @@
+import {clearVigorTemp} from "./vigorTempHp";
 import {currentWalkingSpeed} from "./effectiveMovement";
 import {clericDomain} from "./clericDomainRules";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
@@ -32,7 +33,7 @@ export function twilightGrant(a,{target,self,distance,endTurn,kind,die,condition
   const n=int(die,1,6),prior=self?gameVitals(a).temporary:int(previousTemporary,0,9999);
   if(n===null||prior===null||typeof replace!=="boolean")throw Error("Registra il d6 effettivo, i PF temporanei precedenti e quali conservare.");
   row.offered=n+c.level;row.temporary=replace?row.offered:prior;
-  if(self)patch.pf_temporanei=String(row.temporary);
+  if(self){patch.pf_temporanei=String(row.temporary);if(replace)Object.assign(patch,clearVigorTemp(a));}
  }else{
   const names=["affascinato","affascinata","charmed","spaventato","spaventata","frightened"];
   if(!names.includes(norm(condition)))throw Error("Scegli un effetto effettivo che rende affascinato o spaventato.");

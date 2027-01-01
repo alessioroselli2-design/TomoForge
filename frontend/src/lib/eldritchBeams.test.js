@@ -53,3 +53,23 @@ test('Ranger 20 with Magic Initiate Eldritch Blast spends Foe Slayer on exactly 
  const c={...r,...activateSpell(r,card,{...opts,eldritchBeams:rows})};expect(turnState(c).lastFoeSlayer).toMatchObject({mode:'attack',target:'Ghoul',bonus:4});expect(foeSlayerInfo(c).canUse).toBe(false);expect(turnState(c).lastEldritchBeams[0].foeSlayer).toEqual(turnState(c).lastFoeSlayer);
  const next={...c,...advanceTurn(c)};const crit=[row('Ghoul',20,[5,6],{foeSlayer:{mode:'damage',type:'undead'}}),row('Goblin',8,[6]),row('Ombra',1,[]),row('Lich',8,[4])];const d=resolveEldritchBeams(next,card,{...opts,eldritchBeams:crit});expect(d.results[0]).toMatchObject({outcome:'critical',force:15,foeSlayer:{mode:'damage',bonus:4}});expect(d.total).toBe(25);expect(()=>resolveEldritchBeams(next,card,{...opts,reactionOutside:true,eldritchBeams:crit})).toThrow();
 });
+
+test('Fortunato chooses actual dice independently on multiple rays and spends one shared point per selected ray',()=>{
+ const {multiclassComposition,classFeatures,featurePool,adjustClassPool}=require('./classFeatures');
+ const c={...a,...multiclassComposition([{classe:'Warlock',livello:9},{classe:'Guerriero',livello:2}]),talenti:['Fortunato'],incantesimi:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}],slot_incantesimi:classSlots({...a,...multiclassComposition([{classe:'Warlock',livello:9},{classe:'Guerriero',livello:2}])})};
+ const opts={catalog,id:'lucky-beams'},f=classFeatures(c).find(x=>x.id==='lucky');expect(eldritchBeamPlan(c,card,opts)).toMatchObject({count:3,luckyAvailable:3,attack:8});
+ const inputs=[row('A',15,[6],{mode:'disadvantage',second:2,lucky:{extra:4,choice:'first'}}),row('B',1,[5,6],{lucky:{extra:20,choice:'extra'}}),row('C',1,[])];
+ const r=resolveEldritchBeams(c,card,{...opts,eldritchBeams:inputs});expect(r.luckyCount).toBe(2);expect(r.results.map(x=>[x.natural,x.outcome,x.force])).toEqual([[15,'hit',10],[20,'critical',15],[1,'miss',0]]);
+ const b={...c,...activateSpell(c,card,{...opts,eldritchBeams:inputs})};expect(featurePool(b,f).available).toBe(1);expect(turnState(b).lastEldritchBeams[0].lucky).toEqual({first:15,second:2,extra:4,mode:'disadvantage',choice:'first'});expect(turnState(b).lastEldritchBeams[1].lucky.second).toBeNull();expect(turnState(b).lastEldritchBeams[2]).not.toHaveProperty('lucky');
+ const spent={...c,...adjustClassPool(c,f,2)};expect(()=>resolveEldritchBeams(spent,card,{...opts,eldritchBeams:inputs})).toThrow(/Fortunato/);
+ expect(()=>resolveEldritchBeams(c,card,{...opts,eldritchBeams:[inputs[0],{...inputs[1],lucky:{extra:20,choice:'second'}},inputs[2]]})).toThrow();
+ expect(()=>turnState({...b,turno_gioco:{...b.turno_gioco,lastEldritchBeams:[{...b.turno_gioco.lastEldritchBeams[0],natural:4},...b.turno_gioco.lastEldritchBeams.slice(1)]}})).toThrow(/Fortunato/);
+});
+
+test('actual Lucky die and Ranger Foe Slayer can change the same ray without spending or duplicating another ray',()=>{
+ const {chooseRangerEnemy}=require('./rangerExploration'),{classFeatures,featurePool}=require('./classFeatures');
+ const talent={nome:'Iniziato Alla Magia',automazione:'magic-initiate',classe_talento:'warlock',trucchetti_talento:[{name:card.name,level:0,id:card.id}]};
+ let a={classe:'Ranger',livello:20,regolamento:'2014',for:14,des:16,cos:14,int:12,sag:18,car:18,punti_ferita:100,pf_attuali:85,talenti:[talent,'Fortunato'],incantesimi:[]};a={...a,...chooseRangerEnemy(a,{type:'undead'})};
+ const opts={catalog:{...catalog,baseSpellAccess:[{...catalog.baseSpellAccess[0],coreIndexed:true}]},id:'lucky-foe'},inputs=[row('Ghoul',2,[5],{ac:18,lucky:{extra:4,choice:'extra'},foeSlayer:{mode:'attack',type:'undead'}}),row('B',8,[6]),row('C',1,[]),row('D',8,[4])];
+ const p=activateSpell(a,card,{...opts,eldritchBeams:inputs}),b={...a,...p};expect(turnState(b).lastEldritchBeams[0]).toMatchObject({natural:4,attack:18,outcome:'hit',lucky:{extra:4},foeSlayer:{before:14,after:18}});expect(featurePool(b,classFeatures(b).find(f=>f.id==='lucky')).available).toBe(2);expect(turnState(b).lastEldritchBeams[1]).not.toHaveProperty('lucky');
+});

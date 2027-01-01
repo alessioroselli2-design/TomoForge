@@ -1234,7 +1234,13 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
 // Selecting and consuming a verified invocation is not the same as automating
 // every external scene effect. Keep these honest, separately from raw class rows.
 // Tasha p.75: named actual Talisman wearer, save/reaction/travel actions and shared pools; Far Scribe includes PHB p.246 cross-plane result. Real character E2E and warlockInvocationFeatures tests.
-const invocationLinked=new Set(["eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
+// PHB 2014: Armor of Shadows uses no slot, self-only; actual 8-hour clock,
+// dynamic CA, shield, voluntary action dismissal, recast and body-armor lifecycle verified.
+// Otherworldly Leap: level-9 Warlock gate, one-minute self effect, both jump modes,
+// actual Monk Step of the Wind and remaining movement verified without slot use.
+// Fiendish Vigor: actual d4 + 4, one-hour personal effect, source-separated
+// temporary HP on damage, replacement, recast and actual rests verified.
+const invocationLinked=new Set(["armor","leap","vigor","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
 const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 165–166, 170: dedicated socialFeats/movementRules/multiclassLevelUp tests verify each personal effect; world facts remain actual input.

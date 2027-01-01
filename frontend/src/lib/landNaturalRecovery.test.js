@@ -9,3 +9,11 @@ test('Land Druid Natural Recovery uses actual Druid level, separate Wizard pool,
  a=m(a,applyClassFeature(a,'arcane',{recover:{0:2}}));expect(a.slot_incantesimi.map(r=>r.usati)).toEqual([1,2,2]);expect(pool(a,'arcane').available).toBe(0);expect(pool(m(a,restGame(a,'breve')),'natural-recovery').available).toBe(0);expect(pool(m(a,restGame(a,'lungo')),'natural-recovery').available).toBe(1);
  const low=m(mix(2,18),restGame(mix(2,18),'breve'));expect(()=>applyClassFeature(low,'natural-recovery',{recover:{1:1}})).toThrow(/budget/);expect(classFeatures(mix(4,4,'Circolo delle Stelle')).some(f=>f.id==='natural-recovery')).toBe(false);
 });
+
+test('Land Druid has one natural recovery control and one shared resource at every eligible class level',()=>{
+ for(let l=2;l<=20;l++){
+  const a={classe:'Druido',sottoclasse:'Circolo della Terra',livello:l,regolamento:'2014',sag:18};
+  const rows=classFeatures(a).filter(f=>f.id==='natural-recovery');
+  expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({classId:'druid',mode:'arcane',total:1});
+ }
+});

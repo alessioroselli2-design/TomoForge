@@ -11,3 +11,10 @@ export function luckyDie({first,second,extra,mode="normal",choice="extra"}){
  if(!Object.hasOwn(choices,choice))throw Error("Scegli uno dei d20 effettivamente tirati.");
  return choices[choice];
 }
+
+// Independent spell rays persist their actual dice and selected natural.
+export function validLuckyRay(r){
+ const v=r?.lucky;if(v===undefined)return true;
+ if(!v||!Number.isInteger(v.first)||!Number.isInteger(v.extra)||!['normal','advantage','disadvantage'].includes(v.mode)||v.mode==='normal'&&v.second!==null||v.mode!=='normal'&&!Number.isInteger(v.second)||typeof v.choice!=='string')return false;
+ try{return luckyDie(v)===r.natural;}catch{return false;}
+}

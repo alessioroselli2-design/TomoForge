@@ -1,4 +1,4 @@
-import {recordWalkingMovement,walkingStatus} from './walkingLedger';
+import {recordWalkingMovement,walkingStatus,walkingJumpPlan} from './walkingLedger';
 import {applyClassFeature,multiclassComposition} from './classFeatures';
 import {recordDashAction,turnState,advanceTurn} from './turnActions';
 import {steadyAimToggle,activateSteadyAim} from './steadyAim';
@@ -22,4 +22,16 @@ test('actual walking breaks Ranger camouflage rather than leaving stale automati
 test('a prone creature crawling through difficult terrain pays three metres per metre',()=>{
  const a={...base,effetti_attivi:[{id:'p',kind:'condition',name:'Prono',concentration:false,mode:'manual',remaining_rounds:null,note:'',duration_label:''}]};
  const b=walk(a,2,'nonmagical');expect(walkingStatus(b)).toMatchObject({prone:true,distance:2,cost:6,remaining:3});
+});
+
+
+test('jump uses actual shared walking and Dash budget automatically, and a declared remainder cannot increase it',()=>{
+ const input={kind:'long',runUp:3,remaining:''};
+ expect(()=>walkingJumpPlan(base,input)).toThrow(/rincorsa/);
+ expect(walkingJumpPlan(base,{...input,remaining:100}).available).toBe(6);
+ let a=walk({...base,for:18},3);expect(walkingJumpPlan(a,input)).toMatchObject({available:6,maximum:5.4,ledgerRemaining:6,declared:false});
+ expect(walkingJumpPlan(a,{...input,remaining:100}).available).toBe(6);expect(walkingJumpPlan(a,{...input,remaining:2}).maximum).toBe(2);
+ a={...a,...recordDashAction(a)};expect(walkingJumpPlan(a,input)).toMatchObject({available:15,maximum:5.4});
+ const unknown={...base,velocita:''};expect(()=>walkingJumpPlan(unknown,input)).toThrow();expect(walkingJumpPlan(unknown,{...input,remaining:3}).maximum).toBe(3);
+ const prone={...a,effetti_attivi:[{id:'p',kind:'condition',name:'Prono',concentration:false,mode:'manual',remaining_rounds:null,note:'',duration_label:''}]};expect(()=>walkingJumpPlan(prone,{...input,remaining:20})).toThrow(/Rialzati/);
 });

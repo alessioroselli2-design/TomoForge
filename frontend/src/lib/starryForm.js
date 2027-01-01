@@ -129,11 +129,16 @@ export function cosmicOmenAvailable(attrs,refs=[],catalog){
  const c=gameClassContexts(attrs,refs).find(c=>c.id==="druid"&&c.edition==="2014"&&c.level>=6&&c.sub==="circolo delle stelle");
  return Boolean(c&&catalog?.edition==="2014"&&catalog.subclasses?.some(r=>r.name?.toLocaleLowerCase("it")==="circolo delle stelle"&&r.source?.edition==="2014"&&r.parent?.toLocaleLowerCase("it")==="druido"));
 }
+const validIncomingOmenResult=(p)=>{
+ const r=p?.applied?.incoming;
+ if(r===undefined)return true;
+ return Boolean(p.event==="attack"&&p.target==="visible"&&p.applied.via==="table"&&r&&Number.isInteger(r.natural)&&r.natural>=1&&r.natural<=20&&Number.isInteger(r.ac)&&r.ac>=1&&r.ac<=99&&Number.isInteger(r.criticalThreshold)&&r.criticalThreshold>=18&&r.criticalThreshold<=20&&r.outcome===(r.natural===1?"miss":r.natural>=r.criticalThreshold?"critical":p.applied.total>=r.ac?"hit":"miss"));
+};
 export function cosmicOmenState(attrs){
  const row=attrs.presagio_cosmico_gioco;
  if(row==null)return null;
  if(!row||!Number.isInteger(row.roll)||row.roll<1||row.roll>6)throw Error("Presagio salvato non riconosciuto.");
- const direction=row.roll%2===0?1:-1;if(row.last!==undefined){const p=row.last;if(!p||!["attack","check","save"].includes(p.event)||!["self","visible"].includes(p.target)||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!Number.isFinite(p.distance)||p.distance<0||p.distance>9||p.target==="self"&&(p.distance!==0||p.name!=="Me stesso")||p.beforeRoll!==true||!Number.isInteger(p.die)||p.die<1||p.die>6||p.modifier!==direction*p.die||!Number.isInteger(p.round)||p.round<1||p.round>999999||p.expired!==undefined&&p.expired!==true||p.applied!==undefined&&(!p.applied||!["sheet","table"].includes(p.applied.via)||!Number.isInteger(p.applied.total)||p.applied.total<-60||p.applied.total>220||p.applied.via==="sheet"&&p.target!=="self"||p.applied.via==="table"&&(!Number.isInteger(p.applied.before)||p.applied.total!==p.applied.before+p.modifier)))throw Error("Registro utilizzo Presagio Cosmico non riconosciuto.");}
+ const direction=row.roll%2===0?1:-1;if(row.last!==undefined){const p=row.last;if(!p||!["attack","check","save"].includes(p.event)||!["self","visible"].includes(p.target)||typeof p.name!=="string"||!p.name.trim()||p.name.length>100||!Number.isFinite(p.distance)||p.distance<0||p.distance>9||p.target==="self"&&(p.distance!==0||p.name!=="Me stesso")||p.beforeRoll!==true||!Number.isInteger(p.die)||p.die<1||p.die>6||p.modifier!==direction*p.die||!Number.isInteger(p.round)||p.round<1||p.round>999999||p.expired!==undefined&&p.expired!==true||p.applied!==undefined&&(!p.applied||!["sheet","table"].includes(p.applied.via)||!Number.isInteger(p.applied.total)||p.applied.total<-60||p.applied.total>220||p.applied.via==="sheet"&&p.target!=="self"||p.applied.via==="table"&&(!Number.isInteger(p.applied.before)||p.applied.total!==p.applied.before+p.modifier))||!validIncomingOmenResult(p))throw Error("Registro utilizzo Presagio Cosmico non riconosciuto.");}
  return {roll:row.roll,direction};
 }
 export function cosmicOmenLast(attrs){return cosmicOmenState(attrs)?attrs.presagio_cosmico_gioco.last??null:null;}

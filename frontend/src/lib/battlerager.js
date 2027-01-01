@@ -1,3 +1,4 @@
+import {clearVigorTemp} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {subclassEligibilityError} from "./subclassEligibility";
 import {equipmentState} from "./characterEquipment";
@@ -28,7 +29,7 @@ export function battleragerReckless(a,choice,refs=[]){
  const hp=Math.max(1,Math.floor((con-10)/2));
  if(current>0&&!["keep","replace"].includes(choice))throw Error("Trasporto Irruento: scegli se conservare i PF temporanei o sostituirli.");
  if(current>0&&choice==="keep")return {};
- return {pf_temporanei:String(hp),...patch({...battleragerState(a),temporary:hp})};
+ return {pf_temporanei:String(hp),...clearVigorTemp(a),...patch({...battleragerState(a),temporary:hp})};
 }
 export function battleragerTempDamage(a,remaining){
  if(a.furia_combattente_gioco==null)return {};

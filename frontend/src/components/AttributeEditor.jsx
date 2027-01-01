@@ -1,3 +1,4 @@
+import {clearVigorTemp,VIGOR_TEMP_KEY} from "@/lib/vigorTempHp";
 import {campaignFeatSetting,campaignFeatSettings} from "@/lib/campaignFeatSetting";
 import {exhaustionHPBaseKnown,exhaustionHPMarker,exhaustionClampPatch,rawExhaustionLevel2014} from "@/lib/exhaustionRules";
 import {movementBaseKnown,movementBaseMarker,editMovementField} from "@/lib/classMovementSpeed";
@@ -90,7 +91,7 @@ export default function AttributeEditor({ attributes, onChange, allowCustomField
     const second=CLASS_NAMES.find(c=>c!==name);try{if(newCharacter)onTrainingDraftChange?.({...trainingDraft,enabled:true,byClass:{},loreSkills:[]});updateSplit(multiclassComposition([{classe:name,livello:l,sottoclasse:sub},{classe:second,livello:1,sottoclasse:""}]));}catch(err){toast.error(err.message);}};
   const removeSplit=()=>{if(newCharacter)onTrainingDraftChange?.({...trainingDraft,enabled:false,byClass:{},loreSkills:[]});const next={...attrs};const first=attrs.livelli_classi[0];delete next.livelli_classi;next.livello=first.livello;next.classe=first.classe;next.sottoclasse=first.sottoclasse;next.bonus_competenza=2+Math.floor((first.livello-1)/4);next.dadi_vita=first.livello+"d"+classHitDie(first.classe);onChange({...next,slot_incantesimi:recomposeSlots(attrs,next,sourceRefs)});};
 
-  const setField = (key, val) => onChange(characterMode?editMovementField(attrs,key,val,sourceRefs):{ ...attrs, [key]: val });
+  const setField = (key, val) => onChange(characterMode?{...editMovementField(attrs,key,val,sourceRefs),...(key==="pf_temporanei"&&String(attrs[key]??"")!==String(val??"")?clearVigorTemp(attrs):{})}:{ ...attrs, [key]: val });
   const removeField = (key) => {
     const next = { ...attrs };
     delete next[key];
@@ -114,7 +115,7 @@ export default function AttributeEditor({ attributes, onChange, allowCustomField
       {training&&<section data-testid="creation-multiclass-training" className="space-y-3 border border-gold-deep/40 p-3"><h3 className="font-heading text-gold">{split?"Competenze delle classi aggiunte":"Competenze della sottoclasse"}</h3><p className="text-xs text-muted-foreground">Le competenze che possiedi già restano nei dati della scheda. Qui scegli soltanto quelle nuove, che verranno aggiunte automaticamente al salvataggio.</p>{training.steps.map(step=><MulticlassTrainingPicker key={step.id} attrs={step.attrs} name={step.name} refs={sourceRefs} catalog={catalog} choice={step.choice} onChange={choice=>onTrainingDraftChange?.({...trainingDraft,byClass:{...trainingDraft?.byClass,[step.id]:choice}})}/>)}{training.lore&&<LoreSkillPicker attrs={training.loreAttrs} choice={trainingDraft?.loreSkills??[]} onChange={loreSkills=>onTrainingDraftChange?.({...trainingDraft,loreSkills})}/>}
       {training.errors.length>0&&<p role="status" className="text-xs text-amber-200">{training.errors.join(" · ")}</p>}</section>}
       {characterMode&&hasDivineFury(attrs,sourceRefs)&&<DivineFuryPicker choice={divineFuryType(attrs)} onChange={v=>setField("furia_divina_tipo",v)}/>}
-      {Object.entries(attrs).filter(([key])=>!(characterMode&&["ambientazione_regole","furia_divina_tipo","apostata_permesso_dm","furia_combattente_eccezione_dm","velocita_base_gioco","pf_massimi_base_gioco"].includes(key))&&!(split&&["classe","sottoclasse","livello","livelli_classi","bonus_competenza","dadi_vita","regolamento","slot_incantesimi"].includes(key))).map(([key, val]) => {
+      {Object.entries(attrs).filter(([key])=>!(characterMode&&["ambientazione_regole","furia_divina_tipo","apostata_permesso_dm","furia_combattente_eccezione_dm","velocita_base_gioco","pf_massimi_base_gioco",VIGOR_TEMP_KEY].includes(key))&&!(split&&["classe","sottoclasse","livello","livelli_classi","bonus_competenza","dadi_vita","regolamento","slot_incantesimi"].includes(key))).map(([key, val]) => {
         const isObjList = Array.isArray(val) && val.length > 0 && typeof val[0] === "object";
         const isStrList = Array.isArray(val) && !isObjList;
         const isLong = typeof val === "string" && val.length > 60;

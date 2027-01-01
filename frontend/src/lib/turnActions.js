@@ -1,3 +1,4 @@
+import {validLuckyRay} from "./luckyRules";
 import {validTwinnedSaveDamage} from "./twinnedSaveDamage";
 import {validMetamagicSave} from "./metamagicSaves";
 import {validStrokeLuckAttack} from "./strokeLuck";
@@ -47,6 +48,7 @@ export function turnState(attrs={}){
  if(row.returnedMissile!==undefined&&!validReturnedMissileDetail(row.returnedMissile))throw Error("Registro Deviare Proiettili non riconosciuto.");
  if(row.lastInterception!==undefined&&(!row.reaction||!validInterception(row.lastInterception)))throw Error("Registro Intercettazione non riconosciuto.");
  if(row.lastUnarmedGrapple!==undefined&&!validUnarmedGrapple(row.lastUnarmedGrapple))throw Error("Registro Combattere Disarmato non riconosciuto.");
+ if(Array.isArray(row.lastEldritchBeams)&&(row.lastEldritchBeams.filter(r=>r.lucky).length>3||row.lastEldritchBeams.some(r=>!validLuckyRay(r))))throw Error("Registro Fortunato dei raggi non riconosciuto.");
  if(Array.isArray(row.lastEldritchBeams)&&((row.lastEldritchBeams.filter(r=>r.foeSlayer).length>1)||row.lastEldritchBeams.some(r=>r.foeSlayer&&(!validFoeSlayerEvent(r.foeSlayer)||!row.lastFoeSlayer||Object.keys(r.foeSlayer).some(k=>r.foeSlayer[k]!==row.lastFoeSlayer[k])))))throw Error("Registro Sterminatore di Nemici nei raggi non riconosciuto.");
  if(row.lastFoeSlayer!==undefined&&!validFoeSlayerEvent(row.lastFoeSlayer))throw Error("Registro Sterminatore di Nemici non riconosciuto.");
  if(row.favoredFoeSpent!==undefined&&row.favoredFoeSpent!==true||row.lastFavoredFoe!==undefined&&!validFoeEvent(row.lastFavoredFoe))throw Error("Registro Avversario Prescelto non riconosciuto.");

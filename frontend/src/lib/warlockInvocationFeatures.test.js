@@ -88,3 +88,36 @@ test('Far Scribe writes 25-word maximum with no slot and the actual page reply d
 test("Far Scribe across planes checks the actual percentile; a failed message cannot have a reply",()=>{
  const {recordScribeReply,invocationFeatureState}=require('./warlockInvocationFeatures');let a=base(['far-scribe'],'tome',9);a={...a,...changeInvocationPage(a,{page:'scribe',name:'Alleato',consenting:true})};const sending=spell('Inviare',3,'1 round'),cast=(plane,percent)=>activateSpell(a,sending,{id:'message',invocation:true,invocationTarget:{name:'Alleato',message:'Raggiungici al ponte.',plane,percent}});expect(()=>cast('',undefined)).toThrow(/piano/);expect(()=>cast('different','')).toThrow(/d100/);const fail={...a,...cast('different',5)};expect(invocationFeatureState(fail).scribeMessages[0]).toMatchObject({delivery:'failed',plane:'different',percent:5});expect(()=>recordScribeReply(fail,{index:0,reply:'Arrivo.'})).toThrow();const b={...a,...cast('different',6)};expect(invocationFeatureState(b).scribeMessages[0]).toMatchObject({delivery:'delivered',percent:6});expect(invocationFeatureState({...b,...recordScribeReply(b,{index:0,reply:'Arrivo.'})}).scribeMessages[0].remaining).toBe(10);
 });
+
+test('Armor of Shadows renews only one self effect, survives a shield, ends on body armor, and never reappears after removal',()=>{
+ const {equipCard,unequipCard}=require('./characterEquipment'),{invocationMageArmorActive}=require('./warlockInvocationFeatures');
+ const armorSpell=spell('Armatura Magica',1,'8 ore'),shield={id:'shield-a',type:'armor',name:'Scudo'},bodyArmor={id:'body-a',type:'armor',name:'Cotta di Maglia'};
+ let a={...base(['armor'],'tome',5),equipaggiamento:['Scudo','Cotta di Maglia']};
+ a={...a,...activateSpell(a,armorSpell,{invocation:true,id:'first'})};expect(invocationMageArmorActive(a)).toBe(true);
+ const ordinary={...a.effetti_attivi[0],id:'ally-armor'};delete ordinary.invocation_grant;a={...a,effetti_attivi:[...a.effetti_attivi,ordinary],...advanceTurn(a)};
+ a={...a,...activateSpell(a,armorSpell,{invocation:true,id:'renewed'})};expect(a.effetti_attivi.filter(x=>x.invocation_grant==='armor').map(x=>x.id)).toEqual(['renewed']);expect(a.effetti_attivi.some(x=>x.id==='ally-armor')).toBe(true);
+ a={...a,...equipCard(a,'off',shield)};expect(invocationMageArmorActive(a)).toBe(true);
+ const stale={...a,equipaggiamento_attivo:{...a.equipaggiamento_attivo,armor:{card_id:bodyArmor.id,name:bodyArmor.name,type:'armor'}}};expect(unequipCard(stale,'armor').effetti_attivi.some(x=>x.invocation_grant==='armor')).toBe(false);
+ a={...a,...equipCard(a,'armor',bodyArmor)};expect(invocationMageArmorActive(a)).toBe(false);expect(a.effetti_attivi.map(x=>x.id)).toContain('ally-armor');expect(()=>activateSpell({...a,...advanceTurn(a)},armorSpell,{invocation:true,id:'invalid'})).toThrow(/armatur/i);
+ a={...a,...unequipCard(a,'armor')};expect(invocationMageArmorActive(a)).toBe(false);
+});
+
+test('voluntarily dismissing the invocation Mage Armor uses the actual action and can be blocked if already spent',()=>{
+ const {dismissInvocationMageArmor}=require('./characterLivingCards'),armorSpell=spell('Armatura Magica',1,'8 ore');let a=base(['armor'],'tome',5);
+ a={...a,...activateSpell(a,armorSpell,{invocation:true,id:'armor'})};expect(()=>dismissInvocationMageArmor(a,'armor')).toThrow();
+ a={...a,...advanceTurn(a)};const patch=dismissInvocationMageArmor(a,'armor');expect(patch.turno_gioco.action).toBe(true);expect(patch.effetti_attivi).toEqual([]);expect(()=>dismissInvocationMageArmor(a,'wrong')).toThrow(/non attiva/);
+});
+
+
+test('Armor of Shadows uses its exact eight-hour clock, no spell slot, and only the self target, including shield CA',()=>{
+ const {elapsedActivityPatch}=require('./characterLivingCards'),{invocationMageArmorActive}=require('./warlockInvocationFeatures');
+ const a=base(['armor'],'tome',5),armor=spell('Armatura Magica',1,'8 ore');
+ expect(()=>activateSpell(a,armor,{invocation:true,id:'other',invocationSelf:false})).toThrow(/te stesso/);
+ const patch=activateSpell(a,armor,{invocation:true,id:'armor'}),b={...a,...patch};
+ expect(patch.slot_incantesimi).toBeUndefined();expect(b.effetti_attivi[0]).toMatchObject({remaining_rounds:4800,concentration:false});
+ expect(combatArmorClass(b)).toBe(16);
+ const shield={enabled:true,status:'ready',hasActive:true,ac:15,scores:{des:16},rows:[{kind:'shield',extraAc:0}]};
+ expect(combatArmorClass(b,[],shield)).toBe(18);
+ const almost={...b,...elapsedActivityPatch(b,4799)};expect(almost.effetti_attivi[0].remaining_rounds).toBe(1);expect(invocationMageArmorActive(almost)).toBe(true);
+ const expired={...almost,...elapsedActivityPatch(almost,1)};expect(invocationMageArmorActive(expired)).toBe(false);expect(combatArmorClass(expired,[],shield)).toBe(15);
+});

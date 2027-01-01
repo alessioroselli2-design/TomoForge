@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -39,5 +40,5 @@ export function chefTreats(a,{hourCompleted,ingredients,tools}={},refs=[]){
 export function chefEat(a,{index,target,self,eats,usesBonus}={},refs=[]){
  const s=chefState(a),p=pb(a),i=int(index,0,19),row=s.treats[i];
  if(!chefFeat(a)||gameRuleset(a,refs)!=="2014"||p===null||!row||!text(target)||typeof self!=="boolean"||eats!==true||usesBonus!==true||self&&actionBlock(a,"bonus"))throw Error("Cuoco: dolcetto ancora fresco, creatura che lo mangia con la propria azione bonus.");
- return {...(self?{...consumeTurnAction(a,"bonus"),pf_temporanei:String(Math.max(Number(a.pf_temporanei)||0,p))}:{}),cuoco_gioco:{...s,treats:s.treats.flatMap((r,n)=>n!==i?[r]:r.count>1?[{...r,count:r.count-1}]:[]),lastTreat:{target:target.trim(),temporary:p,round:turnState(a).round}}};
+ return {...(self?{...consumeTurnAction(a,"bonus"),pf_temporanei:String(Math.max(Number(a.pf_temporanei)||0,p)),...clearVigorIfHigher(a,p)}:{}),cuoco_gioco:{...s,treats:s.treats.flatMap((r,n)=>n!==i?[r]:r.count>1?[{...r,count:r.count-1}]:[]),lastTreat:{target:target.trim(),temporary:p,round:turnState(a).round}}};
 }

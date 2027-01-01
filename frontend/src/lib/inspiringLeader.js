@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {gameNumber,pendingConcentration,gameVitals} from "./characterPlay";
@@ -27,7 +28,7 @@ export function recordInspiringSpeech(a,{targets,completed}={},refs=[],dynamic){
  if(new Set(newRows.map(r=>r.key)).size!==newRows.length||newRows.some(r=>plan.recipients.some(old=>old.key===r.key))||plan.recipients.length+newRows.length>50)throw Error("Bersagli duplicati o già ispirati senza un successivo riposo.");
  const patch=elapsedActivityPatch(a,100),round=turnState({...a,...patch}).round;
  patch.condottiero_ispiratore_gioco={version:1,recipients:[...plan.recipients,...newRows.map(r=>({...r,round}))]};
- if(newRows.some(r=>r.self))patch.pf_temporanei=String(Math.max(gameVitals(a).temporary,plan.amount));
+ if(newRows.some(r=>r.self)){const elapsed={...a,...patch};patch.pf_temporanei=String(Math.max(gameVitals(elapsed).temporary,plan.amount));Object.assign(patch,clearVigorIfHigher(elapsed,plan.amount));}
  return patch;
 }
 // Only the ally's actual rest restores their own eligibility; the leader's

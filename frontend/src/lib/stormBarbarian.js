@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -45,7 +46,7 @@ export function stormAura(a,{targets,completeArea,dice=[],freezeTarget="",freeze
   freeze={target:freezeTarget.trim(),save:n,dc:p.dc,speedZero:n<p.dc,untilRound:round+1};
  }
  const self=targets.find(r=>r.other===false);
- return {...(p.initial?{}:consumeTurnAction(a,"bonus")),...(p.choice==="tundra"&&self?{pf_temporanei:String(Math.max(p.amount,Number(a.pf_temporanei)||0))}:{}),tempesta_barbaro_gioco:{...s,initial:null,lastAura:{round,choice:p.choice,results,freeze}}};
+ return {...(p.initial?{}:consumeTurnAction(a,"bonus")),...(p.choice==="tundra"&&self?{pf_temporanei:String(Math.max(p.amount,Number(a.pf_temporanei)||0)),...clearVigorIfHigher(a,p.amount)}:{}),tempesta_barbaro_gioco:{...s,initial:null,lastAura:{round,choice:p.choice,results,freeze}}};
 }
 export function stormSoul(a,refs=[]){const c=stormBarbarian(a,refs),choice=stormChoice(a,refs);if(c?.level<6||!choice)return null;return {choice,resistance:{desert:"fuoco",sea:"fulmine",tundra:"freddo"}[choice],swim:choice==="sea"?9:null,underwater:choice==="sea",extreme:choice==="desert"?"caldo":choice==="tundra"?"freddo":null};}
 export function stormSoulAction(a,{target,distance,eligible}={},refs=[]){

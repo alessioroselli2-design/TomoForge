@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {cunningChoice} from "./rogueCunning";
 import {countercharmSilenced} from "./bardCountercharm";
 import {giftEverLiving} from "./warlockInvocationFeatures";
@@ -511,7 +512,7 @@ export function classRestPatch(a,rest,refs=[]){
  const patch={...statePatch({...s,active,items,marks:{},short:rest==="breve",long:rest==="lungo"}),...frenzyEnding(a),...endBattleragerRage(a)};
  if(rest==="breve"){let working=a;for(const f of classFeatures(a,refs).filter(r=>r.partial)){try{const p=featurePool(working,f);if(p.used){const update=adjustClassPool(working,f,-1);Object.assign(patch,update);working={...working,...update};}}catch{/* conflicting resource remains manual */}}}
  const celestial=contexts.find(c=>c.id==="warlock"&&c.edition==="2014"&&c.sub==="il celestiale"&&c.level>=10);
- if(celestial){const car=integer(a.car,1,30);if(car!==null)patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,celestial.level+Math.floor((car-10)/2)));}
+ if(celestial){const car=integer(a.car,1,30);if(car!==null){const offered=celestial.level+Math.floor((car-10)/2);patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,offered));Object.assign(patch,clearVigorIfHigher(a,offered));}}
  if(rest==="breve"&&contexts.some(c=>c.id==="sorcerer"&&c.edition==="2014"&&c.level>=20)){
   const working={...a,...patch},f=classFeatures(working,refs).find(r=>r.id==="sorcery");
   if(f){try{const p=featurePool(working,f);if(p.used)Object.assign(patch,adjustClassPool(working,f,-Math.min(4,p.used)));}catch{/* do not destroy conflicting manual resources */}}

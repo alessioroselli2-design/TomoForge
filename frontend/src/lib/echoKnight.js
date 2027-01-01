@@ -1,3 +1,4 @@
+import {clearVigorTemp} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {consumeTurnAction,turnState} from "./turnActions";
@@ -62,7 +63,7 @@ export function removeEcho(a,id,{reason,damage,reclaimRolls}={},refs=[]){
  const {p,r}=requireEcho(a,id,refs);if(!["dismiss","damage","destroyed"].includes(reason)||reason==="damage"&&int(damage,1,9999)===null)throw Error("Registra la causa reale della rimozione.");
  let s={...p.state,echoes:p.state.echoes.filter(x=>x!==r),avatar:p.state.avatar?.id===r.id?null:p.state.avatar},patch=reason==="dismiss"?consumeTurnAction(a,"bonus"):{};
  if(reclaimRolls!=null){if(reason!=="damage"||p.level<15||!p.reclaimAvailable||Number(a.pf_temporanei??0)!==0||!Array.isArray(reclaimRolls)||reclaimRolls.length!==2||reclaimRolls.some(v=>int(v,1,6)===null))throw Error("Recuperare Potenziale: Eco distrutto da danni, nessun PF temporaneo e utilizzo disponibile.");
- const hp=Math.max(0,reclaimRolls.map(Number).reduce((x,y)=>x+y,0)+p.mod);s={...s,reclaimUsed:s.reclaimUsed+1,lastReclaim:hp};patch.pf_temporanei=String(hp);}
+ const hp=Math.max(0,reclaimRolls.map(Number).reduce((x,y)=>x+y,0)+p.mod);s={...s,reclaimUsed:s.reclaimUsed+1,lastReclaim:hp};patch.pf_temporanei=String(hp);Object.assign(patch,clearVigorTemp(a));}
  return change(a,s,patch);
 }
 export function startEchoAvatar(a,id,refs=[]){

@@ -1,3 +1,4 @@
+import {clearVigorTemp} from "./vigorTempHp";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
@@ -25,7 +26,7 @@ export function symbioticActive(a,refs=[]){if(!sporesDruid(a,refs)||activeWildFo
 export function activateSymbiotic(a,{replaceTemporary=false}={},refs=[]){
  const p=sporesInfo(a,refs),hp=gameVitals(a);
  if(!p||!p.feature||p.uses<1||!able(a)||actionBlock(a,"action")||hp.temporary>0&&replaceTemporary!==true)throw Error("Entità Simbiotica: un uso Forma Selvatica, azione e nuovi PF temporanei (non cumulabili).");
- return {...consumeTurnAction(a,"action"),...adjustClassPool(a,p.feature,1),pf_temporanei:String(p.temporary),...patch({...p.state,symbiotic:100,temp:p.temporary,zone:null,zoneHits:[]})};
+ return {...consumeTurnAction(a,"action"),...adjustClassPool(a,p.feature,1),pf_temporanei:String(p.temporary),...clearVigorTemp(a),...patch({...p.state,symbiotic:100,temp:p.temporary,zone:null,zoneHits:[]})};
 }
 export function endSymbiotic(a){if(a.circolo_spore_gioco==null)return {};const s=sporesState(a);return patch({...s,symbiotic:0,temp:0,zone:null,zoneHits:[]});}
 export function sporesTempPatch(a,next,{replacement=false}={}){

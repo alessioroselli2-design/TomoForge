@@ -1,3 +1,4 @@
+import {clearVigorTemp} from "./vigorTempHp";
 import {kiActionPatch} from "./optionalMonk";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,consumeTurnAction} from "./turnActions";
@@ -23,7 +24,7 @@ export function longDeathDrop(a,{target,distance,dropped,selfDamage,eventId,choi
  const p=longDeathInfo(a,refs),round=turnState(a).round,current=int(a.pf_temporanei??0,0,9999);
  if(!p||classIncapacitated(a)||!text(target)||dist(distance,1.5)===null||dropped!==true||selfDamage!==true||!text(eventId)||current===null||p.state.drops.some(r=>r.id===eventId)||current>0&&!["keep","replace"].includes(choice))throw Error("Tocco della Morte: creatura entro 1,5 m ridotta a 0 PF dal Monaco, evento effettivo non duplicato; scegli i PF temporanei se già presenti.");
  const drops=[...p.state.drops.filter(r=>r.round===round),{target:target.trim(),id:eventId,round}].slice(-100);
- return {...(current>0&&choice==="keep"?{}:{pf_temporanei:String(p.temporary)}),...patch({...p.state,drops,lastDrop:{target:target.trim(),amount:p.temporary,kept:current>0&&choice==="keep"}})};
+ return {...(current>0&&choice==="keep"?{}:{pf_temporanei:String(p.temporary),...clearVigorTemp(a)}),...patch({...p.state,drops,lastDrop:{target:target.trim(),amount:p.temporary,kept:current>0&&choice==="keep"}})};
 }
 export function hourOfReaping(a,{creatures,allIncluded}={},refs=[]){
  const p=longDeathInfo(a,refs),round=turnState(a).round;

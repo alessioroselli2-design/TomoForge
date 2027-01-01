@@ -1,3 +1,6 @@
+import {markVigorTemp,reconcileVigorTempPatch} from "./vigorTempHp";
+import {isInvocationMageArmor} from "./characterEquipment";
+import {isPersonalInvocationEffect,personalInvocationClockError} from "./personalInvocationEffects";
 import {cosmicOmenSavingSpell,cosmicOmenSavingDamageOptions} from "./cosmicOmenSavingSpell";
 import {resolveTwinnedSaveDamage} from "./twinnedSaveDamage";
 import {metamagicSaveEvent,metamagicSaveLabel,validMetamagicSave,metamagicSaveDamageOptions,carefulSaveDamage,resolveHeightenedSave} from "./metamagicSaves";
@@ -425,7 +428,7 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
  if(attrs.privilegi_classe_gioco?.active?.rage&&!patch.privilegi_classe_gioco?.active?.rage)Object.assign(patch,frenzyEnding(attrs),endWildBarbRage({...attrs,...patch}));
  const starry=readStarryState(attrs);if(starry)patch.trasformazione_attiva=starry.remaining_rounds>rounds?{...starry,remaining_rounds:starry.remaining_rounds-rounds}:null;
  Object.assign(patch,poisonerElapsed(attrs,rounds),cartomancerElapsed(attrs,rounds),planarElapsed(attrs,rounds),giantSuccessorElapsed(attrs,rounds),expireGiantStrike(attrs,rounds),elapseDragonbornFear(attrs,rounds),elapseTurnUndead(attrs,rounds),elapseCrown(attrs,rounds),elapseOathbreaker(attrs,rounds),elapseArcana(attrs,rounds),elapseLongDeath(attrs,rounds),elapseChronurgy(attrs,rounds),elapseEcho(attrs,rounds),wildSurgeTick({...attrs,...patch},rounds));
- return {...patch,...syncEchoAvatar({...attrs,...patch})};
+ return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch})});
 }
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
@@ -744,6 +747,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
  const beastBlock=beastSpellBlock(attrs,card,level,{...options,...(ritual?{ritualClass:options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")}: {})});if(beastBlock)return beastBlock;
  let invPlan=null;try{invPlan=invocationCastPlan(attrs,card,options);}catch(e){return e.message;}
+ if(["armor","leap","vigor"].includes(invPlan?.invocation.key)){const clockError=personalInvocationClockError(invPlan,spellDefaults(mechanics),spellCastingTime(mechanics));if(clockError)return clockError;}
  const invocation=invPlan?.invocation??null;
  const steadyAttack=steadyAimPending(attrs,time.kind==="reaction"&&options.reactionOutside===true,options.sourceRefs)&&(["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||mechanics?.attributes?.danno_dadi_verificati?.mode==="attack");
  if(exhaustionAttackDisadvantage(attrs,options.sourceRefs)&&options.damageOutcome&&mechanics?.attributes?.danno_dadi_verificati?.mode==="attack"&&!options.spellAugment&&!options.eldritchBeams&&!options.portentSpell&&!options.assassinSpell&&!options.luckySpell&&!options.favoredSpell&&!options.duelistSpell&&!options.entropicSpell&&!options.hexNatural&&!options.seeking&&options.metamagic!=="seeking"&&!options.splitEnchantment&&!options.deathReaper&&!options.moonFire)return "Indebolimento: registra il tiro per colpire effettivo con svantaggio (o il tiro sostituito) prima del calcolo dei danni.";
@@ -1046,7 +1050,7 @@ export function activateSpell(attrs,card,options={}){
   if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
   else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
  }else if(options.chaliceTarget||options.arcanaBreak)throw Error("Registra prima la guarigione dell’incantesimo.");
- if(rules.mode!=="instant"&&!svirf?.event?.success){
+ if(rules.mode!=="instant"&&!svirf?.event?.success&&!(invPlan?.invocation.key==="vigor"&&!invPlan.tempReplace)){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,patronVariant,support?supportDieEffectNote(support):null,travel?travelEffectNote(travel):null,options.specialCast&&Boolean(options.freeFeature)&&racialMagicPlan(attrs,card,options)?.feature?.id===options.freeFeature?racialMagicPlan(attrs,card,options).row.label:null,svirf?svirf.event?("Magia Svirfneblin · "+svirf.event.target+" · "+(svirf.event.condition==="blind"?"accecato":"assordato")):("Magia Svirfneblin · su se stesso"+(svirf.p.spec.materialFree?" · nessuna componente materiale":"")):null,ritual?(scribeRitual?"Rituale · Libro Risvegliato":"Rituale"):null,meta.note,metaSave?metamagicSaveLabel(metaSave):null,scribeMind?"Origine: Mente Manifesta ("+scribeMind.distance+" m)":null,scribeDamage?"Libro Risvegliato: "+scribeDamage.from+" → "+scribeDamage.type:null,invPlan?"Supplica: "+invPlan.invocation.name:null,invPlan?.target?"Bersaglio: "+invPlan.target:null,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   if(healingLevel>level)row.cast_level=healingLevel;
   if(metaSave){row.metamagic_save=metaSave;activeEffects({effetti_attivi:[row]});}
@@ -1054,6 +1058,7 @@ export function activateSpell(attrs,card,options={}){
   if(support){row.support_die=support;activeEffects({effetti_attivi:[row]});}
   if(alteredSelf){row.alter_self=alteredSelf;activeEffects({effetti_attivi:[row]});}
   if(invPlan)row.invocation_grant=invPlan.invocation.key;
+  if(invPlan?.invocation.key==="vigor")Object.assign(patch,markVigorTemp(row));
   if(options.invocationCurseTarget!=null&&String(options.invocationCurseTarget).trim()){if(!["sortilegio","scagliare maledizione"].includes(cleanRule(card.name))||typeof options.invocationCurseTarget!=="string"||options.invocationCurseTarget.trim().length>100)throw Error("Bersaglio della maledizione non valido.");row.invocation_curse_target=options.invocationCurseTarget.trim();}
   if(feySummon){row.fey_summon=feySummon;activeEffects({effetti_attivi:[row]});}
   if(sharedCompanion){row.companion_shared={name:sharedCompanion.name,instance:sharedCompanion.instance,distance:sharedCompanion.distance};activeEffects({effetti_attivi:[row]});}
@@ -1066,7 +1071,8 @@ export function activateSpell(attrs,card,options={}){
   const memory=memoryProvenance(attrs,card,healingLevel,rules,options,split);if(memory){row.alter_memory=memory;activeEffects({effetti_attivi:[row]});}
   const ward=wardCastProvenance(card,options.catalog,options,rules);if(ward){row.death_ward=ward;activeEffects({effetti_attivi:[row]});}
   // The new concentration replaces the previous one only after the cast is valid.
-  patch.effetti_attivi=appendEffect(rules.concentration?rows.filter(r=>!r.concentration):rows,row);
+  const activeRows=["armor","leap","vigor"].includes(invPlan?.invocation.key)?rows.filter(r=>!isPersonalInvocationEffect(r,invPlan.invocation.key)):rows;
+  patch.effetti_attivi=appendEffect(rules.concentration?activeRows.filter(r=>!r.concentration):activeRows,row);
   if(rules.concentration&&Array.isArray(attrs.prove_concentrazione))patch.prove_concentrazione=[];
  }
  if(split)Object.assign(patch,split.patch);
@@ -1105,7 +1111,7 @@ export function activateSpell(attrs,card,options={}){
  Object.assign(patch,recordGravityCast({...attrs,...patch},{id:options.id,name:card.name,round:turnState({...attrs,...patch}).round,outcome:damageResult?.outcome??(augment?.event?.outcome??null)},options.sourceRefs));
  Object.assign(patch,kiActionPatch(attrs,patch,time.kind,options.sourceRefs));
  if(options.pactFocus===true){const f=pactBladeFocusInfo(attrs,card,options);if(!f?.available)throw Error(f?.reason??"Focus del Patto non disponibile.");patch.turno_gioco={...patch.turno_gioco,lastPactFocus:{name:card.name,weapon:f.weapon,weaponId:f.weaponId,caster:"warlock"}};}
- return (augment||beamResult||options.portentSpell||["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||mechanics?.attributes?.danno_dadi_verificati?.mode==="attack")?consumeSteadyAim(attrs,patch,time.kind==="reaction"&&options.reactionOutside===true,options.sourceRefs):patch;
+ return reconcileVigorTempPatch(attrs,(augment||beamResult||options.portentSpell||["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||mechanics?.attributes?.danno_dadi_verificati?.mode==="attack")?consumeSteadyAim(attrs,patch,time.kind==="reaction"&&options.reactionOutside===true,options.sourceRefs):patch);
 }
 export function addCondition(attrs,options){
  const rows=activeEffects(attrs),rawCondition=cleanRule(options.name),conditionName=/^(malattia|disease):\s*\S/.test(rawCondition)?"malattia":/^(veleno|poison):\s*\S/.test(rawCondition)?"avvelenato":rawCondition;
@@ -1119,10 +1125,15 @@ export function addCondition(attrs,options){
  if(isIncapacitating(row.name)){patch.prove_concentrazione=[];if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs,row.name));if(attrs.prese_gioco?.targets?.some(r=>r.pinned))patch.effetti_attivi=patch.effetti_attivi.filter(r=>r.id!=="tf:grappler-pin");}
  return {...patch,...syncEchoAvatar({...attrs,...patch})};
 }
+export function dismissInvocationMageArmor(attrs,id){
+ const rows=activeEffects(attrs),row=rows.find(r=>r.id===id);
+ if(!isInvocationMageArmor(row))throw Error("Armatura Magica della supplica non attiva.");
+ return {...consumeTurnAction(attrs,"action"),effetti_attivi:rows.filter(r=>r.id!==id)};
+}
 export function endEffect(attrs,id){
  if(["tf:echo-avatar-blind","tf:echo-avatar-deaf"].includes(id)&&attrs.eco_gioco?.avatar)throw Error("Termina Avatar dell’Eco dal relativo privilegio.");
  if(id===STARRY_ID&&readStarryState(attrs))return {trasformazione_attiva:null};
- return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
+ return reconcileVigorTempPatch(attrs,{effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})});
 }
 export function nextRound(attrs,refs=[],dynamic){
  if(wildBarbSpiritPending(attrs))throw Error("Risolvi lo spirito esplosivo prima di avanzare il turno.");
@@ -1139,7 +1150,7 @@ export function nextRound(attrs,refs=[],dynamic){
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  if(samuraiDeathState(attrs).active){Object.assign(patch,endSamuraiDeath(attrs));if(String(attrs.pf_attuali)==="0"&&!rageBeyondDeathActive(attrs,refs))Object.assign(patch,classIncapacityPatch({...attrs,...patch}),{effetti_attivi:(patch.effetti_attivi??activeEffects(attrs)).filter(r=>!r.concentration),prove_concentrazione:[]});}
- const champion=championTurnStart({...attrs,...patch},refs,dynamic),elder=elderTurnStart({...attrs,...patch,...champion},refs);const result={...patch,...champion,...elder,...wildSurgeTick({...attrs,...patch,...champion,...elder},1,refs)};return {...result,...syncEchoAvatar({...attrs,...result})};
+ const champion=championTurnStart({...attrs,...patch},refs,dynamic),elder=elderTurnStart({...attrs,...patch,...champion},refs);const result={...patch,...champion,...elder,...wildSurgeTick({...attrs,...patch,...champion,...elder},1,refs)};return reconcileVigorTempPatch(attrs,{...result,...syncEchoAvatar({...attrs,...result})});
 }
 
 

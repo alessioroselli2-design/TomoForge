@@ -47,3 +47,33 @@ test("every ordered two-class split at every total level 2–20, plus Eldritch K
  expect(count).toBeGreaterThan(baseCount);
  console.log("exact level/casting matrix configurations",count);
 });
+
+test('every subset of three to thirteen classes at total level twenty matches independent slot and proficiency tables, including third-caster variants',()=>{
+ let count=0;
+ for(let mask=1;mask<(1<<CLASS_NAMES.length);mask++){
+  const names=CLASS_NAMES.filter((_,i)=>mask&(1<<i));if(names.length<3)continue;
+  for(let variant=0;variant<2;variant++){
+   const ordered=variant?[...names].reverse():names,levels=ordered.map(()=>1);
+   for(let j=0;j<20-ordered.length;j++)levels[(mask+j*7+variant*3)%ordered.length]++;
+   const rows=ordered.map((classe,i)=>({classe,livello:levels[i],sottoclasse:variant&&levels[i]>=3?(classe==='Guerriero'?'Cavaliere Mistico':classe==='Ladro'?'Mistificatore Arcano':''):''}));
+   const a={...attrs,...multiclassComposition(rows)},context=JSON.stringify(rows);
+   same([a.classe,a.livello,a.bonus_competenza,a.dadi_vita],[ordered[0],20,6,rows.map(r=>r.livello+'d'+dice[r.classe]).join(' + ')],context);
+   same(gameClassContexts(a).map(r=>[r.name,r.level]),rows.map(r=>[r.classe,r.livello]),context);
+   same(multiclassPrerequisiteErrors(a),[],context);
+   const ordinary=rows.filter(isOrdinary),pactRow=rows.find(r=>r.classe==='Warlock');
+   const total=ordinary.reduce((sum,r)=>sum+effective(r,ordinary.length>1),0);
+   const expected=[...sourceSlots[total]].map((n,i)=>[i+1,Number(n),0,'lungo']);
+   if(pactRow)expected.push([...pact(pactRow.livello),0,'breve']);
+   same(classSlots(a).map(r=>[r.livello,r.totale,r.usati,r.recupero]),expected,context);
+   const expectedCasting=rows.filter(r=>isOrdinary(r)||r===pactRow).map(r=>{
+    const level=r===pactRow?pact(r.livello)[0]:sourceSlots[effective(r,false)].length;
+    const known=r===pactRow?Math.max(level,r.livello>=17?9:r.livello>=15?8:r.livello>=13?7:r.livello>=11?6:0):level;
+    return [r.classe,ability[r.classe],level,known,14+mod[ability[r.classe]],6+mod[ability[r.classe]]];
+   });
+   same(classSpellcasting(a).map(r=>[r.name,r.ability,r.maxSpellLevel,r.maxKnownLevel,r.dc,r.attack]),expectedCasting,context);
+   count++;
+  }
+ }
+ expect(count).toBe(16200);
+ console.log('exact three-to-thirteen class level twenty configurations',count);
+});

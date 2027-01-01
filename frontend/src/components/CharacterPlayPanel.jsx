@@ -1,3 +1,4 @@
+import {reconcileVigorTempPatch} from "@/lib/vigorTempHp";
 import RogueBlindsensePanel from "./RogueBlindsensePanel";
 import {aspectMoonKnown} from "@/lib/warlockSenses";
 import RuneCarverPanel from "@/components/RuneCarverPanel";
@@ -163,7 +164,7 @@ function Counter({label,used,total,onChange,disabled}){
 }
 export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commitChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
  const navigate=useNavigate(),location=useLocation();
- const onChange=delta=>commitChange(reconcileSpiritTempPatch(attributes,reconcileRangerCompanionPatch(attributes,reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,reconcileBattleragerTemp(attributes,delta))))));
+ const onChange=delta=>commitChange(reconcileVigorTempPatch(attributes,reconcileSpiritTempPatch(attributes,reconcileRangerCompanionPatch(attributes,reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,reconcileBattleragerTemp(attributes,delta)))))));
  const [amount,setAmount]=React.useState("1");
  const [damageOpen,setDamageOpen]=React.useState(false);
  const [tab,setTab]=React.useState("combat");

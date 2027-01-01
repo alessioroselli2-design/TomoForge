@@ -1,3 +1,4 @@
+import {clearVigorIfHigher} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction,gameRuleset} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -25,7 +26,7 @@ export function inspiringMantle(a,{targets}={},refs=[]){
  // An external player's sheet is not modified: the entry records the confirmed grant.
  const turn={...consumeTurnAction(a,"bonus")};
  if(self?.reaction)Object.assign(turn,consumeTurnAction({...a,...turn},"reaction"));
- return {...turn,...adjustClassPool(a,info.feature,1),...(self?{pf_temporanei:String(Math.max(value,Number(a.pf_temporanei)||0))}:{}),incanto_gioco:{...s,mantle:rows}};
+ return {...turn,...adjustClassPool(a,info.feature,1),...(self?{pf_temporanei:String(Math.max(value,Number(a.pf_temporanei)||0)),...clearVigorIfHigher(a,value)}:{}),incanto_gioco:{...s,mantle:rows}};
 }
 export function enthrallingPerformance(a,{targets,minutes,performed}={},refs=[]){
  const s=glamourState(a),info=glamourInfo(a,"enthralling-performance",refs),limit=glamourLimit(a,refs),dc=glamourDC(a,refs);

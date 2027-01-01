@@ -1,7 +1,9 @@
+import {cosmicOmenLast,recordCosmicOmenTableResult} from "./starryForm";
+import {monkStunAdvantage} from "./monkStunRules";
 import {endFadeAway} from "./fadeAwayRules";
 import {hexCurseMatches} from "./hexblade";
 import {resolveGrimHarvest} from "./necromancyRules";
-import {spellClassCandidates,classIncapacitated} from "./classFeatures";
+import {spellClassCandidates,classIncapacitated,gameClassContexts} from "./classFeatures";
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {resolveSpellDamage,spellDamagePlan} from "./spellDamageRules";
 import {turnState,consumeTurnAction} from "./turnActions";
@@ -59,6 +61,23 @@ export function periodicEffectPlan(a,effectId,catalog){
  if(!profile||(!profile.damageTypes.includes(row.periodic_spell.damageType)&&!(row.periodic_spell.transmuted===true&&profile.damageTypes.includes("fuoco")&&["acido","freddo","fulmine","veleno","tuono"].includes(row.periodic_spell.damageType))))return null;
  return {row,card,profile,provenance:row.periodic_spell};
 }
+// A periodic spell retains the actual caster and DC from its original
+// cast. Only a precommitted visible target's real rolled save may use Omen.
+export function periodicOmenSavePlan(a,plan,target,refs=[]){
+ if(plan?.profile?.mode!=="save"||!Number.isInteger(plan.provenance?.dc))return null;
+ let omen,turn;try{omen=cosmicOmenLast(a);turn=turnState(a);}catch{return null;}
+ if(!omen||omen.applied||omen.expired||omen.target!=="visible"||omen.event!=="save"||omen.round!==turn.round||!turn.reaction||!gameClassContexts(a,refs).some(c=>c.id==="druid"&&c.edition==="2014"&&c.level>=6&&c.sub==="circolo delle stelle"))return null;
+ if(target&&norm(target)!==norm(omen.name)||plan.provenance.exempt.some(t=>norm(t)===norm(omen.name))||["forza","strength","destrezza","dexterity"].includes(norm(plan.profile.save))&&monkStunAdvantage(a,omen.name))return null;
+ return {name:omen.name,modifier:omen.modifier,casters:[{id:plan.provenance.caster,dc:plan.provenance.dc}]};
+}
+export function resolvePeriodicOmenSave(a,plan,input={},refs=[]){
+ const v=input.cosmicOmenSave;if(!v)return null;
+ const omen=periodicOmenSavePlan(a,plan,input.target,refs),caster=omen?.casters[0];
+ if(!omen||norm(input.target)!==norm(omen.name)||v.name!==omen.name||v.caster&&v.caster!==caster.id||input.damageOutcome)throw Error("Presagio Cosmico: collega soltanto il tiro effettivo dichiarato, senza duplicare l’esito.");
+ const patch=recordCosmicOmenTableResult(a,v.before),total=patch.presagio_cosmico_gioco.last.applied.total,success=total>=caster.dc;
+ if(v.legendary===true&&success)throw Error("La Resistenza Leggendaria si usa soltanto dopo un tiro fallito.");
+ return {name:omen.name,total,dc:caster.dc,outcome:success||v.legendary===true?"success":"failure",patch};
+}
 export function periodicDicePlan(a,plan,input={}){
  if(!plan)return null;
  const {profile,provenance}=plan;
@@ -87,10 +106,12 @@ export function resolvePeriodicDamage(a,effectId,input={},catalog,refs=[]){
  if(previous.length>=100)throw Error("Troppi eventi persistenti nel round.");
  const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile,tipi_danno:[provenance.damageType]}};
  if(input.radiantSoul&&provenance.radiantSoulUsed)throw Error("Anima Radiosa già utilizzata per questo incantesimo.");
- const result=resolveSpellDamage(a,card,provenance.slotLevel,{radiantSoul:input.radiantSoul,radiantTarget:target,damageOutcome:input.damageOutcome,damageRolls:input.damageRolls,flamesRerolls:input.flamesRerolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs,hexTarget:hexCurseMatches(a,target,refs)?target:""});
+ const omenSave=resolvePeriodicOmenSave(a,p,input,refs);
+ const result=resolveSpellDamage(a,card,provenance.slotLevel,{radiantSoul:input.radiantSoul,radiantTarget:target,damageOutcome:omenSave?.outcome??input.damageOutcome,damageRolls:input.damageRolls,flamesRerolls:input.flamesRerolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs,hexTarget:hexCurseMatches(a,target,refs)?target:""});
  const event={effect:effectId,name:row.name,trigger,target,owner,total:result.total,type:provenance.damageType,outcome:result.outcome};
  let patch=trigger==="ram"?consumeTurnAction(a,"bonus"):{turno_gioco:{...turn}};
  patch.turno_gioco={...patch.turno_gioco,periodicDamage:[...previous,event]};
+ if(omenSave)Object.assign(patch,omenSave.patch);
  if(input.radiantSoul===true&&result.total>0)patch.effetti_attivi=(a.effetti_attivi??[]).map(r=>r.id===effectId?{...r,periodic_spell:{...r.periodic_spell,radiantSoulUsed:true}}:r);
  if(input.powerSurge===true){
   const surge=powerSurgeInfo(a,refs);

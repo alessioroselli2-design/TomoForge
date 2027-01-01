@@ -150,8 +150,8 @@ export function invocationCastPlan(a,card,options={}){
  if(i.perTarget){const t=options.invocationTarget??{},name=String(t.name??"").trim();if(!name||name.length>100||!["celestiale","immondo","elementale"].includes(t.kind)||t.inRange!==true||t.visible!==true)throw Error("Catene di Carceri: scegli un celestiale, immondo o elementale visibile e in gittata.");if(state.chains.some(n=>keyName(n)===keyName(name)))throw Error("Questo bersaglio è già stato scelto per Catene di Carceri; serve un riposo lungo.");if(state.chains.length>=100)throw Error("Registro bersagli pieno.");target=name;}
  if(i.namedScribe){const name=String(options.invocationTarget?.name??"").trim();message=options.invocationTarget?.message;if(!scribeTarget(a,name,options.sourceRefs)||!validScribeMessage(message))throw Error("Scrittura Lontana: creatura iscritta e messaggio scritto di massimo 25 parole.");target=name;message=message.trim();scribeDelivery=scribeDeliveryPlan(options.invocationTarget);}
  const slot=i.pactSlot?invocationPactSlot(a,i.tier,options.sourceRefs):null;if(i.pactSlot&&!slot)throw Error("Serve uno slot verificato di Magia del Patto disponibile.");
- let temp=null;if(i.key==="vigor"){const d=gameNumber(options.invocationTempRoll,4);if(!d)throw Error("Vigore Immondo: registra il risultato del d4 reale.");temp=d+4;}
- return {invocation:i,slot,level:slot?Number(slot.level):i.tier,target,temp,message,scribeDelivery};
+ let temp=null,tempReplace=false;if(i.key==="vigor"){const d=gameNumber(options.invocationTempRoll,4),choice=options.invocationTempChoice??"auto",current=gameVitals(a).temporary;if(!d||!["auto","keep","replace"].includes(choice))throw Error("Vigore Immondo: registra il d4 reale e la scelta dei PF temporanei.");temp=d+4;tempReplace=current===0||choice==="replace"||choice==="auto"&&temp>=current;}
+ return {invocation:i,slot,level:slot?Number(slot.level):i.tier,target,temp,tempReplace,message,scribeDelivery};
 }
 export function spendInvocation(a,plan,refs=[]){
  if(!plan)return {};
@@ -159,7 +159,7 @@ export function spendInvocation(a,plan,refs=[]){
  if(plan.slot)Object.assign(patch,changeSlot(a,plan.slot.index,1));
  if(i.once||i.perTarget)patch.suppliche_gioco={...s,used:i.once?[...s.used,i.key]:s.used,chains:i.perTarget?[...s.chains,plan.target]:s.chains};
  if(i.namedScribe)Object.assign(patch,recordScribeWrite(a,{target:plan.target,message:plan.message,...plan.scribeDelivery},refs));
- if(plan.temp!==null&&plan.temp>gameVitals(a).temporary)Object.assign(patch,changeVitals(a,"temporary",plan.temp));
+ if(plan.temp!==null&&plan.tempReplace)Object.assign(patch,changeVitals(a,"temporary",plan.temp));
  return patch;
 }
 export function restInvocations(a,rest){return rest==="lungo"&&a.suppliche_gioco!=null?{suppliche_gioco:{version:1,used:[],chains:[]}}:{};}
