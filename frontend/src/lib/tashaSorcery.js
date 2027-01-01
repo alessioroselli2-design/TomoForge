@@ -1,3 +1,4 @@
+import {lunarDefaultActive} from "./lunarSorcery";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
@@ -38,6 +39,7 @@ export function tashaOriginRows(a,catalog,refs=[]){
 }
 export function tashaDefaultActive(a,row,options={}){
  if(!row.originBonus)return true;
+ if(key(row.subclass)==="stregoneria lunare")return lunarDefaultActive(a,row,options);
  return (!options.originCard||reviewedSpellCandidates(options.originCard,options.catalog).length>0)&&tashaOriginRows(a,options.catalog,options.sourceRefs).some(r=>r.id===row.id&&key(r.name)===key(row.name)&&r.spellLevel===row.spellLevel)&&!tashaSorceryState(a).replacements.some(r=>key(r.original)===key(row.name)&&r.level===row.spellLevel);
 }
 const sources=(catalog)=>[...(catalog?.baseSpells??[]),...(catalog?.subclassSpells??[])];

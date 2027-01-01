@@ -1,3 +1,4 @@
+import {currentWalkingSpeed} from "./effectiveMovement";
 import {clericDomain} from "./clericDomainRules";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -39,9 +40,9 @@ export function peaceSelfRoll(a,input,kind,refs=[]){
  const event=peaceBondDie(a,{...input,self:true,nearSelf:false},kind,refs);
  return event;
 }
-export function peaceBalm(a,{targets,movement}={},refs=[]){
- const c=peaceContext(a,refs),f=classFeatures(a,refs).find(r=>r.id==="channel"),s=peaceState(a),wis=int(a.sag,1,30),speed=String(a.velocita??"").split(/[,;]\s*(?=[a-zA-Z])/)[0].match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1];
- if(!(c?.level>=2)||!able(a)||!f||!featurePool(a,f).available||actionBlock(a,"action")||wis===null||!speed||!dist(movement,Number(speed.replace(",",".")))||!Array.isArray(targets)||!targets.length||targets.length>100||new Set(targets.map(t=>t.self?"self":norm(t.name))).size!==targets.length||targets.some(t=>!text(t.name)||t.self!==false||!dist(t.distance,1.5)||t.passed!==true||!Array.isArray(t.rolls)||t.rolls.length!==2||t.rolls.some(r=>int(r,1,6)===null)))throw Error("Balsamo della Pace: attraversa creature distinte entro 1,5 m, massimo il tuo movimento; due d6 effettivi per ciascuna.");
+export function peaceBalm(a,{targets,movement}={},refs=[],dynamic,catalog){
+ const c=peaceContext(a,refs),f=classFeatures(a,refs).find(r=>r.id==="channel"),s=peaceState(a),wis=int(a.sag,1,30),speed=currentWalkingSpeed(a,refs,dynamic,catalog);
+ if(!(c?.level>=2)||!able(a)||!f||!featurePool(a,f).available||actionBlock(a,"action")||wis===null||speed===null||!dist(movement,speed)||!Array.isArray(targets)||!targets.length||targets.length>100||new Set(targets.map(t=>t.self?"self":norm(t.name))).size!==targets.length||targets.some(t=>!text(t.name)||t.self!==false||!dist(t.distance,1.5)||t.passed!==true||!Array.isArray(t.rolls)||t.rolls.length!==2||t.rolls.some(r=>int(r,1,6)===null)))throw Error("Balsamo della Pace: attraversa creature distinte entro 1,5 m, massimo il tuo movimento; due d6 effettivi per ciascuna.");
  const healed=targets.map(t=>({target:t.name.trim(),amount:Math.max(0,t.rolls.reduce((n,r)=>n+Number(r),0)+Math.floor((wis-10)/2))}));
  return {...consumeTurnAction(a,"action"),...adjustClassPool(a,f,1),pace_gioco:{...s,lastBalm:{movement:Number(movement),healed,noOpportunity:true}}};
 }

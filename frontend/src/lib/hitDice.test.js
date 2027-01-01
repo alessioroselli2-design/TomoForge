@@ -23,3 +23,26 @@ test("Long rest restores only half the total and honors the player's class selec
  expect(()=>restGame(a,"lungo")).toThrow();
  a=merge(a,restGame(a,"lungo",[],{hitDiceRecovery:{rogue:1,fighter:3}}));expect(a.dadi_vita_spesi).toEqual({rogue:4,fighter:0});
 });
+test("Song of Rest scales by Bard class and records a distinct real friendly recipient once per short rest",()=>{
+ const {songOfRestAllies,songOfRestAlly,songOfRestDie}=require("./hitDice");
+ for(const [level,die] of [[1,0],[2,6],[8,6],[9,8],[12,8],[13,10],[16,10],[17,12]])expect(songOfRestDie(sandboxCharacter("Bardo",level))).toBe(die);
+ let a=sandboxMultiCharacter([{classe:"Bardo",livello:9},{classe:"Guerriero",livello:8}]);
+ const actual={name:"Alleato",heard:true,spent:true,recovered:true,roll:8};
+ expect(songOfRestDie(a)).toBe(8);expect(()=>songOfRestAlly(a,actual)).toThrow();
+ a={...a,...restGame(a,"breve")};
+ for(const wrong of [{heard:false},{spent:false},{recovered:false},{roll:9},{roll:""},{name:" "}])expect(()=>songOfRestAlly(a,{...actual,...wrong})).toThrow();
+ const p=songOfRestAlly(a,actual);expect(p).not.toHaveProperty("pf_attuali");a={...a,...p};
+ expect(songOfRestAllies(a)).toEqual([{name:"Alleato",die:8,heal:8}]);expect(()=>songOfRestAlly(a,{...actual,name:"alleato"})).toThrow();
+ a={...a,...songOfRestAlly(a,{...actual,name:"Altra amica",roll:1})};expect(songOfRestAllies(a)).toHaveLength(2);
+ a={...a,...restGame(a,"breve")};expect(songOfRestAllies(a)).toEqual([]);expect(()=>songOfRestAlly(a,actual)).not.toThrow();
+});
+
+test("When hit dice already healed actual HP, own Song can be applied later without a second die",()=>{
+ const {songOfRestSelf,songOfRestSelfAvailable}=require("./hitDice");
+ let a={...sandboxCharacter("Bardo",9),pf_attuali:1};
+ a={...a,...restGame(a,"breve")};expect(songOfRestSelfAvailable(a)).toBe(false);expect(()=>songOfRestSelf(a,{roll:8})).toThrow();
+ a={...a,...spendHitDie(a,{classId:"bard",roll:1}).patch};expect(songOfRestSelfAvailable(a)).toBe(true);
+ const p=songOfRestSelf(a,{roll:8});expect(p.healing).toBe(8);expect(p.patch.dadi_vita_spesi).toBeUndefined();a={...a,...p.patch};
+ expect(a.dadi_vita_spesi.bard).toBe(1);expect(()=>songOfRestSelf(a,{roll:8})).toThrow();
+ a={...a,...restGame(a,"breve")};expect(songOfRestSelfAvailable(a)).toBe(false);
+});

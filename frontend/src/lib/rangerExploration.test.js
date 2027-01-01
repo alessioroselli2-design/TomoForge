@@ -1,3 +1,5 @@
+import {resolveDamageEvent,canResolveDamage} from "./advancedClassRules";
+import {landStride} from "./landDruid";
 import {multiclassComposition,applyClassFeature} from './classFeatures';
 import {rangerExploration,chooseRangerEnemy,chooseRangerTerrain} from './rangerExploration';
 import {resolveCheck,passiveSkillCheck} from './checkRules';
@@ -55,4 +57,9 @@ test("Andatura grants advantage only for a saving throw against magical movement
  expect(resolveCheck(a,{kind:"save",ability:"for",roll:3,second:16,magicalPlants:true}).rollRule.advantage).toContain("Andatura sul Territorio");
  expect(resolveCheck(lower,{kind:"save",ability:"for",roll:3,magicalPlants:true}).rollRule.mode).toBe("normal");
  expect(resolveCheck(a,{kind:"ability",ability:"for",roll:3,magicalPlants:true}).rollRule.mode).toBe("normal");
+});
+
+ test('Ranger 8 shares the actual thorn traversal immunity with Land Druid, not other hits or lower Ranger levels',()=>{
+ const a={...multi(8,2),punti_ferita:50,pf_attuali:18},lower={...multi(7,3),punti_ferita:50,pf_attuali:18};expect(landStride(a)).toBe(true);expect(landStride(lower)).toBe(false);expect(canResolveDamage(a)).toBe(true);
+ expect(resolveDamageEvent(a,{kind:'other',type:'Perforante',amount:5,mundanePlantMovement:true}).damage).toBe(0);expect(resolveDamageEvent(a,{kind:'other',type:'Perforante',amount:5}).damage).toBe(5);expect(()=>resolveDamageEvent(lower,{kind:'other',type:'Perforante',amount:5,mundanePlantMovement:true})).toThrow(/piante/);
 });

@@ -1,3 +1,10 @@
+import {applyLevelSpellChoices} from "./levelSpellChoices";
+import {replaceKnownSpellAtLevel} from "./knownSpellAdvance";
+import {exhaustionEffectiveHPMax} from "./exhaustionRules";
+import {replaceStyleCantripAtLevel} from "./styleCantrips";
+import {runeReplacementGrant} from "./runeKnight";
+import {invocationReplacementGrant} from "./warlockInvocations";
+import {subclassEligibilityError} from "./subclassEligibility";
 import {draconicLevel} from "./sorcererOrigins";
 import {newZealotChoice} from "./zealotMechanics";
 import {entryTrainingPatch} from "./multiclassTraining";
@@ -33,21 +40,26 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  if(attrs.trasformazione_attiva||attrs.privilegi_classe_gioco?.active?.wild)throw Error("Termina la trasformazione prima di avanzare.");
  const rows=option.rows.map(r=>({...r}));
  if(option.needsSubclass){
-  const found=advancementSubclasses(catalog,option.name).find(r=>r.name===choices.subclass);
+  const found=advancementSubclasses(catalog,option.name,attrs).find(r=>r.name===choices.subclass);
   if(!found&&!demo)throw Error("Scegli la sottoclasse verificata per "+option.name+".");
   if(choices.subclass&&!found)throw Error("Sottoclasse non verificata.");
   if(found)rows.find(r=>r.classe===option.name).sottoclasse=found.name;
  }
+ const subErrors=rows.map(r=>subclassEligibilityError(attrs,r.classe,r.sottoclasse)).filter(Boolean);if(subErrors.length)throw Error(subErrors.join("; "));
  const patch=multiclassComposition(rows),hp=gameVitals(attrs),con=gameNumber(attrs.cos,30);
  if(!con||!hp.max||hp.current===null)throw Error("Completa Costituzione e PF nella scheda prima di avanzare.");
  const sides=option.die,roll=choices.hpMode==="roll"?gameNumber(choices.roll,sides):sides/2+1;
  if(!roll)throw Error("Inserisci il risultato del d"+sides+".");
  const gain=Math.max(1,roll+Math.floor((con-10)/2))+Math.max(0,draconicLevel({...attrs,...patch},refs)-draconicLevel(attrs,refs));
- if(hp.max+gain>9999)throw Error("PF massimi non validi.");
- Object.assign(patch,{punti_ferita:String(hp.max+gain),pf_attuali:String(hp.current>0?hp.current+gain:0)});
+ const rawMax=gameNumber(attrs.punti_ferita);if(rawMax===null||rawMax+gain>9999)throw Error("PF massimi non validi.");
+ const effectiveMax=exhaustionEffectiveHPMax(attrs,rawMax+gain),effectiveGain=effectiveMax-hp.max;
+ Object.assign(patch,{punti_ferita:String(rawMax+gain),pf_attuali:String(hp.current>0?Math.min(effectiveMax,hp.current+effectiveGain):0)});
  patch.slot_incantesimi=verifiedProgressionSlots(attrs,{...attrs,...patch},refs);
- const result=abilityAdvancePatch(attrs,patch,{name:option.name,level:option.level,choice:choices.asi,catalog});
+ const result=abilityAdvancePatch(attrs,patch,{name:option.name,level:option.level,choice:choices.asi,catalog,sourceRefs:refs});
  if(option.newClass)Object.assign(result,entryTrainingPatch(attrs,option.name,choices.training,catalog,refs));
+ Object.assign(result,replaceStyleCantripAtLevel(attrs,{...attrs,...result},catalog,option.name,option.level,choices.styleCantrip,refs));
+ Object.assign(result,replaceKnownSpellAtLevel(attrs,{...attrs,...result},catalog,option.name,option.level,choices.knownReplacement,refs));
+ Object.assign(result,applyLevelSpellChoices(attrs,{...attrs,...result},catalog,option.name,option.level,choices.newSpellChoices,refs));
  // The saved summary is only unambiguous when every caster uses the same
  // ability. Preserve explicit house-rule overrides instead of selecting the
  // starting class's DC for spells learned in another class.
@@ -70,7 +82,7 @@ export function multiclassLevelUpPatch(attrs,choices,catalog,refs=[],{demo=false
  // ASI and feats may change a resource's ability-based maximum; normalize
  // only after those choices, leaving existing expenditures untouched.
  Object.assign(result,loreSkillGrant(attrs,{...attrs,...result},choices.loreSkills,refs),newZealotChoice(attrs,{...attrs,...result},choices.divineFuryType,refs));
- Object.assign(result,normalizeClassResources({...attrs,...result},refs));
+ Object.assign(result,invocationReplacementGrant(attrs,{...attrs,...result},refs),runeReplacementGrant(attrs,{...attrs,...result},refs),normalizeClassResources({...attrs,...result},refs));
  return result;
 }
 export function advancementFeatures(catalog,option,subclass){

@@ -4,7 +4,10 @@ import {deathSaveOptions} from "./deathSaves";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameVitals} from "./characterPlay";
 import {activePolymorph} from "./shapechanger";
+import {reviewedSpellCandidates} from "./verifiedSpellMechanics";
 export const celestialPatron=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="warlock"&&c.edition==="2014"&&["il celestiale","celestial"].includes(c.sub))??null;
+// Owner Xanathar 2014 p.58: these are Warlock cantrips and do not count toward ordinary selections.
+export function celestialGrantedCantrip(a,card,options={}){return Boolean(celestialPatron(a,options.sourceRefs)&&["0","trucchetto"].includes(String(card?.attributes?.livello??"").trim().toLowerCase())&&["luce","light","fiamma sacra","sacred flame"].includes(norm(card?.name))&&reviewedSpellCandidates(card,options.catalog).length);}
 const text=v=>typeof v==="string"&&v.trim().length>0&&v.length<=100;
 const charisma=(a,dynamic)=>{const s=Number(dynamic?.status==="ready"?dynamic.scores?.car??a.car:a.car);return Number.isInteger(s)&&s>=1&&s<=30?Math.floor((s-10)/2):null;};
 export function radiantSoulBonus(a,type,refs=[],dynamic){

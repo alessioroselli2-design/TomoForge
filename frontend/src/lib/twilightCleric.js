@@ -1,3 +1,4 @@
+import {currentWalkingSpeed} from "./effectiveMovement";
 import {clericDomain} from "./clericDomainRules";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {activePolymorph} from "./shapechanger";
@@ -54,14 +55,14 @@ export function consumeVigil(a,{target,self}={},refs=[]){
  const s=twilightState(a);if(!twilightContext(a,refs)||!s.vigil||s.vigil.self!==self||!self&&norm(target)!==norm(s.vigil.target))throw Error("Benedizione Vigile non disponibile per questa iniziativa.");
  return {crepuscolo_gioco:{...s,vigil:null}};
 }
-export function twilightFlightInfo(a,refs=[]){
- const c=twilightContext(a,refs),s=twilightState(a),level=int(a.livello,1,20),raw=String(a.velocita??"").split(/[,;]\s*(?=[a-zA-Z])/)[0].match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1];
+export function twilightFlightInfo(a,refs=[],dynamic,catalog){
+ const c=twilightContext(a,refs),s=twilightState(a),level=int(a.livello,1,20);
  if(!(c?.level>=6)||level===null)return null;
- const walking=raw?Number(raw.replace(",",".")):null,total=2+Math.floor((level-1)/4);
+ const walking=currentWalkingSpeed(a,refs,dynamic,catalog),total=2+Math.floor((level-1)/4);
  return {walking,active:s.flight,available:Math.max(0,total-s.flightUses),total};
 }
-export function twilightFlight(a,{lighting}={},refs=[]){
- const f=twilightFlightInfo(a,refs),s=twilightState(a);
+export function twilightFlight(a,{lighting}={},refs=[],dynamic,catalog){
+ const f=twilightFlightInfo(a,refs,dynamic,catalog),s=twilightState(a);
  if(!f?.available||!f.walking||!able(a)||actionBlock(a,"bonus")||!["dim","dark"].includes(lighting))throw Error("Passi nella Notte: luce fioca/oscurità, velocità verificata e azione bonus disponibile.");
  return {...consumeTurnAction(a,"bonus"),crepuscolo_gioco:{...s,flight:10,flightUses:s.flightUses+1}};
 }

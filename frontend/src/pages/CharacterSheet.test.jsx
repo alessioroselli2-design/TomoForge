@@ -200,6 +200,17 @@ describe("CharacterSheet printable layout", () => {
     expect(container.querySelector('[data-testid="starry-uses"]').textContent).toBe("1/2");
   });
 
+  it("saves the actual optional initial Starry Archer hit in the shared turn without consuming a second use",async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",sottoclasse:"Circolo delle Stelle",sag:"18",risorse_gioco:[{id:"wild",nome:"Forma Selvatica",totale:2,usati:0,recupero:"breve"}]}};
+    await renderSheet(character);await click("starry-open");await click("starry-select-archer");await click("starry-activate");
+    await setField("starry-attack-target","Orco");await setField("starry-attack-distance","18");await setField("starry-attack-ac","14");await setField("starry-attack-first","12");await setField("starry-roll-0","6");
+    expect(container.querySelector('[data-testid="starry-attack-outcome"]').textContent).toContain("colpito");
+    await click("starry-attack-submit");expect(container.querySelector('[data-testid="starry-last-attack"]').textContent).toContain("10 danni radiosi");
+    expect(container.querySelector('[data-testid="starry-attack-submit"]').disabled).toBe(true);
+    api.put.mockImplementationOnce((_path,body)=>Promise.resolve({data:{...character,attributes:body.attributes,version:5}}));await click("play-save");
+    expect(api.put.mock.calls[0][1].attributes).toMatchObject({risorse_gioco:[{id:"wild",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}],turno_gioco:{bonus:true,lastStarryArcher:{target:"Orco",outcome:"hit",damage:10,initial:true}}});
+  });
+
   it("casts prepared cards from the single grimoire with their saved duration and concentration, no redundant prompts",async()=>{
     const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Druido",sottoclasse:"Circolo delle Stelle",incantesimi:["Dissolvi Magie","Incantesimo di prova"],slot_incantesimi:[{livello:3,totale:3,usati:0}],risorse_gioco:[{id:"old",nome:"Forma selvatica / forma siderale",totale:2,usati:0,recupero:"breve"},{id:"new",nome:"Forma Selvatica",totale:2,usati:1,recupero:"breve"}]}};
     const cards=[{id:"dispel",type:"spell",name:"Dissolvi Magie",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Istantanea"}},{id:"timed",type:"spell",name:"Incantesimo di prova",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 minuto"}}];
@@ -277,6 +288,21 @@ describe("CharacterSheet printable layout", () => {
     await click("confirm-multi-level");
     expect(api.put).toHaveBeenCalledTimes(1);
     expect(api.put.mock.calls[0][1].attributes).toMatchObject({livello:6,punti_ferita:"40",pf_attuali:"28",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:3,sottoclasse:"Campione"}]});
+  });
+
+  it("enables trusted manual completion on a valid multiclass sheet and projects the imported base speed",async()=>{
+    const character={...typicalCharacter,version:4,attributes:{...typicalCharacter.attributes,classe:"Monaco",livello:11,regolamento:"2014",des:16,cos:14,for:14,sag:16,velocita:"",livelli_classi:[{classe:"Monaco",livello:6},{classe:"Barbaro",livello:5}]}};
+    const marker={version:1,origin:"race",reference_id:"race"};
+    const changes=[{field:"velocita",before:"",after:"9 m"},{field:"velocita_base_gioco",before:null,after:marker}];
+    await renderSheet(character,{"/library/class-play-catalog":{edition:"2014",classes:[],subclasses:[]}});
+    expect(container.querySelector('[data-testid="complete-sheet-from-manuals"]').disabled).toBe(false);
+    api.get.mockResolvedValueOnce({data:{version:4,changes}});
+    await click("complete-sheet-from-manuals");
+    expect(container.textContent).toContain("Base importata dal manuale");
+    api.post.mockResolvedValueOnce({data:{...character,version:5,attributes:{...character.attributes,velocita:"9 m",velocita_base_gioco:marker}}});
+    await click("confirm-manual-update");
+    expect(container.textContent).toContain("16,5 m");
+    expect(api.post).toHaveBeenCalledWith(`/cards/${character.id}/manual-completion`,{version:4},{timeout:30000});
   });
 
   it("shows subclass owners when an existing character uses accepted class aliases",async()=>{

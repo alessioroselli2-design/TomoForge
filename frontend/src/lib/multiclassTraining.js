@@ -60,7 +60,7 @@ export function entryTrainingPatch(a,name,choices={},catalog,refs=[]){
 // the starting class's multiclass table and no duplicated skill choices.
 export function creationTrainingPlan(a,draft={},catalog,refs=[]){
  const contexts=gameClassContexts(a,refs),steps=[],errors=[],patch={};let working={...a};
- if(contexts.length<2)return {steps,errors,patch,working,lore:false};
+ if(!contexts.length)return {steps,errors,patch,working,lore:false};
  for(const c of contexts.slice(1)){
   const choice=draft.byClass?.[c.id]??{};
   steps.push({id:c.id,name:c.name,attrs:working,choice});

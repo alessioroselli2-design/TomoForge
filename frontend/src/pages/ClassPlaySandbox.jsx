@@ -1,3 +1,4 @@
+import {subclassOptionLabel} from "@/lib/subclassEligibility";
 import {canonicalClassName} from "@/lib/classPlayCatalog";
 import React from "react";
 import {Link} from "react-router-dom";
@@ -36,7 +37,7 @@ export default function ClassPlaySandbox(){
     <label className="text-gold text-sm">Classe<select className={input} value={choice} onChange={e=>switchTo(e.target.value,level)}>{DEMO_CLASSES.map(c=><option key={c}>{c}</option>)}</select></label>
     <label className="text-gold text-sm">Livello<select className={input} value={level} onChange={e=>switchTo(choice,Number(e.target.value))}>{Array.from({length:20},(_,i)=><option key={i+1}>{i+1}</option>)}</select></label>
    </div>
-   {subclasses.length>0&&<label className="block text-gold text-sm">Sottoclasse<select className={input} value={subclass} onChange={e=>switchTo(choice,level,e.target.value)}><option value="">Nessuna (prova classe base)</option>{subclasses.map(s=><option key={s.id}>{s.name}</option>)}</select></label>}
+   {subclasses.length>0&&<label className="block text-gold text-sm">Sottoclasse<select className={input} value={subclass} onChange={e=>switchTo(choice,level,e.target.value)}><option value="">Nessuna (prova classe base)</option>{subclasses.map(s=><option key={s.id} value={s.name}>{subclassOptionLabel(s)}</option>)}</select></label>}
    {choice==="Druido"&&level>=2&&!subclasses.some(s=>norm(s.name)==="circolo delle stelle")&&<Button type="button" variant="outline" onClick={()=>switchTo(choice,level,"Circolo delle Stelle")}>PROVA CIRCOLO DELLE STELLE</Button>}
    <Button type="button" data-testid="demo-multiclass" variant="outline" className="w-full" onClick={()=>switchMulti()}>+ MULTICLASSE</Button></>}
    <div className="flex flex-wrap gap-1.5">

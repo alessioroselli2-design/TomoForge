@@ -1,7 +1,14 @@
+import {applyLevelSpellChoices} from "./levelSpellChoices";
+import {replaceKnownSpellAtLevel} from "./knownSpellAdvance";
+import {exhaustionEffectiveHPMax} from "./exhaustionRules";
+import {replaceStyleCantripAtLevel} from "./styleCantrips";
+import {runeReplacementGrant} from "./runeKnight";
+import {invocationReplacementGrant} from "./warlockInvocations";
 import {draconicLevel} from "./sorcererOrigins";
 import {newZealotChoice} from "./zealotMechanics";
 import {loreSkillGrant} from "./bardLore";
 import {abilityAdvancePatch} from "./abilityAdvance";
+import {subclassEligibilityError} from "./subclassEligibility";
 import {classContext,classSlots,classSpellcasting,subclassUnlock,normalizeClassResources,classHitDie} from "./classFeatures";
 import {canonicalClassName} from "./classPlayCatalog";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -73,9 +80,9 @@ export function singleClassNeedsSubclass(attrs,refs=[]){
  const ctx=classContext(attrs,refs),next=nextCharacterLevel(attrs);
  return Boolean(ctx?.edition==="2014"&&next&&next>=subclassUnlock(ctx.name)&&!ctx.sub);
 }
-export function verifiedLevelSubclasses(catalog,name){
+export function verifiedLevelSubclasses(catalog,name,attrs){
  if(catalog?.edition!=="2014")return [];
- return [...new Map((catalog.subclasses||[]).filter(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(name)).map(s=>[norm(s.name),s])).values()];
+ return [...new Map((catalog.subclasses||[]).filter(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(name)&&(!attrs||!subclassEligibilityError(attrs,name,s.name))).map(s=>[norm(s.name),s])).values()];
 }
 
 export function hitPointSuggestion(attrs, rules, refs=[]) {
@@ -125,20 +132,23 @@ export function buildLevelUpPatch(attrs, choices, rules={}) {
  const next = nextCharacterLevel(attrs);
  if(next===null)throw Error("Inserisci un livello valido da 1 a 19.");
  const refs=choices.sourceRefs??[],ctx=classContext(attrs,refs),standard=ctx?.edition==="2014";
+ if(standard&&subclassEligibilityError(attrs,ctx.name,ctx.sub))throw Error(subclassEligibilityError(attrs,ctx.name,ctx.sub));
  if(standard&&(attrs.trasformazione_attiva||attrs.privilegi_classe_gioco?.active?.wild))throw Error("Termina la trasformazione prima di avanzare.");
  const hp=gameVitals(attrs);
  const gain=levelUpHitPointGain(attrs,choices,rules);
  if(hp.max===null || hp.max<1)throw Error("Compila prima i PF massimi nella scheda.");
- if(gain===null || gain<1 || hp.max+gain>9999)throw Error("Inserisci un aumento dei PF valido (almeno 1).");
- const patch={livello:String(next),punti_ferita:String(hp.max+gain)};
+ const rawMax=gameNumber(attrs.punti_ferita);
+ if(gain===null || gain<1 || rawMax===null||rawMax+gain>9999)throw Error("Inserisci un aumento dei PF valido (almeno 1).");
+ const effectiveMax=exhaustionEffectiveHPMax(attrs,rawMax+gain),effectiveGain=effectiveMax-hp.max;
+ const patch={livello:String(next),punti_ferita:String(rawMax+gain)};
  if(singleClassNeedsSubclass(attrs,refs)){
-  const sub=verifiedLevelSubclasses(choices.catalog,ctx.name).find(r=>r.name===choices.subclass);
+  const sub=verifiedLevelSubclasses(choices.catalog,ctx.name,attrs).find(r=>r.name===choices.subclass);
   if(!sub)throw Error("Scegli una sottoclasse verificata per "+ctx.name+".");
   patch.sottoclasse=sub.name;
  }
  const rawCurrent=attrs.pf_attuali;
  if((rawCurrent!==undefined && rawCurrent!==null && rawCurrent!=="") && (gameNumber(rawCurrent)===null || gameNumber(rawCurrent)>hp.max))throw Error("Correggi prima i PF attuali nella scheda.");
- patch.pf_attuali=String(choices.increaseCurrent && hp.current>0 ? hp.current+gain : hp.current);
+ patch.pf_attuali=String(Math.min(effectiveMax,choices.increaseCurrent && hp.current>0 ? hp.current+effectiveGain : hp.current));
  const priorProf = signed(attrs.bonus_competenza);
  const oldStandard=standardProficiency(next-1), newStandard=standardProficiency(next);
  if(standard||choices.applyProficiency){
@@ -183,7 +193,10 @@ export function buildLevelUpPatch(attrs, choices, rules={}) {
   if(JSON.stringify(output)!==JSON.stringify(previous))patch.slot_incantesimi=output;
  }
  if(!standard)return patch;
- const result=abilityAdvancePatch(attrs,patch,{name:ctx.name,level:next,edition:ctx.edition,choice:choices.asi,catalog:choices.catalog,increaseCurrent:choices.increaseCurrent});
+ const result=abilityAdvancePatch(attrs,patch,{name:ctx.name,level:next,edition:ctx.edition,choice:choices.asi,catalog:choices.catalog,increaseCurrent:choices.increaseCurrent,sourceRefs:refs});
+ Object.assign(result,replaceStyleCantripAtLevel(attrs,{...attrs,...result},choices.catalog,ctx.name,next,choices.styleCantrip,refs));
+ Object.assign(result,replaceKnownSpellAtLevel(attrs,{...attrs,...result},choices.catalog,ctx.name,next,choices.knownReplacement,refs));
+ Object.assign(result,applyLevelSpellChoices(attrs,{...attrs,...result},choices.catalog,ctx.name,next,choices.newSpellChoices,refs));
  const cast=classSpellcasting({...attrs,...result},refs)[0],previous=classSpellcasting(attrs,refs)[0];
  const abilities={for:"Forza",des:"Destrezza",cos:"Costituzione",int:"Intelligenza",sag:"Saggezza",car:"Carisma"};
  if(cast&&cast.dc!==null){
@@ -193,6 +206,6 @@ export function buildLevelUpPatch(attrs, choices, rules={}) {
   if(!previous||signed(attrs.bonus_attacco_incantesimi)===null||signed(attrs.bonus_attacco_incantesimi)===previous.attack)result.bonus_attacco_incantesimi=(cast.attack>=0?"+":"")+cast.attack;
  }
  Object.assign(result,loreSkillGrant(attrs,{...attrs,...result},choices.loreSkills,refs),newZealotChoice(attrs,{...attrs,...result},choices.divineFuryType,refs));
- Object.assign(result,normalizeClassResources({...attrs,...result},refs));
+ Object.assign(result,invocationReplacementGrant(attrs,{...attrs,...result},refs),runeReplacementGrant(attrs,{...attrs,...result},refs),normalizeClassResources({...attrs,...result},refs));
  return result;
 }

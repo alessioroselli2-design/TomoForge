@@ -1,3 +1,4 @@
+import {gameClassContexts} from "@/lib/classFeatures";
 import useCharacterCardPresentation from "@/lib/useCharacterCardPresentation";
 import {readyCharacterPresentation} from "@/lib/characterCardPresentation";
 import {isSealedMystery} from "@/lib/rewardLinks";
@@ -431,12 +432,21 @@ export default function CardDetail() {
     finally { setBusy(false); }
   };
 
+  // Only sheet export requests the private read-only catalogue; ordinary
+  // card/PNG rendering and browsing the collection cost no extra request.
+  const characterPrintCatalog = async () => {
+    if(!gameClassContexts(displayCard.attributes,displayCard.source_refs).some(c=>c.edition==="2014"))return null;
+    try{const {data}=await api.get("/library/class-play-catalog",{params:{edition:"2014",progression_only:true},timeout:20000});if(data?.edition==="2014")return data;}
+    catch{/* retain all manually saved and local verified grants */}
+    toast.warning("Catalogo manuali non disponibile: la scheda contiene i privilegi salvati e quelli locali.");
+    return null;
+  };
   const exportCharacterSheet = async () => {
     if(!equipmentReady)return;
     setBusy(true);
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      await addCharacterSheetPdfPages(pdf, displayCard);
+      await addCharacterSheetPdfPages(pdf, displayCard, await characterPrintCatalog());
       pdf.save(`scheda-${card.name || "personaggio"}.pdf`);
       setExportFeedback("Scheda completa A4 generata.");
       toast.success("Scheda PDF generata");
@@ -452,7 +462,7 @@ export default function CardDetail() {
     setBusy(true);
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      await addCharacterSheetPdfPages(pdf, displayCard);
+      await addCharacterSheetPdfPages(pdf, displayCard, await characterPrintCatalog());
       const url = URL.createObjectURL(pdf.output("blob"));
       if (printWindow) {
         printWindow.location.href = url;

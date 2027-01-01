@@ -61,3 +61,18 @@ test("Portento in actual character check replaces both dice under disadvantage w
   expect(change.mock.calls[0][0]).not.toHaveProperty("turno_gioco");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+it('records exact Bard or Rogue expertise provenance when both grants remain',async()=>{
+ const attrs={...multiclassComposition([{classe:'Bardo',livello:3,sottoclasse:'Collegio della Sapienza'},{classe:'Ladro',livello:2}]),for:12,des:16,cos:14,int:14,sag:16,car:16,competenze:['Persuasione','Furtività'],pf_attuali:18};
+ const updates=jest.fn(),host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <CheckRulesPanel attrs={a} refs={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>;}
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
+ const button=()=>[...host.querySelectorAll('button')].find(b=>b.textContent==='APPRENDI MAESTRIA');
+ try{
+  await act(async()=>root.render(<Harness/>));await set(host.querySelector('select[aria-label="Competenza per la Maestria"]'),'Persuasione');expect(button().disabled).toBe(true);
+  const choice=[...host.querySelectorAll('label')].find(l=>l.textContent.startsWith('Classe che concede')).querySelector('select');
+  await set(choice,'bard');expect(button().disabled).toBe(false);await act(async()=>button().click());
+  expect(updates.mock.calls[0][0]).toEqual({maestria_abilita:['persuasione'],maestria_origini:{persuasione:'bard'}});
+  expect(host.textContent).toContain('persuasione (Bardo)');
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

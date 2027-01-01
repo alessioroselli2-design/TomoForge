@@ -1,13 +1,11 @@
-import {drunkenSpeed} from "./drunkenMonk";
-import {swordsSpeed} from "./swordsBard";
+import {movementDeclaredModes,applyMovementRestriction,movementRestriction} from "./classMovementSpeed";
+import {currentWalkingSpeed} from "./effectiveMovement";
+import {deftRoving} from "./deftExplorer";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
 import {activePolymorph} from "./shapechanger";
 import {activeWildForm} from "./wildShapeRules";
-import {stoneSpeedBonus} from "./transmuterRules";
-import {bladesongSpeed} from "./bladesinger";
-import {gloomSpeed} from "./gloomStalker";
 import {terrainMovementCost} from "./movementRules";
 import {reviewedSpellCandidates} from "./verifiedSpellMechanics";
 export const scoutRogue=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="rogue"&&c.edition==="2014"&&["esploratore (ladro)","esploratore","scout"].includes(c.sub)&&c.level>=3)??null;
@@ -20,20 +18,17 @@ const normSpeed=v=>{
  const raw=String(v??"").match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1];
  return raw===undefined?null:Number(raw.replace(",","."));
 };
-export function scoutEffectiveSpeed(a,refs=[],dynamic){
+export function scoutEffectiveSpeed(a,refs=[],dynamic,catalog){
  if(activePolymorph(a))return null;
- const wild=activeWildForm(a),base=normSpeed(String(wild?wild.form.speed:a.velocita??"").split(/[,;]\s*(?=[a-zA-Z])/)[0]);
- if(base===null||base<0||base>1000)return null;
- const conditions=(a.effetti_attivi??[]).filter(r=>r.kind==="condition").map(r=>norm(r.name));
- if(conditions.some(r=>["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","paralizzato","paralizzata","paralyzed","stordito","stordita","stunned","pietrificato","pietrificata","petrified"].includes(r)))return 0;
- let stone=0;try{stone=stoneSpeedBonus(a,refs);}catch{}
- return base+scoutSpeed(a,refs)+stone+bladesongSpeed(a,refs,dynamic)+gloomSpeed(a,refs)+swordsSpeed(a,refs)+drunkenSpeed(a,refs);
+ return currentWalkingSpeed(a,refs,dynamic,catalog);
 }
-export function scoutMovementModes(a,refs=[]){
- const raw=String(activeWildForm(a)?.form.speed??a.velocita??"");
- const match=(...keys)=>{const r=raw.match(new RegExp("(?:^|[,;]\\s*)(?:"+keys.join("|")+")\\s+(\\d+(?:[.,]\\d+)?)\\s*(?:m|metri)?","i"));return r?Number(r[1].replace(",",".")):null;};
- const climb=match("scalare","arrampicarsi","arrampicata","climb"),swim=match("nuotare","nuoto","swim"),bonus=scoutSpeed(a,refs);
- return {climb:climb>0?climb+bonus:null,swim:swim>0?swim+bonus:null};
+export function scoutMovementModes(a,refs=[],dynamic,catalog){
+ const {climb,swim}=movementDeclaredModes(a,refs,dynamic,catalog),bonus=scoutSpeed(a,refs),factor=movementRestriction(a,refs).factor;
+ const mode=value=>value!==null&&value>0?applyMovementRestriction(a,value+bonus,refs):value===0?0:null;
+ const existing={climb:mode(climb),swim:mode(swim)};
+ if(deftRoving(a,refs)){const speed=scoutEffectiveSpeed(a,refs,dynamic,catalog);return {climb:speed===null?existing.climb:Math.max(speed,existing.climb??0),swim:speed===null?existing.swim:Math.max(speed,existing.swim??0)};}
+ if(factor===0)return {climb:climb===null?null:0,swim:swim===null?null:0};
+ return existing;
 }
 export function scoutState(a){
  const s=a.esploratore_ladro_gioco;
@@ -41,15 +36,15 @@ export function scoutState(a){
  if(s.version!==1||s.firstRound!==null&&(!Number.isInteger(s.firstRound)||s.firstRound<1||s.firstRound>999999)||s.ambush!==null&&(!text(s.ambush.target)||s.ambush.round!==s.firstRound)||s.lastSkirmisher!==null&&(!text(s.lastSkirmisher.target)||!meters(s.lastSkirmisher.moved,1000)))throw Error("Registro Esploratore (Ladro) non riconosciuto.");
  return s;
 }
-export function scoutSkirmisherMaximum(a,terrain="normal",refs=[],dynamic){
- const speed=scoutEffectiveSpeed(a,refs,dynamic);if(speed===null)return null;if(classIncapacitated(a))return 0;
+export function scoutSkirmisherMaximum(a,terrain="normal",refs=[],dynamic,catalog){
+ const speed=scoutEffectiveSpeed(a,refs,dynamic,catalog);if(speed===null)return null;if(classIncapacitated(a))return 0;
  const mode=terrain==="difficult"?"magical":terrain;
  const cost=terrainMovementCost(a,{terrain:mode,distance:1},refs).cost;
  const prone=(a.effetti_attivi??[]).some(r=>r.kind==="condition"&&["prono","prona","prone"].includes(norm(r.name)));
  return speed/2/(cost+(prone?1:0));
 }
-export function scoutSkirmisher(a,{target,distance,enemyEndedTurn,moved,terrain="normal"}={},refs=[],dynamic){
- const speed=scoutEffectiveSpeed(a,refs,dynamic),c=scoutRogue(a,refs),maximum=scoutSkirmisherMaximum(a,terrain,refs,dynamic);
+export function scoutSkirmisher(a,{target,distance,enemyEndedTurn,moved,terrain="normal"}={},refs=[],dynamic,catalog){
+ const speed=scoutEffectiveSpeed(a,refs,dynamic,catalog),c=scoutRogue(a,refs),maximum=scoutSkirmisherMaximum(a,terrain,refs,dynamic,catalog);
  if(!c||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,"reaction")||!text(target)||enemyEndedTurn!==true||!meters(distance,1.5)||speed===null||speed<=0||!["normal","difficult","nonmagical","magical"].includes(terrain)||maximum===null||!meters(moved,maximum))throw Error("Schermagliatore: reazione alla fine del turno di un nemico entro 1,5 m, massimo metà velocità e costo del terreno.");
  return {...consumeTurnAction(a,"reaction"),esploratore_ladro_gioco:{...scoutState(a),lastSkirmisher:{target:target.trim(),moved:Number(moved),terrain,maximum,noOpportunity:true,round:turnState(a).round}}};
 }

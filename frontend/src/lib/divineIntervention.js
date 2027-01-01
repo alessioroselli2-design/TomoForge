@@ -1,3 +1,4 @@
+import {activePolymorph} from "./shapechanger";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -17,7 +18,7 @@ export function interventionState(a={}){
 export function interventionInfo(a,refs=[]){
  const c=interventionCleric(a,refs);if(!c)return null;
  const row=interventionState(a),legacy=Boolean(!row&&oldUsed(a));
- let block=legacy?"Un utilizzo precedente è registrato manualmente: recupera il suo esito effettivo.":row?.cooldown==="long"?"Occorre completare un riposo lungo.":row?.cooldown==="days"?"Attendi i giorni effettivi rimanenti.":classIncapacitated(a)?"Personaggio incapacitato.":actionBlock(a,"action");
+ let block=legacy?"Un utilizzo precedente è registrato manualmente: recupera il suo esito effettivo.":row?.cooldown==="long"?"Occorre completare un riposo lungo.":row?.cooldown==="days"?"Attendi i giorni effettivi rimanenti.":classIncapacitated(a)||activePolymorph(a)?"Personaggio incapacitato o in Metamorfosi.":actionBlock(a,"action");
  return {level:c.level,automatic:c.level===20,days:row?.days??0,cooldown:row?.cooldown??"ready",last:row?.last??null,legacy,block:block||""};
 }
 export function invokeDivineIntervention(a,{request,roll}={},refs=[]){

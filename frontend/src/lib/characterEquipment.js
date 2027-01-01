@@ -55,6 +55,7 @@ export function equipCard(attributes,slotId,card,{addToInventory=false,move=fals
  if(!canFitEquipment(slotId,card))throw Error("Questa carta non è adatta allo spazio selezionato.");
  const previous=assignedEquipmentSlot(attributes,card.id);
  if(previous===slotId)return {};
+ const bound=attributes.arma_patto_legata_gioco?.card?.card_id;if(bound&&(card.id===bound||current[slotId]?.card_id===bound))throw Error("Gestisci l’arma magica vincolata dal pannello Patto della Lama.");
  if(previous&&!move)throw Error("Conferma lo spostamento della carta dallo spazio precedente.");
  const patch={};
  if(!inEquipmentInventory(attributes,card)){
@@ -80,6 +81,7 @@ export function unequipCard(attributes,slotId){
  const current=equipmentState(attributes);
  if(!equipmentSlots.some(s=>s.id===slotId))throw Error("Spazio equipaggiamento non valido.");
  if(!current[slotId])return {};
+ if(current[slotId].card_id===attributes.arma_patto_legata_gioco?.card?.card_id)throw Error("Congeda o lascia l’arma magica dal pannello Patto della Lama.");
  const next={...current};
  delete next[slotId];
  return {equipaggiamento_attivo:next,...(slotId==="armor"&&attributes.armaiolo_gioco?.fieldActive&&attributes.armaiolo_gioco.armor?.id===current.armor?.card_id?{pf_temporanei:"0",armaiolo_gioco:{...attributes.armaiolo_gioco,fieldActive:false}}:{})};

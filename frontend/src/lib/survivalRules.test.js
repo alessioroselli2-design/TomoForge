@@ -45,3 +45,13 @@ test("Barbarian 11 and Shadow Sorcerer may choose another legal prevention after
  const r=damage(a,7,{relentlessRoll:1,survivalChoice:"strength-of-grave",survivalRoll:20});expect(r.relentless.success).toBe(false);expect(r.survivalResult.success).toBe(true);expect(r.patch.pf_attuali).toBe("1");expect(pool(merge(a,r.patch),"strength-of-grave")).toBe(0);expect(classState(merge(a,r.patch)).marks["relentless-rage-attempts"]).toBe(1);expect(classState(merge(a,r.patch)).active.rage).toBeTruthy();
  expect(()=>damage(a,7,{relentlessRoll:20,survivalChoice:"relentless-endurance"})).toThrow(/non disponibile/);
 });
+
+test('Relentless Rage actual escalating Constitution save and rest reset; persistent rage only at class 15',()=>{
+ const {nextRound}=require('./characterLivingCards');
+ const a=base([{classe:'Barbaro',livello:11},{classe:'Guerriero',livello:4}],{cos:14,punti_ferita:50,pf_attuali:5});let b=merge(a,applyClassFeature(a,'rage'));
+ const first=damage(b,7,{relentlessRoll:15});expect(first.relentless).toMatchObject({dc:10,success:true});b=merge(b,first.patch);expect(b.pf_attuali).toBe('1');
+ const second=damage(b,2,{relentlessRoll:15});expect(second.relentless).toMatchObject({dc:15,success:true});b=merge(b,second.patch);expect(classState(b).marks['relentless-rage-attempts']).toBe(2);
+ const restored=merge(b,restGame(b,'breve'));expect(classState(restored).marks['relentless-rage-attempts']).toBeUndefined();
+ const fourteen=base([{classe:'Barbaro',livello:14},{classe:'Guerriero',livello:1}]);let low=merge(fourteen,applyClassFeature(fourteen,'rage'));expect(classState(merge(low,nextRound(low))).active.rage).toBeUndefined();
+ const fifteen=base([{classe:'Barbaro',livello:15},{classe:'Guerriero',livello:1}]);let high=merge(fifteen,applyClassFeature(fifteen,'rage'));expect(classState(merge(high,nextRound(high))).active.rage).toBeTruthy();
+});

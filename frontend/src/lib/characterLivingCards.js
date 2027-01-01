@@ -1,3 +1,58 @@
+import {cosmicOmenSavingSpell,cosmicOmenSavingDamageOptions} from "./cosmicOmenSavingSpell";
+import {resolveTwinnedSaveDamage} from "./twinnedSaveDamage";
+import {metamagicSaveEvent,metamagicSaveLabel,validMetamagicSave,metamagicSaveDamageOptions,carefulSaveDamage,resolveHeightenedSave} from "./metamagicSaves";
+import {goodberryPlan,createGoodberries,ageGoodberries} from "./goodberryRules";
+import {cosmicOmenAttackPending,recordCosmicOmenAttack} from "./starryForm";
+import {strokeLuckFeature,strokeLuckAttackPlan,strokeLuckAttackPatch} from "./strokeLuck";
+import {spellRecordMatches,spellRecordActive,legacyAmbiguousRecord} from "./spellIdentityRules";
+import {countercharmSilenceCondition} from "./bardCountercharm";
+import {pactBladeFocusInfo} from "./pactBladeFocus";
+import {aspectMoonKnown} from "./warlockSenses";
+import {devilSightKnown,ghostGazeActive,borrowedSensesActive,ownSenseBlocked} from "./warlockSenses";
+import {poisonerElapsed,gunnerKnown} from "./tableCombatFeats";
+import {aberrantSpellPlan,aberrantDie,aberrantDiePatch,cartomancerSpellPlan,cartomancerAce,cartomancerCast,cartomancerSpent,cartomancerElapsed} from "./remainingMagicFeats";
+import {strixhavenSpellPlan,strixhavenRitualGrant,registerStrixhavenMascot,strixhavenMascotState} from "./strixhavenFeats";
+import {highSorcerySpellPlan,highSorceryBalanceAvailable,highSorceryBalance} from "./highSorceryFeats";
+import {planarSpellPlan,planarElapsed,planarKnown,planarFlareEffects,planarTrigger} from "./planarFeats";
+import {runeCarverSpellPlan} from "./runeCarver";
+import {giantSuccessorElapsed} from "./giantSuccessorRules";
+import {endGiantCloud,giantCloudInvisible,expireGiantStrike} from "./giantFeatRules";
+import {elapseDragonbornFear} from "./dragonbornBreath";
+import {elapseWildBarb,endWildBarbRage,wildBarbSpiritPending,wildBarbBolsterActive,wildBarbBolsterDie} from "./wildMagicBarbarian";
+import {resolvedPatronSpellVariant} from "./classFeatures";
+import {moonAlterSelfKnown,alterSelfCastPlan,validAlterSelfEffect} from "./alterSelfRules";
+import {elapseTurnUndead} from "./turnUndead";
+import {supportDieCast,validSupportDieEffect,supportDieEffectNote} from "./supportDieSpells";
+import {travelSpellCast,validTravelSpellEffect,travelEffectNote} from "./travelSpellRules";
+import {racialMagicPlan,racialMagicCastPlan,spendRacialMagic} from "./racialMagicFeats";
+import {exhaustionAttackDisadvantage,exhaustionAttackMode} from "./exhaustionRules";
+import {monkStunAdvantage,monkStunnedSavePlan} from "./monkStunRules";
+import {monkSurfacePending} from "./movementRules";
+import {validEmptyBodyEffect,emptyBodyProjectionPlan,emptyBodyActive} from "./emptyBodyMonk";
+import {hasFightingStyle} from "./fightingStyles";
+import {styleCantripKnown} from "./styleCantrips";
+import {foeSlayerInfo,foeSlayerPlan} from "./rangerFoeSlayer";
+import {feralSenses,unseenTargetDisadvantage,endRangerCamouflage} from "./rangerBaseRules";
+import {kiActionPatch,monkOption,monkOptionalInfo,focusedAimPlan} from "./optionalMonk";
+import {validOptionalRangerEffect,rangerPrimalKnown,rangerPrimalGrant,natureVeilActive,rangerOption,favoredFoeHit} from "./optionalRanger";
+import {svirfPlan,svirfCastPlan,spendSvirf} from "./svirfneblinMagic";
+import {elapseCrown,elapseOathbreaker} from "./crownOathbreaker";
+import {elapseArcana,arcanaSpellBreaker} from "./arcanaCleric";
+import {elapseLongDeath} from "./longDeathMonk";
+import {chronurgyInfo,storeChronurgyBead,elapseChronurgy} from "./chronurgyRules";
+import {validGravityEffect,recordGravityCast} from "./gravityRules";
+import {elapseEcho,syncEchoAvatar} from "./echoKnight";
+import {scribesQuickRitualPlan,scribesDamagePlan,scribesState,scribesMindCastPlan,scribesMindCastPatch,scribesScrollCastPlan,spendScribesScroll,scribesLostSpell} from "./scribesRules";
+import {steadyAimPending,consumeSteadyAim} from "./steadyAim";
+import {blessedCantripEvent} from "./blessedStrikes";
+import {elapseWildCompanion,wildCompanionDelivery,wildCompanionState} from "./wildCompanion";
+import {spellSniperInfo,spellSniperRangeCard,sniperTargetAC} from "./spellSniperRules";
+import {invocationRangeCard,resolveEldritchBeams,recordEldritchBeams} from "./eldritchBeams";
+import {elapseInvocationFeatures,giftEverLiving,oneShadowsActive,endOneShadows,clearInvocationFamiliar,pactFamiliarDelivery} from "./warlockInvocationFeatures";
+import {mortalBulwark,bulwarkKinds,mortalBanish} from "./tashaPaladinOaths";
+import {spiritSessionKnown,spiritFocusBonus,spiritGhostActive,spiritGhostHit,spiritGuidanceCard} from "./spiritsBard";
+import {lunarKnown,lunarFreeGrant,lunarMoonFire,endLunarInvisible,lunarInvisible} from "./lunarSorcery";
+import {dragonFallPending} from "./ascendantDragonMonk";
 import {elementalSpellPlan} from "./elementalMonk";
 import {totemRitualGrant,totemFlightPending} from "./totemBarbarian";
 import {giantCantrip} from "./giantBarbarian";
@@ -40,7 +95,7 @@ import {thiefSecondPending} from "./thiefRules";
 import {elapseInquisitive} from "./inquisitiveRules";
 import {elapseRedemption,redemptionSpellTargets,protectiveSpiritReady} from "./redemptionPaladin";
 import {elapseOath,purityProtection,elderTurnStart,elderSpellPlan} from "./paladinOathRules";
-import {magicInitiatePlan,ritualTrainingPlan} from "./spellTrainingFeats";
+import {magicInitiatePlan,ritualTrainingPlan,spellSniperPlan,artificerInitiatePlan} from "./spellTrainingFeats";
 import {elapseChef} from "./skillChefFeats";
 import {mentalFeatSpellPlan} from "./mentalFeats";
 import {elapseBerserker,frenzyEnding} from "./berserkerRules";
@@ -48,6 +103,9 @@ import {elapseBeast} from "./beastBarbarian";
 import {elapseStorm} from "./stormBarbarian";
 import {consultSpiritsPlan,elapseAncestral} from "./ancestralBarbarian";
 import {elapseArchfey,endMistyEscape} from "./archfeyRules";
+import {fadeAwayInvisible,endFadeAway,spellBreaksFadeAway} from "./fadeAwayRules";
+import {celestialGrantedCantrip} from "./celestialPatron";
+import {flegestoCastPatch} from "./flegestoRules";
 import {elapseCreation} from "./creationBard";
 import {elapseGlamour} from "./glamourBard";
 import {elapseEloquence} from "./eloquenceBard";
@@ -91,14 +149,14 @@ import {avoidMeleeRetaliation} from "./swashbuckler";
 import {arcaneDeflectionBlocked,powerSurgeInfo,powerSurgeSpellEvent,powerSurgeSpellPatch} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie} from "./luckyRules";
-import {isTomeCantrip,pactRitualAvailable} from "./warlockPacts";
+import {isTomeCantrip,isChainFamiliar,pactRitualAvailable,elapsePactBlade} from "./warlockPacts";
 import {resolveSpellDamage,spellDamagePlan} from "./spellDamageRules";
 import {verifiedSpellMechanics,reviewedSpellCandidates} from "./verifiedSpellMechanics";
 import {needsDailyPreparation,preparationWindow,wizardBookPlan,wizardBookContains,wizardSignatureSpell,wizardCapstonePlan,consumeWizardFreeSpell} from "./spellbookRules";
 import {chooseSpellLearningClass,spellLearningChoices,spellLearningEnabled} from "./spellLearningRules";
-import {invocationSpell,invocationEffect} from "./warlockInvocations";
-import {metamagicSpellModifier,championTurnStart} from "./advancedClassRules";
-import {classSpellBlock,gameClassContexts,classSpellcasting,spellClassCandidates,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classRoundPatch,rageBeyondDeathActive,arcanumBlock,castArcanum} from "./classFeatures";
+import {invocationSpell,invocationEffect,invocationCastPlan,spendInvocation} from "./warlockInvocations";
+import {metamagicSpellModifier,championTurnStart,knownMetamagic} from "./advancedClassRules";
+import {classSpellBlock,gameClassContexts,classSpellcasting,spellClassCandidates,multiclassSpellBlock,subclassSpellAccess,classFeatures,featurePool,adjustClassPool,classIncapacityPatch,classEndActive,classRoundPatch,rageBeyondDeathActive,arcanumBlock,castArcanum} from "./classFeatures";
 import { gameNumber, gameVitals, changeVitals } from "./characterPlay.js";
 import {actionBlock,consumeTurnAction,advanceTurn,turnState,gameRuleset} from "./turnActions";
 import {splitSpellDescription} from "./spellCardView";
@@ -123,22 +181,39 @@ export function availableSpellSlots(attrs,level){
     ?[{index,level:slotLevel,total,used,...(row.origine==="tf:pact"?{pact:true}:{})}]:[];
  }).sort((a,b)=>a.level-b.level||a.index-b.index);
 }
-const normalize=name=>String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");
+const normalize=name=>{const n=String(name??"").trim().normalize("NFC").toLocaleLowerCase("it").replace(/[’‘]/g,"'");return ["zona della verità","zona della verita","zona di verita"].includes(n)?"zona di verità":n==="forza fantasmagorica"?"allucinazione di forza":n;};
 const asSpells=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
 export function knownSpell(attrs,card,options={}){
- if(options.specialCast===true&&options.freeFeature==="ki"&&elementalSpellPlan(attrs,card,options))return true;
- if(giantCantrip(attrs,card,options)||tashaOriginKnown(attrs,card,options)||shadowDarknessKnown(attrs,card,options)||fathomlessEvard(attrs,card,options)||undyingSpareKnown(attrs,card,options)||divineAffinityKnown(attrs,card,options))return true;
+ if(moonAlterSelfKnown(attrs,card,options))return true;
+ if(rangerPrimalKnown(attrs,card,options)||styleCantripKnown(attrs,card,options).length||!options.ignoreEmptyBody&&emptyBodyProjectionPlan(attrs,card,options))return true;
+ const racial=options.ignoreRacialMagic?null:racialMagicPlan(attrs,card,options);if(racial&&(racial.cantrip||options.specialCast===true&&options.freeFeature===racial.feature?.id))return true;
+ if(options.specialCast===true&&Boolean(options.freeFeature)&&svirfPlan(attrs,card,options)?.feature.id===options.freeFeature)return true;
+ if(options.specialCast===true&&options.freeFeature==="scribe-scroll"&&scribesScrollCastPlan(attrs,card,options))return true;
+ if(options.specialCast===true&&options.freeFeature==="ki"&&(elementalSpellPlan(attrs,card,options)||emptyBodyProjectionPlan(attrs,card,options)))return true;
+ if(spiritSessionKnown(attrs,card,options)||lunarKnown(attrs,card,options)||giantCantrip(attrs,card,options)||tashaOriginKnown(attrs,card,options)||shadowDarknessKnown(attrs,card,options)||fathomlessEvard(attrs,card,options)||undyingSpareKnown(attrs,card,options)||divineAffinityKnown(attrs,card,options))return true;
  if(alchemicalFreeSpell(attrs,card,options)&&!options.ignoreAlchemicalFree)return true;
- if(clericGrantedCantrip(attrs,card,options)||arcaneMageHand(attrs,card,options)||stolenSpell(attrs,card,cardSpellLevel(card),options))return true;
- if(magicInitiatePlan(attrs,card,options)||mentalFeatSpellPlan(attrs,card,options)||shadowCantrip(attrs,card,options)||!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options)))return true;
- if(wizardSignatureSpell(attrs,card,options)||isTomeCantrip(attrs,card,options)||illusionBonusCantrip(attrs,card,options))return true;
+ if(celestialGrantedCantrip(attrs,card,options)||clericGrantedCantrip(attrs,card,options)||arcaneMageHand(attrs,card,options)||stolenSpell(attrs,card,cardSpellLevel(card),options))return true;
+ if(aberrantSpellPlan(attrs,card,options)||cartomancerSpellPlan(attrs,card,options)||strixhavenSpellPlan(attrs,card,options)||highSorcerySpellPlan(attrs,card,options)||planarSpellPlan(attrs,card,options)||runeCarverSpellPlan(attrs,card,options)||artificerInitiatePlan(attrs,card,options)||magicInitiatePlan(attrs,card,options)||spellSniperPlan(attrs,card,options)||mentalFeatSpellPlan(attrs,card,options)||shadowCantrip(attrs,card,options)||!options.ignoreDreamWalker&&(dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options)))return true;
+ if(wizardSignatureSpell(attrs,card,options)||isTomeCantrip(attrs,card,options)||isChainFamiliar(attrs,card,options)||illusionBonusCantrip(attrs,card,options))return true;
  if(subclassSpellAccess(attrs,card,cardSpellLevel(card),options).some(r=>r.mode==='prepared'))return true;
  const known=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)];
- const name=normalize(card?.name);
- const refs=[...(Array.isArray(card?.reference_ids)?card.reference_ids:[]),...(Array.isArray(card?.spell_ids)?card.spell_ids:[])];
- return known.some(k=>k&&(typeof k!=="object"||k.preparato!==false&&k.prepared!==false)&&
-   (typeof k==="object"&&(k.card_id===card?.id&&Boolean(card?.id)||k.reference_id&&refs.includes(k.reference_id))
-   ||name&&normalize(typeof k==="string"?k:k.nome||k.name)===name));
+ return known.some(k=>spellRecordActive(k)&&spellRecordMatches(k,card,options.catalog));
+}
+// Existing name-only data with multiple genuine tiers needs an exact factual
+// association, not a new unearned spell or a guessed level.
+export function legacyAmbiguousSpell(attrs,card,options={}){
+ return ["incantesimi","incantesimi_preparati","trucchetti"].some(field=>asSpells(attrs[field]).some(r=>spellRecordActive(r)&&legacyAmbiguousRecord(r,card,options.catalog)));
+}
+function resolveAmbiguousSpell(attrs,card,level,options){
+ const chosen=chooseSpellLearningClass(attrs,card,level,{...options,resolvingLegacy:true});
+ if(!chosen)throw Error("Scegli il livello e la classe effettiva dell’incantesimo storico.");
+ for(const field of ["incantesimi","incantesimi_preparati","trucchetti"]){
+  const list=asSpells(attrs[field]),i=list.findIndex(r=>spellRecordActive(r)&&legacyAmbiguousRecord(r,card,options.catalog));
+  if(i<0)continue;
+  const meta={classe_incantatrice:chosen.id,livello_incantesimo:level,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})};
+  return {[field]:list.map((r,j)=>j===i?{...((typeof r==="object"&&r)||{nome:card.name}),...meta}:r)};
+ }
+ throw Error("Incantesimo storico non disponibile.");
 }
 // The personal spell list represents the player's known/prepared selection,
 // not the full class spell catalogue.
@@ -148,6 +223,7 @@ export function prepareSpell(attrs,card,options={}){
  if(alreadyKnown&&!options.learningClass)return {};
  if(alreadyKnown&&!additionalSpellClassChoices(attrs,card,options).some(c=>c.id===options.learningClass))throw Error("L’incantesimo è già disponibile per la classe o deve essere prima associato.");
  const level=cardSpellLevel(card),block=multiclassSpellBlock(attrs,card,level,{...options,learning:true});if(block&&(level<6||multiclassSpellBlock(attrs,card,level,{...options,learning:true,arcanum:true})))throw Error(block);
+ if(!alreadyKnown&&legacyAmbiguousSpell(attrs,card,options))return resolveAmbiguousSpell(attrs,card,level,options);
  const chosen=chooseSpellLearningClass(attrs,card,level,options);
  if(chosen&&needsDailyPreparation(chosen,level)&&!preparationWindow(attrs))throw Error("Modifica la preparazione alla creazione o dopo un riposo lungo.");
  const book=chosen?.id==="wizard"&&level>0?wizardBookPlan(attrs,card,options):null;
@@ -156,12 +232,12 @@ export function prepareSpell(attrs,card,options={}){
  const existing=attrs.incantesimi;
  if(existing!=null&&!Array.isArray(existing)&&typeof existing!=="string")throw Error("Modifica il grimorio della scheda prima di aggiungere la carta.");
  const list=asSpells(existing);
- const match=k=>typeof k==="object"&&k&&(!chosen||k.classe_incantatrice===chosen.id||!alreadyKnown&&!k.classe_incantatrice)&&(k.card_id===card.id||normalize(k.nome||k.name)===normalize(card.name));
+ const match=k=>typeof k==="object"&&k&&(!chosen||k.classe_incantatrice===chosen.id||!alreadyKnown&&!k.classe_incantatrice)&&spellRecordMatches(k,card,options.catalog);
  return {...recordAutomaticIllusionBonus(attrs,card,options),incantesimi:list.some(match)?list.map(k=>match(k)?{...k,preparato:true,prepared:true,...association}:k):[...list,{nome:card.name,...association,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
 }
 // Existing multiclass sheets may have spell names but no class attribution.
 export function legacySpellClassChoices(attrs,card,options={}){
- if(!card||!knownSpell(attrs,card,options)||illusionBonusCantrip(attrs,card,options)||clericGrantedCantrip(attrs,card,options)||!spellLearningEnabled(attrs,options)||gameClassContexts(attrs,options.sourceRefs).length<2)return [];
+ if(!card||!knownSpell(attrs,card,options)||racialMagicPlan(attrs,card,options)?.cantrip&&!knownSpell(attrs,card,{...options,ignoreRacialMagic:true})||illusionBonusCantrip(attrs,card,options)||celestialGrantedCantrip(attrs,card,options)||clericGrantedCantrip(attrs,card,options)||styleCantripKnown(attrs,card,options).length||!spellLearningEnabled(attrs,options)||gameClassContexts(attrs,options.sourceRefs).length<2)return [];
  const level=cardSpellLevel(card);
  if(subclassSpellAccess(attrs,card,level,options).some(r=>r.mode==="prepared"))return [];
  const name=normalize(card.name);
@@ -172,26 +248,28 @@ export function legacySpellClassChoices(attrs,card,options={}){
 }
 // The same spell can independently be learned/prepared by several classes.
 export function additionalSpellClassChoices(attrs,card,options={}){
- if(!card||!knownSpell(attrs,card,options)||!spellLearningEnabled(attrs,options)||gameClassContexts(attrs,options.sourceRefs).length<2)return [];
- const level=cardSpellLevel(card),name=normalize(card.name);
- const all=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)].filter(k=>k&&(typeof k!=="object"||k.preparato!==false&&k.prepared!==false)&&normalize(typeof k==="string"?k:k.nome??k.name)===name);
+ if(!card||!knownSpell(attrs,card,options)||!spellLearningEnabled(attrs,options)||gameClassContexts(attrs,options.sourceRefs).length<2&&!racialMagicPlan(attrs,card,options)?.cantrip)return [];
+ const level=cardSpellLevel(card);
+ const all=[...asSpells(attrs.incantesimi),...asSpells(attrs.incantesimi_preparati),...asSpells(attrs.trucchetti)].filter(k=>spellRecordActive(k)&&spellRecordMatches(k,card,options.catalog));
  const existing=new Set(all.filter(r=>typeof r==="object"&&r.classe_incantatrice).map(r=>r.classe_incantatrice));
  if(illusionBonusCantrip(attrs,card,options))existing.add("wizard");
+ if(celestialGrantedCantrip(attrs,card,options)||isChainFamiliar(attrs,card,options))existing.add("warlock");
  if(clericGrantedCantrip(attrs,card,options))existing.add("cleric");
+ for(const c of styleCantripKnown(attrs,card,options))existing.add(c);
  const candidates=spellClassCandidates(attrs,card,level,{...options,learning:true}).filter(c=>c.maxKnownLevel>=level);
  const grants=subclassSpellAccess(attrs,card,level,options).filter(r=>r.mode==="prepared");
  for(const c of candidates)if(grants.some(r=>cleanRule(r.parent)===cleanRule(c.name)&&cleanRule(r.subclass)===cleanRule(c.sub)))existing.add(c.id);
  // A legacy name shared by classes must be attributed before creating another entry.
  if(!existing.size&&all.length){if(candidates.length!==1)return [];existing.add(candidates[0].id);}
- if(!existing.size)return [];
+ if(!existing.size&&!racialMagicPlan(attrs,card,options)?.cantrip)return [];
  return spellLearningChoices(attrs,card,level,options).filter(c=>!existing.has(c.id)&&!c.reason);
 }
 export function assignKnownSpellClass(attrs,card,classId,options={}){
  const choice=legacySpellClassChoices(attrs,card,options).find(c=>c.id===classId);
  if(!choice)throw Error("La classe non corrisponde a un incantesimo conosciuto.");
  if(choice.reason)throw Error(choice.reason);
- const list=asSpells(attrs.incantesimi),name=normalize(card.name);
- const matches=k=>normalize(typeof k==="string"?k:k?.nome??k?.name)===name;
+ const list=asSpells(attrs.incantesimi);
+ const matches=k=>spellRecordMatches(k,card,options.catalog)&&(typeof k!=="object"||!k.classe_incantatrice);
  const metadata={classe_incantatrice:choice.id,livello_incantesimo:cardSpellLevel(card)};
  const next=k=>({...((typeof k==="object"&&k)||{nome:card.name}),...metadata});
  return {incantesimi:list.some(matches)?list.map(k=>matches(k)?next(k):k):[...list,next({nome:card.name,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})})]};
@@ -206,17 +284,27 @@ export function activeEffects(attrs={}){
  const ids=new Set();
  let concentrations=0;
  for(const row of rows){
-  if(!row||!validText(row.id,160)||!row.id||ids.has(row.id)||!["spell","condition","feature"].includes(row.kind)||row.kind==="feature"&&!validAlchemyEffect(row)
+  if(!row||!validText(row.id,160)||!row.id||ids.has(row.id)||!["spell","condition","feature"].includes(row.kind)||row.kind==="feature"&&!validAlchemyEffect(row)&&!validGravityEffect(row)&&!validOptionalRangerEffect(row)&&!validEmptyBodyEffect(row)
    ||!validText(row.name,160)||!row.name.trim()||typeof row.concentration!=="boolean"
+   ||(row.metamagic_save!==undefined&&(row.kind!=="spell"||!row.metamagic_save||row.metamagic_save.spell!==row.name||!validMetamagicSave(row.metamagic_save)))
    ||!validText(row.note,300)||!validText(row.duration_label,160)
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
    ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
-   ||(row.companion_shared!==undefined&&!validSharedCompanionSpell(row))||(row.fey_summon!==undefined&&!validFeySummon(row))||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.conjuration_verified!==undefined&&!validConjurationEffect(row))||(row.illusion_verified!==undefined&&!validIllusionEffect(row))||(row.fathomlessEvard!==undefined&&(row.fathomlessEvard!==true||row.kind!=="spell"||!row.concentration||!/tentacoli neri di evard|evard.*black tentacles/i.test(row.name)))||(row.wildSurgePolymorph!==undefined&&(row.wildSurgePolymorph!==true||row.kind!=="spell"||row.name!=="Metamorfosi"||row.concentration||row.mode!=="rounds"||row.remaining_rounds>600))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
+   ||(row.companion_shared!==undefined&&!validSharedCompanionSpell(row))||(row.fey_summon!==undefined&&!validFeySummon(row))||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.support_die!==undefined&&!validSupportDieEffect(row))||(row.alter_self!==undefined&&!validAlterSelfEffect(row))||(row.travel_spell!==undefined&&!validTravelSpellEffect(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.conjuration_verified!==undefined&&!validConjurationEffect(row))||(row.illusion_verified!==undefined&&!validIllusionEffect(row))||(row.fathomlessEvard!==undefined&&(row.fathomlessEvard!==true||row.kind!=="spell"||!row.concentration||!/tentacoli neri di evard|evard.*black tentacles/i.test(row.name)))||(row.wildSurgePolymorph!==undefined&&(row.wildSurgePolymorph!==true||row.kind!=="spell"||row.name!=="Metamorfosi"||row.concentration||row.mode!=="rounds"||row.remaining_rounds>600))||(row.invocation_curse_target!==undefined&&(row.kind!=="spell"||typeof row.invocation_curse_target!=="string"||!row.invocation_curse_target.trim()||row.invocation_curse_target.length>100||!["sortilegio","scagliare maledizione"].includes(cleanRule(row.name))))||(row.invocation_grant!==undefined&&(row.kind!=="spell"||typeof row.invocation_grant!=="string"||!/^[-a-z]{3,48}$/.test(row.invocation_grant)))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
  return rows;
+}
+// Resolve only the saved first save of a still-active spell. No new action,
+// spell slot or sorcery point is spent, and other targets are unaffected.
+export function resolvePendingMetamagicSave(attrs,id,input={}){
+ const rows=activeEffects(attrs),row=rows.find(r=>r.id===id);
+ if(!row?.metamagic_save?.pending)throw Error("Il primo tiro salvezza non è in attesa.");
+ const event=resolveHeightenedSave(row.metamagic_save,input);
+ const updated=rows.map(r=>r.id===id?{...r,metamagic_save:event,note:r.note.replace(metamagicSaveLabel(row.metamagic_save),metamagicSaveLabel(event)).slice(0,300)}:r);activeEffects({effetti_attivi:updated});
+ return {effetti_attivi:updated,turno_gioco:{...turnState(attrs),lastMetamagicSave:event}};
 }
 // The display joins the timelines; the stored legacy list remains unchanged.
 export function sessionEffects(attrs){
@@ -281,7 +369,7 @@ export function spellCastingTime(card){
 export function ritualCastPlan(attrs,card,options={}){
  const catalog=options.catalog,level=cardSpellLevel(card);
  if(!card||!level||catalog?.edition!=="2014")return null;
- const matches=[...(catalog.baseSpells||[]),...(catalog.subclassSpells||[])].filter(r=>normalize(r.name)===normalize(card.name)&&cardSpellLevel(r)===level);
+ const matches=[...(catalog.baseSpells||[]),...(catalog.subclassSpells||[]),...(catalog.strixhavenFeatSpells||[])].filter(r=>normalize(r.name)===normalize(card.name)&&cardSpellLevel(r)===level);
  const reference=matches.find(r=>r.attributes?.rituale===true||positive.test(cleanRule(r.attributes?.rituale)));
  if(!reference||matches.some(r=>r.attributes?.rituale===false||negative.test(cleanRule(r.attributes?.rituale))))return null;
  const rounds=castingTimeRounds(spellCastingTime(reference));
@@ -296,6 +384,7 @@ export function ritualCastPlan(attrs,card,options={}){
  });
  const totem=totemRitualGrant(attrs,reference,options);if(totem)eligible.push(totem);
  const book=ritualTrainingPlan(attrs,reference,options);if(book?.known)eligible.push({id:"feat-ritual-caster",name:"Incantatore Rituale · "+book.className,edition:"2014",ability:book.ability,dc:book.dc,attack:book.attack,maxKnownLevel:book.cap,maxSpellLevel:book.cap});
+ const mascot=strixhavenRitualGrant(attrs,reference,options);if(mascot)eligible.push(mascot);
  if(pactRitualAvailable(attrs,reference,options)){const warlock=classSpellcasting(attrs,options.sourceRefs).find(c=>c.id==="warlock"&&c.edition==="2014");if(warlock&&!eligible.some(c=>c.id==="warlock"))eligible.push(warlock);}
  return eligible.length?{casters:eligible,rounds:rounds+100,reference}:null;
 }
@@ -318,27 +407,52 @@ export function castingDurationLabel(rounds){
 // effects elapse without repeated taps, and concentration ends when the
 // long casting starts; the slot is spent only after valid completion.
 export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
+ if(wildBarbSpiritPending(attrs))throw Error("Risolvi lo spirito esplosivo prima di avanzare il tempo.");
+ if(monkSurfacePending(attrs))throw Error("Movimento senza Armatura: registra un appoggio, il nuoto o la caduta prima di avanzare il tempo.");
+ if(dragonFallPending(attrs))throw Error("Ali Spiegate: registra l’appoggio oppure risolvi la caduta prima di avanzare il turno.");
  if(totemFlightPending(attrs))throw Error("Risolvi la posizione del volo totemico prima di far trascorrere il tempo.");
  const current=turnState(attrs),next=current.round+rounds;
  if(!Number.isSafeInteger(rounds)||rounds<1||!Number.isSafeInteger(next)||next>999999)throw Error("Tempo trascorso oltre il limite del registro.");
  const rows=activeEffects(attrs),effects=rows.flatMap(r=>casting&&r.concentration?[]:r.mode==="manual"?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,rounds),rounds));
- const patch={...advanceTurn(attrs),...elapseBardInspiration(attrs,rounds),...elapseWhispers(attrs,rounds),...elapseOpenHand(attrs,rounds),...elapseKensei(attrs,rounds),...elapseEloquence(attrs,rounds),...elapseGlamour(attrs,rounds),...elapseCreation(attrs,rounds),...elapseArchfey(attrs,rounds),...elapseAncestral(attrs,rounds),...elapseStorm(attrs,rounds),...elapseBeast(attrs,rounds),...elapseBerserker(attrs,rounds),...elapseChef(attrs,rounds),...elapseOath(attrs,rounds),...elapseCavalier(attrs,rounds),...elapsePsiWarrior(attrs,rounds),...elapseRunes(attrs,rounds),...elapseAlchemist(attrs,rounds),...elapseCannons(attrs,rounds),...elapseSmith(attrs,rounds),...elapseArmorer(attrs,rounds),...elapseGenie(attrs,rounds),...elapseFathomless(attrs,rounds),...elapseUndead(attrs,rounds),...elapseUndying(attrs,rounds),...elapseDragon(attrs,rounds),...elapseStormSorcery(attrs,rounds),...elapseShadowSorcery(attrs,rounds),...elapseTashaSorcery(attrs,rounds),...elapseSpores(attrs,rounds),...elapseTashaRanger(attrs,rounds),...elapseRangerCompanion(attrs,rounds),...elapseWildfire(attrs,rounds),...elapseArcher(attrs,rounds),...elapseEldritch(attrs,rounds),...elapseNatureLight(attrs,rounds),...elapseGrave(attrs,rounds),...elapseKnowledge(attrs,rounds),...elapseTrickeryCleric(attrs,rounds),...elapseOrder(attrs,rounds),...elapsePeace(attrs,rounds),...elapseTwilight(attrs,rounds),...elapseSoulknife(attrs,rounds),...elapsePhantom(attrs,rounds),...elapseTrickster(attrs,rounds),...elapseInquisitive(attrs,rounds),...elapseRedemption(attrs,rounds),...elapseConquest(attrs,rounds),...elapseLand(attrs,rounds),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),...elapseDurableSummons(attrs,rounds),...elapseIllusion(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
+ const patch={...advanceTurn(attrs),...ageGoodberries(attrs,rounds),...elapsePactBlade(attrs,rounds),...elapseInvocationFeatures(attrs,rounds),...elapseBardInspiration(attrs,rounds),...elapseWhispers(attrs,rounds),...elapseOpenHand(attrs,rounds),...elapseKensei(attrs,rounds),...elapseEloquence(attrs,rounds),...elapseGlamour(attrs,rounds),...elapseCreation(attrs,rounds),...elapseArchfey(attrs,rounds),...elapseAncestral(attrs,rounds),...elapseStorm(attrs,rounds),...elapseBeast(attrs,rounds),...elapseBerserker(attrs,rounds),...elapseChef(attrs,rounds),...elapseOath(attrs,rounds),...elapseCavalier(attrs,rounds),...elapsePsiWarrior(attrs,rounds),...elapseRunes(attrs,rounds),...elapseAlchemist(attrs,rounds),...elapseCannons(attrs,rounds),...elapseSmith(attrs,rounds),...elapseArmorer(attrs,rounds),...elapseGenie(attrs,rounds),...elapseFathomless(attrs,rounds),...elapseUndead(attrs,rounds),...elapseUndying(attrs,rounds),...elapseDragon(attrs,rounds),...elapseStormSorcery(attrs,rounds),...elapseShadowSorcery(attrs,rounds),...elapseTashaSorcery(attrs,rounds),...elapseSpores(attrs,rounds),...elapseTashaRanger(attrs,rounds),...elapseRangerCompanion(attrs,rounds),...elapseWildfire(attrs,rounds),...elapseWildCompanion(attrs,rounds),...elapseArcher(attrs,rounds),...elapseEldritch(attrs,rounds),...elapseNatureLight(attrs,rounds),...elapseGrave(attrs,rounds),...elapseKnowledge(attrs,rounds),...elapseTrickeryCleric(attrs,rounds),...elapseOrder(attrs,rounds),...elapsePeace(attrs,rounds),...elapseTwilight(attrs,rounds),...elapseSoulknife(attrs,rounds),...elapsePhantom(attrs,rounds),...elapseTrickster(attrs,rounds),...elapseInquisitive(attrs,rounds),...elapseRedemption(attrs,rounds),...elapseConquest(attrs,rounds),...elapseLand(attrs,rounds),...elapseThralls(attrs,rounds),...elapseEnchantment(attrs,next),...elapseConjuration(attrs,rounds),...elapseDurableSummons(attrs,rounds),...elapseIllusion(attrs,rounds),effetti_attivi:effects,...(casting||rows.some(r=>r.concentration)&&!effects.some(r=>r.concentration)?{prove_concentrazione:[]}: {})};
  patch.turno_gioco.round=next;
  if(patch.turno_gioco.arcaneDeflectionUntil<next)delete patch.turno_gioco.arcaneDeflectionUntil;
+ if(patch.turno_gioco.monkStuns){const remaining=patch.turno_gioco.monkStuns.filter(t=>t.expiresRound>=next);if(remaining.length)patch.turno_gioco.monkStuns=remaining;else delete patch.turno_gioco.monkStuns;}
  if(patch.turno_gioco.panacheTargets){const remaining=patch.turno_gioco.panacheTargets.filter(t=>t.expiresRound>next);if(remaining.length)patch.turno_gioco.panacheTargets=remaining;else delete patch.turno_gioco.panacheTargets;}
  const state=classRoundPatch(attrs).privilegi_classe_gioco;
  if(state)patch.privilegi_classe_gioco={...state,active:Object.fromEntries(Object.entries(state.active).filter(([,r])=>r.rounds>=rounds).map(([k,r])=>[k,{...r,rounds:r.rounds-rounds+1}]))};
- if(attrs.privilegi_classe_gioco?.active?.rage&&!patch.privilegi_classe_gioco?.active?.rage)Object.assign(patch,frenzyEnding(attrs));
+ Object.assign(patch,elapseWildBarb(attrs,rounds));
+ if(attrs.privilegi_classe_gioco?.active?.rage&&!patch.privilegi_classe_gioco?.active?.rage)Object.assign(patch,frenzyEnding(attrs),endWildBarbRage({...attrs,...patch}));
  const starry=readStarryState(attrs);if(starry)patch.trasformazione_attiva=starry.remaining_rounds>rounds?{...starry,remaining_rounds:starry.remaining_rounds-rounds}:null;
- Object.assign(patch,wildSurgeTick({...attrs,...patch},rounds));
- return patch;
+ Object.assign(patch,poisonerElapsed(attrs,rounds),cartomancerElapsed(attrs,rounds),planarElapsed(attrs,rounds),giantSuccessorElapsed(attrs,rounds),expireGiantStrike(attrs,rounds),elapseDragonbornFear(attrs,rounds),elapseTurnUndead(attrs,rounds),elapseCrown(attrs,rounds),elapseOathbreaker(attrs,rounds),elapseArcana(attrs,rounds),elapseLongDeath(attrs,rounds),elapseChronurgy(attrs,rounds),elapseEcho(attrs,rounds),wildSurgeTick({...attrs,...patch},rounds));
+ return {...patch,...syncEchoAvatar({...attrs,...patch})};
 }
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
 export function grantedFreeSpell(attrs,card,options={}){
+ if(options.freeFeature==="aberrant-mark"){const p=aberrantSpellPlan(attrs,card,options);return p?.feature?.id===options.freeFeature?{...p,mentalFeat:true}:null;}
+ if(options.freeFeature==="strixhaven-initiate"){const p=strixhavenSpellPlan(attrs,card,options);return p?.feature?.id===options.freeFeature?{...p,mentalFeat:true}:null;}
+ if(/^(high-sorcery-|divinely-favored-)/.test(String(options.freeFeature??""))){const p=highSorcerySpellPlan(attrs,card,options);return p?.feature?.id===options.freeFeature?{...p,mentalFeat:true}:null;}
+ if(String(options.freeFeature??"").startsWith("planar-")){const p=planarSpellPlan(attrs,card,options);return p?.feature?.id===options.freeFeature?{...p,mentalFeat:true}:null;}
+ if(String(options.freeFeature??"").startsWith("rune-carver-")){const p=runeCarverSpellPlan(attrs,card,options);return p?.feature.id===options.freeFeature?{...p,mentalFeat:true}:null;}
+ if(options.freeFeature==="artificer-initiate"){const p=artificerInitiatePlan(attrs,card,options);return p&&!p.cantrip?{...p,mentalFeat:true}:null;}
+ if(moonAlterSelfKnown(attrs,card,options)&&(!options.freeFeature||options.freeFeature==="moon-alter-self")){const feature=classFeatures(attrs,options.sourceRefs).find(f=>f.id==="moon-alter-self");if(feature)return {feature,...featurePool(attrs,feature),moonAlterSelf:true};}
+ const primal=rangerPrimalGrant(attrs,card,options);if(primal&&(!options.freeFeature||options.freeFeature===primal.feature.id))return primal;
+ const svirf=svirfPlan(attrs,card,options);if(svirf&&(!options.freeFeature||options.freeFeature===svirf.feature.id))return svirf;
+ const racial=!options.ignoreRacialMagic?racialMagicPlan(attrs,card,options):null;if(racial&&!racial.cantrip&&(!options.freeFeature||options.freeFeature===racial.feature.id))return racial;
+ if(options.freeFeature==="scribe-scroll"||options.scribeScrollCast===true){const scroll=scribesScrollCastPlan(attrs,card,options);if(scroll)return scroll;if(options.freeFeature==="scribe-scroll")return null;}
+ const lunar=lunarFreeGrant(attrs,card,options);if(lunar&&(!options.freeFeature||options.freeFeature===lunar.feature.id))return lunar;
+ const astral=emptyBodyProjectionPlan(attrs,card,options);if(astral&&(!options.freeFeature||options.freeFeature==="ki"))return astral;
  const elemental=elementalSpellPlan(attrs,card,options);if(elemental&&(options.freeFeature==="ki"||!options.freeFeature))return {...elemental,elemental:true};
  const psionic=psionicGrant(attrs,card,options);if(psionic&&options.freeFeature==="sorcery")return psionic;
+ const art=artificerInitiatePlan(attrs,card,options);if(art&&!art.cantrip&&options.freeFeature===art.feature?.id)return {...art,mentalFeat:true};
  const mental=mentalFeatSpellPlan(attrs,card,options),initiate=magicInitiatePlan(attrs,card,options);if(initiate&&!initiate.cantrip&&options.freeFeature===initiate.feature?.id)return {...initiate,mentalFeat:true};if(mental&&!mental.cantrip&&(mental.available>0||!initiate?.available||options.freeFeature===mental.feature?.id))return {...mental,mentalFeat:true};if(initiate&&!initiate.cantrip)return {...initiate,mentalFeat:true};
+ if(art&&!art.cantrip)return {...art,mentalFeat:true};
+ const rune=runeCarverSpellPlan(attrs,card,options);if(rune)return {...rune,mentalFeat:true};
+ const planar=planarSpellPlan(attrs,card,options);if(planar&&!planar.cantrip)return {...planar,mentalFeat:true};
+ const dragon=highSorcerySpellPlan(attrs,card,options);if(dragon&&!dragon.cantrip)return {...dragon,mentalFeat:true};
+ const strix=strixhavenSpellPlan(attrs,card,options);if(strix&&!strix.cantrip)return {...strix,mentalFeat:true};
+ const mark=aberrantSpellPlan(attrs,card,options);if(mark&&!mark.cantrip)return {...mark,mentalFeat:true};
  if(psionic)return psionic;
  const darkness=shadowDarknessGrant(attrs,card,options);if(darkness)return darkness;
  if(fathomlessEvard(attrs,card,options)){const feature=classFeatures(attrs,options.sourceRefs).find(f=>f.id==="grasping-tentacles");if(feature)return {feature,...featurePool(attrs,feature)};}
@@ -371,8 +485,12 @@ function freeCastBlock(attrs,card,options){
  const contexts=gameClassContexts(attrs,options.sourceRefs);
  if(!contexts.some(c=>c.edition==="2014"))return "";
  const grant=grantedFreeSpell(attrs,card,options);
+ if(grant?.racialMagic){try{racialMagicCastPlan(attrs,card,options);}catch(e){return e.message;}}
+ if(grant?.svirf){try{svirfCastPlan(attrs,card,{...options,id:options.id??"preview"});}catch(e){return e.message;}}
+ if(grant?.scribeScroll){try{spendScribesScroll(attrs,card,options);}catch(e){return e.message;}}
  if(grant?.psionic){const issue=psionicCastBlock(attrs,card,options);if(issue)return issue;}
  if(grant?.alchemical&&!grant.tools)return "Reagenti Ristorativi e Padronanza Chimica richiedono gli strumenti da alchimista nell’inventario.";
+ if(grant?.emptyBodyAstral&&(options.astralProjectionOthers===true||options.ritual===true))return "Corpo Vuoto: Proiezione Astrale soltanto su di te, senza componenti materiali.";
  if(grant?.elemental&&(!grant.valid||grant.self&&options.elementalSelf===false))return "Disciplina Elementale: Ki consentiti e, per questa disciplina, bersaglio te stesso.";
  if(grant?.sunArc&&options.freeFeature===grant.feature.id){const arc=sunArcPlan(attrs,card,options);if(!arc?.valid||!arc.attackAction)return "Colpo dell’Onda Incandescente: prima azione Attaccare, Ki consentiti e azione bonus."; }
  if(grant?.dream&&options.freeFeature===grant.feature.id){const block=dreamWalkerBlock(attrs,card,options);if(block)return block;}
@@ -396,7 +514,7 @@ function singleVerifiedSpellAttackPlan(attrs,card,slotLevel,options={}){
  if(!card||options.ritual||options.invocation||options.arcanum)return null;
  const mechanics=verifiedSpellMechanics(card,options.catalog),level=cardSpellLevel(card);
  const key=v=>normalize(v).replace(/[^a-z0-9]+/g," ").trim();
- const verified=options.catalog?.edition==="2014"&&["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)&&[...(options.catalog.baseSpells||[]),...(options.catalog.subclassSpells||[])].some(r=>key(r.name)===key(card.name)&&cardSpellLevel(r)===level&&r.attributes?.attacco_incantesimo===mechanics.attributes.attacco_incantesimo&&r.attributes?.tempo_lancio&&r.attributes?.durata);
+ const verified=options.catalog?.edition==="2014"&&["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)&&[...(options.catalog.baseSpells||[]),...(options.catalog.subclassSpells||[]),...(options.catalog.spiritSessionSpells||[]),...(options.catalog.planarFeatSpells||[]),...(options.catalog.dragonlanceFeatSpells||[]),...(options.catalog.strixhavenFeatSpells||[]),...(options.catalog.runeCarverSpells||[])].some(r=>key(r.name)===key(card.name)&&cardSpellLevel(r)===level&&r.attributes?.attacco_incantesimo===mechanics.attributes.attacco_incantesimo&&r.attributes?.tempo_lancio&&r.attributes?.durata);
  const profile=spellDamagePlan(attrs,mechanics,slotLevel);
  if(!verified||profile?.mode!=="attack"||profile.perCount!==1||spellDefaults(mechanics).mode!=="instant"&&!["arma spirituale","spiritual weapon","tocco del vampiro","vampiric touch"].includes(key(card.name)))return null;
  const casters=spellClassCandidates(attrs,mechanics,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
@@ -412,28 +530,53 @@ function swarmSpellEvent(attrs,card,slotLevel,options={}){
  return rangerAttackRider(attrs,{...options.swarmSpell,weapon:null,outcome:options.damageOutcome,creature:true,external:false},options.sourceRefs);
 }
 export function spellAttackAugmentPlan(attrs,card,slotLevel,options={}){
- const peace=peaceSelfActive(attrs,options.sourceRefs),guided=guidedStrikeAvailable(attrs,options.sourceRefs),tides=tidesAvailable(attrs,options.sourceRefs),clock=tashaSorceryInfo(attrs,options.sourceRefs),balance=clock?.kind==="clockwork"&&clock.state.balanceUsed<clock.proficiency,trance=tranceActive(attrs,options.sourceRefs);
- if(!peace&&!guided&&!tides&&!balance&&!trance)return null;
+ const strokeLuck=Boolean(strokeLuckFeature(attrs,options.sourceRefs));
+ const cosmicOmen=cosmicOmenAttackPending(attrs,options.sourceRefs)?.modifier??0;
+ const wildBarbBoost=wildBarbBolsterActive(attrs,options.sourceRefs),peace=peaceSelfActive(attrs,options.sourceRefs),guided=guidedStrikeAvailable(attrs,options.sourceRefs),tides=tidesAvailable(attrs,options.sourceRefs),clock=tashaSorceryInfo(attrs,options.sourceRefs),balance=clock?.kind==="clockwork"&&clock.state.balanceUsed<clock.proficiency,trance=tranceActive(attrs,options.sourceRefs);
+ const blind=hasFightingStyle(attrs,"blind-fighting",options.sourceRefs),feral=feralSenses(attrs,options.sourceRefs),foeSlayer=foeSlayerInfo(attrs,options.sourceRefs)?.canUse===true;
+ const aim=monkOption(attrs,"aim",options.sourceRefs)&&(monkOptionalInfo(attrs,options.sourceRefs)?.pool?.available??0)>0,foe=rangerOption(attrs,"foe",options.sourceRefs),invisible=giantCloudInvisible(attrs,options.sourceRefs)||fadeAwayInvisible(attrs,options.sourceRefs)||oneShadowsActive(attrs,options.sourceRefs)||spiritGhostActive(attrs,options.sourceRefs)||lunarInvisible(attrs,options.sourceRefs)||natureVeilActive(attrs,options.sourceRefs)||emptyBodyActive(attrs,options.sourceRefs),bulwark=mortalBulwark(attrs,options.sourceRefs);
+ const sniper=spellSniperInfo(attrs,invocationRangeCard(attrs,verifiedSpellMechanics(card,options.catalog),options.sourceRefs),options);
+ const steady=steadyAimPending(attrs,spellCastingTime(verifiedSpellMechanics(card,options.catalog)).kind==="reaction"&&options.reactionOutside===true,options.sourceRefs),stunned=Boolean(turnState(attrs).monkStuns?.length),exhausted=exhaustionAttackDisadvantage(attrs,options.sourceRefs);
+ const senses=devilSightKnown(attrs,options.sourceRefs)||ghostGazeActive(attrs,options.sourceRefs)||borrowedSensesActive(attrs,options.sourceRefs)||ownSenseBlocked(attrs,"sight",options.sourceRefs);
+ const planarChaos=planarKnown(attrs,"planar-chaotic",options.sourceRefs),sorceryBalance=highSorceryBalanceAvailable(attrs,options.sourceRefs),gunner=gunnerKnown(attrs,options.sourceRefs)&&verifiedSpellMechanics(card,options.catalog)?.attributes?.attacco_incantesimo==="ranged";
+ if(!wildBarbBoost&&!peace&&!guided&&!tides&&!balance&&!trance&&!invisible&&!bulwark&&!sniper&&!steady&&!foe&&!aim&&!feral&&!foeSlayer&&!blind&&!stunned&&!exhausted&&!planarChaos&&!sorceryBalance&&!gunner&&!senses&&!strokeLuck&&!cosmicOmen)return null;
  const plan=singleVerifiedSpellAttackPlan(attrs,card,slotLevel,options);
- return plan?{...plan,peace,guided,tides,balance,trance}:null;
+ return plan?{...plan,strokeLuck,cosmicOmen,wildBarbBoost,peace,guided,tides,balance,trance,invisible,bulwark,sniper,steady,foe,aim,feral,foeSlayer,blind,stunned,exhausted,planarChaos,sorceryBalance,gunner,senses,ranged:plan.mechanics.attributes?.attacco_incantesimo==="ranged"}:null;
 }
 export function spellAttackAugment(attrs,card,slotLevel,options={}){
  const v=options.spellAugment;if(!v)return null;
  const plan=spellAttackAugmentPlan(attrs,card,slotLevel,options),caster=plan?.casters.find(c=>c.id===v.caster)??(plan?.casters.length===1&&!v.caster?plan.casters[0]:null),first=gameNumber(v.natural,20),ac=gameNumber(v.ac,99),target=String(v.target??"").trim();
  const extra=String(v.extra??"").trim()===""?0:Number(v.extra);
- if(!caster||!first||!ac||!target||target.length>100||!Number.isInteger(extra)||extra<-20||extra>30||!v.peace&&!v.guided&&!v.tides&&!v.balance&&!plan.trance||v.peace&&!plan.peace||v.guided&&!plan.guided||v.tides&&!plan.tides||v.balance&&!plan.balance||options.assassinSpell||options.portentSpell||options.luckySpell||options.favoredSpell||options.duelistSpell||options.entropicSpell||options.deathReaper||options.hexNatural||options.seeking||["seeking","twinned"].includes(options.metamagic))throw Error("Registra un attacco con incantesimo verificato, classe, bersaglio, CA e d20 effettivo, senza combinare altri ritiri.");
+ if(v.targetCreature!==undefined&&typeof v.targetCreature!=="boolean"||!caster||!first||!ac||!target||target.length>100||!Number.isInteger(extra)||extra<-20||extra>30||!v.peace&&!v.guided&&!v.tides&&!v.balance&&!plan.wildBarbBoost&&!plan.trance&&!plan.invisible&&!plan.bulwark&&!plan.sniper&&!plan.steady&&!plan.foe&&!plan.aim&&!plan.feral&&!plan.foeSlayer&&!plan.blind&&!plan.stunned&&!plan.exhausted&&!plan.planarChaos&&!v.sorceryBalance&&!plan.gunner&&!plan.senses&&!plan.strokeLuck&&!plan.cosmicOmen||v.strokeLuck&&!plan.strokeLuck||v.sorceryBalance&&!plan.sorceryBalance||v.foeSlayer&&!plan.foeSlayer||v.peace&&!plan.peace||v.guided&&!plan.guided||v.tides&&!plan.tides||v.balance&&!plan.balance||options.assassinSpell||options.portentSpell||options.luckySpell||options.favoredSpell||options.duelistSpell||options.entropicSpell||options.deathReaper||options.hexNatural||options.seeking||["seeking","twinned"].includes(options.metamagic))throw Error("Registra un attacco con incantesimo verificato, classe, bersaglio, CA e d20 effettivo, senza combinare altri ritiri.");
+ if(v.adjacentThreat!==undefined&&(typeof v.adjacentThreat!=="boolean"||v.adjacentThreat&&!plan.ranged))throw Error("La vicinanza del nemico riguarda un attacco a distanza.");
+ if(v.unseenTarget===true&&v.blindCover===true)throw Error("Il bersaglio è dietro copertura totale.");
+ const targetAC=sniperTargetAC(plan.sniper,v,ac);
  const outside=spellCastingTime(plan.mechanics).kind==="reaction"&&options.reactionOutside===true;
- let patch={},bonus=0,natural=first;
+ let patch={},bonus=wildBarbBolsterDie(attrs,"attack",v.wildBarbDie,options.sourceRefs)+plan.cosmicOmen,natural=first;
  const external=v.mode??"normal";if(!["normal","advantage","disadvantage"].includes(external))throw Error("Modalità del tiro non valida.");
- let mode=v.tides?(external==="disadvantage"?"normal":"advantage"):external;
+ const stunned=v.targetCreature!==false&&monkStunAdvantage(attrs,target);
+ const advantage=Boolean(planarFlareEffects(attrs,options.sourceRefs).attackAdvantage||stunned||plan.steady||v.tides||plan.invisible&&v.seesInvisible!==true||plan.bulwark&&bulwarkKinds.includes(v.targetKind))||external==="advantage",disadvantage=plan.exhausted||external==="disadvantage"||Boolean(plan.ranged&&v.adjacentThreat&&!plan.gunner)||unseenTargetDisadvantage(attrs,{unseenTarget:v.unseenTarget,targetCreature:v.targetCreature,blindDistance:v.blindDistance,blindHidden:v.blindHidden,blindCover:v.blindCover,cover:v.cover,darknessOnly:v.darknessOnly,darknessNonmagical:v.darknessNonmagical,darknessDistance:v.darknessDistance,borrowedSight:v.borrowedSight},options.sourceRefs);
+ let mode=advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal";
  if(v.balance){if(spellCastingTime(plan.mechanics).kind==="reaction")throw Error("Non puoi spendere due reazioni.");Object.assign(patch,restoreBalance(attrs,{self:true,mode,beforeRoll:true},options.sourceRefs));mode="normal";}
  if(v.tides){Object.assign(patch,spendTides({...attrs,...patch},options.sourceRefs));}
- if(v.tides||v.balance||plan.trance){const second=gameNumber(v.second,20);if(mode!=="normal"&&!second)throw Error("Inserisci entrambi i d20 effettivi.");natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first;}
+ if(plan.wildBarbBoost||plan.steady||v.tides||v.balance||plan.trance||plan.invisible||plan.bulwark||plan.sniper||plan.foe||plan.aim||plan.feral||plan.foeSlayer||plan.blind||plan.stunned||plan.exhausted||plan.planarChaos||v.sorceryBalance||plan.gunner||v.adjacentThreat||plan.senses||plan.strokeLuck||plan.cosmicOmen){const second=gameNumber(v.second,20);if(mode!=="normal"&&!second)throw Error("Inserisci entrambi i d20 effettivi.");natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first;}
  natural=tranceDie(attrs,natural,options.sourceRefs);
+ if(v.sorceryBalance){if(v.tides||v.balance||v.focusedAim||v.foeSlayer||v.peace||v.guided)throw Error("Equilibrio Magico: registra separatamente il tiro da altre correzioni.");const r=highSorceryBalance({...attrs,...patch},{kind:"attack",natural},options.sourceRefs);natural=r.natural;Object.assign(patch,r.patch);}
  if(v.peace){const r=peaceSelfRoll(attrs,{...v.peace,outside},"attack",options.sourceRefs);Object.assign(patch,r.patch);bonus+=r.bonus;}
  if(v.guided){Object.assign(patch,conquestGuidedStrike({...attrs,...patch},{actualRoll:true,beforeOutcome:v.beforeOutcome},options.sourceRefs));bonus+=10;}
- const total=natural+caster.attack+extra+bonus,outcome=natural===1?"miss":natural===20?"critical":total>=ac?"hit":"miss";
- return {patch,event:{target,caster:caster.id,natural,ac,total,bonus,outcome},outcome};
+ let total=natural+caster.attack+extra+bonus,outcome=natural===1?"miss":natural===20?"critical":total>=targetAC?"hit":"miss",focus=null;
+ if(v.focusedAim){if(options.metamagic)throw Error("Registra Mira Focalizzata separatamente dalla Metamagia di questo lancio.");const working={...attrs,...patch};focus=focusedAimPlan(working,{points:v.focusedAim.points,natural,modifier:caster.attack+extra+bonus,ac:targetAC,initialOutcome:outcome},options.sourceRefs);const ki=classFeatures(working,options.sourceRefs).find(f=>f.id==="ki");Object.assign(patch,adjustClassPool(working,ki,focus.points));total=focus.after;bonus+=focus.bonus;outcome=focus.outcome;}
+ let slayer=null;
+ if(v.foeSlayer){
+  if(v.focusedAim||v.peace||v.guided||v.tides||v.balance||options.metamagic)throw Error("Sterminatore di Nemici: registra questo lancio separatamente dalle altre modifiche del d20.");
+  slayer=foeSlayerPlan(attrs,{...v.foeSlayer,target,ac:targetAC,external:0},{target,natural,modifier:caster.attack+extra+bonus,outcome,creature:v.targetCreature!==false,outside},options.sourceRefs);
+  if(slayer.mode==="attack"){total=slayer.after;bonus+=slayer.bonus;outcome=slayer.outcome;}
+ }
+ let stroke=null;
+ if(v.strokeLuck===true){if(v.cover==="full"||v.blindCover===true)throw Error("Il bersaglio è dietro copertura totale.");stroke=strokeLuckAttackPlan({...attrs,...patch},{outcome,withinRange:v.strokeLuckInRange},options.sourceRefs);Object.assign(patch,strokeLuckAttackPatch({...attrs,...patch},{outcome,withinRange:v.strokeLuckInRange},options.sourceRefs));outcome="hit";}
+ if(plan.cosmicOmen)Object.assign(patch,recordCosmicOmenAttack(attrs,total,options.sourceRefs));
+ Object.assign(patch,planarTrigger(attrs,{...attrs,...patch},{kind:"attack",natural},options.sourceRefs));
+ return {patch,event:{target,caster:caster.id,natural,ac:targetAC,total,bonus,outcome,...(plan.cosmicOmen?{omenModifier:plan.cosmicOmen}:{}),...(stroke?{strokeLuck:stroke.event}:{}),...(v.adjacentThreat?{adjacentThreat:true,gunnerIgnoredProximity:Boolean(plan.gunner),roll:mode}:{}),...(stunned?{monkStunnedTarget:target,roll:mode}:{}),...(plan.exhausted?{exhaustionDisadvantage:true,roll:mode}:{}),...(focus?{focusedAim:focus}:{}),...(slayer?{foeSlayer:slayer}:{}),...((plan.foe||plan.feral||plan.foeSlayer||plan.blind||plan.stunned)?{targetCreature:v.targetCreature!==false}:{})},outcome};
 }
 export function assassinSpellPlan(attrs,card,slotLevel,options={}){
  return assassin(attrs,options.sourceRefs)?singleVerifiedSpellAttackPlan(attrs,card,slotLevel,options):null;
@@ -464,7 +607,7 @@ export function assassinSpellAttack(attrs,card,slotLevel,options={},previewOnly=
  const facts=assassinAttackFacts(attrs,{target:v.target,status:v.status},options.sourceRefs);
  if(!caster||!facts||!["normal","advantage","disadvantage"].includes(v.externalMode??"normal"))throw Error("Indica classe incantatrice e circostanze effettive.");
  if(options.mobileSpellTarget&&normalize(options.mobileSpellTarget)!==normalize(facts.target)||options.powerSurgeSpell&&(caster.id!=="wizard"||options.powerSurgeTarget&&normalize(options.powerSurgeTarget)!==normalize(facts.target))||options.periodicCaster&&options.periodicCaster!==caster.id)throw Error("Classe e bersaglio dell’attacco devono corrispondere al lancio di Assassinare.");
- const external=v.externalMode??"normal",adv=facts.advantage||external==="advantage",dis=external==="disadvantage",mode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
+ const external=v.externalMode??"normal",adv=facts.advantage||external==="advantage",dis=exhaustionAttackDisadvantage(attrs,options.sourceRefs)||external==="disadvantage",mode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
  const first=gameNumber(v.roll,20),second=gameNumber(v.second,20);
  if(!first||mode!=="normal"&&!second)throw Error("Inserisci i d20 effettivi per Assassinare.");
  const natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,total=natural+caster.attack;
@@ -482,7 +625,7 @@ export function masterDuelistSpellAttack(attrs,card,options={}){
  const mechanics=verifiedSpellMechanics(card,options.catalog),key=normalize(card.name);
  if(options.luckySpell||options.favoredSpell||options.metamagic==="seeking"||options.seeking===true)throw Error("Registra Maestro Duellante separatamente dagli altri ritiri o correzioni di questo tiro.");
  if(spellDefaults(mechanics).mode!=="instant"&&!["arma spirituale","spiritual weapon","tocco del vampiro","vampiric touch"].includes(key))throw Error("Registra solo un tiro per colpire effettivamente effettuato durante questo lancio.");
- const d=options.duelistSpell,disadvantage=d?.disadvantage===true;
+ const d=options.duelistSpell,disadvantage=d?.disadvantage===true||exhaustionAttackDisadvantage(attrs,options.sourceRefs);
  if(!d)throw Error("Registra il tiro mancato.");
  const result=masterDuelistAttack(attrs,{natural:d.original,modifier:caster.attack,dice:disadvantage?[d.first]:[d.first,d.second],disadvantage,ac:d.ac,initialOutcome:"miss",finalOutcome:d.outcome},options.sourceRefs);
  if(options.damageOutcome&&options.damageOutcome!==result.outcome||options.mobileSpellOutcome&&options.mobileSpellOutcome!==result.outcome)throw Error("L’esito dell’attacco deve coincidere con il nuovo tiro.");
@@ -493,7 +636,7 @@ export function luckySpellAttack(attrs,card,options={}){
  if(options.metamagic==="seeking"||options.seeking===true)throw Error("Registra Fortunato e Incantesimo Mirato come tiri distinti.");
  const f=classFeatures(attrs,options.sourceRefs).find(r=>r.id==="lucky");
  if(!f||featurePool(attrs,f).available<1)throw Error("Punto fortuna non disponibile.");
- const natural=luckyDie({first:options.luckyOriginal,second:options.luckyOther,extra:options.luckyExtra,mode:options.luckyMode??"normal",choice:options.luckyChoice??"extra"});
+ const natural=luckyDie({first:options.luckyOriginal,second:options.luckyOther,extra:options.luckyExtra,mode:exhaustionAttackMode(attrs,options.luckyMode??"normal",options.sourceRefs),choice:options.luckyChoice??"extra"});
  const total=natural+caster.attack,raw=String(options.luckyAC??"").trim(),ac=raw?gameNumber(raw,99):null;
  if(raw&&(!ac||ac<1))throw Error("CA bersaglio non valida.");
  const outcome=natural===1?"miss":natural===20?"critical":ac!==null?total>=ac?"hit":"miss":null;
@@ -527,37 +670,66 @@ function dispelSurgeOptions(attrs,options,result){
  if(options.powerSurgeEnded!==undefined&&String(options.powerSurgeEnded).trim()!==""&&Number(options.powerSurgeEnded)!==result.ended)throw Error("Il numero di impulsi deve corrispondere agli incantesimi realmente terminati.");
  return {...options,powerSurgeEnded:result.ended};
 }
+function spiritGhostSpell(a,mechanics,options){
+ const active=spiritGhostActive(a,options.sourceRefs),isAttack=["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo);
+ if(!active||!isAttack){if(options.spiritGhost)throw Error("Racconto del Fantasma non applicabile a questo incantesimo.");return null;}
+ if(options.spiritGhostCreature===false)return null;
+ const outcome=options.damageOutcome||options.spiritGhostOutcome;
+ if(!["hit","critical","miss"].includes(outcome))throw Error("Racconto del Fantasma: registra l’esito effettivo dell’attacco di incantesimo.");
+ if(outcome==="miss"){if(options.spiritGhost)throw Error("Un attacco mancato non termina il Fantasma.");return null;}
+ if(options.spellAugment?.target&&normalize(options.spellAugment.target)!==normalize(options.spiritGhost?.name??options.spellAugment.target))throw Error("Il Fantasma si applica alla stessa creatura attaccata.");
+ return spiritGhostHit(a,{name:options.spellAugment?.target,...options.spiritGhost,outcome,self:true},options.sourceRefs);
+}
+function spellMortalBanish(a,mechanics,options,damageResult){
+ if(!options.spellBulwarkBanish)return {};
+ const b=options.spellBulwarkBanish;
+ if(!mortalBulwark(a,options.sourceRefs)||!["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||!["hit","critical"].includes(damageResult?.outcome)||!damageResult?.total||options.spellAugment?.target&&normalize(options.spellAugment.target)!==normalize(b.name))throw Error("Baluardo dei Mortali: attacco di incantesimo riuscito con danni effettivi alla stessa creatura.");
+ return mortalBanish(a,{...b,hit:true,damage:damageResult.total},options.sourceRefs,options.dynamic);
+}
 export function spellCastBlock(attrs,card=null,options={}){
+ if(options.wildCompanionDelivery){try{wildCompanionDelivery(attrs,card,options);}catch(e){return e.message;}}
  const hp=gameVitals(attrs);
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0)&&!rageBeyondDeathActive(attrs,options.sourceRefs)&&!samuraiConscious(attrs,options.sourceRefs))return "Il personaggio è a 0 PF.";
  const rows=activeEffects(attrs);
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
+ try{alterSelfCastPlan(attrs,card,options);resolvedPatronSpellVariant(attrs,card,cardSpellLevel(card),options);}catch(e){return e.message;}
+ if(scribesLostSpell(attrs,card,options.sourceRefs))return "Comunione con il Testo: questo incantesimo è perduto fino ai riposi lunghi richiesti.";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
  try{const spare=undyingSpareEvent(attrs,card,options);if(spare?.roll!==undefined&&String(spare.roll).trim()!=="")defyDeath(attrs,{roll:spare.roll,trigger:"spare",successful:true},options.sourceRefs);trickerySpellOrigin(attrs,options.trickeryOrigin,options.sourceRefs);redemptionSpellTargets(attrs,options,options.sourceRefs);const ambush=magicalAmbush(attrs,card,cardSpellLevel(card),options);if(ambush?.damageSave)options={...options,damageOutcome:ambush.success?"success":"failure"};}catch(e){return e.message;}
+ if(emptyBodyProjectionPlan(attrs,card,options)&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreEmptyBody:true}))return "Corpo Vuoto: registra il lancio speciale di Proiezione Astrale, 8 Ki e solo su te stesso.";
  if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
+ if(options.pactFocus===true){const focus=pactBladeFocusInfo(attrs,card,options);if(!focus?.available)return focus?.reason??"Focus del Patto non disponibile per queste componenti.";}
  try{feyCastAdjustment(attrs,card,options);shareCompanionSpell(attrs,card,options);}catch(e){return e.message;}
+ if(moonAlterSelfKnown(attrs,card,options)&&!options.specialCast&&!options.invocation&&!knownSpell(attrs,card,{...options,ignoreMoonAlterSelf:true}))return "Mille Forme: lancia Alterare Se Stesso senza slot, oppure apprendi l’incantesimo con una classe idonea.";
  if(alchemicalFreeSpell(attrs,card,options)&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreAlchemicalFree:true}))return "Questo incantesimo è disponibile solo tramite il privilegio Alchimista, finché non viene preparato normalmente.";
- const mental=mentalFeatSpellPlan(attrs,card,options)||magicInitiatePlan(attrs,card,options);
+ const racial= racialMagicPlan(attrs,card,options),mental=mentalFeatSpellPlan(attrs,card,options)||magicInitiatePlan(attrs,card,options)||artificerInitiatePlan(attrs,card,options)||runeCarverSpellPlan(attrs,card,options)||planarSpellPlan(attrs,card,options)||highSorcerySpellPlan(attrs,card,options)||strixhavenSpellPlan(attrs,card,options)||aberrantSpellPlan(attrs,card,options)||cartomancerSpellPlan(attrs,card,options)||spellSniperPlan(attrs,card,options)|| (racial?.cantrip?racial:null);
+ if(racial&&!racial.cantrip&&!options.specialCast&&!options.ritual&&!options.arcanum&&!options.invocation&&!knownSpell(attrs,card,{...options,ignoreRacialMagic:true}))return "Lancia tramite il talento razziale senza slot, oppure apprendi l’incantesimo con una classe.";
  if(mental&&!options.specialCast&&!options.ritual&&!options.arcanum&&!options.invocation){
   const sources=spellClassCandidates(attrs,card,level,{...options,mentalCastSource:""});
-  if(mental.row.key==="magic-initiate"&&!mental.cantrip&&sources.length===0)return "Iniziato alla Magia: usa il lancio gratuito; con slot soltanto tramite la classe effettiva che può lanciare questo incantesimo.";
+  if(["magic-initiate","aberrant-mark"].includes(mental.row.key)&&!mental.cantrip&&sources.length===0)return "Iniziato alla Magia: usa il lancio gratuito; con slot soltanto tramite la classe effettiva che può lanciare questo incantesimo.";
   if(options.mentalCastSource&&!sources.some(c=>c.id===options.mentalCastSource)||!options.mentalCastSource&&sources.length>1)return "Scegli la fonte effettiva del lancio: talento o classe che conosce l’incantesimo.";
  }
 
  if(arcaneDeflectionBlocked(attrs,level,options.sourceRefs))return "Deviazione Arcana: puoi lanciare soltanto trucchetti fino alla fine del prossimo turno.";
  if(options.ritual===true&&(!ritual||!ritual.casters.some(c=>c.id===(options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")))))return "Rituale non disponibile per questa classe o incantesimo.";
  if(ritual&&(options.arcanum||options.specialCast||options.invocation))return "I rituali non combinano utilizzi speciali.";
- const mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);
+ let scribeRitual;try{scribeRitual=scribesQuickRitualPlan(attrs,ritual,options);scribesMindCastPlan(attrs,card,options);}catch(e){return e.message;}
+ const mechanics=ritual?.reference??spellSniperRangeCard(attrs,invocationRangeCard(attrs,spiritGuidanceCard(attrs,verifiedSpellMechanics(card,options.catalog),options),options.sourceRefs),options);
+ try{monkStunnedSavePlan(attrs,mechanics,options);}catch(e){return e.message;}
  let rules=spellDefaults(mechanics),time=spellCastingTime(mechanics);
+ try{options=metamagicSaveDamageOptions(metamagicSaveEvent(attrs,card,level,options),mechanics,options);}catch(e){return e.message;}
+ try{const omen=cosmicOmenSavingSpell(attrs,card,level,options);options=cosmicOmenSavingDamageOptions(omen,options);}catch(e){return e.message;}
+ try{const ace=cartomancerCast(attrs,card,options);if(ace)time={...time,kind:"bonus"};else if(cartomancerAce(attrs,card,options)&&!knownSpell(attrs,card,{...options,ignoreCartomancerAce:true}))return "Lancia tramite Asso Nascosto come azione bonus, oppure apprendi normalmente questo incantesimo.";aberrantDie(attrs,card,options);}catch(e){return e.message;}
  const wild=wildSorceryInfo(attrs,options.sourceRefs),wildChoices=wildCasterChoices(attrs,card,options),wildPlan=wildSpellSurgePlan(attrs,card,time,{...options,mechanics});
  if(wild?.state.awaiting||wild?.state.repeatDue)return "Risolvi l’impulso già determinato.";
  if(wildChoices.length>1&&!options.wildCaster&&(level>0||wildPlan?.needsCaster))return "Scegli la classe effettiva del lancio.";
  if(options.wildCaster&&(!wildChoices.some(c=>c.id===options.wildCaster)||[options.healClass,options.spellAugment?.caster,options.wildSurgeSave?.caster].filter(Boolean).some(id=>id!==options.wildCaster)))return "Classe effettiva del lancio non coerente.";
  if(wildSurgeActive(attrs,"mute",options.sourceRefs)){
   const components=mechanics?.attributes?.casting_components_verified;
-  if(!components||components.verbal)return "Impulso: non puoi parlare; questo lancio richiede componenti verbali o non verificate.";
+  const subtle=options.metamagic==="subtle"&&knownMetamagic(attrs,options.sourceRefs).includes("subtle")&&reviewedSpellCandidates(card,options.catalog).length>0;
+  if(!components||components.verbal&&!subtle)return "Impulso: non puoi parlare; questo lancio richiede componenti verbali o non verificate.";
  }
  if(wildPlan?.quick&&!ritual)time={...time,kind:"bonus"};
  if(options.orderLaw){try{orderLawPatch(attrs,card,level,options,time);time={...time,kind:"bonus"};}catch(e){return e.message;}}
@@ -571,20 +743,33 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(options.specialCast&&options.freeFeature==="ethereal-step"&&etherealStepPlan(attrs,card,options)){time={...time,kind:"bonus"};rules={...rules,mode:"rounds",rounds:1,duration:"Fino alla fine del turno"};}
  if(level===null||!rules.mode)return "Dati della carta non riconosciuti.";
  const beastBlock=beastSpellBlock(attrs,card,level,{...options,...(ritual?{ritualClass:options.ritualClass??(ritual.casters.length===1?ritual.casters[0].id:"")}: {})});if(beastBlock)return beastBlock;
- const invocation=options.invocation===true?invocationSpell(attrs,card,options.sourceRefs):null;
- if(options.invocation===true&&!invocation)return "Supplica non conosciuta o incantesimo non compatibile.";
+ let invPlan=null;try{invPlan=invocationCastPlan(attrs,card,options);}catch(e){return e.message;}
+ const invocation=invPlan?.invocation??null;
+ const steadyAttack=steadyAimPending(attrs,time.kind==="reaction"&&options.reactionOutside===true,options.sourceRefs)&&(["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||mechanics?.attributes?.danno_dadi_verificati?.mode==="attack");
+ if(exhaustionAttackDisadvantage(attrs,options.sourceRefs)&&options.damageOutcome&&mechanics?.attributes?.danno_dadi_verificati?.mode==="attack"&&!options.spellAugment&&!options.eldritchBeams&&!options.portentSpell&&!options.assassinSpell&&!options.luckySpell&&!options.favoredSpell&&!options.duelistSpell&&!options.entropicSpell&&!options.hexNatural&&!options.seeking&&options.metamagic!=="seeking"&&!options.splitEnchantment&&!options.deathReaper&&!options.moonFire)return "Indebolimento: registra il tiro per colpire effettivo con svantaggio (o il tiro sostituito) prima del calcolo dei danni.";
+ const pendingOmenAttack=cosmicOmenAttackPending(attrs,options.sourceRefs)&&(["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||mechanics?.attributes?.danno_dadi_verificati?.mode==="attack");
+ if(pendingOmenAttack&&!options.spellAugment&&!options.eldritchBeams)return "Presagio Cosmico: registra il tiro effettivo nella scheda prima di lanciare, oppure registra il tiro al tavolo nel pannello Presagio Cosmico per un attacco non automatizzato.";
+ if(steadyAttack&&!options.spellAugment&&!options.eldritchBeams&&!options.portentSpell)return "Mira Ferma: registra il tiro per colpire effettivo con vantaggio (o il tiro sostituito da Portento). Per gli attacchi non automatizzati registra il tiro al tavolo nel pannello Mira Ferma.";
+
+ try{resolveEldritchBeams(attrs,mechanics,options);}catch(e){return e.message;}
  const freeBlock=freeCastBlock(attrs,card,options);if(freeBlock)return freeBlock;
  const multiBlock=invocation||ritual?null:multiclassSpellBlock(attrs,card,level,options);if(multiBlock)return multiBlock;
  if(!time.kind)return "Tempo di lancio non riconosciuto: correggi la carta.";
- const prolonged=Boolean(ritual)||time.kind==="long";
+ const prolonged=Boolean(ritual&&(!scribeRitual||scribeRitual.rounds>1))||time.kind==="long";
  if(prolonged&&(gameRuleset(attrs,options.sourceRefs)!=="2014"||!options.completedLongCast||(!ritual&&castingTimeRounds(time)===null)))return "Lancio prolungato: registra il completamento soltanto dopo il tempo richiesto.";
- if(ritual)time={...time,kind:"long"};
+ if(ritual&&prolonged)time={...time,kind:"long"};
  if(options.arcanum){const block=arcanumBlock(attrs,card,level,options.sourceRefs);if(block)return block;}
- try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const elemental=options.specialCast&&options.freeFeature==="ki"?elementalSpellPlan(attrs,card,options):null;const effectiveLevel=elemental?elemental.slotLevel:options.specialCast&&options.freeFeature==="ki"&&sunArcPlan(attrs,card,options)?sunArcPlan(attrs,card,options).slotLevel:ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;feySummonCast(attrs,card,effectiveLevel,options);wildfireBondEvent(attrs,card,effectiveLevel,options);expertDivinationRecovery(attrs,card,slot,options);rules=charmDurationOverride(card,effectiveLevel,options.catalog,rules);if(options.destructiveWrath&&(options.splitEnchantment||options.deathReaper))throw Error("Registra Ira Distruttiva con un singolo calcolo di danno verificato.");const wildSave=wildSurgeSave(attrs,card,{...options,mechanics});if(wildSave)options={...options,damageOutcome:wildSave.outcome};const hound=shadowHoundSave(attrs,card,options);if(hound)options={...options,damageOutcome:hound.outcome};const augment=spellAttackAugment(attrs,card,effectiveLevel,options);if(augment)options={...options,damageOutcome:augment.outcome};const eldritch=eldritchSave(attrs,card,options);if(eldritch&&mechanics?.attributes?.danno_dadi_verificati?.mode==="save")options={...options,damageOutcome:eldritch.outcome};const split=resolveSplitEnchantment(attrs,card,effectiveLevel,options);resolveReaper(attrs,card,effectiveLevel,options);deathTouchSpell(attrs,card,options);if(split)options={...options,...split.shared};resolveSculptSpell(attrs,card,effectiveLevel,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options),foretold=portentSpellAttack(attrs,card,effectiveLevel,options);if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};const entropic=entropicSpellAttack(attrs,card,level,options);if(entropic)options={...options,damageOutcome:entropic.outcome};swarmSpellEvent(attrs,card,effectiveLevel,options);const feyCast=feyCastAdjustment(attrs,card,options);if(feyCast?.noConcentration)rules={...rules,mode:"rounds",rounds:10,concentration:false,duration:"1 minuto · Rinforzi Fatati"};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});stormCastPlan(attrs,card,meta.time,options);dragonResistanceCast({...attrs,...meta.patch},card,options);memoryProvenance(attrs,card,effectiveLevel,meta.rules,options,split);resolveDurableSummons(attrs,card,effectiveLevel,meta.rules,options);illusionSpellProvenance(attrs,card,options.catalog,meta.rules,options);stoneCastPatch(attrs,card,effectiveLevel,options);resolveOverchannelEvent(attrs,mechanics,effectiveLevel,options);const damageResult=(options.damageOutcome||options.coronaSave||options.destructiveWrath)&&!split?resolveSpellDamage(attrs,mechanics,effectiveLevel,options):null;scoutSpellAttack(attrs,mechanics,options,options.sourceRefs);resolveGrimHarvest(attrs,card,effectiveLevel,{...options,damage:damageResult?.total,outside:meta.time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);valorBattleMagic(attrs,card,level,options,meta.time);drunkenSpellLuck(attrs,mechanics,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ try{const choices=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));const elemental=options.specialCast&&options.freeFeature==="ki"?elementalSpellPlan(attrs,card,options):null;const effectiveLevel=options.specialCast&&options.freeFeature==="scribe-scroll"?scribesScrollCastPlan(attrs,card,options)?.effectiveLevel:invPlan?invPlan.level:elemental?elemental.slotLevel:options.specialCast&&options.freeFeature==="ki"&&sunArcPlan(attrs,card,options)?sunArcPlan(attrs,card,options).slotLevel:ritual||options.slot==='free'||options.arcanum||options.invocation?level:slot?.level??level;if(options.scribesDamage&&!slot)throw Error("Libro Risvegliato: occorre uno slot disponibile.");resolveTwinnedHealing(attrs,card,effectiveLevel,options);resolveTwinnedSaveDamage(attrs,card,effectiveLevel,options);distantHealingTarget(attrs,card,effectiveLevel,options);goodberryPlan(attrs,card,effectiveLevel,options);travelSpellCast(attrs,card,effectiveLevel,options);supportDieCast(attrs,card,mechanics,options);scribesDamagePlan(attrs,card,effectiveLevel,options);feySummonCast(attrs,card,effectiveLevel,options);wildfireBondEvent(attrs,card,effectiveLevel,options);expertDivinationRecovery(attrs,card,slot,options);rules=charmDurationOverride(card,effectiveLevel,options.catalog,rules);if(options.destructiveWrath&&(options.splitEnchantment||options.deathReaper))throw Error("Registra Ira Distruttiva con un singolo calcolo di danno verificato.");const wildSave=wildSurgeSave(attrs,card,{...options,mechanics});if(wildSave)options={...options,damageOutcome:wildSave.outcome};const hound=shadowHoundSave(attrs,card,options);if(hound)options={...options,damageOutcome:hound.outcome};if(planarKnown(attrs,"planar-chaotic",options.sourceRefs)&&singleVerifiedSpellAttackPlan(attrs,card,effectiveLevel,options)&&!options.spellAugment&&!options.portentSpell&&!options.assassinSpell&&!options.luckySpell&&!options.favoredSpell&&!options.duelistSpell&&!options.entropicSpell&&!options.eldritchBeams)throw Error("Compagno del Caos: registra il d20 effettivo dell’attacco con incantesimo.");const augment=spellAttackAugment(attrs,card,effectiveLevel,options);if(augment)options={...options,damageOutcome:augment.outcome};const eldritch=eldritchSave(attrs,card,options);if(eldritch&&mechanics?.attributes?.danno_dadi_verificati?.mode==="save")options={...options,damageOutcome:eldritch.outcome};const split=resolveSplitEnchantment(attrs,card,effectiveLevel,options);resolveReaper(attrs,card,effectiveLevel,options);deathTouchSpell(attrs,card,options);if(split)options={...options,...split.shared};resolveSculptSpell(attrs,card,effectiveLevel,options);const assassination=assassinSpellAttack(attrs,card,effectiveLevel,options),foretold=portentSpellAttack(attrs,card,effectiveLevel,options);if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};const entropic=entropicSpellAttack(attrs,card,level,options);if(entropic)options={...options,damageOutcome:entropic.outcome};swarmSpellEvent(attrs,card,effectiveLevel,options);const feyCast=feyCastAdjustment(attrs,card,options);if(feyCast?.noConcentration)rules={...rules,mode:"rounds",rounds:10,concentration:false,duration:"1 minuto · Rinforzi Fatati"};const meta=metamagicSpellModifier(attrs,mechanics,time,rules,level,{...options,slotLevel:effectiveLevel});stormCastPlan(attrs,card,meta.time,options);dragonResistanceCast({...attrs,...meta.patch},card,options);memoryProvenance(attrs,card,effectiveLevel,meta.rules,options,split);resolveDurableSummons(attrs,card,effectiveLevel,meta.rules,options);illusionSpellProvenance(attrs,card,options.catalog,meta.rules,options);stoneCastPatch(attrs,card,effectiveLevel,options);resolveOverchannelEvent(attrs,mechanics,effectiveLevel,options);spiritGhostSpell(attrs,mechanics,options);const lunarPair=lunarMoonFire(attrs,card,options,options.dynamic);const damageResult=(options.damageOutcome||options.coronaSave||options.destructiveWrath||options.monkStunnedSave)&&!lunarPair&&!split?resolveSpellDamage(attrs,mechanics,effectiveLevel,options):null;spellMortalBanish(attrs,mechanics,options,damageResult);scoutSpellAttack(attrs,mechanics,options,options.sourceRefs);resolveGrimHarvest(attrs,card,effectiveLevel,{...options,damage:damageResult?.total,outside:meta.time.kind==="reaction"&&options.reactionOutside===true,turnOwner:options.harvest?.turnOwner,namedTarget:options.assassinSpell?.target||options.portentSpell?.target||options.mobileSpellTarget});if(options.luckySpell)luckySpellAttack(attrs,card,options);if(options.favoredSpell)favoredSpellAttack(attrs,card,options);if(options.duelistSpell)masterDuelistSpellAttack(attrs,card,options);const dispelResult=resolveDispelChecks(attrs,card,effectiveLevel,options);const surgeOpts=dispelSurgeOptions(attrs,options,dispelResult);powerSurgeSpellEvent(attrs,card,mechanics,effectiveLevel,{...surgeOpts,powerSurgeOutside:meta.time.kind==="reaction"&&options.reactionOutside===true});periodicCastProvenance(attrs,card,effectiveLevel,options);valorBattleMagic(attrs,card,level,options,meta.time);drunkenSpellLuck(attrs,mechanics,options);meleeSpellRetaliationTarget(attrs,card,mechanics,options,meta.time);time=meta.time;rules=meta.rules;}catch(e){return e.message;}
+ if(options.favoredFoeSpell||options.spellAugment&&rangerOption(attrs,"foe",options.sourceRefs))try{
+  const selectedSlot=availableSpellSlots(attrs,level).find(r=>r.index===Number(options.slot))??availableSpellSlots(attrs,level)[0];
+  const actualLevel=options.specialCast||options.arcanum||options.invocation?level:selectedSlot?.level??level;
+  const event=spellAttackAugment(attrs,card,actualLevel,options);if(!event&&options.favoredFoeSpell)throw Error("Avversario Prescelto: registra prima il tiro per colpire verificato.");
+  if(event){const working=rules.concentration?{...attrs,effetti_attivi:rows.filter(r=>!r.concentration)}:attrs;favoredFoeHit(working,{input:{...options.favoredFoeSpell,target:event.event.target},outcome:event.outcome,creature:event.event.targetCreature!==false,outside:time.kind==="reaction"&&options.reactionOutside===true,refs:options.sourceRefs});}
+ }catch(e){return e.message;}
  if(gameRuleset(attrs,options.sourceRefs)!=="2014"&&rules.concentration&&rows.some(r=>r.concentration))return "Concentrazione già occupata: terminala prima del lancio.";
  if(options.bladesingerCantrip){try{bladesingerCantripAttack(attrs,card,{...options,time,level});return "";}catch(e){return e.message;}}
  if(prolonged)return "";
- return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ return actionBlock(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:!ritual&&(Boolean(invPlan?.slot)||level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
 
 }
 // Healing dice are recorded as rolled at the table. The application adds
@@ -617,16 +802,35 @@ export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[],catalog,opti
  const free=alchemicalFreeSpell(attrs,card,{catalog,sourceRefs});if(free?.id==="alchemist-heal"&&options.specialCast&&options.freeFeature===free.id){const c=classSpellcasting(attrs,sourceRefs).find(r=>r.id==="artificer");if(c&&!casters.some(r=>r.id==="artificer"))casters.push(c);}
  if(free?.id==="alchemist-heal"&&options.specialCast&&options.freeFeature===free.id){for(let i=casters.length-1;i>=0;i--)if(casters[i].id!=="artificer")casters.splice(i,1);}
  if(!casters.length)return null;
- return {dice:spec.fixed?0:spec.dice+level-spec.tier,sides:spec.sides??0,fixed:spec.fixed?spec.fixed+(level-spec.tier)*spec.up:null,level,casters,multi:Boolean(spec.multi),clears:spec.clears||[],bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17,grave};
+ return {dice:spec.fixed?0:spec.dice+level-spec.tier,sides:spec.sides??0,fixed:spec.fixed?spec.fixed+(level-spec.tier)*spec.up:null,level,casters,multi:Boolean(spec.multi),clears:spec.clears||[],bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17,selfMaximized:giftEverLiving(attrs,sourceRefs),grave};
 }
 export function verifiedHealingDice(card,slotLevel,catalog){
  const spec=healingRules[cleanRule(card?.name)],level=Number(slotLevel);
  if(!spec||spec.fixed||!reviewedSpellCandidates(card,catalog).length||cardSpellLevel(card)!==spec.tier||!Number.isInteger(level)||level<spec.tier||level>9)return null;
  return {dice:spec.dice+level-spec.tier,sides:spec.sides};
 }
+// Distant Spell changes touch to 9 m, or doubles the verified numerical
+// range. A named external creature's HP are not stored in the caster sheet.
+export function distantHealingPlan(attrs,card,slotLevel,options={}){
+ if(options.metamagic!=="distant")return null;
+ const plan=spellHealingPlan(attrs,card,slotLevel,options.sourceRefs,options.catalog,options);
+ if(!plan||plan.multi)return null;
+ const m=verifiedSpellMechanics(card,options.catalog),v=m?.attributes,r=cleanRule(v?.gittata),touch=["contatto","tocco","touch"].includes(r),match=r.match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)(?:\s|$)/);
+ const distance=match?Number(match[1].replace(",",".")):null;
+ if(!reviewedSpellCandidates(card,options.catalog).length||v?.bersagli_massimi!==1||v.bersagli_solo_creature!==true||!touch&&!(distance>=1.5))throw Error("Incantesimo Distante: gittata verificata non disponibile per questa cura.");
+ return {...plan,range:touch?9:distance*2};
+}
+export function distantHealingTarget(attrs,card,slotLevel,options={}){
+ const p=distantHealingPlan(attrs,card,slotLevel,options);if(!p)return null;
+ if(!["self","ally"].includes(options.healTarget))throw Error("Incantesimo Distante: scegli il bersaglio effettivo della cura.");
+ const self=options.healTarget==="self",name=self?"Me stesso":String(options.distantHealName??"").trim(),distance=self?0:Number(options.distantHealDistance);
+ if(!name||name.length>100||!self&&["me stesso","me stessa","self","io"].includes(cleanRule(name))||!self&&(String(options.distantHealDistance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>p.range||options.distantHealType!=="living"))throw Error("Incantesimo Distante: indica una creatura valida, distinta da te, entro "+p.range+" m.");
+ return {spell:card.name,level:slotLevel,name,self,distance,range:p.range};
+}
 export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs,input.catalog,input);
  if(!plan)throw Error("Non è disponibile una regola di guarigione per questo lancio.");
+ distantHealingTarget(attrs,card,slotLevel,{...input,sourceRefs});
  const caster=plan.casters.find(c=>c.id===input.healClass)??(plan.casters.length===1?plan.casters[0]:null);
  if(!caster||!["self","ally"].includes(input.healTarget))throw Error("Scegli classe incantatrice e bersaglio.");
  if(input.healOther===true&&(!plan.multi||input.healTarget!=="self"))throw Error("Scelta dei bersagli non valida.");
@@ -634,18 +838,50 @@ export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  if(amount===null){
   const score=gameNumber(attrs[caster.ability],30);if(!score)throw Error("Caratteristica da incantatore non valida.");
   const graveTarget=plan.grave&&(input.healTarget==="self"?String(attrs.pf_attuali)==="0":input.graveTargetZero===true);
-  let rolled=plan.maximized||graveTarget?plan.dice*plan.sides:gameNumber(input.healRoll,plan.dice*plan.sides);
+  const giftMax=plan.selfMaximized&&input.healTarget==="self";
+  let rolled=plan.maximized||graveTarget||giftMax?plan.dice*plan.sides:gameNumber(input.healRoll,plan.dice*plan.sides);
   if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d"+plan.sides+".");
-  if(input.divineHealing){if(plan.maximized||graveTarget)throw Error("I dadi massimizzati non vengono tirati né ritirati.");const r=divineHealingReroll(attrs,{dice:plan.dice,sides:plan.sides,total:rolled,original:input.divineHealing.original,rerolls:input.divineHealing.rerolls},sourceRefs);rolled=r.total;divinePatch=r.patch;}
+  if(input.divineHealing){if(plan.maximized||graveTarget||giftMax)throw Error("I dadi massimizzati non vengono tirati né ritirati.");const r=divineHealingReroll(attrs,{dice:plan.dice,sides:plan.sides,total:rolled,original:input.divineHealing.original,rerolls:input.divineHealing.rerolls},sourceRefs);rolled=r.total;divinePatch=r.patch;}
   amount=rolled+Math.floor((score-10)/2);
  }
  const alchemy=alchemicalBonus(attrs,card,cardSpellLevel(card),{...input,sourceRefs,healClass:caster.id},true);
  if(input.artificerFocus==="alchemist"&&!(alchemy?.valid&&caster.id==="artificer"&&plan.dice>0))throw Error("Sapiente Alchemico: usa gli strumenti come focus di un incantesimo da Artefice verificato.");
- amount=Math.max(0,amount+plan.bonus+(input.artificerFocus==="alchemist"?alchemy.bonus:0)+wildfireBondBonus(attrs,card,slotLevel,{...input,sourceRefs},"heal"));
+ const focus=input.spiritFocus?.kind==="heal"?(caster.id!=="bard"||plan.dice<1?(()=>{throw Error("Focus Spirituale richiede un tiro di cura da Bardo.");})():spiritFocusBonus(attrs,card,{...input,sourceRefs},"heal")):0;
+ amount=Math.max(0,amount+focus+plan.bonus+(input.artificerFocus==="alchemist"?alchemy.bonus:0)+wildfireBondBonus(attrs,card,slotLevel,{...input,sourceRefs},"heal"));
  const self=(input.healTarget==="self"?amount:0)+(input.healTarget==="ally"||input.healOther===true?plan.selfBonus:0);
  const patch={...divinePatch,...(self?changeVitals({...attrs,...divinePatch},"heal",self):{})};
  if(input.healTarget==="self"&&plan.clears.length)patch.effetti_attivi=activeEffects(attrs).filter(r=>r.kind!=="condition"||!plan.clears.includes(cleanRule(r.name)));
  return {amount,self,patch};
+}
+// Single-target verified healing spells can be Twinned in 2014. The two
+// actual creatures may have distinct rolled healing, but only one cast,
+// sorcery cost, slot and Blessed Healer trigger. Only self HP are modified.
+export function twinnedHealingPlan(attrs,card,slotLevel,options={}){
+ if(options.metamagic!=="twinned")return null;
+ const plan=spellHealingPlan(attrs,card,slotLevel,options.sourceRefs,options.catalog,options);
+ if(!plan)return null;
+ const m=verifiedSpellMechanics(card,options.catalog),v=m?.attributes,range=cleanRule(v?.gittata),touch=["contatto","tocco","touch"].includes(range),distance=range.match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)(?:\s|$)/);
+ if(plan.multi||!reviewedSpellCandidates(card,options.catalog).length||v?.bersagli_massimi!==1||v.bersagli_solo_creature!==true||slotLevel>cardSpellLevel(card)&&v.bersagli_aumento_slot!==false||!touch&&!distance)throw Error("Incantesimo Gemellato: cura verificata di una sola creatura a questo livello, non a gittata personale.");
+ return {...plan,touch,range:touch?1.5:Number(distance[1].replace(",","."))};
+}
+export function resolveTwinnedHealing(attrs,card,slotLevel,options={}){
+ const plan=twinnedHealingPlan(attrs,card,slotLevel,options);if(!plan)return null;
+ const caster=options.healClass?plan.casters.find(c=>c.id===options.healClass):plan.casters.length===1?plan.casters[0]:null,rows=options.twinnedHealing;
+ if(!caster||!Array.isArray(rows)||rows.length!==2)throw Error("Incantesimo Gemellato: scegli la classe e due creature distinte.");
+ if(options.arcanaBreak||options.spiritFocus||options.divineHealing||options.artificerFocus||options.wildfireBondKind||options.wildfireBondDie||options.wildfireOrigin==="spirit"||options.shareCompanion)throw Error("Incantesimo Gemellato: le modifiche a un singolo tiro o destinatario vanno risolte separatamente per questa cura.");
+ const names=new Set();let selfCount=0;
+ const targets=rows.map(r=>{
+  const name=r?.self===true?"Me stesso":String(r?.name??"").trim(),key=cleanRule(name),self=r?.self===true;
+  if(!r||typeof r.self!=="boolean"||!name||name.length>100||!self&&["me stesso","me stessa","self","io"].includes(key)||names.has(key)||self&&++selfCount>1||r.targetType&&r.targetType!=="living")throw Error("Scegli due creature realmente distinte, non costrutti o non morti.");names.add(key);
+  const distance=self?0:Number(r.distance);
+  if(!self&&(plan.touch?r.touched!==true:String(r.distance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>plan.range))throw Error(plan.touch?"Conferma il contatto effettivo con entrambe le creature.":"Entrambe le creature devono essere entro "+plan.range+" m.");
+  const result=resolveSpellHealing(attrs,card,slotLevel,{...options,healClass:caster.id,healTarget:self?"self":"ally",healRoll:r.roll,healOther:false,graveTargetZero:r.atZero===true},options.sourceRefs);
+  return {name,self,amount:result.amount,...(!self?(plan.touch?{touched:true}:{distance}):{})};
+ });
+ const selfAmount=targets.reduce((n,r)=>n+(r.self?r.amount:0),0)+(targets.some(r=>!r.self)?plan.selfBonus:0),before=gameVitals(attrs).current,patch=selfAmount?changeVitals(attrs,"heal",selfAmount):{};
+ if(targets.some(r=>r.self)&&plan.clears.length)patch.effetti_attivi=activeEffects(attrs).filter(r=>r.kind!=="condition"||!plan.clears.includes(cleanRule(r.name)));
+ const selfRestored=Math.max(0,gameVitals({...attrs,...patch}).current-before);
+ return {amount:targets.reduce((n,r)=>n+r.amount,0),self:selfAmount,patch,event:{spell:card.name,caster:caster.id,level:slotLevel,targets,selfAmount,selfRestored}};
 }
 // A slot-funded healing spell triggers the Starry Chalice once, without
 // a second action or slot. The player supplies only rolls and target facts.
@@ -666,13 +902,29 @@ export function resolveStarryChalice(attrs,card,slotLevel,input){
  if(!plan)throw Error("Calice non disponibile per questo lancio.");
  if(!["self","ally"].includes(input.chaliceTarget))throw Error("Scegli il bersaglio del Calice.");
  if(input.chaliceTarget==="ally"&&(input.chaliceDistance==null||String(input.chaliceDistance).trim()===""||!Number.isFinite(Number(input.chaliceDistance))||Number(input.chaliceDistance)<0||Number(input.chaliceDistance)>9))throw Error("Il bersaglio del Calice deve essere entro 9 m.");
- const rolled=gameNumber(input.chaliceRoll,plan.dice*8);
+ const rolled=input.chaliceTarget==="self"&&giftEverLiving(attrs,input.sourceRefs)?plan.dice*8:gameNumber(input.chaliceRoll,plan.dice*8);
  if(rolled===null||rolled<plan.dice)throw Error("Inserisci il totale dei "+plan.dice+"d8 del Calice.");
  const amount=Math.max(0,rolled+plan.modifier);
  return {amount,patch:input.chaliceTarget==="self"&&amount?changeVitals(attrs,"heal",amount):{}};
 }
+export function chronurgyBeadPlan(attrs,card,options={}){
+ const p=chronurgyInfo(attrs,options.sourceRefs),level=cardSpellLevel(card),slots=availableSpellSlots(attrs,level),slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===Number(options.slot));
+ if(!p||p.level<10||p.state.beadUsed||p.state.bead||!slot||slot.level>4||!level||level>4||card?.type!=="spell"||!reviewedSpellCandidates(card,options.catalog).length||!spellClassCandidates(attrs,card,level,options).some(c=>c.id==="wizard"&&c.maxSpellLevel>=level)||!knownSpell(attrs,card,options))return null;
+ const mechanics=verifiedSpellMechanics(card,options.catalog),time=spellCastingTime(mechanics),rules=spellDefaults(mechanics);
+ if(!["action","bonus"].includes(time.kind)||!rules.mode||options.ritual||options.specialCast||options.arcanum||options.invocation)return null;
+ return {p,slot,level,time};
+}
+export function castChronurgyBead(attrs,card,options={}){
+ const plan=chronurgyBeadPlan(attrs,card,options);
+ if(!plan||options.componentsProvided!==true)throw Error("Sospensione Arcana: incantesimo da Mago verificato, preparato, componenti effettive disponibili, slot fino al 4° livello.");
+ const block=spellCastBlock(attrs,card,{catalog:options.catalog,sourceRefs:options.sourceRefs,slot:plan.slot.index});
+ if(block)throw Error(block);
+ const action=consumeTurnAction(attrs,plan.time.kind,{spell:true,cantrip:false,spendsSlot:true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ const slot_incantesimi=attrs.slot_incantesimi.map((r,i)=>i===plan.slot.index?{...r,usati:plan.slot.used+1}:r);
+ return {...action,slot_incantesimi,...storeChronurgyBead({...attrs,...action},{id:card.id,spell:card.name,level:plan.level,slot:plan.slot.level,dc:plan.p.dc,attack:plan.p.attack},options.sourceRefs)};
+}
 export function activateSpell(attrs,card,options={}){
- const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null,mechanics=ritual?.reference??verifiedSpellMechanics(card,options.catalog);
+ const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null,mechanics=ritual?.reference??spellSniperRangeCard(attrs,invocationRangeCard(attrs,spiritGuidanceCard(attrs,verifiedSpellMechanics(card,options.catalog),options),options.sourceRefs),options);
  let rules=spellDefaults(mechanics);
  if(card?.type!=="spell"||!card.id||!card.name||level===null)throw Error("Completa il livello della carta incantesimo prima di lanciarla.");
  if(options.ritual===true&&!ritual)throw Error("Rituale non disponibile per questa classe o incantesimo.");
@@ -680,13 +932,22 @@ export function activateSpell(attrs,card,options={}){
  if(!rules.mode)throw Error("Durata o concentrazione non riconosciuta: correggi i dati della carta.");
  const blocked=spellCastBlock(attrs,card,options);
  if(blocked)throw Error(blocked);
+ let metaSave=metamagicSaveEvent(attrs,card,level,options);options=metamagicSaveDamageOptions(metaSave,mechanics,options);
+ const omenSave=cosmicOmenSavingSpell(attrs,card,level,options);options=cosmicOmenSavingDamageOptions(omenSave,options);
+ const scribeRitual=scribesQuickRitualPlan(attrs,ritual,options);
+ const svirf=options.specialCast===true&&Boolean(options.freeFeature)&&svirfPlan(attrs,card,options)?.feature.id===options.freeFeature?svirfCastPlan(attrs,card,options):null;
+ const invPlan=invocationCastPlan(attrs,card,options),beamResult=resolveEldritchBeams(attrs,mechanics,options);
  const ambush=magicalAmbush(attrs,card,level,options);if(ambush?.damageSave)options={...options,damageOutcome:ambush.success?"success":"failure"};
  const choices=availableSpellSlots(attrs,level),chosenSlot=options.slot==null||options.slot==="auto"||options.slot===""?choices[0]:choices.find(r=>r.index===Number(options.slot));
  const elemental=options.specialCast&&options.freeFeature==="ki"?elementalSpellPlan(attrs,card,options):null;
  const sunArc=options.specialCast&&options.freeFeature==="ki"?sunArcPlan(attrs,card,options):null;
  const ethereal=options.specialCast&&options.freeFeature==="ethereal-step"&&etherealStepPlan(attrs,card,options);
- const baseTime=spellCastingTime(mechanics),wildPlan=wildSpellSurgePlan(attrs,card,baseTime,{...options,mechanics}),originalTime=wildPlan?.quick&&!ritual?{...baseTime,kind:"bonus"}:baseTime,elder=elderSpellPlan(attrs,card,level,options,originalTime),graveSpare=graveSpareEvent(attrs,card,options),lawPatch=orderLawPatch(attrs,card,level,options,originalTime),voice=orderVoiceEvent(attrs,card,level,options),normalTime=graveSpare?{...originalTime,kind:graveSpare.action}:ethereal||sunArc||elder?.bonus||options.orderLaw?{...originalTime,kind:"bonus"}:originalTime;if(ethereal)rules={...rules,mode:"rounds",rounds:1,duration:"Fino alla fine del turno"};
- const healingLevel=elemental?elemental.slotLevel:sunArc?sunArc.slotLevel:ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
+ const aceCast=cartomancerCast(attrs,card,options),markDie=aberrantDie(attrs,card,options),baseTime=aceCast?{...spellCastingTime(mechanics),kind:"bonus"}:spellCastingTime(mechanics),wildPlan=wildSpellSurgePlan(attrs,card,baseTime,{...options,mechanics}),originalTime=wildPlan?.quick&&!ritual?{...baseTime,kind:"bonus"}:baseTime,elder=elderSpellPlan(attrs,card,level,options,originalTime),graveSpare=graveSpareEvent(attrs,card,options),lawPatch=orderLawPatch(attrs,card,level,options,originalTime),voice=orderVoiceEvent(attrs,card,level,options),normalTime=graveSpare?{...originalTime,kind:graveSpare.action}:ethereal||sunArc||elder?.bonus||options.orderLaw?{...originalTime,kind:"bonus"}:originalTime;if(ethereal)rules={...rules,mode:"rounds",rounds:1,duration:"Fino alla fine del turno"};
+ const healingLevel=options.specialCast&&options.freeFeature==="scribe-scroll"?scribesScrollCastPlan(attrs,card,options)?.effectiveLevel:invPlan?invPlan.level:elemental?elemental.slotLevel:sunArc?sunArc.slotLevel:ritual||options.slot==="free"||options.arcanum||options.invocation?level:chosenSlot?.level??level;
+ const twinSave=resolveTwinnedSaveDamage(attrs,card,healingLevel,options);
+ const alteredSelf=alterSelfCastPlan(attrs,card,options);
+ const patronVariant=resolvedPatronSpellVariant(attrs,card,level,options);
+ const support=supportDieCast(attrs,card,mechanics,options),travel=travelSpellCast(attrs,card,healingLevel,options),scribeDamage=scribesDamagePlan(attrs,card,healingLevel,options),scribeMind=scribesMindCastPlan(attrs,card,options);
  const feySummon=feySummonCast(attrs,card,healingLevel,options),sharedCompanion=shareCompanionSpell(attrs,card,options);
  const wildfireEvent=wildfireBondEvent(attrs,card,healingLevel,options);
  const wildSave=wildSurgeSave(attrs,card,{...options,mechanics});if(wildSave)options={...options,damageOutcome:wildSave.outcome};const hound=shadowHoundSave(attrs,card,options);if(hound)options={...options,damageOutcome:hound.outcome};const augment=spellAttackAugment(attrs,card,healingLevel,options);if(augment)options={...options,damageOutcome:augment.outcome};const eldritch=eldritchSave(attrs,card,options);if(eldritch&&mechanics?.attributes?.danno_dadi_verificati?.mode==="save")options={...options,damageOutcome:eldritch.outcome};
@@ -694,24 +955,31 @@ export function activateSpell(attrs,card,options={}){
  const assassination=assassinSpellAttack(attrs,card,healingLevel,options),foretold=portentSpellAttack(attrs,card,healingLevel,options);
  if(assassination||foretold)options={...options,damageOutcome:(assassination??foretold).outcome};
  const entropic=entropicSpellAttack(attrs,card,level,options);if(entropic)options={...options,damageOutcome:entropic.outcome};
- const feyCast=feyCastAdjustment(attrs,card,options);if(feyCast?.noConcentration)rules={...rules,mode:"rounds",rounds:10,concentration:false,duration:"1 minuto · Rinforzi Fatati"};const meta=metamagicSpellModifier(attrs,mechanics,ritual?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:healingLevel});const time=meta.time;rules=meta.rules;
- const elapsed=ritual?.rounds??(normalTime.kind==="long"?castingTimeRounds(normalTime):null);
- const patch=options.bladesingerCantrip?bladesingerCantripAttack(attrs,card,{...options,time,level}):elapsed?elapsedActivityPatch(attrs,elapsed,{casting:true}):consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ const feyCast=feyCastAdjustment(attrs,card,options);if(feyCast?.noConcentration)rules={...rules,mode:"rounds",rounds:10,concentration:false,duration:"1 minuto · Rinforzi Fatati"};const meta=metamagicSpellModifier(attrs,mechanics,ritual&&(!scribeRitual||scribeRitual.rounds>1)?{...normalTime,kind:"long"}:normalTime,rules,level,{...options,slotLevel:healingLevel});const time=meta.time;rules=meta.rules;
+ const elapsed=scribeRitual?(scribeRitual.rounds>1?scribeRitual.rounds:null):ritual?.rounds??(normalTime.kind==="long"?castingTimeRounds(normalTime):null);
+ const patch=options.bladesingerCantrip?bladesingerCantripAttack(attrs,card,{...options,time,level}):elapsed?elapsedActivityPatch(attrs,elapsed,{casting:true}):consumeTurnAction(attrs,time.kind,{spell:true,cantrip:level===0,spendsSlot:!ritual&&(Boolean(invPlan?.slot)||level>0&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)),reactionOutside:time.kind==="reaction"&&options.reactionOutside===true,ruleset:gameRuleset(attrs,options.sourceRefs)});
+ if(scribeRitual)Object.assign(patch,scribeRitual.patch);
+ if(omenSave)Object.assign(patch,omenSave.patch);
+ if(scribeDamage)patch.scribi_gioco={...scribesState({...attrs,...patch}),lastDamage:{...scribeDamage,cast:card.name,round:turnState(attrs).round}};
+ if(scribeMind)Object.assign(patch,scribesMindCastPatch({...attrs,...patch},scribeMind));
  if(hound)patch.turno_gioco={...patch.turno_gioco,lastHoundSave:hound};
  if(wildSave)patch.turno_gioco={...patch.turno_gioco,lastWildSurgeSave:wildSave};
  if(eldritch){Object.assign(patch,eldritch.patch);patch.turno_gioco={...patch.turno_gioco,lastEldritchSave:eldritch.event};}
- if(augment){const castTurn=patch.turno_gioco;Object.assign(patch,augment.patch);patch.turno_gioco={...patch.turno_gioco,...castTurn,...(augment.patch.turno_gioco?.reaction?{reaction:true}:{}),lastSpellAugment:augment.event};}
+ if(augment){const castTurn=patch.turno_gioco;Object.assign(patch,augment.patch);patch.turno_gioco={...patch.turno_gioco,...castTurn,...(augment.patch.turno_gioco?.reaction?{reaction:true}:{}),lastSpellAugment:augment.event,...(augment.event.foeSlayer?{lastFoeSlayer:augment.event.foeSlayer}:{})};}
  Object.assign(patch,lawPatch,orderVoicePatch({...attrs,...patch,...lawPatch},voice));
  if(graveSpare)patch.turno_gioco={...patch.turno_gioco,lastGraveSpare:graveSpare};
  const undyingSpare=undyingSpareEvent(attrs,card,options);if(undyingSpare){patch.turno_gioco={...patch.turno_gioco,lastUndyingSpare:{target:undyingSpare.target}};if(undyingSpare.roll!==undefined&&String(undyingSpare.roll).trim()!=="")Object.assign(patch,defyDeath({...attrs,...patch},{roll:undyingSpare.roll,trigger:"spare",successful:true},options.sourceRefs));}
  const eldritchMagic=eldritchWarMagic(attrs,card,level,time,options.sourceRefs);if(eldritchMagic)patch.turno_gioco={...patch.turno_gioco,eldritchWarMagic:eldritchMagic};
  const valor=valorBattleMagic(attrs,card,level,options,time);if(valor)patch.turno_gioco={...patch.turno_gioco,valorMagic:valor};
- if(tranquilityActive(attrs,options.sourceRefs)&&(options.tranquilityEnemySpell===true||["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||options.damageOutcome&&["hit","critical","damage","failure"].includes(options.damageOutcome)))Object.assign(patch,endTranquility({...attrs,...patch},options.sourceRefs));
+ if(tranquilityActive(attrs,options.sourceRefs)&&(options.tranquilityEnemySpell===true||twinSave?.total>0||["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||options.damageOutcome&&["hit","critical","damage","failure"].includes(options.damageOutcome)))Object.assign(patch,endTranquility({...attrs,...patch},options.sourceRefs));
  const origin=trickerySpellOrigin(attrs,options.trickeryOrigin,options.sourceRefs);if(origin)patch.turno_gioco={...patch.turno_gioco,lastTrickeryOrigin:{spell:card.name,...origin}};
- Object.assign(patch,endShadowCloak({...attrs,...patch},options.sourceRefs),endTrickeryCloak({...attrs,...patch},options.sourceRefs),endMistyEscape({...attrs,...patch},options.sourceRefs));
+ Object.assign(patch,endLunarInvisible({...attrs,...patch}),endShadowCloak({...attrs,...patch},options.sourceRefs),endTrickeryCloak({...attrs,...patch},options.sourceRefs),endMistyEscape({...attrs,...patch},options.sourceRefs));
  if(shadowStepAdvantage(attrs,mechanics?.attributes?.attacco_incantesimo,time.kind==="reaction"?"reaction":"action",options.reactionOutside===true,options.sourceRefs))patch.turno_gioco={...patch.turno_gioco,shadowStep:false};
  const rows=elapsed?patch.effetti_attivi:activeEffects(attrs);
  Object.assign(patch,meta.patch,entropic?.patch??{});
+ if(metaSave)patch.turno_gioco={...patch.turno_gioco,lastMetamagicSave:metaSave};
+ if(twinSave)patch.turno_gioco={...patch.turno_gioco,lastTwinnedSaveDamage:twinSave};
+ if(options.metamagic==="subtle"&&reviewedSpellCandidates(card,options.catalog).length){const c=mechanics.attributes.casting_components_verified;if(c&&[c.verbal,c.somatic,c.material].every(v=>typeof v==="boolean"))patch.turno_gioco={...patch.turno_gioco,lastSubtleCasting:{spell:card.name,verbalWaived:c.verbal,somaticWaived:c.somatic,materialRequired:c.material,muted:wildSurgeActive(attrs,"mute",options.sourceRefs)}};}
  const stormEvent=stormCastPlan(attrs,card,time,options);if(stormEvent)Object.assign(patch,stormCastPatch({...attrs,...patch},stormEvent,options.sourceRefs));
  if(options.dragonResistance)Object.assign(patch,dragonResistanceCast({...attrs,...patch},card,options));
  if(options.drunkSpellLuck)Object.assign(patch,drunkenSpellLuck({...attrs,...patch},mechanics,options));
@@ -720,9 +988,9 @@ export function activateSpell(attrs,card,options={}){
   // A special casting is a deliberate action in advanced controls, not an
   // automatically inferred entitlement or a normal per-cast confirmation.
   if(options.arcanum)Object.assign(patch,castArcanum({...attrs,...patch},card,level,options.sourceRefs));
-  else if(options.invocation===true){}else if(options.slot==="free"&&options.specialCast===true){
+  else if(options.invocation===true){Object.assign(patch,spendInvocation({...attrs,...patch},invPlan,options.sourceRefs));patch.turno_gioco={...patch.turno_gioco,lastInvocationCast:{name:invPlan.invocation.name,spell:card.name,level:invPlan.level,pactSlot:Boolean(invPlan.slot),...(invPlan.target?{target:invPlan.target}:{})}};}else if(options.slot==="free"&&options.specialCast===true){
    const grant=grantedFreeSpell(attrs,card,options);
-   if(grant&&options.freeFeature===grant.feature.id){Object.assign(patch,grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,grant.cost??1));if(grant.dream)Object.assign(patch,recordDreamWalker({...attrs,...patch},card,options));}
+   if(grant&&options.freeFeature===grant.feature.id){Object.assign(patch,grant.racialMagic?spendRacialMagic({...attrs,...patch},card,options):grant.svirf?spendSvirf({...attrs,...patch},card,options):grant.scribeScroll?spendScribesScroll({...attrs,...patch},card,options):grant.wizard?consumeWizardFreeSpell({...attrs,...patch},card,options):adjustClassPool({...attrs,...patch},grant.feature,grant.cost??1));if(grant.dream)Object.assign(patch,recordDreamWalker({...attrs,...patch},card,options));}
   }else{
    const slot=options.slot==null||options.slot==="auto"||options.slot===""?slots[0]:slots.find(s=>s.index===gameNumber(options.slot));
    if(!slot)throw Error("Nessuno slot disponibile di livello sufficiente.");
@@ -735,6 +1003,7 @@ export function activateSpell(attrs,card,options={}){
  if(options.duelistSpell){const {feature,...attack}=masterDuelistSpellAttack(attrs,card,options);Object.assign(patch,adjustClassPool({...attrs,...patch},feature,1));patch.turno_gioco={...patch.turno_gioco,lastDuelistSpellAttack:attack};}
  if(foretold){const {replacement,...result}=foretold;Object.assign(patch,replacement.patch);patch.turno_gioco={...patch.turno_gioco,lastPortentSpell:result};}
  if(assassination)patch.turno_gioco={...patch.turno_gioco,lastAssassinSpell:assassination};
+ for(const row of [options.luckySpell&&patch.turno_gioco.lastLuckySpellAttack,options.favoredSpell&&patch.turno_gioco.lastFavoredSpellAttack,options.duelistSpell&&patch.turno_gioco.lastDuelistSpellAttack,assassination,entropic].filter(Boolean))Object.assign(patch,planarTrigger(attrs,{...attrs,...patch},{kind:"attack",natural:row.natural},options.sourceRefs));
  const sculpt=resolveSculptSpell(attrs,card,healingLevel,options);if(sculpt)patch.turno_gioco={...patch.turno_gioco,lastSculpt:sculpt};
  Object.assign(patch,abjurationCastPatch({...attrs,...patch},card,healingLevel,options.catalog,options.sourceRefs));
  const dispelResult=resolveDispelChecks(attrs,card,healingLevel,options);
@@ -748,22 +1017,44 @@ export function activateSpell(attrs,card,options={}){
  const reaper=resolveReaper(attrs,card,healingLevel,options),touch=deathTouchSpell({...attrs,...patch},card,options);
  if(reaper)Object.assign(patch,reaper.patch);
  if(touch){Object.assign(patch,touch.patch);patch.turno_gioco={...patch.turno_gioco,lastDeathTouch:touch.event};}
- const damageResult=(options.damageOutcome||options.coronaSave||options.destructiveWrath)&&!split&&!reaper?resolveSpellDamage(attrs,mechanics,healingLevel,options):null;
+ const moonFire=lunarMoonFire(attrs,card,options,options.dynamic);if(moonFire)patch.turno_gioco={...patch.turno_gioco,lastMoonFire:moonFire};
+ const damageResult=(options.damageOutcome||options.coronaSave||options.destructiveWrath||options.monkStunnedSave)&&!moonFire&&!split&&!reaper?resolveSpellDamage(attrs,mechanics,healingLevel,options):null;
+ if(metaSave?.kind==="careful"){metaSave=carefulSaveDamage(metaSave,spellDamagePlan(attrs,mechanics,healingLevel,options),damageResult,options);patch.turno_gioco={...patch.turno_gioco,lastMetamagicSave:metaSave};}
+ if(options.flegestoAura===true){if(!reviewedSpellCandidates(card,options.catalog).length)throw Error("Fiamme di Flegesto richiede una fonte verificata.");const actualFireType=spellDamagePlan(attrs,mechanics,healingLevel,options)?.damageType??null;Object.assign(patch,flegestoCastPatch({...attrs,...patch},mechanics,actualFireType,options));}
+ Object.assign(patch,endGiantCloud({...attrs,...patch}));
+ if(spellBreaksFadeAway(mechanics,damageResult,options))Object.assign(patch,endFadeAway({...attrs,...patch}));
+ const banished=spellMortalBanish({...attrs,...patch},mechanics,options,damageResult);if(Object.keys(banished).length)Object.assign(patch,banished);
+ if(options.spiritFocus?.kind==="damage"&&!damageResult)throw Error("Focus Spirituale richiede un calcolo effettivo dei danni.");
+ if(options.spiritFocus?.kind==="heal"&&!options.healTarget)throw Error("Focus Spirituale richiede un calcolo effettivo della cura.");
+ const ghost=spiritGhostSpell(attrs,mechanics,options);if(ghost){Object.assign(patch,ghost.patch);patch.turno_gioco={...patch.turno_gioco,lastSpiritGhostHit:ghost.event};}
  Object.assign(patch,scoutSpellAttack(attrs,mechanics,options,options.sourceRefs));
  const swarmEvent=swarmSpellEvent({...attrs,...patch},card,healingLevel,options);if(swarmEvent)Object.assign(patch,swarmEvent.patch);
+ if(beamResult){Object.assign(patch,recordEldritchBeams({...attrs,...patch},beamResult,options.sourceRefs));for(const row of beamResult.results)Object.assign(patch,planarTrigger(attrs,{...attrs,...patch},{kind:"attack",natural:row.natural},options.sourceRefs));}
  if(damageResult?.destructiveWrath)Object.assign(patch,spendDestructiveWrath({...attrs,...patch},options.sourceRefs));
- if(damageResult){patch.turno_gioco={...patch.turno_gioco,...(damageResult.genieWrath?{genieWrath:true}:{}),...(damageResult.graveTouch?{graveTouchUsed:true}:{}),lastSpellDamage:{name:card.name,castId:options.id,damageType:damageResult.damageType,total:damageResult.total*deathStrikeMultiplier(assassination),outcome:damageResult.outcome,per:damageResult.per,rerolled:damageResult.rerolled,...(damageResult.genieWrath?{genieWrath:damageResult.genieWrath}:{}),...(damageResult.graveTouch?{graveTouch:damageResult.graveTouch}:{}),...(options.undeadHitTarget?{undeadHitTarget:String(options.undeadHitTarget).trim().slice(0,100)}:{}),...(time.kind==="reaction"&&options.reactionOutside===true?{outsideOwnTurn:true}:{})}};}
- const chalice=starryChalicePlan(attrs,card,healingLevel,options);
- if(chalice&&!options.healTarget)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
- if(options.healTarget){
-  const result=resolveSpellHealing({...attrs,...patch},card,healingLevel,options,options.sourceRefs);Object.assign(patch,result.patch);Object.assign(patch,shareCompanionHealing({...attrs,...patch},sharedCompanion,result.amount,options.catalog,options.sourceRefs));
+ if(damageResult){patch.turno_gioco={...patch.turno_gioco,...(damageResult.genieWrath?{genieWrath:true}:{}),...(damageResult.graveTouch?{graveTouchUsed:true}:{}),lastSpellDamage:{name:card.name,castId:options.id,level:healingLevel,damageType:damageResult.damageType,total:damageResult.total*deathStrikeMultiplier(assassination),outcome:damageResult.outcome,per:damageResult.per,rerolled:damageResult.rerolled,...(damageResult.flamesRerolled?{flamesRerolled:damageResult.flamesRerolled}:{}),...(damageResult.monkStunnedSave?{monkStunnedSave:damageResult.monkStunnedSave}:{}),...(damageResult.genieWrath?{genieWrath:damageResult.genieWrath}:{}),...(damageResult.graveTouch?{graveTouch:damageResult.graveTouch}:{}),...(options.undeadHitTarget?{undeadHitTarget:String(options.undeadHitTarget).trim().slice(0,100)}:{}),...(time.kind==="reaction"&&options.reactionOutside===true?{outsideOwnTurn:true}:{})}};}
+ Object.assign(patch,blessedCantripEvent({...attrs,...patch},card,level,damageResult,beamResult,options,twinSave));
+ const twinHeal=resolveTwinnedHealing({...attrs,...patch},card,healingLevel,options),chalice=starryChalicePlan(attrs,card,healingLevel,options);
+ if(chalice&&!options.healTarget&&!twinHeal)throw Error("Registra il bersaglio e la cura del Calice per questo incantesimo.");
+ if(twinHeal){
+  Object.assign(patch,twinHeal.patch);patch.turno_gioco={...patch.turno_gioco,lastTwinnedHealing:twinHeal.event};
+  if(level>0&&!ritual&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)&&twinHeal.amount>0)Object.assign(patch,recordUnicornCast({...attrs,...patch},card,options.id,options.sourceRefs));
+  if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
+  else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
+ }else if(options.healTarget){
+  const result=resolveSpellHealing({...attrs,...patch},card,healingLevel,options,options.sourceRefs);Object.assign(patch,result.patch);const distant=distantHealingTarget(attrs,card,healingLevel,options);if(distant)patch.turno_gioco={...patch.turno_gioco,lastDistantHealing:{...distant,amount:result.amount}};if(options.arcanaBreak)Object.assign(patch,arcanaSpellBreaker({...attrs,...patch},{...options.arcanaBreak,healing:result.amount,slotLevel:healingLevel,healTarget:options.healTarget,spentSlot:Boolean(chosenSlot)&&!ritual&&!options.specialCast&&!options.arcanum&&!options.invocation&&options.slot!=="free",catalog:options.catalog,sourceRefs:options.sourceRefs}));Object.assign(patch,shareCompanionHealing({...attrs,...patch},sharedCompanion,result.amount,options.catalog,options.sourceRefs));
   if(level>0&&!ritual&&!options.arcanum&&!options.invocation&&!(options.slot==="free"&&options.specialCast===true)&&result.amount>0)Object.assign(patch,recordUnicornCast({...attrs,...patch},card,options.id,options.sourceRefs));
   if(chalice){const extra=resolveStarryChalice({...attrs,...patch},card,healingLevel,options);Object.assign(patch,extra.patch);}
   else if(options.chaliceTarget)throw Error("Calice non disponibile per questo lancio.");
- }else if(options.chaliceTarget)throw Error("Registra prima la guarigione dell’incantesimo.");
- if(rules.mode!=="instant"){
-  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,ritual?"Rituale":null,meta.note,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
+ }else if(options.chaliceTarget||options.arcanaBreak)throw Error("Registra prima la guarigione dell’incantesimo.");
+ if(rules.mode!=="instant"&&!svirf?.event?.success){
+  const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,patronVariant,support?supportDieEffectNote(support):null,travel?travelEffectNote(travel):null,options.specialCast&&Boolean(options.freeFeature)&&racialMagicPlan(attrs,card,options)?.feature?.id===options.freeFeature?racialMagicPlan(attrs,card,options).row.label:null,svirf?svirf.event?("Magia Svirfneblin · "+svirf.event.target+" · "+(svirf.event.condition==="blind"?"accecato":"assordato")):("Magia Svirfneblin · su se stesso"+(svirf.p.spec.materialFree?" · nessuna componente materiale":"")):null,ritual?(scribeRitual?"Rituale · Libro Risvegliato":"Rituale"):null,meta.note,metaSave?metamagicSaveLabel(metaSave):null,scribeMind?"Origine: Mente Manifesta ("+scribeMind.distance+" m)":null,scribeDamage?"Libro Risvegliato: "+scribeDamage.from+" → "+scribeDamage.type:null,invPlan?"Supplica: "+invPlan.invocation.name:null,invPlan?.target?"Bersaglio: "+invPlan.target:null,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
   if(healingLevel>level)row.cast_level=healingLevel;
+  if(metaSave){row.metamagic_save=metaSave;activeEffects({effetti_attivi:[row]});}
+  if(travel){row.travel_spell=travel;activeEffects({effetti_attivi:[row]});}
+  if(support){row.support_die=support;activeEffects({effetti_attivi:[row]});}
+  if(alteredSelf){row.alter_self=alteredSelf;activeEffects({effetti_attivi:[row]});}
+  if(invPlan)row.invocation_grant=invPlan.invocation.key;
+  if(options.invocationCurseTarget!=null&&String(options.invocationCurseTarget).trim()){if(!["sortilegio","scagliare maledizione"].includes(cleanRule(card.name))||typeof options.invocationCurseTarget!=="string"||options.invocationCurseTarget.trim().length>100)throw Error("Bersaglio della maledizione non valido.");row.invocation_curse_target=options.invocationCurseTarget.trim();}
   if(feySummon){row.fey_summon=feySummon;activeEffects({effetti_attivi:[row]});}
   if(sharedCompanion){row.companion_shared={name:sharedCompanion.name,instance:sharedCompanion.instance,distance:sharedCompanion.distance};activeEffects({effetti_attivi:[row]});}
   if(shadowDarknessKnown(attrs,card,options)&&options.specialCast&&options.slot==="free"&&options.freeFeature==="sorcery")row.shadowDarkness=true;
@@ -796,35 +1087,59 @@ export function activateSpell(attrs,card,options={}){
  Object.assign(patch,feyCastRecord({...attrs,...patch},feyCast));
  Object.assign(patch,wildfireBondPatch({...attrs,...patch},wildfireEvent,card));
  Object.assign(patch,wildSpellSurgeConsume({...attrs,...patch},wildPlan,card));
- Object.assign(patch,endWildInvisibility({...attrs,...patch}));
+ Object.assign(patch,endWildInvisibility({...attrs,...patch}),endOneShadows({...attrs,...patch}),endRangerCamouflage({...attrs,...patch}));
+ if(options.wildCompanionDelivery)Object.assign(patch,wildCompanionDelivery({...attrs,...patch},card,options));
+ if(options.pactFamiliarDelivery)Object.assign(patch,pactFamiliarDelivery({...attrs,...patch},card,options));
+ if(["trova famiglio","find familiar"].includes(cleanRule(card.name))){if(wildCompanionState(attrs))patch.compagno_selvatico_gioco=null;Object.assign(patch,clearInvocationFamiliar({...attrs,...patch}));}
+ if(["trova famiglio","find familiar"].includes(cleanRule(card.name))&&strixhavenMascotState(attrs)&&!options.mascotForm)patch.mascotte_strixhaven_gioco=null;
+ if(options.mascotForm)Object.assign(patch,registerStrixhavenMascot({...attrs,...patch},card,options));
+ if(aceCast)Object.assign(patch,cartomancerSpent({...attrs,...patch},aceCast));
+ if(markDie)Object.assign(patch,aberrantDiePatch({...attrs,...patch},markDie,options.sourceRefs));
  if(!ritual&&!options.arcanum&&!options.invocation)Object.assign(patch,wildCastOpportunity({...attrs,...patch},card,healingLevel,{...options,reactionOutside:time.kind==="reaction"&&options.reactionOutside===true}));
- return patch;
+ if(options.favoredFoeSpell||augment&&rangerOption(attrs,"foe",options.sourceRefs)){
+  if(!augment)throw Error("Avversario Prescelto richiede l’attacco con incantesimo verificato.");
+  const event=favoredFoeHit({...attrs,...patch},{input:{...options.favoredFoeSpell,target:augment.event.target},outcome:augment.outcome,creature:augment.event.targetCreature!==false,outside:time.kind==="reaction"&&options.reactionOutside===true,refs:options.sourceRefs});
+  if(event)Object.assign(patch,event.patch);
+ }
+ Object.assign(patch,createGoodberries({...attrs,...patch},card,healingLevel,options));
+ Object.assign(patch,recordGravityCast({...attrs,...patch},{id:options.id,name:card.name,round:turnState({...attrs,...patch}).round,outcome:damageResult?.outcome??(augment?.event?.outcome??null)},options.sourceRefs));
+ Object.assign(patch,kiActionPatch(attrs,patch,time.kind,options.sourceRefs));
+ if(options.pactFocus===true){const f=pactBladeFocusInfo(attrs,card,options);if(!f?.available)throw Error(f?.reason??"Focus del Patto non disponibile.");patch.turno_gioco={...patch.turno_gioco,lastPactFocus:{name:card.name,weapon:f.weapon,weaponId:f.weaponId,caster:"warlock"}};}
+ return (augment||beamResult||options.portentSpell||["melee","ranged"].includes(mechanics?.attributes?.attacco_incantesimo)||mechanics?.attributes?.danno_dadi_verificati?.mode==="attack")?consumeSteadyAim(attrs,patch,time.kind==="reaction"&&options.reactionOutside===true,options.sourceRefs):patch;
 }
 export function addCondition(attrs,options){
- const rows=activeEffects(attrs);
- if((purityProtection(attrs,options.conditionSourceType)&&["affascinato","affascinata","spaventato","spaventata","posseduto","posseduta","charmed","frightened","possessed"].includes(cleanRule(options.name)))||natureWardCondition(attrs,options.name,options.conditionSourceType)||[...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(cleanRule(options.name)))throw Error("Il personaggio è immune a questa condizione.");
+ const rows=activeEffects(attrs),rawCondition=cleanRule(options.name),conditionName=/^(malattia|disease):\s*\S/.test(rawCondition)?"malattia":/^(veleno|poison):\s*\S/.test(rawCondition)?"avvelenato":rawCondition;
+ if((purityProtection(attrs,options.conditionSourceType)&&["affascinato","affascinata","spaventato","spaventata","posseduto","posseduta","charmed","frightened","possessed"].includes(cleanRule(options.name)))||natureWardCondition(attrs,options.name,options.conditionSourceType)||[...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(conditionName))throw Error("Il personaggio è immune a questa condizione.");
+ if(aspectMoonKnown(attrs,options.sourceRefs)&&(["sonno","sleep","addormentato","addormentata","asleep"].includes(conditionName)||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(conditionName)&&options.conditionCause==="sleep"))throw Error("Aspetto della Luna: il personaggio non può essere costretto a dormire.");
  const row=makeEffect({...options,kind:"condition",concentration:false});
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
  const patch={effetti_attivi:appendEffect(isIncapacitating(row.name)?rows.filter(r=>!r.concentration):rows,row)};
+ if(countercharmSilenceCondition(row.name))Object.assign(patch,classEndActive(attrs,"countercharm"));
  if(isIncapacitating(row.name)){patch.prove_concentrazione=[];if(readStarryState(attrs))patch.trasformazione_attiva=null;Object.assign(patch,classIncapacityPatch(attrs,row.name));if(attrs.prese_gioco?.targets?.some(r=>r.pinned))patch.effetti_attivi=patch.effetti_attivi.filter(r=>r.id!=="tf:grappler-pin");}
- return patch;
+ return {...patch,...syncEchoAvatar({...attrs,...patch})};
 }
 export function endEffect(attrs,id){
+ if(["tf:echo-avatar-blind","tf:echo-avatar-deaf"].includes(id)&&attrs.eco_gioco?.avatar)throw Error("Termina Avatar dell’Eco dal relativo privilegio.");
  if(id===STARRY_ID&&readStarryState(attrs))return {trasformazione_attiva:null};
  return {effetti_attivi:activeEffects(attrs).filter(r=>r.id!==id),...(Array.isArray(attrs.prove_concentrazione)&&activeEffects(attrs).some(r=>r.id===id&&r.concentration)?{prove_concentrazione:[]}:{})};
 }
 export function nextRound(attrs,refs=[],dynamic){
+ if(wildBarbSpiritPending(attrs))throw Error("Risolvi lo spirito esplosivo prima di avanzare il turno.");
+ if(monkSurfacePending(attrs))throw Error("Movimento senza Armatura: registra un appoggio, il nuoto o la caduta prima di avanzare il tempo.");
+ if(dragonFallPending(attrs))throw Error("Ali Spiegate: registra l’appoggio oppure risolvi la caduta prima di avanzare il turno.");
  if(totemFlightPending(attrs))throw Error("Sintonia dell’Aquila: registra l’appoggio oppure risolvi la caduta prima del prossimo turno.");
  const wild=wildSorceryInfo(attrs,refs);if(wild?.state?.awaiting||wild?.state?.repeatDue)throw Error("Risolvi l’impulso di Magia Selvaggia già determinato prima di avanzare.");
  if(thiefSecondPending(attrs,refs))throw Error("Registra il turno aggiuntivo dei Riflessi da Furfante alla tua iniziativa −10 prima di avanzare il round.");
  if(protectiveSpiritReady(attrs,refs))throw Error("Registra il d6 dello Spirito Protettivo prima di avanzare il turno.");
  if(deathSaveOptions(attrs,refs)?.ready)throw Error("Registra il tiro salvezza contro morte di questo turno prima di avanzare.");
- const patch={...advanceTurn(attrs),...classRoundPatch(attrs),...elapseBardInspiration(attrs,1),...elapseWhispers(attrs,1),...elapseOpenHand(attrs,1),...elapseKensei(attrs,1),...elapseEloquence(attrs,1),...elapseGlamour(attrs,1),...elapseCreation(attrs,1),...elapseArchfey(attrs,1),...elapseAncestral(attrs,1),...elapseStorm(attrs,1),...elapseBeast(attrs,1),...elapseBerserker(attrs,1),...elapseChef(attrs,1),...elapseOath(attrs,1),...elapseCavalier(attrs,1),...elapsePsiWarrior(attrs,1),...elapseRunes(attrs,1),...elapseAlchemist(attrs,1),...elapseCannons(attrs,1),...elapseSmith(attrs,1),...elapseArmorer(attrs,1),...elapseGenie(attrs,1),...elapseFathomless(attrs,1),...elapseUndead(attrs,1),...elapseUndying(attrs,1),...elapseDragon(attrs,1),...elapseStormSorcery(attrs,1),...elapseShadowSorcery(attrs,1),...elapseTashaSorcery(attrs,1),...elapseSpores(attrs,1),...elapseTashaRanger(attrs,1),...elapseRangerCompanion(attrs,1),...elapseWildfire(attrs,1),...elapseArcher(attrs,1),...elapseEldritch(attrs,1),...elapseNatureLight(attrs,1),...elapseGrave(attrs,1),...elapseKnowledge(attrs,1),...elapseTrickeryCleric(attrs,1),...elapseOrder(attrs,1),...elapsePeace(attrs,1),...elapseTwilight(attrs,1),...elapseSoulknife(attrs,1),...elapsePhantom(attrs,1,"",refs),...elapseTrickster(attrs,1),...elapseInquisitive(attrs,1),...elapseRedemption(attrs,1),...elapseConquest(attrs,1),...elapseLand(attrs,1),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),...elapseDurableSummons(attrs,1),...elapseIllusion(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,1),1))};
+ const patch={...advanceTurn(attrs),...ageGoodberries(attrs,1),...elapsePactBlade(attrs,1,refs),...poisonerElapsed(attrs,1),...cartomancerElapsed(attrs,1),...planarElapsed(attrs,1),...giantSuccessorElapsed(attrs,1),...expireGiantStrike(attrs,1),...elapseDragonbornFear(attrs,1),...elapseTurnUndead(attrs,1),...elapseCrown(attrs,1),...elapseOathbreaker(attrs,1),...elapseArcana(attrs,1),...elapseLongDeath(attrs,1),...elapseChronurgy(attrs,1),...elapseEcho(attrs,1),...elapseInvocationFeatures(attrs,1),...classRoundPatch(attrs),...elapseBardInspiration(attrs,1),...elapseWhispers(attrs,1),...elapseOpenHand(attrs,1),...elapseKensei(attrs,1),...elapseEloquence(attrs,1),...elapseGlamour(attrs,1),...elapseCreation(attrs,1),...elapseArchfey(attrs,1),...elapseAncestral(attrs,1),...elapseStorm(attrs,1),...elapseBeast(attrs,1),...elapseBerserker(attrs,1),...elapseChef(attrs,1),...elapseOath(attrs,1),...elapseCavalier(attrs,1),...elapsePsiWarrior(attrs,1),...elapseRunes(attrs,1),...elapseAlchemist(attrs,1),...elapseCannons(attrs,1),...elapseSmith(attrs,1),...elapseArmorer(attrs,1),...elapseGenie(attrs,1),...elapseFathomless(attrs,1),...elapseUndead(attrs,1),...elapseUndying(attrs,1),...elapseDragon(attrs,1),...elapseStormSorcery(attrs,1),...elapseShadowSorcery(attrs,1),...elapseTashaSorcery(attrs,1),...elapseSpores(attrs,1),...elapseTashaRanger(attrs,1),...elapseRangerCompanion(attrs,1),...elapseWildfire(attrs,1),...elapseWildCompanion(attrs,1),...elapseArcher(attrs,1),...elapseEldritch(attrs,1),...elapseNatureLight(attrs,1),...elapseGrave(attrs,1),...elapseKnowledge(attrs,1),...elapseTrickeryCleric(attrs,1),...elapseOrder(attrs,1),...elapsePeace(attrs,1),...elapseTwilight(attrs,1),...elapseSoulknife(attrs,1),...elapsePhantom(attrs,1,"",refs),...elapseTrickster(attrs,1),...elapseInquisitive(attrs,1),...elapseRedemption(attrs,1),...elapseConquest(attrs,1),...elapseLand(attrs,1),...elapseThralls(attrs,1),...elapseEnchantment(attrs,turnState(attrs).round+1),...elapseConjuration(attrs,1),...elapseDurableSummons(attrs,1),...elapseIllusion(attrs,1),effetti_attivi:activeEffects(attrs).flatMap(r=>r.mode==="manual"?[r]:r.remaining_rounds===1?[]:[{...r,remaining_rounds:r.remaining_rounds-1}]).map(r=>elapseAlchemyClock(elapseMemoryClock(r,1),1))};
+ Object.assign(patch,elapseWildBarb(attrs,1));
+ if(attrs.privilegi_classe_gioco?.active?.rage&&!patch.privilegi_classe_gioco?.active?.rage)Object.assign(patch,endWildBarbRage({...attrs,...patch}));
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  if(samuraiDeathState(attrs).active){Object.assign(patch,endSamuraiDeath(attrs));if(String(attrs.pf_attuali)==="0"&&!rageBeyondDeathActive(attrs,refs))Object.assign(patch,classIncapacityPatch({...attrs,...patch}),{effetti_attivi:(patch.effetti_attivi??activeEffects(attrs)).filter(r=>!r.concentration),prove_concentrazione:[]});}
- const champion=championTurnStart({...attrs,...patch},refs,dynamic),elder=elderTurnStart({...attrs,...patch,...champion},refs);return {...patch,...champion,...elder,...wildSurgeTick({...attrs,...patch,...champion,...elder},1,refs)};
+ const champion=championTurnStart({...attrs,...patch},refs,dynamic),elder=elderTurnStart({...attrs,...patch,...champion},refs);const result={...patch,...champion,...elder,...wildSurgeTick({...attrs,...patch,...champion,...elder},1,refs)};return {...result,...syncEchoAvatar({...attrs,...result})};
 }
 
 

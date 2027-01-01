@@ -1,3 +1,7 @@
+import {exhaustionClampPatch} from "@/lib/exhaustionRules";
+import {applyRaceMovementReference} from "@/lib/classMovementSpeed";
+import {initialCharacterRules} from "@/lib/initialCharacterRules";
+import {startingTrainingPlan} from "@/lib/startingClassTraining";
 import {hasDivineFury,divineFuryType} from "@/lib/zealotMechanics";
 import {creationTrainingPlan} from "@/lib/multiclassTraining";
 import React, { useCallback, useEffect, useState, useRef } from "react";
@@ -16,7 +20,7 @@ import LibraryCoverageReadiness from "@/components/LibraryCoverageReadiness";
 import { useAuth } from "@/context/AuthContext";
 import { CardFront, CardBack } from "@/components/TradingCard";
 import AttributeEditor from "@/components/AttributeEditor";
-import {multiclassContexts,multiclassPrerequisiteErrors} from "@/lib/classFeatures";
+import {gameClassContexts,multiclassContexts,multiclassPrerequisiteErrors,subclassPrerequisiteErrors,missingCastingSummary} from "@/lib/classFeatures";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import { Button } from "@/components/ui/button";
 import { ArtworkGalleryPicker } from "@/components/ArtworkGallery";
@@ -153,7 +157,7 @@ const privilegeProgressionLabel = (record) => {
 const addCharacterReference = (attributes, payload) => {
   const referenceType = payload.reference_type;
   const name = payload.name || "";
-  const next = mergeMissingValues(attributes, payload.attributes);
+  const next = applyRaceMovementReference(attributes,mergeMissingValues(attributes, payload.attributes),payload);
   const addDistinct = (field) => {
     const current = Array.isArray(next[field]) ? next[field] : [];
     if (!current.some((item) => (item.reference_id || item.nome) === (payload.reference_id || name))) {
@@ -952,16 +956,20 @@ export default function CardEditor() {
   const save = async () => {
     if (!card.name.trim()) { toast.error("Dai un nome alla carta"); return; }
     let saveAttributes=card.attributes;
+    if(card.type==="character"&&!isEdit){const starting=startingTrainingPlan(saveAttributes,card.trainingDraft??{},null,card.source_refs);if(starting.options){if(starting.errors.length){toast.error(starting.errors.join("; "));return;}saveAttributes={...saveAttributes,...starting.patch};}}
+    if(card.type==="character"){const restrictions=subclassPrerequisiteErrors(card.attributes,card.source_refs);if(restrictions.length){toast.error(restrictions.join("; "));return;}}
     if(card.type==="character"&&!isEdit&&hasDivineFury(card.attributes,card.source_refs)&&!divineFuryType(card.attributes)){toast.error("Scegli il tipo permanente di Furia Divina nei dati della carta.");return;}
     if(card.type==="character"&&Array.isArray(card.attributes?.livelli_classi)){
       if(multiclassContexts(card.attributes,card.source_refs).length<2){toast.error("Composizione multiclasse non verificata: controlla classi e livelli.");return;}
       const requirements=multiclassPrerequisiteErrors(card.attributes,card.source_refs);if(requirements.length){toast.error("Requisiti multiclasse: "+requirements.join("; "));return;}
-      if(!isEdit&&card.trainingDraft?.enabled){
-        const training=creationTrainingPlan(card.attributes,card.trainingDraft,null,card.source_refs);
-        if(training.errors.length){toast.error(training.errors.join("; "));return;}
-        saveAttributes={...card.attributes,...training.patch};
-      }
     }
+    if(card.type==="character"&&!isEdit){
+      const training=creationTrainingPlan(saveAttributes,card.trainingDraft??{},null,card.source_refs);
+      if(training.errors.length){toast.error(training.errors.join("; "));return;}
+      saveAttributes={...saveAttributes,...training.patch};
+    }
+    if(card.type==="character"){saveAttributes={...saveAttributes,...(!isEdit?initialCharacterRules(saveAttributes,card.source_refs):missingCastingSummary(saveAttributes,card.source_refs))};saveAttributes={...saveAttributes,...exhaustionClampPatch(saveAttributes,card.source_refs)};}
+    if(card.type==="character"&&!isEdit&&gameClassContexts(saveAttributes,card.source_refs).some(c=>c.edition==="2014")&&(!/^\d+$/.test(String(saveAttributes.punti_ferita??"").trim())||Number(saveAttributes.punti_ferita)<1||Number(saveAttributes.punti_ferita)>9999)){toast.error("Inserisci i PF massimi o usa i PF fissi calcolati dalla classe. Al livello 1 basta compilare Costituzione.");return;}
     setSaving(true);
     try {
       const payload = {
@@ -1629,7 +1637,7 @@ export default function CardEditor() {
             <p className="font-label text-xs tracking-widest text-gold/70 mb-3 text-center">ANTEPRIMA</p>
             <div className="mx-auto" style={{ width: 280, aspectRatio: "2.5/3.5" }}>
               <EditorPreview><EditorErrorBoundary inline section="card-preview" resetKey={card.type}>
-              {showBack ? <CardBack card={card} /> : <CardFront card={card} editorMode spellcasting={card.type==="spell" && spellCastingPb!=="" && spellCastingAbility!==""?
+              {showBack ? <CardBack card={!isEdit&&card.type==="character"?{...card,attributes:{...card.attributes,...initialCharacterRules(card.attributes,card.source_refs)}}:card} /> : <CardFront card={!isEdit&&card.type==="character"?{...card,attributes:{...card.attributes,...initialCharacterRules(card.attributes,card.source_refs)}}:card} editorMode spellcasting={card.type==="spell" && spellCastingPb!=="" && spellCastingAbility!==""?
                 {bonusCompetenza:Number(spellCastingPb),modificatoreIncantatore:Number(spellCastingAbility)}:undefined} />}
               </EditorErrorBoundary></EditorPreview>
             </div>

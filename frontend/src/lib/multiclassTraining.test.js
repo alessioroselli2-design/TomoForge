@@ -52,3 +52,10 @@ test("fresh composition plans successive distinct entry choices, all fixed grant
  expect(creationTrainingPlan(a,{...draft,byClass:{...draft.byClass,rogue:{skill:"Persuasione"}}},catalog).errors).toContain("Scegli una nuova competenza consentita per Ladro.");
  expect(a.competenze).toEqual(["Arcano"]);
 });
+
+test('new single-class Lore Bard receives three distinct subclass skills after starting training, never the Bard multiclass grant',()=>{
+ const bard={classe:'Bardo',sottoclasse:'Collegio della Sapienza',livello:3,regolamento:'2014',car:16,competenze:['Acrobazia','Percezione','Persuasione']};
+ const bad=creationTrainingPlan(bard,{loreSkills:['Arcano','Acrobazia','Storia']});expect(bad.errors).toHaveLength(1);expect(bad.working.competenze).toEqual(bard.competenze);
+ const good=creationTrainingPlan(bard,{loreSkills:['Arcano','Natura','Storia']});expect(good.errors).toEqual([]);expect(good.steps).toEqual([]);expect(good.lore).toBe(true);expect(good.patch.competenze).toEqual([...bard.competenze,'Arcano','Natura','Storia']);expect(good.patch.competenze_armature).toBeUndefined();
+ expect(creationTrainingPlan({...bard,livello:2,sottoclasse:''},{loreSkills:['Arcano','Natura','Storia']}).patch).toEqual({});
+});

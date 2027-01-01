@@ -28,3 +28,13 @@ test("Guarded Mind actual conditions, Bulwark self cover and Telekinesis free/bo
  expect(guardedMind(b).effetti_attivi).toEqual([]);const p=bulwarkOfForce(a,{targets:[{name:"Me stesso",self:true}]});expect(combatArmorClass({...a,...p})).toBe(18);expect(resolveCheck({...a,...p},{kind:"save",ability:"des",roll:10}).total).toBe(13);
  const q=telekineticMaster(a,catalog),c={...a,...q};expect(psiWarriorState(c).master).toBe(true);expect(psiMasterPending(c)).toBe(true);expect(bonusAttackOptions(c,classContext(c),catalog).some(r=>r.key==="psi-master")).toBe(true);
 });
+
+test("Telekinesis through Psi Warrior respects restrictions of a multiclass character",()=>{
+ const {applyClassFeature}=require("./classFeatures"),{consumeTurnAction}=require("./turnActions");
+ const b={...a,livello:19,livelli_classi:[{classe:"Guerriero",livello:18,sottoclasse:"Guerriero Psionico"},{classe:"Barbaro",livello:1}]};
+ const raging={...b,...applyClassFeature(b,"rage",{})};
+ expect(()=>telekineticMaster(raging,catalog)).toThrow(/Maestro della Telecinesi/);
+ const bonusSpell={...b,...consumeTurnAction(b,"bonus",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"})};
+ expect(()=>telekineticMaster(bonusSpell,catalog)).toThrow(/Maestro della Telecinesi/);
+ expect(psiWarriorState(b).master).toBe(false);
+});

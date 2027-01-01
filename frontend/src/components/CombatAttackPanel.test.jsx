@@ -234,3 +234,103 @@ it('opens detailed attack for a pure Druid with active Symbiotic Entity',async()
   expect(change.mock.calls[0][0].turno_gioco.attacks[0].sporeDamage.total).toBe(4);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+it.each([["hostile",true],["object",false]])('records the real target (%s) when Blessed Strikes replaces Divine Strike',async(target,creature)=>{
+ const attrs={...sandboxCharacter('Chierico',8,'Dominio della Vita'),colpi_benedetti_gioco:true,equipaggiamento:['Mazza']},change=jest.fn();
+ const localCatalog={edition:'2014',classes:[{name:'Chierico',source,progression:[]}],weapons:[{name:'Mazza',id:'mace',source,category:'semplice_mischia'}]};
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const label=(title)=>[...container.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector("select");
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set.call(el,value);el.dispatchEvent(new Event("change",{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={localCatalog} onChange={change}/>));
+  const btn=container.querySelector('[data-testid="play-attack"]');expect(btn.textContent).toMatch(/ATTACCA \(1\)/);
+  await act(async()=>btn.click());await set(label("Arma"),"mace");await set(label("Bersaglio reale"),target);await set(label("Esito del tiro"),"hit");
+  const save=[...container.querySelectorAll("button")].find(b=>b.textContent==="REGISTRA ESITO");expect(save.disabled).toBe(false);await act(async()=>save.click());
+  const patch=change.mock.calls[0][0];expect(patch.turno_gioco.attacks[0]).toMatchObject({outcome:"hit",targetCreature:creature});
+  const {blessedStrikeCandidates}=require("@/lib/blessedStrikes");expect(blessedStrikeCandidates({...attrs,...patch})).toHaveLength(creature?1:0);
+ }finally{await act(async()=>root.unmount());container.remove();}
+});
+
+it('opens the actual detailed attack form for a Cavaliere dell’Eco without unrelated features',async()=>{
+ const {manifestEcho}=require('@/lib/echoKnight');
+ const base={classe:'Guerriero',sottoclasse:'Cavaliere dell’Eco',livello:5,regolamento:'2014',for:16,des:12,cos:14,punti_ferita:40,pf_attuali:40,equipaggiamento:['Stocco']};
+ const attrs={...base,...manifestEcho(base,{distances:[3],visible:true,clear:true})};
+ const cat={...catalog,classes:[{name:'Guerriero',source,progression:[{level:5,label:'Attacco Extra'}]}]};
+ const onChange=jest.fn(),container=document.createElement('div'),root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.startsWith(prefix))?.querySelector(tag);
+ const set=async(element,value)=>{expect(element).toBeTruthy();await act(async()=>{const proto=element.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,value);element.dispatchEvent(new Event('input',{bubbles:true}));element.dispatchEvent(new Event('change',{bubbles:true}));});};
+ document.body.appendChild(container);try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={cat} onChange={onChange}/>));
+  const btn=container.querySelector('[data-testid="play-attack"]');expect(btn.textContent).toBe('ATTACCA (2)');
+  await act(async()=>btn.click());expect(byLabel('Origine dell’attacco','select')).toBeTruthy();
+  await set(byLabel('Origine dell’attacco','select'),'1');await set(byLabel('Bersaglio dall’Eco','input'),'Orco');await set(byLabel('Distanza effettiva del bersaglio dall’Eco','input'),'1.5');
+  const box=Array.from(container.querySelectorAll('label')).find(e=>e.textContent.includes('Bersaglio valido dallo spazio')).querySelector('input');await act(async()=>box.click());
+  await set(byLabel('Arma','select'),'stocco');await set(byLabel('Esito del tiro','select'),'hit');
+  const record=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');expect(record.disabled).toBe(false);await act(async()=>record.click());
+  expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({echoOrigin:1,echoTarget:'Orco'});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});
+
+it('base Fighter 11 actually records three individual Extra Attacks even without a fighting style or subclass special privilege',async()=>{
+ const attrs={...sandboxCharacter('Guerriero',11),equipaggiamento:['Stocco'],sottoclasse:''},local={...catalog,classes:[{name:'Guerriero',source,progression:[{level:5,label:'Attacco Extra (2 attacchi)'},{level:11,label:'Attacco Extra (3 attacchi)'}]}]},updates=jest.fn();
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=React.useState(attrs);return <CombatAttackPanel attributes={a} sourceRefs={[]} catalog={local} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>;}
+ const label=(prefix,tag)=>[...host.querySelectorAll('label')].find(x=>x.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{await act(async()=>root.render(<Harness/>));for(let i=0;i<3;i++){await act(async()=>host.querySelector('[data-testid="play-attack"]').click());await set(label('Arma','select'),'stocco');await set(label('Esito del tiro','select'),'hit');const b=[...host.querySelectorAll('button')].find(x=>x.textContent==='REGISTRA ESITO');expect(b.disabled).toBe(false);await act(async()=>b.click());}expect(updates).toHaveBeenCalledTimes(3);expect(updates.mock.calls[2][0].turno_gioco.attacks).toHaveLength(3);expect(host.querySelector('[data-testid="play-attack"]').disabled).toBe(true);}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+it('Focused Aim UI spends actual Ki on a missed attack, corrects the result and opens the infused bonus attack',async()=>{
+ const {setMonkOption}=require('@/lib/optionalMonk');let attrs={...sandboxCharacter('Monaco',5),equipaggiamento:['Bastone Ferrato']};attrs={...attrs,...setMonkOption(attrs,'aim',true),...setMonkOption({...attrs,...setMonkOption(attrs,'aim',true)},'fueled',true)};
+ const local={edition:'2014',classes:[{name:'Monaco',source,progression:[{level:5,label:'Attacco Extra'}]}],weapons:[{name:'Bastone Ferrato',id:'staff',source,category:'semplice_mischia',damageDice:'1d6',damageType:'contundente'}]};const updates=jest.fn(),host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=React.useState(attrs);return <CombatAttackPanel attributes={a} sourceRefs={[]} catalog={local} onChange={p=>{updates(p);set(old=>({...old,...p}));}}/>;}
+ const label=(prefix,tag)=>[...host.querySelectorAll('label')].find(x=>x.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{await act(async()=>root.render(<Harness/>));await act(async()=>host.querySelector('[data-testid="play-attack"]').click());await set(label('Arma','select'),'staff');await set(label('Risultato naturale','input'),'2');await set(label('Esito del tiro','select'),'miss');await act(async()=>label('Usa Ki per aumentare il tiro','input').click());await set(label('Punti Ki (1–3)','input'),'3');await set(label('CA effettiva del bersaglio','input'),'12');const b=[...host.querySelectorAll('button')].find(x=>x.textContent==='REGISTRA ESITO');expect(b.disabled).toBe(false);await act(async()=>b.click());expect(updates).toHaveBeenCalledTimes(1);expect(updates.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({outcome:'hit',focusedAim:{points:3}});expect(host.textContent).toContain('ATTACCO INFUSO DI KI · ATTACCO BONUS');}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+it('Solamnia actual checkbox before attack, critical extra dice and Wisdom save are persisted together',async()=>{
+ const attrs={...sandboxCharacter('Guerriero',6,'Campione'),ambientazione_regole:'dragonlance',talenti:['Scudiero di Solamnia',{nome:'Cavaliere della Spada',caratteristica:'sag'}]},onChange=jest.fn();
+ const localCatalog={edition:'2014',classes:[{name:'Guerriero',source,progression:[{level:5,label:'Attacco Extra'}]}],weapons:[{name:'Spada Lunga',id:'sword',source,category:'guerra_mischia',damageDice:'1d8',damageType:'tagliente',properties:'Versatile (1d10)'}]};
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={localCatalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  await set(byLabel('Arma','select'),'sword');
+  await act(async()=>byLabel('Colpo Preciso · vantaggio','input').click());
+  await set(byLabel('Esito del tiro','select'),'critical');
+  await set(byLabel('Colpo Preciso d8 1','input'),'4');await set(byLabel('Colpo Preciso d8 2','input'),'6');
+  await act(async()=>byLabel('Colpo Demoralizzante (TS','input').click());
+  await set(byLabel('Creatura colpita','input'),'Orco');await set(byLabel('Totale TS Saggezza','input'),'7');
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');expect(button.disabled).toBe(false);await act(async()=>button.click());
+  expect(onChange).toHaveBeenCalledTimes(1);expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({roll:'advantage',solamniaPrecise:{damage:10,spent:true},solamniaSword:{target:'Orco',success:false}});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});
+
+it('automatically exposes the separate Improved Smite dice after a Paladin 11 critical and records them without a slot',async()=>{
+ const attrs={...sandboxCharacter('Paladino',11,'Giuramento di Devozione'),equipaggiamento:['Spada lunga']},onChange=jest.fn();
+ const cat={edition:'2014',classes:[{name:'Paladino',source,progression:[{level:5,label:'Attacco Extra'}]}],weapons:[{name:'Spada lunga',id:'sword',source,category:'guerra_mischia',damageDice:'1d8',damageType:'tagliente'}]};
+ const container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith(prefix))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={cat} onChange={onChange}/>));await act(async()=>container.querySelector('[data-testid="play-attack"]').click());await set(byLabel('Arma','select'),'sword');await set(byLabel('Esito del tiro','select'),'critical');
+  expect(container.querySelector('[data-testid="improved-divine-smite"]').textContent).toContain('2d8 radioso');const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');
+  await set(byLabel('d8 Punizione Migliorata · 1','input'),'4');expect(button.disabled).toBe(true);await set(byLabel('d8 Punizione Migliorata · 2','input'),'7');expect(button.disabled).toBe(false);await act(async()=>button.click());expect(onChange).toHaveBeenCalledTimes(1);expect(onChange.mock.calls[0][0]).toMatchObject({turno_gioco:{attacks:[{outcome:'critical',improvedSmite:{dice:2,rolls:[4,7],total:11,type:'radioso'}}]}});expect(onChange.mock.calls[0][0]).not.toHaveProperty('slot_incantesimi');
+ }finally{await act(async()=>root.unmount());container.remove();}
+});
+it('actually calculates Stars Druid weapon attack with precommitted Cosmic Omen and real AC',async()=>{
+ const {rollCosmicOmen,applyCosmicOmen}=require('@/lib/starryForm');
+ const base={...sandboxCharacter('Druido',6,'Circolo delle Stelle'),for:14,equipaggiamento:['Bastone Ferrato']};
+ const c={edition:'2014',classes:[{name:'Druido',source,progression:[]}],subclasses:[{name:'Circolo delle Stelle',parent:'Druido',source}],weapons:[{name:'Bastone Ferrato',id:'staff',source,category:'semplice_mischia',damageDice:'1d6',damageType:'contundente',properties:'Versatile (1d8)'}]};
+ const b={...base,...rollCosmicOmen(base,4,[],c)},attrs={...b,...applyCosmicOmen(b,{event:'attack',target:'self',roll:3,beforeRoll:true},[],c).patch},onChange=jest.fn(),container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.startsWith(prefix))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={c} onChange={onChange}/>));await act(async()=>container.querySelector('[data-testid="play-attack"]').click());await set(byLabel('Arma','select'),'staff');await set(byLabel('Risultato naturale','input'),'9');await set(byLabel('Bersaglio del colpo','input'),'Guardia');await set(byLabel('CA effettiva del bersaglio','input'),'17');
+  expect(container.querySelector('[data-testid="cosmic-omen-weapon-preview"]').textContent).toContain('17 contro CA 17: colpito');expect(byLabel('Esito del tiro','select').disabled).toBe(true);
+  const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');expect(button.disabled).toBe(false);await act(async()=>button.click());expect(onChange).toHaveBeenCalledTimes(1);expect(onChange.mock.calls[0][0]).toMatchObject({presagio_cosmico_gioco:{last:{applied:{via:'sheet',total:17}}},turno_gioco:{attacks:[{outcome:'hit',omenModifier:3,omenAC:17,omenTarget:'Guardia'}]}});
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

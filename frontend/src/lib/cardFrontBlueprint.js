@@ -1,4 +1,4 @@
-import {multiclassContexts,mixedCasterValues} from "./classFeatures";
+import {multiclassContexts,mixedCasterValues,missingCastingSummary} from "./classFeatures";
 import {narrativeOnly} from "./cardNarrative";
 import { classNarrativeReplacement } from "./classCardNarrative";
 import {characterCardDescription} from "./characterCardDescription";
@@ -123,6 +123,7 @@ export const buildFrontBlueprint = (card = {}) => {
     const aliases={classe_armatura:["armor_class","ac"],punti_ferita:["hit_points","hp"],velocita:["speed"],cd_incantesimi:["spell_save_dc","spell_dc"],for:["forza","strength"],des:["destrezza","dexterity"],cos:["costituzione","constitution"],int:["intelligenza","intelligence"],sag:["saggezza","wisdom"],car:["carisma","charisma"]};
     for(const [key,names] of Object.entries(aliases))if(!readable(attrs[key])&&!(key==="classe_armatura"&&readable(attrs.ca))&&!(key==="punti_ferita"&&readable(attrs.pf))&&!(key==="velocita"&&readable(attrs["velocità"]))){const value=pick(attrs,names);if(value)attrs[key]=value;}
   }
+  if(type==="character")Object.assign(attrs,missingCastingSummary(attrs,card.source_refs));
   const mixedCasting = type === "character" ? mixedCasterValues(attrs,card.source_refs) : [];
   if(mixedCasting.length)attrs.cd_incantesimi=mixedCasting.map(c=>`${c.name.slice(0,3)} ${c.dc??"—"}`).join(" / ");
   const classProficiencies = pick(attrs, ["competenze", "proficiencies"])

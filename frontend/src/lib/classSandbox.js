@@ -1,3 +1,4 @@
+import {legacyBladesinger} from "./subclassEligibility";
 import {invocationSpell} from "./warlockInvocations";
 import {withClassSlots,CLASS_NAMES,rogueFighterComposition,multiclassComposition,classSpellcasting,classSlots,classHitDie,subclassSpellAccess} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -10,7 +11,7 @@ const hitDie={Barbaro:12,Guerriero:10,Paladino:10,Ranger:10,Mago:6,Stregone:6};
 export function sandboxCharacter(name="Ladro",level=5,subclass=""){
  if(!DEMO_CLASSES.includes(name)||!Number.isInteger(level)||level<1||level>20)throw Error("Personaggio dimostrativo non valido.");
  const die=hitDie[name]??8,max=die+2+(level-1)*(die/2+3);
- return withClassSlots({classe:name,livello:level,sottoclasse:subclass,regolamento:"2014",for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:max,pf_attuali:Math.max(1,max-7),classe_armatura:13,equipaggiamento:[...(weapons[name]||[])],incantesimi:[...(spells[name]||[])]});
+ return withClassSlots({classe:name,livello:level,sottoclasse:subclass,regolamento:"2014",...(legacyBladesinger(subclass)?{razza:"Elfo"}:{}),for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:max,pf_attuali:Math.max(1,max-7),classe_armatura:13,equipaggiamento:[...(weapons[name]||[])],incantesimi:[...(spells[name]||[])]});
 }
 export function sandboxSpells(attrs,catalog){
  const pool=[...(catalog?.spells||[]),...(catalog?.subclassSpells||[]).filter(s=>!(catalog?.spells||[]).some(c=>norm(c.name)===norm(s.name)&&Number(c.attributes?.livello)===Number(s.attributes?.livello)))];
@@ -41,6 +42,6 @@ export function sandboxMultiCharacter(primary="Ladro",primaryLevel=3,otherLevel=
  const patch=Array.isArray(primary)?multiclassComposition(primary):rogueFighterComposition(primary,primaryLevel,otherLevel,primarySub,otherSub);
  const rows=patch.livelli_classi,first=rows[0],a=sandboxCharacter(first.classe,patch.livello,first.sottoclasse);
  const max=rows.reduce((n,r,i)=>{const die=classHitDie(r.classe);return n+(i===0?die+2+(r.livello-1)*(die/2+3):r.livello*(die/2+3));},0);
- const next={...a,...patch,punti_ferita:max,pf_attuali:Math.max(1,max-7),equipaggiamento:[...new Set(rows.flatMap(r=>weapons[r.classe]||[]))],incantesimi:[...new Set(rows.flatMap(r=>spells[r.classe]||[]))]};
+ const next={...a,...patch,...(rows.some(r=>legacyBladesinger(r.sottoclasse))?{razza:"Elfo"}:{}),punti_ferita:max,pf_attuali:Math.max(1,max-7),equipaggiamento:[...new Set(rows.flatMap(r=>weapons[r.classe]||[]))],incantesimi:[...new Set(rows.flatMap(r=>spells[r.classe]||[]))]};
  return {...next,slot_incantesimi:classSlots(next)};
 }

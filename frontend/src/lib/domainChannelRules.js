@@ -1,3 +1,5 @@
+import {championChallenge,turnTheTide,controlUndead,dreadfulAspect} from "./crownOathbreaker";
+import {arcaneAbjuration} from "./arcanaCleric";
 import {artisanBlessing} from "./clericForge";
 import {charmAnimalsPlants,radianceOfDawn,preserveLife} from "./clericNatureLight";
 import {pathToGrave} from "./graveCleric";
@@ -17,8 +19,13 @@ const registry=[
  {key:"trickery-cloak",classId:"cleric",sub:["dominio dell'inganno"],aliases:["manto di ombre"],label:"Manto di Ombre",action:"action",mode:"trickery-event",level:6},
  {key:"trickery-double",classId:"cleric",sub:["dominio dell'inganno"],aliases:["invocare duplicato"],label:"Invocare Duplicato",action:"action",mode:"trickery-event",level:2},
  {key:"forge-artisan",classId:"cleric",sub:["dominio della forgia"],aliases:["benedizione dell'artigiano","benedizione dell artigiano"],label:"Benedizione dell’Artigiano",mode:"forge-event",level:2},
+ {key:"arcana-abjure",classId:"cleric",sub:["dominio dell arcano","arcana domain"],aliases:["abiurazione arcana"],label:"Abiurazione Arcana",action:"action",mode:"arcana-event",level:2},
  {key:"nature",classId:"cleric",sub:["dominio della natura"],aliases:["charme su animali e vegetali"],label:"Charme su Animali e Vegetali",action:"action",mode:"nature-event",level:2},
  {key:"grave",classId:"cleric",sub:["dominio della tomba"],aliases:["verso la tomba"],label:"Verso la Tomba",action:"action",mode:"grave-event",level:2},
+ {key:"crown-challenge",classId:"paladin",sub:["giuramento della corona","oath of the crown"],aliases:["sfida del campione"],label:"Sfida del Campione",action:"action",mode:"crown-event",level:3},
+ {key:"crown-tide",classId:"paladin",sub:["giuramento della corona","oath of the crown"],aliases:["sovvertire l andamento","sovvertire l'andamento"],label:"Sovvertire l’Andamento",action:"bonus",mode:"crown-event",level:3},
+ {key:"apostate-control",classId:"paladin",sub:["paladino apostata","oathbreaker"],aliases:["controllare non morti"],label:"Controllare Non Morti",action:"action",mode:"apostate-event",level:3},
+ {key:"apostate-aspect",classId:"paladin",sub:["paladino apostata","oathbreaker"],aliases:["aspetto terrificante","aspetto temibile"],label:"Aspetto Terrificante",action:"action",mode:"apostate-event",level:3},
  {key:"ancients-wrath",classId:"paladin",sub:["giuramento degli antichi"],aliases:["collera della natura"],label:"Collera della Natura",action:"action",mode:"oath-event",level:3},
  {key:"ancients-turn",classId:"paladin",sub:["giuramento degli antichi"],aliases:["scacciare gli infedeli"],label:"Scacciare gli Infedeli",action:"action",mode:"oath-event",level:3},
  {key:"devotion-weapon",classId:"paladin",sub:["giuramento di dedizione","giuramento di devozione"],aliases:["arma consacrata"],label:"Arma Consacrata",action:"action",mode:"oath-event",level:3},
@@ -51,6 +58,9 @@ export function applyDomainChannel(a,catalog,key,input={},refs=[]){
  const r=channelOptions(a,catalog,refs).find(r=>r.key===key);
  if(!r)throw Error("Privilegio del dominio o giuramento non verificato per questo livello.");
  const block=channelBlock(a,r,refs);if(block)throw Error(block);
+ if(r.mode==="crown-event")return {patch:key==="crown-challenge"?championChallenge(a,input,refs):turnTheTide(a,input,refs),message:r.label+" attivato."};
+ if(r.mode==="apostate-event")return {patch:key==="apostate-control"?controlUndead(a,input,refs):dreadfulAspect(a,input,refs),message:r.label+" attivato."};
+ if(r.mode==="arcana-event")return {patch:arcaneAbjuration(a,input,refs),message:r.label+" attivato."};
  if(r.mode==="forge-event")return {patch:artisanBlessing(a,input,refs),message:r.label+" completato."};
  if(r.mode==="nature-event")return {patch:charmAnimalsPlants(a,input,refs),message:r.label+" attivato."};
  if(r.mode==="life")return {patch:preserveLife(a,input,refs),message:r.label+" attivato."};

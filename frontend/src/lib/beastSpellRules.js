@@ -14,7 +14,7 @@ export function beastSpellBlock(a,card,level,options={}){
  const candidates=spellClassCandidates(a,mechanics,level,options).filter(c=>c.maxKnownLevel>=level);
  const access=subclassSpellAccess(a,mechanics,level,options).filter(g=>["druido","druid"].includes(key(g.parent)));
  const granted=access.some(g=>g.mode==="prepared");
- const indexed=(options.catalog?.baseSpellAccess??[]).some(g=>key(g.name)===key(card.name)&&g.spellLevel===level&&(g.classes?.includes("druid")||g.optionalClasses?.includes("druid")&&optionalSpellListsEnabled(a)));
+ const indexed=(options.catalog?.baseSpellAccess??[]).some(g=>key(g.name)===key(card.name)&&g.spellLevel===level&&(g.classes?.includes("druid")||g.optionalClasses?.includes("druid")&&optionalSpellListsEnabled(a,"druid")));
  const assigned=(Array.isArray(a.incantesimi)?a.incantesimi:[]).some(r=>r&&typeof r==="object"&&r.classe_incantatrice==="druid"&&key(r.nome??r.name)===key(card.name)&&Number(r.livello_incantesimo)===level&&r.preparato!==false&&r.prepared!==false);
  if(!candidates.some(c=>c.id==="druid")||options.ritual&&options.ritualClass&&options.ritualClass!=="druid")return "Incantesimi Bestiali si applica ai soli incantesimi da Druido.";
  if(!indexed&&!access.length)return "Appartenenza dell’incantesimo alla classe Druido non verificata.";

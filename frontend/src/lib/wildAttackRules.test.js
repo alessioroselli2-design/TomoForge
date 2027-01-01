@@ -116,3 +116,22 @@ test("Portento replaces real form attack and cannot substitute twice in one Mult
  expect(p.portento_gioco.spent).toHaveLength(1);
  expect(()=>recordWildAttackAction(a,{kind:"multiattack",results:[first,result("2",{roll:undefined,portent:{index:1}})]})).toThrow(/già usato/);
 });
+
+test('Moon Ranger Favored Foe follows sequential natural multiattack, real first damage only even when shape does not consume normal weapon action',()=>{
+ const {setRangerOption,favoredFoeActive}=require('./optionalRanger');
+ let a=next(use(sandboxMultiCharacter([{classe:'Druido',livello:2,sottoclasse:'Circolo della Luna'},{classe:'Ranger',livello:6}])));a=merge(a,setRangerOption(a,'foe',true));
+ const p=recordWildAttackAction(a,{kind:'multiattack',results:[result('1',{damageRolls:[5],favoredFoe:{mark:true,dealt:9,rolls:[5]}}),result('2',{damageRolls:[3,4],favoredFoe:{dealt:11}})]});const b=merge(a,p);
+ expect(attackLedger(b)[0].favoredFoe.extra).toBe(5);expect(attackLedger(b)[1].favoredFoe.extra).toBe(0);expect(favoredFoeActive(b).rangerFoeTarget).toBe('Creatura A');expect(turnState(b).action).toBe(true);
+ expect(()=>recordWildAttackAction(a,{kind:'multiattack',results:[result('1',{favoredFoe:{mark:true,dealt:4,rolls:[2]}}),result('2',{favoredFoe:{dealt:6,rolls:[3]}})]})).toThrow(/primo colpo/);
+});
+
+test('Ranger 18 retains the unseen-creature attack benefit while wild shaped, not against objects or on an unseen opportunity attack',()=>{
+ const a=next(use(sandboxMultiCharacter([{classe:'Druido',livello:2,sottoclasse:'Circolo della Luna'},{classe:'Ranger',livello:18}])));
+ const x=result('1',{unseenTarget:true,roll:12,ac:17});
+ const b=merge(a,recordWildAttackAction(a,{kind:'attack',results:[x]}));expect(attackLedger(b)[0]).toMatchObject({formUnseen:true,feralUnseen:true,roll:'normal',outcome:'hit',styleNotes:['Sensi Ferini']});
+ const object={...x,targetCreature:false,hostileTarget:false,second:2},c=merge(a,recordWildAttackAction(a,{kind:'attack',results:[object]}));expect(attackLedger(c)[0]).toMatchObject({formUnseen:true,feralUnseen:false,roll:'disadvantage',outcome:'miss'});
+ const other=merge(a,recordWildAttackAction(a,{kind:'attack',results:[{...x,rollMode:'disadvantage',second:2}]}));expect(attackLedger(other)[0].roll).toBe('disadvantage');
+ expect(()=>recordWildAttackAction(a,{kind:'opportunity',results:[{...x,reactionTrigger:'leave'}]})).toThrow(/creatura che puoi vedere/);
+ const lower=next(use(sandboxMultiCharacter([{classe:'Druido',livello:2,sottoclasse:'Circolo della Luna'},{classe:'Ranger',livello:17},{classe:'Guerriero',livello:1}])));
+ expect(()=>recordWildAttackAction(lower,{kind:'attack',results:[x]})).toThrow(/d20/);expect(attackLedger(merge(lower,recordWildAttackAction(lower,{kind:'attack',results:[{...x,second:2}]})))[0].roll).toBe('disadvantage');
+});

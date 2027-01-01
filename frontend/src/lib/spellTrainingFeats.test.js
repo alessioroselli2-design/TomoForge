@@ -1,6 +1,7 @@
-import {spellTrainingOptions,spellTrainingClassOptions,magicInitiatePlan,ritualTrainingPlan,copyRitualTraining} from "./spellTrainingFeats";
+import {knownToolKeys,trainingGroups} from "./proficiencyRules";
+import {artificerInitiateFocus,spellTrainingOptions,spellTrainingClassOptions,magicInitiatePlan,ritualTrainingPlan,copyRitualTraining} from "./spellTrainingFeats";
 import {abilityAdvancePatch,verifiedAdvanceFeats} from "./abilityAdvance";
-import {knownSpell,grantedFreeSpell,spellCastBlock,activateSpell,ritualCastPlan} from "./characterLivingCards";
+import {knownSpell,grantedFreeSpell,spellCastBlock,activateSpell,ritualCastPlan,nextRound} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {spellClassCandidates} from "./classFeatures";
 const a={classe:"Guerriero",livello:5,regolamento:"2014",for:16,des:16,cos:14,int:13,sag:15,car:14,punti_ferita:40,pf_attuali:30,bonus_competenza:"+3"};
@@ -45,4 +46,42 @@ test("Ritual Caster independent book, prerequisite, verified list, actual time/c
  expect(()=>copyRitualTraining(b,alarm,{catalog,hours:1,cost:50,copyCompleted:true})).toThrow();
  const d={...b,...copyRitualTraining(b,alarm,{catalog,hours:2,cost:50,copyCompleted:true})};expect(ritualTrainingPlan(d,alarm,{catalog}).known).toBe(true);
  expect(ritualCastPlan(d,alarm,{catalog})).not.toBeNull();
+});
+
+test("Artificer Initiate independently grants verified spells, INT and only the selected artisan proficiency; long rest restores free cast without creating slots",()=>{
+ const artCatalog={...catalog,feats:[...catalog.feats,{id:"art",name:"Rudimenti da Artefice",source}],tools:[{id:"smith",name:"Strumenti da Fabbro",key:"strumenti da fabbro",kind:"artisan",source},{id:"thief",name:"Arnesi da Scasso",key:"arnesi da scasso",kind:"other",source}],baseSpellAccess:[...catalog.baseSpellAccess.map(r=>r.name===light.name||r.name===burn.name?{...r,classes:[...r.classes,"artificer"]}:r)]};
+ const choice={mode:"feat",feat:"art",trainingCantrips:["l"],trainingSpell:"b",trainingTool:"smith"};
+ const apply=c=>({...a,...abilityAdvancePatch(a,base,{name:"Guerriero",level:6,catalog:artCatalog,choice:c})});
+ expect(verifiedAdvanceFeats(a,artCatalog).map(r=>r.id)).toContain("art");
+ expect(spellTrainingClassOptions(artCatalog,"artificer-initiate")).toEqual([{id:"artificer",name:"Artefice",ability:"int"}]);
+ expect(spellTrainingClassOptions(artCatalog,"magic-initiate").map(r=>r.id)).not.toContain("artificer");
+ expect(()=>apply({...choice,trainingTool:"thief"})).toThrow();
+ expect(()=>apply({...choice,trainingCantrips:["s"]})).toThrow();
+ const b=apply(choice);
+ expect(b.talenti[0]).toMatchObject({classe_talento:"artificer",strumento_talento:{id:"smith",key:"strumenti da fabbro"}});
+ expect(knownSpell(b,light,{catalog:artCatalog})).toBe(true);
+ expect(spellClassCandidates(b,light,0,{catalog:artCatalog})).toEqual([expect.objectContaining({id:"feat-artificer-initiate",dc:12,attack:4,ability:"int"})]);
+ expect(spellClassCandidates(b,burn,1,{catalog:artCatalog,learning:true})).toEqual([]);
+ const opts={catalog:artCatalog,slot:"free",specialCast:true,freeFeature:"artificer-initiate",id:"a-free"};
+ expect(grantedFreeSpell(b,burn,opts)).toMatchObject({available:1,total:1});
+ expect(spellCastBlock(b,burn,opts)).toBe("");
+ const c={...b,...activateSpell(b,burn,opts)};
+ expect(c.slot_incantesimi??[]).toEqual([]);
+ expect(grantedFreeSpell(c,burn,opts).available).toBe(0);
+ expect(grantedFreeSpell({...c,...restGame(c,"breve")},burn,opts).available).toBe(0);
+ expect(grantedFreeSpell({...c,...restGame(c,"lungo")},burn,opts).available).toBe(1);
+ const caster={...c,...nextRound(c),classe:"Bardo",slot_incantesimi:[{livello:1,totale:4,usati:0}]};
+ expect(spellClassCandidates(caster,burn,1,{catalog:artCatalog})).toEqual([expect.objectContaining({id:"feat-artificer-initiate",ability:"int"})]);
+ expect(spellCastBlock(caster,burn,{catalog:artCatalog,slot:"0"})).toBe("");
+ expect(activateSpell(caster,burn,{catalog:artCatalog,slot:"0",id:"normal"}).slot_incantesimi[0].usati).toBe(1);
+ expect(knownToolKeys(b)).toContain("strumenti da fabbro");
+ expect(trainingGroups(b).find(r=>r.label==="Strumenti").values).toContain("Strumenti da Fabbro");
+ const material={...light,attributes:{...light.attributes,casting_components_verified:{material:true,materialExempt:true,verbal:true,somatic:false}}};
+ const focusCatalog={...artCatalog,baseSpells:artCatalog.baseSpells.map(r=>r.id===light.id?material:r)};
+ const held={...b,equipaggiamento_attivo:{main:{card_id:"smith-card",type:"item",name:"Strumenti da Fabbro"}}};
+ expect(artificerInitiateFocus(b,material,{catalog:focusCatalog})).toMatchObject({available:false,held:false});
+ expect(artificerInitiateFocus(held,material,{catalog:focusCatalog})).toMatchObject({available:true,held:true});
+ const costly={...material,attributes:{...material.attributes,casting_components_verified:{...material.attributes.casting_components_verified,materialExempt:false}}};
+ expect(artificerInitiateFocus(held,costly,{catalog:{...focusCatalog,baseSpells:focusCatalog.baseSpells.map(r=>r.id===light.id?costly:r)}})).toMatchObject({available:false,held:true});
+
 });

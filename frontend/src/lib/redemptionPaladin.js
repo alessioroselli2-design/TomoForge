@@ -1,3 +1,4 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -79,7 +80,7 @@ export function protectiveSpiritReady(a,refs=[]){
  const s=redemptionState(a),hp=gameVitals(a);return hp.max>0&&hp.current>0&&hp.current<hp.max/2&&s.spiritRound!==turnState(a).round;
 }
 export function protectiveSpirit(a,{die,endTurn}={},refs=[]){
- const c=redemption(a,refs),s=redemptionState(a),roll=int(die,1,6),round=turnState(a).round;
+ const c=redemption(a,refs),s=redemptionState(a),roll=giftEverLiving(a,refs)?6:int(die,1,6),round=turnState(a).round;
  if(!protectiveSpiritReady(a,refs)||endTurn!==true||roll===null)throw Error("Spirito Protettivo: una volta alla fine del tuo turno in combattimento, non incapacitato e sotto metà dei PF massimi.");
  const amount=roll+Math.floor(c.level/2);
  return {...changeVitals(a,"heal",amount,{sourceRefs:refs}),redenzione_gioco:{...s,spiritRound:round,lastSpirit:{round,die:roll,amount}}};

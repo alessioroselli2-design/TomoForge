@@ -68,3 +68,13 @@ test("Next spell uses actual maximized damage, timed state consumed; magical bom
  expect(cast.turno_gioco.lastSpellDamage.total).toBe(17);
  expect(wildSorceryInfo(merge(attrs,cast)).state.lastBombardment.extra).toBe(4);
 });
+
+test('Muted Wild Magic permits a verified Subtle cast, consumes one point and does not waive material components',()=>{
+ const {spellCastBlock}=require('./characterLivingCards'),{wildSurgeActive}=require('./wildSorcery'),{classFeatures,adjustClassPool}=require('./classFeatures');
+ const current={...spell,attributes:{...spell.attributes,casting_components_verified:{verbal:true,somatic:true,material:true,materialExempt:true}}},c={...catalog,baseSpells:[current]},seed={...a,metamagia_conosciuta:['subtle'],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:'lungo'}]};
+ let b=merge(seed,wildCastOpportunity(seed,current,1,{catalog:c}));b=merge(b,resolveWildSurge(b,{kind:'check',check:1,first:49}));expect(wildSurgeActive(b,'mute')).toBe(true);
+ expect(spellCastBlock(b,current,{catalog:c})).toMatch(/non puoi parlare/);expect(spellCastBlock(b,current,{catalog:c,metamagic:'subtle'})).toBe('');
+ const p=activateSpell(b,current,{catalog:c,metamagic:'subtle',id:'subtle-mute'});expect(p.turno_gioco.lastSubtleCasting).toEqual({spell:current.name,verbalWaived:true,somaticWaived:true,materialRequired:true,muted:true});expect(wildSorceryInfo(merge(b,p)).points).toBe(17);expect(p.slot_incantesimi[0].usati).toBe(1);
+ expect(spellCastBlock({...b,metamagia_conosciuta:[]},current,{catalog:c,metamagic:'subtle'})).toMatch(/non puoi parlare/);const spent=merge(b,adjustClassPool(b,classFeatures(b).find(r=>r.id==='sorcery'),18));expect(spellCastBlock(spent,current,{catalog:c,metamagic:'subtle'})).toMatch(/insufficienti/);
+ expect(spellCastBlock(b,current,{catalog:{...c,baseSpells:[spell]},metamagic:'subtle'})).toMatch(/non verificate/);
+});

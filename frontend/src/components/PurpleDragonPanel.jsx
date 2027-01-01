@@ -1,0 +1,26 @@
+import React from "react";
+import {Button} from "@/components/ui/button";
+import {toast} from "sonner";
+import {purpleDragon,purpleState,royalSkills,envoyChoices,chooseRoyalSkill,rallyingCry,inspiringSurge,purpleBulwark} from "@/lib/purpleDragon";
+import {turnState} from "@/lib/turnActions";
+const blank=()=>({name:"",distance:"",ally:false,sense:false,reaction:false,mode:"melee",sameEffect:false,original:"",reroll:"",bonus:"",dc:""});
+export default function PurpleDragonPanel({attrs,refs,disabled,onChange}){
+ const [choice,setChoice]=React.useState(""),[rows,setRows]=React.useState([blank()]),[kind,setKind]=React.useState("rally");
+ const c=purpleDragon(attrs,refs);if(!c)return null;
+ let s,choices;try{s=purpleState(attrs);choices=envoyChoices(attrs,refs);}catch(e){return <p role="alert">{e.message}</p>;}
+ const round=turnState(attrs).round,field="w-full border bg-input p-2",event=s[kind],available=Boolean(event&&!event.used&&event.round===round),max=kind==="rally"?3:kind==="surge"&&c.level>=17?2:1;
+ const set=(i,k,v)=>setRows(old=>old.map((r,j)=>i===j?{...r,[k]:v}:r));
+ const apply=fn=>{try{onChange(fn());setRows([blank()]);}catch(e){toast.error(e.message);}};
+ return <section className="space-y-2 border border-gold-deep/40 p-2" data-testid="purple-dragon-panel">
+ <h4 className="font-heading text-gold">Cavaliere dei Draghi Purpurei</h4>
+ {c.level>=7&&<div><p>Inviato Reale · {royalSkills(attrs,refs).join(", ")} · competenza raddoppiata in Persuasione.</p>{choices.length>0&&<><label className="block">Competenza alternativa (Persuasione già posseduta)<select className={field} value={choice} onChange={e=>setChoice(e.target.value)}><option value="">Scegli</option>{choices.map(v=><option key={v}>{v}</option>)}</select></label><Button type="button" disabled={disabled||!choices.includes(choice)} onClick={()=>apply(()=>chooseRoyalSkill(attrs,choice,refs))}>APPRENDI COMPETENZA</Button></>}</div>}
+ <label className="block">Privilegio<select className={field} value={kind} onChange={e=>{setKind(e.target.value);setRows([blank()]);}}><option value="rally">Grido di Incoraggiamento</option>{c.level>=10&&<option value="surge">Ispirazione Impetuosa</option>}{c.level>=15&&<option value="bulwark">Baluardo</option>}</select></label>
+ {!available?<p>{kind==="rally"?"Usa Recuperare Energie.":kind==="surge"?"Usa Azione Impetuosa.":"Usa Indomito su un TS fallito di Intelligenza, Saggezza o Carisma."}</p>:<>
+ <p>{kind==="rally"?c.level+" PF a ciascun alleato":kind==="surge"?"Attacco con arma usando la reazione dell’alleato":"Nuovo TS contro lo stesso effetto"}</p>
+ {rows.map((r,i)=><div className="border border-border p-2 space-y-1" key={i}><label className="block">Alleato {i+1}<input className={field} value={r.name} onChange={e=>set(i,"name",e.target.value)}/></label><label className="block">Distanza (m)<input className={field} type="number" min="0" max="18" value={r.distance} onChange={e=>set(i,"distance",e.target.value)}/></label><label className="block"><input type="checkbox" checked={r.ally} onChange={e=>set(i,"ally",e.target.checked)}/> È un alleato</label><label className="block"><input type="checkbox" checked={r.sense} onChange={e=>set(i,"sense",e.target.checked)}/> Mi vede o mi sente</label>{kind==="surge"&&<><label className="block"><input type="checkbox" checked={r.reaction} onChange={e=>set(i,"reaction",e.target.checked)}/> Usa la propria reazione</label><label className="block">Attacco con arma<select className={field} value={r.mode} onChange={e=>set(i,"mode",e.target.value)}><option value="melee">Mischia</option><option value="ranged">Distanza</option></select></label></>}{kind==="bulwark"&&<><label className="block"><input type="checkbox" checked={r.sameEffect} onChange={e=>set(i,"sameEffect",e.target.checked)}/> Ha fallito il TS contro lo stesso effetto</label>{[["original","d20 originale",1,20],["reroll","Nuovo d20",1,20],["bonus","Modificatore complessivo",-30,99]].map(([k,label,min,max])=><label className="block" key={k}>{label}<input className={field} type="number" min={min} max={max} value={r[k]} onChange={e=>set(i,k,e.target.value)}/></label>)}<p>CD dello stesso effetto: {event.dc}</p></>}{rows.length>1&&<Button type="button" variant="outline" onClick={()=>setRows(x=>x.filter((_,j)=>i!==j))}>RIMUOVI ALLEATO</Button>}</div>)}
+ {rows.length<max&&<Button type="button" variant="outline" onClick={()=>setRows(x=>[...x,blank()])}>AGGIUNGI ALLEATO</Button>}
+ <Button type="button" disabled={disabled||rows.some(r=>!r.name.trim()||r.distance===""||!r.ally||!r.sense||kind==="surge"&&!r.reaction||kind==="bulwark"&&(!r.sameEffect||["original","reroll","bonus"].some(k=>r[k]==="")))} onClick={()=>apply(()=>kind==="rally"?rallyingCry(attrs,rows,refs):kind==="surge"?inspiringSurge(attrs,rows,refs):purpleBulwark(attrs,{...rows[0],dc:event.dc},refs))}>{kind==="rally"?"REGISTRA GRIDO":kind==="surge"?"REGISTRA ATTACCHI DEGLI ALLEATI":"REGISTRA BALUARDO"}</Button>
+ </>}
+ {event?.used&&<div>{event.allies?.map(r=><p key={r.name}>{r.name} · {r.healing!==undefined?r.healing+" PF":r.mode==="melee"?"attacco in mischia, reazione":"attacco a distanza, reazione"}</p>)}{event.ally&&<p>{event.ally.name} · totale {event.ally.total} · {event.ally.success?"TS riuscito":"TS fallito"}</p>}</div>}
+ </section>;
+}

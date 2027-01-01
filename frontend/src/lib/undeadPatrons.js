@@ -1,3 +1,5 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
+import {exhaustionLevelPatch} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
@@ -55,7 +57,7 @@ export function huskAvailable(a,refs=[]){const p=undeadInfo(a,refs);return Boole
 export function necroticHusk(a,{roll,wait,targets=[]}={},refs=[]){
  const p=undeadInfo(a,refs),n=int(roll,2,20),cooldown=int(wait,1,4),exhaustion=int(a.indebolimento??a.livello_indebolimento??0,0,6);
  if(!huskAvailable(a,refs)||n===null||cooldown===null||exhaustion===null||exhaustion>=6||!Array.isArray(targets)||targets.length>30||new Set(targets.map(r=>norm(r.name))).size!==targets.length||targets.some(r=>!text(r.name)||!dist(r.distance,9)))throw Error("Guscio Necrotico: reazione alla caduta a 0 PF, 2d10, d4 riposi lunghi, creature distinte entro 9 m.");
- return {patch:{...consumeTurnAction(a,"reaction"),indebolimento:String(exhaustion+1),patrono_non_morto_gioco:{...p.state,huskWait:cooldown,last:{kind:"husk",damage:n+p.level,targets:targets.map(r=>r.name.trim()),exhaustion:exhaustion+1}}},lethalExhaustion:exhaustion===5,damage:n+p.level};
+ return {patch:{...consumeTurnAction(a,"reaction"),...exhaustionLevelPatch(a,exhaustion+1,refs),patrono_non_morto_gioco:{...p.state,huskWait:cooldown,last:{kind:"husk",damage:n+p.level,targets:targets.map(r=>r.name.trim()),exhaustion:exhaustion+1}}},lethalExhaustion:exhaustion===5,damage:n+p.level};
 }
 export function startProjection(a,refs=[]){
  const p=undeadInfo(a,refs);if(!p||p.level<14||p.state.projectionUsed||!able(a)||actionBlock(a,"action"))throw Error("Proiezione dello Spirito: azione, una volta per riposo lungo.");
@@ -112,12 +114,12 @@ export function undyingSpareKnown(a,card,options={}){
 }
 export function defyDeathAvailable(a,refs=[]){const p=undyingInfo(a,refs);return Boolean(p?.level>=6&&!p.state.defyUsed);}
 export function defyDeath(a,{roll,trigger,successful}={},refs=[]){
- const p=undyingInfo(a,refs),n=int(roll,1,8),con=mod(a,"cos");if(!defyDeathAvailable(a,refs)||!["save","spare"].includes(trigger)||successful!==true||n===null||con===null)throw Error("Sfidare la Morte: TS contro morte riuscito o stabilizzazione effettiva con Salvare i Morenti; d8, 1 uso per riposo lungo.");
+ const p=undyingInfo(a,refs),n=giftEverLiving(a,refs)?8:int(roll,1,8),con=mod(a,"cos");if(!defyDeathAvailable(a,refs)||!["save","spare"].includes(trigger)||successful!==true||n===null||con===null)throw Error("Sfidare la Morte: TS contro morte riuscito o stabilizzazione effettiva con Salvare i Morenti; d8, 1 uso per riposo lungo.");
  const healing=Math.max(1,n+con);
  return {...changeVitals(a,"heal",healing),patrono_imperituro_gioco:{...p.state,defyUsed:true,last:{kind:"defy",healing}}};
 }
 export function indestructibleLife(a,{roll,rejoin=false}={},refs=[]){
- const p=undyingInfo(a,refs),n=int(roll,1,8);if(!p||p.level<14||p.state.lifeUsed||!able(a)||actionBlock(a,"bonus")||n===null||typeof rejoin!=="boolean")throw Error("Vita Indistruttibile: azione bonus, d8, una volta per riposo breve o lungo.");
+ const p=undyingInfo(a,refs),n=giftEverLiving(a,refs)?8:int(roll,1,8);if(!p||p.level<14||p.state.lifeUsed||!able(a)||actionBlock(a,"bonus")||n===null||typeof rejoin!=="boolean")throw Error("Vita Indistruttibile: azione bonus, d8, una volta per riposo breve o lungo.");
  const healing=n+p.level;return {...consumeTurnAction(a,"bonus"),...changeVitals(a,"heal",healing),patrono_imperituro_gioco:{...p.state,lifeUsed:true,last:{kind:"life",healing,rejoin}}};
 }
 export function elapseUndying(a,rounds,rest=""){

@@ -5,7 +5,7 @@ import {recordClassAttack,bonusAttackOptions,attackRemaining,stunningStrike,stun
 import {resolveDamageEvent} from "./advancedClassRules";
 import {resolveCheck,resolveConcentrationSave} from "./checkRules";
 import {changeVitals,restGame,pendingConcentration} from "./characterPlay";
-import {activateSpell,nextRound,resolveSpellHealing} from "./characterLivingCards";
+import {activateSpell,nextRound,resolveSpellHealing,addCondition} from "./characterLivingCards";
 import {classRuleCoverage} from "./classRuleCoverage";
 const source={title:"Manuale",edition:"2014"};
 const weapon={id:"Mazza",name:"Mazza",category:"semplice_mischia",source,properties:"",finesse:false};
@@ -51,7 +51,7 @@ test("Class resistances, immunities and the armor talent do not stack resistance
  const s=sandboxCharacter("Stregone",6,"Stregoneria della Tempesta");expect(resolveDamageEvent(s,{amount:11,type:"Tuono"}).damage).toBe(5);
  expect(resolveDamageEvent(sandboxCharacter("Monaco",10),{amount:11,type:"Veleno"}).damage).toBe(0);
  const a={...sandboxCharacter("Chierico",17,"Dominio della Forgia"),talenti:["Maestro delle Armature Pesanti"]};
- expect(resolveDamageEvent(a,{amount:13,type:"Tagliente",nonmagicalAttack:true},[],{status:"ready",rows:[{kind:"armor",armorCategory:"heavy"}]}).damage).toBe(5);
+ expect(resolveDamageEvent(a,{amount:13,type:"Tagliente",nonmagicalAttack:true,weaponAttack:true},[],{status:"ready",rows:[{kind:"armor",armorCategory:"heavy"}]}).damage).toBe(5);
  expect(resolveDamageEvent(a,{amount:13,type:"Fuoco"}).damage).toBe(0);
 });
 test("Favored by the Gods only applies after a failed saving throw and spends the correct pool",()=>{
@@ -114,4 +114,39 @@ test("Vanish is unlocked by Ranger class level and uses the existing bonus-actio
  expect(p.turno_gioco.bonus).toBe(true);
  expect(()=>applyClassFeature(merge(a,p),"vanish")).toThrow();
  expect(()=>applyClassFeature(sandboxCharacter("Ranger",13),"vanish")).toThrow();
+});
+
+test("Stunning Strike uses live Wisdom and retains the actual target through the end of the next turn",()=>{
+ const monk=sandboxCharacter("Monaco",5),mcat={...cat,classes:[...cat.classes,{name:"Monaco",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ const a=merge(monk,recordClassAttack(monk,classContext(monk),mcat,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false}));
+ const {stunningStrikeDC,monkStunnedTargets}=require("./combatActions");
+ const {elapsedActivityPatch}=require("./characterLivingCards");
+ const dynamic={status:"ready",scores:{sag:20}};
+ expect(stunningStrikeDC(a,[],dynamic)).toBe(16);
+ expect(()=>stunningStrike(a,0,"failure",[],{dynamic,target:""})).toThrow(/creatura/);
+ let b=merge(a,stunningStrike(a,0,"failure",[],{dynamic,target:"Orco"}).patch);
+ expect(b.turno_gioco.attacks[0].stunning).toEqual({save:"failure",dc:16,target:"Orco",expiresRound:2});
+ expect(monkStunnedTargets(b)).toEqual([{target:"Orco",expiresRound:2}]);expect(pool(b,"ki").available).toBe(4);
+ expect(monkStunnedTargets(merge(b,elapsedActivityPatch(b,2)))).toEqual([]);
+ b=merge(b,nextRound(b));expect(monkStunnedTargets(b)).toHaveLength(1);
+ b=merge(b,nextRound(b));expect(monkStunnedTargets(b)).toEqual([]);
+ const success=merge(a,stunningStrike(a,0,"success",[],{dynamic,target:"Orco"}).patch);expect(monkStunnedTargets(success)).toEqual([]);
+});
+
+test("attacks against saved stunned creatures get advantage and cancel independent disadvantage",()=>{
+ const monk=sandboxCharacter("Monaco",5),mcat={...cat,classes:[...cat.classes,{name:"Monaco",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ let a=merge(monk,recordClassAttack(monk,classContext(monk),mcat,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false}));
+ a=merge(a,stunningStrike(a,0,"failure",[],{target:"Orco"}).patch);
+ const input={weaponId:"unarmed",mode:"melee",roll:"disadvantage",outcome:"hit",target:"other",targetCreature:true,monkStunnedTarget:"Orco",nearbyEnemy:false};
+ const result=recordClassAttack(a,classContext(a),mcat,input);
+ expect(result.turno_gioco.attacks[1]).toMatchObject({roll:"normal",monkStunnedTarget:"Orco"});
+ expect(()=>recordClassAttack(a,classContext(a),mcat,{...input,monkStunnedTarget:"Goblin"})).toThrow(/effettivamente stordita/);
+ const {wildAttackRollMode}=require("./wildAttackRules");
+ expect(wildAttackRollMode(a,{mode:"melee"},{targetCreature:true,targetName:"Orco",rollMode:"normal"}).mode).toBe("advantage");
+ expect(wildAttackRollMode(a,{mode:"melee"},{targetCreature:true,targetName:"Goblin",rollMode:"normal"}).mode).toBe("normal");
+});
+
+test('Purity of Body compares actual Monk level, blocks named disease and poison only at 10 and grants poison damage immunity',()=>{
+ const {multiclassComposition}=require('./classFeatures');const base={...sandboxCharacter('Monaco',10),regolamento:'2014'},less={...base,...multiclassComposition([{classe:'Monaco',livello:9},{classe:'Guerriero',livello:2}])},full={...base,...multiclassComposition([{classe:'Monaco',livello:10},{classe:'Guerriero',livello:1}])};const condition={id:'disease-demo',name:'Malattia: febbre dimostrativa',mode:'manual',note:''};
+ expect(()=>addCondition(less,condition)).not.toThrow();expect(()=>addCondition(full,condition)).toThrow(/immune/);expect(()=>addCondition(full,{...condition,name:'Veleno: sostanza dimostrativa'})).toThrow(/immune/);expect(resolveDamageEvent(less,{amount:11,type:'Veleno'}).damage).toBe(11);expect(resolveDamageEvent(full,{amount:11,type:'Veleno'}).damage).toBe(0);
 });

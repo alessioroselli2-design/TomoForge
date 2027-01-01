@@ -1,3 +1,4 @@
+import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import {rageBeyondDeathActive} from "@/lib/classFeatures";
 import React from "react";
 import {Button} from "@/components/ui/button";
@@ -29,7 +30,7 @@ export default function DeathSavesPanel({attrs,refs,dynamic,disabled,onChange}){
  {feature?.id==="lucky"&&<label className="block">Dado scelto<select className={field} value={form.luckyChoice} onChange={e=>set("luckyChoice",e.target.value)}><option value="extra">Fortunato</option><option value="first">Primo d20</option>{effectiveMode!=="normal"&&<option value="second">Secondo d20</option>}</select></label>}
  {info.boldness&&<label className="block">Audacia · d4<input className={field} type="number" min="1" max="4" value={form.elixirDie} onChange={e=>set("elixirDie",e.target.value)}/></label>}
  {info.soul>0&&<p>Anima dell’Artificio: +{info.soul} al tiro.</p>}
- {info.defyAvailable&&(form.defyRoll!==""||preview&&["success","stable","revived"].includes(preview.result))&&<label className="block">Sfidare la Morte (facoltativo) · d8<input className={field} type="number" min="1" max="8" value={form.defyRoll} onChange={e=>set("defyRoll",e.target.value)}/></label>}
+ {info.defyAvailable&&(form.defyRoll!==""||preview&&["success","stable","revived"].includes(preview.result))&&(giftEverLiving(attrs,refs)?<label className="block"><input type="checkbox" checked={form.defyRoll!==""} onChange={e=>set("defyRoll",e.target.checked?"8":"")}/> Usa Sfidare la Morte (facoltativo) · d8 massimizzato</label>:<label className="block">Sfidare la Morte (facoltativo) · d8<input className={field} type="number" min="1" max="8" value={form.defyRoll} onChange={e=>set("defyRoll",e.target.value)}/></label>)}
  {preview&&<p className="text-gold">d20 {preview.die} · totale {preview.total} · {resultText[preview.result]}</p>}
  <Button type="button" className="w-full" disabled={disabled||!preview} onClick={()=>{apply(preview.patch);setNotice(resultText[preview.result]);}}>REGISTRA TIRO CONTRO MORTE</Button></>}
  <Button type="button" variant="outline" className="w-full" disabled={disabled} onClick={()=>{try{apply(stabilizeDeathSave(attrs,refs));setNotice("Stabilizzazione registrata.");}catch(e){setNotice(e.message);}}}>REGISTRA STABILIZZAZIONE AVVENUTA AL TAVOLO</Button><p className="text-xs">Solo se Medicina CD 10, magia o un altro effetto ti ha realmente stabilizzato.</p>

@@ -1,4 +1,5 @@
-import {gameClassContexts,classIncapacitated} from "./classFeatures";
+import {currentWalkingSpeed} from "./effectiveMovement";
+import {gameClassContexts,classIncapacitated,classSpellBlock,classState} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
 import {attackLedger} from "./combatActions";
@@ -53,14 +54,14 @@ export function telekineticMovement(a,{target,type,size,distance,move,visible,lo
  const q=use(a,"movement","action",refs);
  return {...q,guerriero_psionico_gioco:{...q.guerriero_psionico_gioco,lastMovement:{target:target.trim(),type,move:Number(move)}}};
 }
-export function psiLeap(a,refs=[]){
- const p=psiWarriorInfo(a,refs),raw=String(a.velocita??"").split(/[,;]\s*(?=[a-zA-Z])/)[0].match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1];
- if(!(p?.level>=7)||!raw)throw Error("Salto a Propulsione Psionica: velocità base verificata, dal 7° livello.");
- const q=use(a,"leap","bonus",refs);return {...q,turno_gioco:{...q.turno_gioco,psiWarriorLeap:2*Number(raw.replace(",","."))}};
+export function psiLeap(a,refs=[],dynamic,catalog){
+ const p=psiWarriorInfo(a,refs),speed=currentWalkingSpeed(a,refs,dynamic,catalog);
+ if(!(p?.level>=7)||speed===null||speed<=0)throw Error("Balzo Psionico: velocità verificata, dal 7° livello.");
+ const q=use(a,"leap","bonus",refs);return {...q,turno_gioco:{...q.turno_gioco,psiWarriorLeap:2*speed}};
 }
 export function guardedMind(a,refs=[]){
  const p=psiWarriorInfo(a,refs),rows=activeEffects(a),conditions=rows.filter(r=>r.kind==="condition"&&["affascinato","affascinata","charmed","spaventato","spaventata","frightened"].includes(norm(r.name))),t=turnState(a);
- if(!(p?.level>=10)||!conditions.length||t.action||t.bonus||t.reaction)throw Error("Guardia Mentale: all’inizio del tuo turno, effetti di charme o paura effettivi.");
+ if(!(p?.level>=10)||!conditions.length||t.action||t.bonus||t.reaction)throw Error("Scudo Mentale: all’inizio del tuo turno, effetti di charme o paura effettivi.");
  const q=use(a,null,null,refs);return {...q,effetti_attivi:rows.filter(r=>!conditions.includes(r))};
 }
 export function bulwarkOfForce(a,{targets}={},refs=[]){
@@ -70,8 +71,8 @@ export function bulwarkOfForce(a,{targets}={},refs=[]){
 export function psiWarriorCover(a,refs=[]){return psiWarrior(a,refs)?.level>=15&&able(a)&&psiWarriorState(a).cover?.targets.some(t=>t.self)?2:0;}
 export function telekineticMaster(a,catalog,refs=[]){
  const p=psiWarriorInfo(a,refs),card=(catalog?.baseSpells??[]).find(r=>["telecinesi","telekinesis"].includes(norm(r.name))&&String(r.attributes?.livello)==="5"&&reviewedSpellCandidates(r,catalog).length);
- if(!(p?.level>=18)||!card||actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false}))throw Error("Maestro della Telecinesi: incantesimo verificato e azione disponibile.");
- const q=use(a,"master","action",refs),rows=activeEffects(a).filter(r=>!r.concentration),t=consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false});
+ if(!(p?.level>=18)||!card||classSpellBlock(a)||classState(a).active.wild||actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}))throw Error("Maestro della Telecinesi: incantesimo verificato e azione disponibile.");
+ const q=use(a,"master","action",refs),rows=activeEffects(a).filter(r=>!r.concentration),t=consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"});
  return {...q,...t,effetti_attivi:[...rows,{id:"tf:psi-warrior-telekinesis",name:card.name,kind:"spell",concentration:true,mode:"rounds",remaining_rounds:100,note:"Maestro della Telecinesi · CD "+p.dc,duration_label:"10 minuti"}],prove_concentrazione:[]};
 }
 export function psiMasterPending(a,refs=[]){return Boolean(psiWarrior(a,refs)?.level>=18&&!turnState(a).bonus&&activeEffects(a).some(r=>r.id==="tf:psi-warrior-telekinesis"&&r.concentration));}

@@ -103,3 +103,15 @@ test("single-class Barbarian level 3 selects the verified permanent Divine Fury 
  expect(()=>buildLevelUpPatch(a,opts)).toThrow(/Furia Divina/);
  expect(buildLevelUpPatch(a,{...opts,divineFuryType:"necrotico"})).toMatchObject({livello:"3",sottoclasse:"Cammino Dello Zelota",furia_divina_tipo:"necrotico"});
 });
+
+test("single-class level up grants one Rune Knight replacement entitlement",()=>{
+ const a={classe:"Guerriero",sottoclasse:"Cavaliere Runico",livello:4,regolamento:"2014",for:16,des:12,cos:14,punti_ferita:36,pf_attuali:24,dadi_vita:"4d10"};
+ expect(buildLevelUpPatch(a,{hpMode:"fixed",increaseCurrent:true},{})).toMatchObject({livello:"5",runa_sostituzione_livello:5});
+});
+
+test('Barbarian 19 → 20 applies Primal Champion after normal class die, retroactive Constitution and retains missing HP',()=>{
+ const barbarian={classe:'Barbaro',sottoclasse:'Cammino del Berserker',livello:'19',regolamento:'2014',for:'20',des:'14',cos:'20',int:'10',sag:'12',car:'10',punti_ferita:'220',pf_attuali:'200',dadi_vita:'19d12',bonus_competenza:'+6'};
+ const p=buildLevelUpPatch(barbarian,{hpMode:'fixed',increaseCurrent:true,applyProficiency:true});expect(p).toMatchObject({livello:'20',for:'24',cos:'24',punti_ferita:'272',pf_attuali:'252',dadi_vita:'20d12'});
+ const noCurrent=buildLevelUpPatch(barbarian,{hpMode:'fixed',increaseCurrent:false,applyProficiency:true});expect(noCurrent.punti_ferita).toBe('272');expect(noCurrent.pf_attuali).toBe('200');
+ expect(()=>buildLevelUpPatch({...barbarian,livello:'20'}, {hpMode:'fixed',increaseCurrent:true})).toThrow();
+});

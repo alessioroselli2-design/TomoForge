@@ -1,9 +1,10 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {hitDicePools} from "./hitDice";
 import {changeVitals,gameVitals} from "./characterPlay";
-const keys={"costituzione infernale":"infernal-constitution","infernal constitution":"infernal-constitution","tempra nanica":"dwarven-fortitude","dwarven fortitude":"dwarven-fortitude","precisione elfica":"elven-accuracy","elven accuracy":"elven-accuracy","seconda possibilita":"second-chance","second chance":"second-chance","agilita tarchiata":"squat-nimbleness","squat nimbleness":"squat-nimbleness","prodigio":"prodigy","prodigy":"prodigy"};
+const keys={"talento: lama fantasma":"revenant-blade","talento lama fantasma":"revenant-blade","lama fantasma":"revenant-blade","revenant blade":"revenant-blade","paura draconica":"dragon-fear","dragon fear":"dragon-fear","fiamme di flegesto":"flames-phlegethos","flames of phlegethos":"flames-phlegethos","fortuna generosa":"bountiful-luck","bountiful luck":"bountiful-luck","scomparire":"fade-away","fade away":"fade-away","furia orchesca":"orcish-fury","orcish fury":"orcish-fury","pelle di drago":"dragon-hide","dragon hide":"dragon-hide","teletrasporto fatato":"fey-teleportation","fey teleportation":"fey-teleportation","magia degli elfi dei boschi":"wood-elf-magic","wood elf magic":"wood-elf-magic","alta magia drow":"drow-high-magic","drow high magic":"drow-high-magic","magia degli svirfneblin":"svirfneblin-magic","magia svirfneblin":"svirfneblin-magic","svirfneblin magic":"svirfneblin-magic","costituzione infernale":"infernal-constitution","infernal constitution":"infernal-constitution","tempra nanica":"dwarven-fortitude","dwarven fortitude":"dwarven-fortitude","precisione elfica":"elven-accuracy","elven accuracy":"elven-accuracy","seconda possibilita":"second-chance","second chance":"second-chance","agilita tarchiata":"squat-nimbleness","squat nimbleness":"squat-nimbleness","prodigio":"prodigy","prodigy":"prodigy"};
 export const racialTalentKey=name=>keys[norm(name)]??null;
 const raceName=a=>norm(a.razza??a.race).replace(/[’']/g," ");
 const isElf=v=>/^elf[oa](?:\s|$)|^elf(?:\s|$)|^drow(?:\s|$)|^mezzelf[oa](?:\s|$)|^half[ -]?elf(?:\s|$)/.test(v);
@@ -12,10 +13,19 @@ const isTiefling=v=>/^tiefling(?:\s|$)/.test(v);
 const isHalfling=v=>/^halfling(?:\s|$)|^hobbit(?:\s|$)/.test(v);
 export function racialFeatEligible(a,key){
  const v=raceName(a),small=["piccola","piccolo","small"].includes(norm(a.taglia));
- if(key==="infernal-constitution")return isTiefling(v);
+ if(key==="revenant-blade")return /^(elf[oa]|elf)(?:\s|$)|^(drow|high elf|wood elf|dark elf|eladrin|shadar[ -]kai|sea elf)(?:\s|$)/.test(v);
+ const sub=norm(a.sottorazza??a.subrace),elf=/^(elf[oa]|elf)$/.test(v);
+ if(key==="fey-teleportation")return /^(elf[oa] alt[oa]|high elf)$/.test(v)||elf&&/^(alt[oa]|elf[oa] alt[oa]|high elf)$/.test(sub);
+ if(key==="fade-away")return /^(gnom[oa]|gnome)(?:\s|$)/.test(v)||/^svirfneblin(?:\s|$)/.test(v);
+ if(key==="orcish-fury")return /^(mezz[ -]?orco|half[ -]?orc)$/.test(v);
+ if(["dragon-hide","dragon-fear"].includes(key))return /^(dragonide|dragonborn)(?:\s|$)/.test(v);
+ if(key==="wood-elf-magic")return /^(elf[oa] silvan[oa]|elf[oa] dei boschi|wood elf)$/.test(v)||elf&&/^(silvan[oa]|dei boschi|elf[oa] silvan[oa]|elf[oa] dei boschi|wood elf)$/.test(sub);
+ if(key==="drow-high-magic")return /^(drow|elf[oa] scur[oa]|dark elf)$/.test(v)||elf&&/^(drow|scur[oa]|elf[oa] scur[oa]|dark elf)$/.test(sub);
+ if(key==="svirfneblin-magic")return /^(gnom[oa] delle profondita|svirfneblin|deep gnome)(\s|$)/.test(v)||/^gnom[oa](\s|$)/.test(v)&&/^(gnom[oa] delle profondita|svirfneblin|deep gnome|delle profondita)$/.test(norm(a.sottorazza??a.subrace));
+ if(key==="infernal-constitution"||key==="flames-phlegethos")return isTiefling(v);
  if(key==="dwarven-fortitude")return isDwarf(v);
  if(key==="elven-accuracy")return isElf(v);
- if(key==="second-chance")return isHalfling(v);
+ if(key==="second-chance"||key==="bountiful-luck")return isHalfling(v);
  if(key==="squat-nimbleness")return isDwarf(v)||small||isHalfling(v)||/^gnom[oa](?:\s|$)|^gnome(?:\s|$)|^goblin(?:\s|$)|^cobold[oa](?:\s|$)|^kobold(?:\s|$)/.test(v);
  if(key==="prodigy")return /^uman[oa](?:\s|$)|^human(?:\s|$)|^mezzelf[oa](?:\s|$)|^half[ -]?elf(?:\s|$)|^mezz[ -]?orc[oa](?:\s|$)|^half[ -]?orc(?:\s|$)/.test(v);
  return true;
@@ -33,7 +43,7 @@ export function elvenAccuracy(a,{ability,mode,first,second,replacement,which="lo
  return {dice:[x,y],replaced,extra:z,initial:Math.max(x,y),selected:Math.max(remaining,z)};
 }
 export function dwarvenDodge(a,{classId,roll},refs=[]){
- const pool=hitDicePools(a,refs).find(r=>r.id===classId),hp=gameVitals(a),con=int(a.cos,1,30),die=int(roll,1,pool?.die??0);
+ const pool=hitDicePools(a,refs).find(r=>r.id===classId),hp=gameVitals(a),con=int(a.cos,1,30),die=giftEverLiving(a,refs)?pool?.die??null:int(roll,1,pool?.die??0);
  if(!racialTalent(a,"dwarven-fortitude",refs)||classIncapacitated(a)||actionBlock(a,"action")||!pool||pool.used>=pool.total||con===null||die===null||hp.current===null||hp.max===null||hp.current>=hp.max)throw Error("Tempra Nanica: azione Schivare in combattimento, Dado Vita di una classe disponibile e PF da recuperare.");
  const mod=Math.floor((con-10)/2),durable=(Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[]).some(t=>["tenace","durable"].includes(norm(typeof t==="string"?t:t?.nome??t?.name)));
  const healing=Math.max(0,die+mod,durable?Math.max(2,2*mod):0);

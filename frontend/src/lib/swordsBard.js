@@ -1,4 +1,4 @@
-import {drunkenSpeed} from "./drunkenMonk";
+import {currentWalkingSpeed} from "./effectiveMovement";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -8,10 +8,6 @@ import {attackLedger} from "./combatActions";
 import {equipmentState} from "./characterEquipment";
 import {ownedWeapons,isWeaponMelee} from "./classPlayCatalog";
 import {weaponProficient} from "./combatFeats";
-import {stoneSpeedBonus} from "./transmuterRules";
-import {bladesongSpeed} from "./bladesinger";
-import {gloomSpeed} from "./gloomStalker";
-import {scoutSpeed} from "./scoutRogue";
 import {terrainMovementCost} from "./movementRules";
 export const swordsBard=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="bard"&&c.edition==="2014"&&["collegio delle spade","college of swords"].includes(c.sub)&&c.level>=3)??null;
 const text=v=>typeof v==="string"&&v.trim().length>0&&v.length<=100;
@@ -25,12 +21,8 @@ export function flourishState(a){
 }
 export function swordsSpeed(a,refs=[]){return swordsBard(a,refs)&&!activePolymorph(a)&&turnState(a).attackAction?3:0;}
 export function defensiveFlourishBonus(a,refs=[]){const r=swordsBard(a,refs)&&flourishState(a);return r?.kind==="defensive"&&!activePolymorph(a)?r.roll:0;}
-export function swordsWalkingSpeed(a,refs=[],dynamic){
- const wild=activeWildForm(a),raw=String(wild?wild.form.speed:a.velocita??"").split(/[,;]\s*(?=[a-zA-Z])/)[0].match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)?$/i)?.[1];
- if(raw===undefined)return null;
- if((a.effetti_attivi??[]).some(r=>r.kind==="condition"&&["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","paralizzato","paralizzata","paralyzed","stordito","stordita","stunned"].includes(norm(r.name))))return 0;
- let stone=0;try{stone=stoneSpeedBonus(a,refs);}catch{}
- return Number(raw.replace(",", "."))+swordsSpeed(a,refs)+stone+bladesongSpeed(a,refs,dynamic)+gloomSpeed(a,refs)+scoutSpeed(a,refs)+drunkenSpeed(a,refs);
+export function swordsWalkingSpeed(a,refs=[],dynamic,catalog){
+ return currentWalkingSpeed(a,refs,dynamic,catalog);
 }
 export function swordsFocusWeapons(a,catalog,refs=[]){
  const c=swordsBard(a,refs);if(!c||!catalog)return [];
@@ -57,8 +49,8 @@ export function swordsFlourish(a,{index,kind,roll,criticalRoll="",master=false,t
  const row={kind,target:target.trim(),roll:n,index:hit.index,master,damage:n+crit,...(crit?{criticalDamageDie:crit}:{}),...(kind==="slashing"?{others:others.map(r=>({name:r.name.trim(),distance:Number(r.distance),damage:n}))}:{}),...(kind==="mobile"?{pushed:Number(pushed),moved:false,maximumPush:1.5+0.3*n,moveAttackCount:attackLedger(a).length,moveBonusUsed:turnState(a).bonus}:{})};
  return {...(master?{}:adjustClassPool(a,info.feature,1)),turno_gioco:{...turnState(a),bladeFlourish:row,attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,bladeFlourish:{kind,damage:n+crit}}:r)}};
 }
-export function mobileFlourishMove(a,{distance,unoccupied,nearTarget,destinationDistance,terrain="normal"}={},refs=[],dynamic){
- const r=flourishState(a),speed=swordsWalkingSpeed(a,refs,dynamic),terrainCost=terrainMovementCost(a,{terrain,distance},refs).cost,prone=(a.effetti_attivi??[]).some(e=>e.kind==="condition"&&["prono","prona","prone"].includes(norm(e.name))),cost=terrainCost+(prone?Number(distance):0);
+export function mobileFlourishMove(a,{distance,unoccupied,nearTarget,destinationDistance,terrain="normal"}={},refs=[],dynamic,catalog){
+ const r=flourishState(a),speed=swordsWalkingSpeed(a,refs,dynamic,catalog),terrainCost=terrainMovementCost(a,{terrain,distance},refs).cost,prone=(a.effetti_attivi??[]).some(e=>e.kind==="condition"&&["prono","prona","prone"].includes(norm(e.name))),cost=terrainCost+(prone?Number(distance):0);
  if(!swordsBard(a,refs)||classIncapacitated(a)||activePolymorph(a)||r?.kind!=="mobile"||r.moved||r.moveAttackCount!==attackLedger(a).length||r.moveBonusUsed!==turnState(a).bonus||actionBlock(a,"reaction")||speed===null||!meters(distance,speed)||cost>speed||unoccupied!==true||nearTarget!==true||!meters(destinationDistance,1.5))throw Error("Virtuosismo Mobile: reazione, movimento fino alla velocità in spazio libero entro 1,5 m dal bersaglio.");
  const p=consumeTurnAction(a,"reaction");return {turno_gioco:{...p.turno_gioco,bladeFlourish:{...r,moved:true,distance:Number(distance),destinationDistance:Number(destinationDistance),terrain,cost}}};
 }

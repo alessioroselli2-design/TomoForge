@@ -65,3 +65,33 @@ test("Extra Attack cantrip replacement shares the same real action and does not 
  expect(()=>activateSpell({...b,livello:5},spell,options)).toThrow();
  expect(()=>activateSpell(b,{...spell,attributes:{...spell.attributes,livello:1}},options)).toThrow();
 });
+
+test("original SCAG Cantore requires elf or half elf, uses two uses per short rest, and cannot swap an attack for a cantrip",()=>{
+ const old={...a,sottoclasse:"Cantore della Lama",razza:"Mezzelfo"};
+ expect(featurePool(old,f(old))).toMatchObject({total:2,available:2});expect(f(old).recovery).toBe("breve");
+ const active=play(old);expect(featurePool(active,f(active)).available).toBe(1);expect(combatArmorClass(active)).toBe(17);
+ const rest={...active,...restGame(active,"breve")};expect(featurePool(rest,f(rest)).available).toBe(2);
+ expect(bladesongActive(rest)).toBe(false);expect(armorProficiencies(old).light).toBe(true);
+ expect(f({...old,razza:"Umano"})).toBeUndefined();expect(()=>play({...old,razza:"Umano"})).toThrow();
+ expect(armorProficiencies({...old,razza:"Umano"}).light).toBe(false);
+ expect(f({...old,razza:"Elfo dei Boschi"}).total).toBe(2);
+ const source={edition:"2014"},spell={name:"Dardo di Fuoco",type:"spell",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea"}};
+ const catalog={edition:"2014",classes:[{name:"Mago",source,progression:[{level:1,label:"Incantesimi"}]}],subclasses:[{name:"Cantore della Lama",parent:"Mago",source,progression:[{level:6,label:"Attacco Extra (Cantore della Lama)"}]}]};
+ expect(attackRemaining(old,classContext(old),catalog)).toBeDefined();
+ expect(()=>activateSpell({...old,trucchetti:[spell.name]},spell,{catalog,bladesingerCantrip:true})).toThrow();
+});
+
+test('Bladesong derives armor and shield directly from managed equipment, never requires duplicate rule confirmation',()=>{
+ const {bladesongEquipmentInfo}=require('./bladesinger');const known={...a,equipaggiamento_attivo:{}};
+ expect(bladesongEquipmentInfo(known)).toEqual({armor:'none',shield:false});expect(startBladesong(known).privilegi_classe_gioco.active.bladesong.rounds).toBe(10);expect(()=>startBladesong(known,{armor:'light',shield:false})).toThrow(/non corrispondente/);
+ const source={edition:'2014'},light={id:'cuoio',type:'armor',name:'Armatura di cuoio'},heavy={id:'piastre',type:'armor',name:'Armatura di piastre'},shield={id:'shield',type:'armor',name:'Scudo'};
+ const cat={edition:'2014',gear:[{name:light.name,kind:'armor',armorCategory:'light',source},{name:heavy.name,kind:'armor',armorCategory:'heavy',source},{name:shield.name,kind:'shield',source}]};
+ const l={...known,...equipCard(known,'armor',light,{addToInventory:true})};expect(bladesongEquipmentInfo(l,undefined,cat)).toEqual({armor:'light',shield:false});expect(startBladesong(l,{},[],undefined,cat).privilegi_classe_gioco.active.bladesong.armorCardId).toBe('cuoio');
+ const h={...known,...equipCard(known,'armor',heavy,{addToInventory:true})};expect(()=>startBladesong(h,{},[],undefined,cat)).toThrow();
+ const sh={...known,...equipCard(known,'off',shield,{addToInventory:true})};expect(()=>startBladesong(sh,{},[],undefined,cat)).toThrow();
+ expect(bladesongEquipmentInfo(a)).toBeNull();expect(()=>startBladesong(a)).toThrow();
+});
+test('Bladesinger new weapon choices exclude known competencies instead of adding duplicate grants',()=>{
+ const source={edition:'2014'},cat={edition:'2014',weapons:[{id:'p',name:'Pugnale',category:'semplice_mischia',source},{id:'s',name:'Stocco',category:'guerra_mischia',source},{id:'c',name:'Scimitarra',category:'guerra_mischia',source}]};
+ expect(bladesingerWeaponOptions(a,cat).map(x=>x.id)).toEqual(['s','c']);expect(bladesingerWeaponOptions({...a,competenze_armi:['Stocco']},cat).map(x=>x.id)).toEqual(['c']);expect(()=>chooseBladesingerWeapon(a,'p',cat)).toThrow();
+});

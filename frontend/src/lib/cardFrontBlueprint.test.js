@@ -356,3 +356,10 @@ test("a class with one populated field keeps the three printed labels aligned",(
  const front=buildFrontBlueprint({type:"character",name:"Incantatore",attributes:{classe:"Druido",livello:5,sag:16,int:18,cd_incantesimi:"99",regolamento:"2014",livelli_classi:[{classe:"Druido",livello:3},{classe:"Mago",livello:2}]}});
  expect(front.highlights).toContainEqual(expect.objectContaining({label:"CD Inc.",value:"Dru 14 / Mag 15"}));
  });
+
+test("a multiclass character with one unambiguous verified caster gets a missing CD automatically",()=>{
+ const attrs={classe:"Ladro",livello:9,regolamento:"2014",int:18,livelli_classi:[{classe:"Ladro",livello:3},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}]};
+ const front=buildFrontBlueprint({type:"character",attributes:attrs});expect(front.highlights).toEqual(expect.arrayContaining([expect.objectContaining({label:"CD Inc.",value:"16"})]));
+ expect(attrs.cd_incantesimi).toBeUndefined();
+ const manual=buildFrontBlueprint({type:"character",attributes:{...attrs,cd_incantesimi:"17"}});expect(manual.highlights).toEqual(expect.arrayContaining([expect.objectContaining({label:"CD Inc.",value:"17"})]));
+});

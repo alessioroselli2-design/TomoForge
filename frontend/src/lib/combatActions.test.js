@@ -1,6 +1,6 @@
 import {resolveCheck} from "./checkRules";
 import {restGame} from "./characterPlay";
-import {recordDashAction,consumeTurnAction} from "./turnActions";
+import {recordDashAction,consumeTurnAction,advanceTurn} from "./turnActions";
 import {chooseWarlockPact,conjurePactBlade,dismissPactBlade,pactBlade} from "./warlockPacts";
 import {learnInvocation} from "./warlockInvocations";
 import {shieldMasterShove,shieldMasterShoveAvailable,chargerAvailable,chargerShove,mageSlayerConcentration} from "./combatFeats";
@@ -147,6 +147,8 @@ test("Great Weapon Master uses a proficient heavy melee weapon and grants only o
  expect(attackLedger(miss)[0].damageBonus).toBe(0);
  expect(bonusAttackOptions(miss,classContext(miss),featCatalog)).toEqual([]);
  expect(()=>recordFeat(combatant(["Maestro D’Armi Possenti"]),"Ascia Bipenne",{targetDropped:true,outcome:"miss"})).toThrow(/mancato/);
+ expect(()=>recordFeat(combatant(["Maestro D’Armi Possenti"]),"Ascia Bipenne",{targetDropped:true,targetCreature:false,outcome:"hit"})).toThrow(/creatura/);
+ const dropped=recordFeat(combatant(["Maestro D’Armi Possenti"]),"Ascia Bipenne",{targetDropped:true,targetCreature:true,outcome:"hit"});expect(bonusAttackOptions(dropped,classContext(dropped),featCatalog).some(f=>f.key==="great-weapon-master")).toBe(true);
 });
 test("Sharpshooter only removes long-range and cover penalties and still validates proficiency and result",()=>{
  let a=combatant(["Tiratore Scelto"],"Arco Corto");
@@ -438,4 +440,26 @@ test("Portento replaces real weapon attack once, retains critical and multiclass
  expect(r.portento_gioco.spent[0]).toMatchObject({kind:"attack",value:20});
  expect(()=>attack(a,{portent:{index:0},naturalRoll:8})).toThrow(/prima/);
  const n=merge(r,nextRound(r));expect(attackLedger(attack(n,{portent:{index:1}}))[0].outcome).toBe("miss");
+});
+
+test('base Extra Attack exact imported tiers 2, 3, 4 and highest class capacity only',()=>{
+ const {ordinaryAttackCapacity}=require('./combatActions'),{multiclassComposition,classContext,gameClassContexts}=require('./classFeatures');
+ const classes=[{name:'Guerriero',source,progression:[{level:5,label:'Attacco Extra (2 attacchi)'},{level:11,label:'Attacco Extra (3 attacchi)'},{level:20,label:'Attacco Extra (4 attacchi)'}]},...(['Barbaro','Paladino','Ranger','Monaco'].map(name=>({name,source,progression:[{level:5,label:name==='Monaco'?'Attacco Extra e Colpo Stordente':'Attacco Extra'}]})))];
+ const cat={...catalog,classes};
+ for(const [classe,livello,count] of [['Guerriero',4,1],['Guerriero',5,2],['Guerriero',10,2],['Guerriero',11,3],['Guerriero',19,3],['Guerriero',20,4],...(['Barbaro','Paladino','Ranger','Monaco'].flatMap(c=>[[c,4,1],[c,5,2],[c,20,2]]))]){
+  const a={classe,livello,regolamento:'2014',for:16,des:16,cos:14,punti_ferita:60,pf_attuali:60};
+  expect(ordinaryAttackCapacity(a,classContext(a),cat)).toBe(count);
+ }
+ const multi={...multiclassComposition([{classe:'Guerriero',livello:11},{classe:'Paladino',livello:5},{classe:'Monaco',livello:4}]),regolamento:'2014'};
+ expect(ordinaryAttackCapacity(multi,gameClassContexts(multi)[0],cat)).toBe(3);
+ const below={...multiclassComposition([{classe:'Guerriero',livello:4},{classe:'Paladino',livello:4}]),regolamento:'2014'};
+ expect(ordinaryAttackCapacity(below,gameClassContexts(below)[0],cat)).toBe(1);
+});
+
+test('Loading blocks a second crossbow shot in the same Attack action unless Crossbow Expert or attuned Repeating Shot applies',()=>{
+ const {weaponLoadingApplies}=require('./combatFeats');const cat={...featCatalog,weapons:featCatalog.weapons.map(w=>w.name==='Balestra a Mano'?{...w,properties:'Munizioni, Leggera, Ricarica',loading:true}:w)};const w=cat.weapons.find(w=>w.name==='Balestra a Mano');const shot=(x)=>merge(x,recordClassAttack(x,gameClassContexts(x)[0],cat,{weaponId:w.id,mode:'ranged',roll:'normal',outcome:'hit',target:'other',nearbyEnemy:false}));
+ let a=combatant([],"Balestra a Mano");expect(weaponLoadingApplies(a,w)).toBe(true);a=shot(a);expect(()=>shot(a)).toThrow(/Ricarica/);expect(()=>shot({...a,...advanceTurn(a)})).not.toThrow();
+ let b=combatant(["Esperto di Balestre"],"Balestra a Mano");expect(weaponLoadingApplies(b,w)).toBe(false);b=shot(shot(b));expect(attackLedger(b)).toHaveLength(2);
+ const wizard={...combatant(["Esperto di Balestre"],"Balestra a Mano"),classe:'Mago',sottoclasse:'Cantore della Lama'};expect(weaponLoadingApplies(wizard,w)).toBe(true);
+ const infusion={key:"colpo ripetuto",name:"Colpo Ripetuto",target:"main",item:"Balestra a Mano",attune:true,attuned:true};let c={...combatant([],"Balestra a Mano"),...multiclassComposition([{classe:"Guerriero",livello:5},{classe:"Artefice",livello:2}]),infusioni_artefice:{version:1,known:[infusion.key],active:[infusion],replacedAt:0}};expect(weaponLoadingApplies(c,w)).toBe(false);expect(attackLedger(shot(shot(c)))).toHaveLength(2);c={...c,infusioni_artefice:{...c.infusioni_artefice,active:[{...infusion,attuned:false}]}};expect(weaponLoadingApplies(c,w)).toBe(true);expect(()=>shot(shot(c))).toThrow(/Ricarica/);
 });

@@ -4,7 +4,7 @@ import {multiclassComposition,applyClassFeature,featurePool,classFeatures,adjust
 const base={for:16,des:16,cos:14,int:12,sag:16,car:18,punti_ferita:50,pf_attuali:50,competenze:["Furtività","Percezione"],regolamento:"2014"};
 test("multiclass proficiency, expertise, reliable talent and bard half proficiency do not stack",()=>{
  let a={...base,...multiclassComposition([{classe:"Ladro",livello:11},{classe:"Bardo",livello:3}])};
- a={...a,...learnExpertise(a,"Furtività")};
+ a={...a,...learnExpertise(a,"Furtività",[],"rogue")};
  const check=resolveCheck(a,{kind:"skill",skill:"Furtività",roll:2});
  expect(check.die).toBe(10);expect(check.total).toBe(23); // 10 + 3 DES + 2 x 5
  expect(resolveCheck(a,{kind:"skill",skill:"Storia",roll:8}).total).toBe(11); // 8 + 1 + 2
@@ -186,4 +186,32 @@ test("Fortunato can save concentration and spends only one point when applied",(
  const r=resolveConcentrationSave(a,{roll:3,luckyRoll:17,luckyChoice:"extra"});
  expect(r).toMatchObject({success:true,total:19,patch:{prove_concentrazione:[],risorse_gioco:[{nome:"Fortunato",usati:1,totale:3}]}});
  expect(a.prove_concentrazione).toHaveLength(1);
+});
+
+test('Guida Magica is a real optional Sorcerer 5 failed-check reroll, spending one shared point, using a worse result when mandatory',()=>{
+ const {toggleMagicalGuidance}=require('./optionalSorcerer');
+ const a={...base,...multiclassComposition([{classe:'Stregone',livello:5},{classe:'Guerriero',livello:3}])};
+ expect(checkFeatureOptions(a,'skill').some(f=>f.id==='magical-guidance')).toBe(false);
+ const b={...a,...toggleMagicalGuidance(a,true)},f=classFeatures(b).find(f=>f.id==='sorcery');
+ const input={kind:'skill',skill:'Percezione',roll:5,dc:18,checkFeature:'magical-guidance',featureRoll:2};
+ const result=resolveCheck(b,input);
+ expect(result.die).toBe(2);expect(result.total).toBe(8);expect(featurePool({...b,...result.patch},f).available).toBe(4);
+ expect(()=>resolveCheck(b,{...input,roll:20})).toThrow(/fallito/);
+ expect(()=>resolveCheck(b,{...input,kind:'save',ability:'sag'})).toThrow(/non disponibile/);
+ expect(()=>toggleMagicalGuidance({...base,...multiclassComposition([{classe:'Stregone',livello:4},{classe:'Guerriero',livello:5}])},true)).toThrow(/5°/);
+ const depleted={...b,...adjustClassPool(b,f,5)};expect(()=>resolveCheck(depleted,input)).toThrow(/non disponibile/);
+ expect(resolveCheck(b,{...input,roll:5,second:7,externalMode:'advantage',featureRerollDie:'first',featureRoll:2}).die).toBe(7);
+ expect(resolveCheck(b,{...input,roll:5,second:7,externalMode:'disadvantage',featureRerollDie:'first',featureRoll:20}).die).toBe(7);
+});
+
+test("Factotum and expertise from actual Bard levels never use the total level or stack with full proficiency",()=>{
+ const {passiveSkillCheck,expertiseLimit}=require("./checkRules");
+ const b=n=>({...base,classe:"Bardo",livello:12,livelli_classi:[{classe:"Bardo",livello:n},{classe:"Guerriero",livello:12-n}],competenze:["Arcano"],tiri_salvezza:[]});
+ const fact=(a,input)=>resolveCheck(a,{...input,roll:10}).parts.find(x=>x.label==="Factotum");
+ expect(fact(b(1),{kind:"initiative"})).toBeUndefined();expect(fact(b(2),{kind:"initiative"})).toMatchObject({value:2});
+ expect(fact(b(2),{kind:"ability",ability:"int"})).toMatchObject({value:2});
+ expect(fact(b(2),{kind:"skill",skill:"Arcano"})).toBeUndefined();
+ expect(fact(b(2),{kind:"save",ability:"int"})).toBeUndefined();
+ expect(passiveSkillCheck(b(2),"Percezione").parts).toContainEqual({label:"Factotum",value:2});
+ expect(expertiseLimit(b(2))).toBe(0);expect(expertiseLimit(b(3))).toBe(2);expect(expertiseLimit(b(9))).toBe(2);expect(expertiseLimit(b(10))).toBe(4);
 });

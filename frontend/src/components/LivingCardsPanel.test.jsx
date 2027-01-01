@@ -688,3 +688,131 @@ test("Fey reinforcement from the visible grimoire summons level-three spirit wit
   expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("owner catalogue invocation-only spell appears and uses actual d4 without consuming Pact slot",async()=>{
+ const source={edition:"2014"};const card={type:"spell",id:"reference:vigor",referenceOnly:true,name:"Vita Falsata",source,attributes:{livello:1,tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"No"}};
+ const catalog={edition:"2014",invocationSpells:[card],baseSpells:[],baseSpellAccess:[]};
+ const attrs={classe:"Warlock",livello:3,regolamento:"2014",car:16,cos:14,punti_ferita:20,pf_attuali:18,incantesimi:[],suppliche_conosciute:["vigor"],slot_incantesimi:[{livello:2,totale:2,usati:0,recupero:"breve"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{await act(async()=>root.render(<Harness/>));await act(async()=>button("Vita Falsata").click());const launch=button("LANCIA CON VIGORE IMMONDO");expect(launch.disabled).toBe(true);const input=host.querySelector('[data-testid="invocation-vigor-die"]');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"3");input.dispatchEvent(new Event("input",{bubbles:true}));});expect(launch.disabled).toBe(false);await act(async()=>launch.click());expect(updates.mock.calls[0][0].pf_temporanei).toBe("7");expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();expect(updates.mock.calls[0][0].turno_gioco.lastInvocationCast.name).toBe("Vigore Immondo");}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("actual Deflagrazione UI derives a hit from d20 and CA, then records per-ray damage with Agonizing",async()=>{
+ const source={edition:"2014"};const card={type:"spell",id:"reference:beam",referenceOnly:true,name:"Deflagrazione Occulta",source,attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",gittata:"36 m",attacco_incantesimo:"ranged",tipi_danno:["forza"],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack",per:"beam"}}};
+ const catalog={edition:"2014",baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:0,classes:["warlock"]}]},attrs={classe:"Warlock",livello:2,regolamento:"2014",car:16,cos:14,punti_ferita:20,pf_attuali:18,trucchetti:[card.name],suppliche_conosciute:["agonizing","repelling"]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));const set=async(el,v)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,v);el.dispatchEvent(new Event("input",{bubbles:true}));});};
+ try{await act(async()=>root.render(<Harness/>));await act(async()=>button("Deflagrazione Occulta").click());const panel=host.querySelector('[data-testid="eldritch-beams"]');await act(async()=>panel.querySelector('input[type="checkbox"]').click());const label=v=>[...panel.querySelectorAll("label")].find(l=>l.textContent.startsWith(v))?.querySelector("input");await set(label("Bersaglio"),"Goblin");await set(label("Distanza"),"20");await set(label("CA effettiva"),"13");await set(label("d20"),"12");expect(panel.textContent).toContain("17 contro CA 13: colpito");await set(label("d10 forza"),"6");await set(label("Spinta"),"3");expect(panel.textContent).toContain("9 forza");await act(async()=>button("LANCIA INCANTESIMO").click());expect(updates.mock.calls[0][0].turno_gioco.lastEldritchBeams[0]).toMatchObject({name:"Goblin",force:9,push:3,outcome:"hit"});}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("Cecchino Magico in the real grimoire ignores three-quarters cover, rejects total cover and saves the real spell hit",async()=>{
+ const card={type:'spell',id:'s',name:'Dardo di Fuoco',attributes:{livello:0,tempo_lancio:'1 azione',durata:'Istantanea',concentrazione:'No',gittata:'36 m',attacco_incantesimo:'ranged',danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:'attack'}}};
+ const catalog={edition:'2014',baseSpells:[card],baseSpellAccess:[{name:card.name,spellLevel:0,classes:['wizard']}]};
+ const attrs={classe:'Mago',livello:4,regolamento:'2014',int:16,punti_ferita:25,pf_attuali:24,talenti:[{nome:'Cecchino Magico',classe_talento:'wizard',trucchetti_talento:[{id:'s',name:card.name,level:0}]}]};
+ const changes=jest.fn(),host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ const button=title=>[...host.querySelectorAll('button')].find(b=>b.textContent.includes(title));
+ const label=(title,tag)=>[...host.querySelectorAll('label')].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,String(value));el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<LivingCardsPanel embedded attributes={attrs} catalog={catalog} demoCards={[]} onChange={changes}/>));await act(async()=>button(card.name).click());
+  expect(host.querySelector('[data-testid="spell-sniper-range"]').textContent).toContain('72 m');
+  await act(async()=>label('Registra tiro effettivo','input').click());
+  await set(label('Bersaglio','input'),'Orco');await set(label('Primo d20 effettivo','input'),10);await set(label('CA bersaglio senza','input'),14);await set(host.querySelector('[data-testid="spell-sniper-distance"]'),70);
+  await set(host.querySelector('[data-testid="spell-sniper-cover"]'),'full');expect(button('LANCIA INCANTESIMO').disabled).toBe(true);
+  await set(host.querySelector('[data-testid="spell-sniper-cover"]'),'three-quarters');
+  expect(host.textContent).toContain('Totale 15 contro CA 14');await set(label('d10 · 1','input'),7);
+  expect(button('LANCIA INCANTESIMO').disabled).toBe(false);await act(async()=>button('LANCIA INCANTESIMO').click());
+  expect(changes.mock.calls[0][0]).toMatchObject({turno_gioco:{lastSpellDamage:{total:7,outcome:'hit'}}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("Star Map state in grimoire blocks its granted spell until a real one-hour recreation",async()=>{
+ const source={edition:'2014'},card={id:'guide',type:'spell',name:'Guida',attributes:{livello:0,tempo_lancio:'1 azione',durata:'1 minuto',concentrazione:'Sì'}};
+ const catalog={edition:'2014',subclassSpells:[card],spellAccess:[{name:card.name,parent:'Druido',subclass:'Circolo delle Stelle',classLevel:2,spellLevel:0,mode:'prepared',source,requires:'star-map'}]};
+ const attrs={classe:'Druido',sottoclasse:'Circolo delle Stelle',livello:6,sag:18,punti_ferita:44,pf_attuali:35,regolamento:'2014',incantesimi:[]};
+ const changes=jest.fn(),host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={p=>{changes(p);set(old=>({...old,...p}));}}/>;}
+ const button=title=>[...host.querySelectorAll('button')].find(b=>b.textContent.includes(title));
+ const click=async title=>{const b=button(title);expect(b).toBeTruthy();await act(async()=>b.click());};
+ try{
+  await act(async()=>root.render(<Harness/>));expect(button(card.name)).toBeTruthy();await click('REGISTRA CARTA SMARRITA');expect(changes.mock.calls[0][0].carta_celeste_smarrita).toBe(true);
+  expect(button('REGISTRA CARTA RICREATA').disabled).toBe(true);const minutes=host.querySelector('[data-testid="star-map-minutes"]');
+  const set=async n=>act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(minutes,String(n));minutes.dispatchEvent(new Event('input',{bubbles:true}));});
+  await set(59);expect(button('REGISTRA CARTA RICREATA').disabled).toBe(true);await set(60);await click('REGISTRA CARTA RICREATA');
+  expect(changes.mock.calls[1][0]).toMatchObject({carta_celeste_smarrita:false,carta_celeste_riposta:false,turno_gioco:{round:601}});expect(button(card.name)).toBeTruthy();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("Scribes fast ritual works from actual non-prepared Wizard book, no slot consumption",async()=>{
+ const ritual={type:"spell",id:"reference:detect",reference_ids:["detect"],referenceOnly:true,name:"Individuazione del Magico",attributes:{livello:1,tempo_lancio:"1 azione",durata:"10 minuti",concentrazione:"Sì",rituale:true,scuola:"Divinazione"}};
+ const catalog={edition:"2014",baseSpells:[ritual],baseSpellAccess:[{name:ritual.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ const attrs={classe:"Mago",sottoclasse:"Ordine degli Scribi",livello:3,int:16,regolamento:"2014",pf_attuali:18,incantesimi:[{nome:ritual.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:false,origine_libro:"livello"}],slot_incantesimi:[{livello:1,totale:4,usati:4,recupero:"lungo"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(ritual.name).click());
+  expect(button("LANCIA RITUALE ACCELERATO").disabled).toBe(true);
+  await act(async()=>[...host.querySelectorAll("label")].find(r=>r.textContent.includes("Impugno il mio Libro")).querySelector("input").click());
+  expect(button("LANCIA RITUALE ACCELERATO").disabled).toBe(false);
+  await act(async()=>button("LANCIA RITUALE ACCELERATO").click());
+  expect(updates.mock.calls[0][0]).toMatchObject({scribi_gioco:{ritualUsed:true},turno_gioco:{round:1,action:true,slotSpell:false},effetti_attivi:[{name:ritual.name}]});
+  expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test("Scribes unprepared book spell can actually be read from its personal scroll",async()=>{
+ const spell={type:"spell",id:"reference:scroll-fire",reference_ids:["scroll-fire"],referenceOnly:true,name:"Mani Brucianti",attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",tipi_danno:["fuoco"],danno_dadi_verificati:{count:3,sides:6,up:1,fixed:0,mode:"save",saveSuccess:"half"}}};
+ const catalog={edition:"2014",baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:1,classes:["wizard"],coreIndexed:true}]};
+ const attrs={classe:"Mago",sottoclasse:"Ordine degli Scribi",livello:10,int:18,regolamento:"2014",pf_attuali:50,incantesimi:[{nome:spell.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:false,origine_libro:"livello"}],scribi_gioco:{version:1,quill:true,ritualUsed:false,scroll:{id:spell.id,name:spell.name,level:1,effectiveLevel:2}},slot_incantesimi:[{livello:1,totale:4,usati:4,recupero:"lungo"}]};
+ const updates=jest.fn(),host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>}
+ const button=title=>[...host.querySelectorAll("button")].find(b=>b.textContent.includes(title));
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>button(spell.name).click());
+  expect(host.textContent).toContain("Pergamena dello Scrivano · livello 2");
+  expect(button("LEGGI PERGAMENA DELLO SCRIVANO").disabled).toBe(false);
+  await act(async()=>button("LEGGI PERGAMENA DELLO SCRIVANO").click());
+  expect(updates.mock.calls[0][0]).toMatchObject({scribi_gioco:{scroll:null},turno_gioco:{action:true,slotSpell:false}});
+  expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('deep gnome innate spells appear in the default personal grimoire and cast without an ordinary slot',async()=>{
+ const source={edition:'2014',title:'Fixture SCAG',page:115};
+ const spell={name:'Anti-Individuazione',id:'reference:anti',reference_ids:['anti'],type:'spell',referenceOnly:true,source,attributes:{livello:3,tempo_lancio:'1 azione',durata:'8 ore',concentrazione:'No'}};
+ const catalog={edition:'2014',classes:[{name:'Guerriero',source}],baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:3,classes:['wizard'],coreIndexed:true}]};
+ const attrs={classe:'Guerriero',livello:4,regolamento:'2014',razza:'Gnomo delle Profondità',int:16,pf_attuali:40,talenti:['Magia degli Svirfneblin']};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),updates=jest.fn();
+ function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>;}
+ const click=async title=>{const btn=[...host.querySelectorAll('button')].find(b=>b.textContent.includes(title));expect(btn).toBeTruthy();await act(async()=>btn.click());};
+ try{await act(async()=>root.render(<Harness/>));await click('GRIMORIO');expect([...host.querySelectorAll('input[type=checkbox]')].some(x=>x.checked&&x.parentElement.textContent.includes('Solo incantesimi'))).toBe(true);await click('Anti-Individuazione');expect(host.textContent).toContain('senza componente materiale');await click('LANCIA SENZA SLOT · a volontà');expect(updates).toHaveBeenCalledTimes(1);expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();expect(updates.mock.calls[0][0].svirfneblin_gioco.lastCast.materialFree).toBe(true);}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('Primal Awareness spell absent from base index is automatically visible in Ranger personal grimoire and has a free use',async()=>{
+ const {setRangerOption}=require('@/lib/optionalRanger');
+ const source={edition:'2014',title:'Fixture Tasha',page:65};const spell={name:'Percezione delle Bestie',id:'reference:beast',reference_ids:['beast'],type:'spell',referenceOnly:true,source,attributes:{livello:2,tempo_lancio:'1 azione',durata:'Concentrazione, fino a 1 ora',concentrazione:'Sì'}};
+ const catalog={edition:'2014',classes:[{name:'Ranger',source}],baseSpells:[],subclassSpells:[spell],baseSpellAccess:[]};let attrs={classe:'Ranger',livello:5,regolamento:'2014',sag:16,pf_attuali:40,incantesimi:[],slot_incantesimi:[{livello:2,totale:2,usati:0,recupero:'lungo'}]};attrs={...attrs,...setRangerOption(attrs,'primal',true)};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),updates=jest.fn();function Harness(){const [a,set]=useState(attrs);return <LivingCardsPanel embedded attributes={a} catalog={catalog} demoCards={[]} onChange={patch=>{updates(patch);set(old=>({...old,...patch}));}}/>;}
+ const click=async title=>{const btn=[...host.querySelectorAll('button')].find(b=>b.textContent.includes(title));expect(btn).toBeTruthy();await act(async()=>btn.click());};
+ try{await act(async()=>root.render(<Harness/>));await click('GRIMORIO');await click(spell.name);await click('LANCIA SENZA SLOT · 1/1');expect(updates).toHaveBeenCalledTimes(1);expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();expect(updates.mock.calls[0][0].risorse_gioco).toContainEqual({id:'tf:ranger-primal-beasts',nome:'Consapevolezza Primitiva · Percezione delle Bestie',totale:1,usati:1,recupero:'lungo'});}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('normal action spell does not inherit the outside-reaction default: Ranger Foe Slayer appears on all selectable rays',async()=>{
+ const {chooseRangerEnemy}=require('@/lib/rangerExploration');
+ const source={edition:'2014'},spell={id:'beam',type:'spell',name:'Deflagrazione Occulta',source,attributes:{livello:0,tempo_lancio:'1 azione',durata:'Istantanea',concentrazione:'No',gittata:'36 m',attacco_incantesimo:'ranged',tipi_danno:['forza'],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:'attack',per:'beam'}}};
+ const catalog={edition:'2014',classes:[{name:'Ranger',source}],baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:0,classes:['warlock'],coreIndexed:true}]};
+ let attrs={classe:'Ranger',livello:20,regolamento:'2014',for:14,des:16,cos:14,int:12,sag:18,car:18,punti_ferita:100,pf_attuali:85,talenti:[{nome:'Iniziato Alla Magia',automazione:'magic-initiate',classe_talento:'warlock',trucchetti_talento:[{name:spell.name,level:0,id:spell.id}]}]};attrs={...attrs,...chooseRangerEnemy(attrs,{type:'undead'})};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ try{await act(async()=>root.render(<LivingCardsPanel embedded attributes={attrs} catalog={catalog} demoCards={[]} onChange={jest.fn()}/>));const button=[...host.querySelectorAll('button')].find(b=>b.textContent.includes(spell.name));expect(button).toBeTruthy();await act(async()=>button.click());const beam=host.querySelector('[data-testid="eldritch-beams"]');expect(beam).toBeTruthy();await act(async()=>beam.querySelector('input[type="checkbox"]').click());expect(beam.querySelectorAll('[data-testid="foe-slayer"]')).toHaveLength(4);}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('a real reaction spell still defaults to outside the character turn',async()=>{
+ const spell={id:'shield',type:'spell',name:'Scudo',attributes:{livello:1,tempo_lancio:'1 reazione',durata:'1 round',concentrazione:'No'}};
+ const attrs={classe:'Mago',livello:1,int:16,regolamento:'2014',pf_attuali:18,incantesimi:[spell.name],slot_incantesimi:[{livello:1,totale:2,usati:0}]};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+ try{await act(async()=>root.render(<LivingCardsPanel embedded attributes={attrs} demoCards={[spell]} onChange={jest.fn()}/>));const button=[...host.querySelectorAll('button')].find(b=>b.textContent.includes(spell.name));expect(button).toBeTruthy();await act(async()=>button.click());expect(host.querySelector('select[aria-label="Momento della reazione"]').value).toBe('outside');}finally{await act(async()=>root.unmount());host.remove();}
+});

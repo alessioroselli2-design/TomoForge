@@ -47,3 +47,62 @@ test("entering Bard as a second class requires one skill and one musical instrum
   expect(save.mock.calls[0][0]).toMatchObject({competenze:["Arcano","Persuasione"],strumenti:"Flauto, Liuto",competenze_armature:["Armature leggere"]});
  }finally{await act(async()=>root.unmount());host.remove();}
 });
+
+test("optional Tasha cantrip replacement belongs only to the class receiving its ASI and appears in review",async()=>{
+ const attrs={...sandboxMultiCharacter([{classe:'Druido',livello:3,sottoclasse:'Circolo delle Stelle'},{classe:'Chierico',livello:3,sottoclasse:'Dominio della Vita'}]),incantesimi:[{nome:'Produrre Fiamma',reference_id:'fire',classe_incantatrice:'druid',livello_incantesimo:0},{nome:'Guida',reference_id:'guide',classe_incantatrice:'cleric',livello_incantesimo:0}]};
+ const src={edition:'2014'},spell=(id,name)=>({id:`reference:${id}`,name,reference_ids:[id],type:'spell',source:src,attributes:{livello:0,tempo_lancio:'1 azione',durata:'Istantanea'}});
+ const catalog={edition:'2014',classes:[],subclasses:[],baseSpells:[spell('fire','Produrre Fiamma'),spell('guide','Guida'),spell('resist','Resistenza')],baseSpellAccess:[{name:'Produrre Fiamma',spellLevel:0,classes:['druid']},{name:'Guida',spellLevel:0,classes:['cleric','druid']},{name:'Resistenza',spellLevel:0,classes:['cleric','druid']}]};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),save=jest.fn();const get=id=>host.querySelector('[data-testid="'+id+'"]');
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<MulticlassLevelUpPanel card={{attributes:attrs}} demo demoCatalog={catalog} onSave={save} onCancel={()=>{}}/>));await set(get('multiclass-level-choice'),'Druido');await set(get('ability-advance-mode'),'scores');await set(get('ability-advance-first'),'sag');await set(get('ability-advance-second'),'sag');
+  expect([...get('versatile-cantrip-from').options].map(o=>o.textContent)).not.toContain('Guida');await set(get('versatile-cantrip-from'),'0');expect(get('review-multi-level').disabled).toBe(true);await set(get('versatile-cantrip-to'),'resist');expect(get('review-multi-level').disabled).toBe(false);await act(async()=>get('review-multi-level').click());
+  expect(host.textContent).toContain('Trucchetto sostituito: Produrre Fiamma → Resistenza');await act(async()=>get('confirm-multi-level').click());expect(save.mock.calls[0][0].incantesimi).toEqual([{nome:'Resistenza',reference_id:'resist',classe_incantatrice:'druid',livello_incantesimo:0},attrs.incantesimi[1]]);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('actual Bard ASI changes only a Bard-origin expertise and previews the replacement',async()=>{
+ const attrs={...sandboxMultiCharacter([{classe:'Bardo',livello:3,sottoclasse:'Collegio della Sapienza'},{classe:'Ladro',livello:2}]),competenze:['Persuasione','Furtività','Arcano'],maestria_abilita:['persuasione','furtivita'],maestria_origini:{persuasione:'bard',furtivita:'rogue'}};
+ const catalog={edition:'2014',classes:[],subclasses:[]};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),save=jest.fn();const get=id=>host.querySelector('[data-testid="'+id+'"]');
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<MulticlassLevelUpPanel card={{attributes:attrs}} demo demoCatalog={catalog} onSave={save} onCancel={()=>{}}/>));await set(get('multiclass-level-choice'),'Bardo');await set(get('ability-advance-mode'),'scores');await set(get('ability-advance-first'),'car');await set(get('ability-advance-second'),'car');
+  expect([...get('bard-expertise-from').options].map(o=>o.value)).toEqual(['','persuasione']);
+  await set(get('bard-expertise-from'),'persuasione');expect(get('review-multi-level').disabled).toBe(true);
+  await set(get('bard-expertise-to'),'Arcano');expect(get('review-multi-level').disabled).toBe(false);
+  await act(async()=>get('review-multi-level').click());expect(host.textContent).toContain('Maestria di Bardo sostituita: persuasione → Arcano');
+  await act(async()=>get('confirm-multi-level').click());expect(save.mock.calls[0][0]).toMatchObject({maestria_abilita:['arcano','furtivita'],maestria_origini:{arcano:'bard',furtivita:'rogue'}});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('Bard class level replacement excludes Cleric records and higher shared spell tiers, persists exact new spell',async()=>{
+ const attrs={...sandboxMultiCharacter([{classe:'Bardo',livello:1},{classe:'Chierico',livello:7}]),incantesimi:[{nome:'Charme su Persone',classe_incantatrice:'bard',livello_incantesimo:1,card_id:'old'},{nome:'Benedizione',classe_incantatrice:'cleric',livello_incantesimo:1,card_id:'cleric'}]};
+ const spell=(id,name,livello)=>({id,name,type:'spell',source:{edition:'2014'},attributes:{livello,tempo_lancio:'1 azione',durata:'Istantanea'}});
+ const cards=[spell('old','Charme su Persone',1),spell('cleric','Benedizione',1),spell('new','Eroismo',1),spell('higher','Frantumare',2)];
+ const catalog={edition:'2014',classes:[],subclasses:[],baseSpells:cards,baseSpellAccess:cards.map(r=>({name:r.name,spellLevel:r.attributes.livello,classes:r.id==='cleric'?['cleric']:['bard'],coreIndexed:true}))};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),save=jest.fn();const get=id=>host.querySelector('[data-testid="'+id+'"]');const input=name=>host.querySelector('[aria-label="'+name+'"]');
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<MulticlassLevelUpPanel card={{attributes:attrs}} demo demoCatalog={catalog} onSave={save} onCancel={()=>{}}/>));await set(get('multiclass-level-choice'),'Bardo');
+  expect([...input('Incantesimo da sostituire').options].map(o=>o.value)).toEqual(['','0']);await set(input('Incantesimo da sostituire'),'0');expect(get('review-multi-level').disabled).toBe(true);
+  expect([...input('Nuovo incantesimo conosciuto').options].map(o=>o.value)).toEqual(['','new']);await set(input('Nuovo incantesimo conosciuto'),'new');expect(get('review-multi-level').disabled).toBe(false);await act(async()=>get('review-multi-level').click());
+  expect(host.textContent).toContain('Incantesimo conosciuto sostituito: Charme su Persone → Eroismo');await act(async()=>get('confirm-multi-level').click());expect(save.mock.calls[0][0].incantesimi).toEqual([{nome:'Eroismo',classe_incantatrice:'bard',livello_incantesimo:1,preparato:true,card_id:'new'},attrs.incantesimi[1]]);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('new magic choices are offered at the selected class level, can be combined with a replacement and appear in review',async()=>{
+ const attrs={...sandboxMultiCharacter([{classe:'Bardo',livello:1},{classe:'Chierico',livello:7}]),incantesimi:[{nome:'Charme su Persone',classe_incantatrice:'bard',livello_incantesimo:1,card_id:'old'},{nome:'Benedizione',classe_incantatrice:'cleric',livello_incantesimo:1,card_id:'cleric'}]};
+ const spell=(id,name,livello)=>({id,name,type:'spell',source:{edition:'2014'},attributes:{livello,tempo_lancio:'1 azione',durata:'Istantanea'}});
+ const cards=[spell('old','Charme su Persone',1),spell('cleric','Benedizione',1),spell('new','Eroismo',1),spell('extra','Onda Tonante',1),spell('higher','Frantumare',2)];
+ const catalog={edition:'2014',classes:[],subclasses:[],baseSpells:cards,baseSpellAccess:cards.map(r=>({name:r.name,spellLevel:r.attributes.livello,classes:r.id==='cleric'?['cleric']:['bard'],coreIndexed:true}))};
+ const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host),save=jest.fn();const get=id=>host.querySelector('[data-testid="'+id+'"]');const input=name=>host.querySelector('[aria-label="'+name+'"]');
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('change',{bubbles:true}));});};
+ try{
+  await act(async()=>root.render(<MulticlassLevelUpPanel card={{attributes:attrs}} demo demoCatalog={catalog} onSave={save} onCancel={()=>{}}/>));await set(get('multiclass-level-choice'),'Bardo');
+  await set(input('Incantesimo da sostituire'),'0');await set(input('Nuovo incantesimo conosciuto'),'new');
+  const select=input('Nuovi incantesimi conosciuti');expect([...select.options].map(o=>o.value)).toEqual(['','old','extra']);
+  await set(select,'extra');const group=get('level-spell-grant-known');await act(async()=>[...group.querySelectorAll('button')].find(x=>x.textContent==='AGGIUNGI SCELTA').click());expect(group.textContent).toContain('1/1');expect(input('Nuovi incantesimi conosciuti')).toBeNull();
+  await act(async()=>get('review-multi-level').click());expect(host.textContent).toContain('Nuove scelte di magia: Onda Tonante');await act(async()=>get('confirm-multi-level').click());expect(save.mock.calls[0][0].incantesimi.map(r=>[r.nome,r.classe_incantatrice])).toEqual([['Eroismo','bard'],['Benedizione','cleric'],['Onda Tonante','bard']]);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

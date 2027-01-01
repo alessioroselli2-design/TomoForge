@@ -37,3 +37,29 @@ test("Elemental Adept raises final rolled ones on chosen single-type spell and b
  expect(resolveSpellDamage(a,{...card,attributes:{...card.attributes,tipi_danno:["freddo"]}},0,input).total).toBe(4);
  expect(resolveSpellDamage(a,{...card,attributes:{...card.attributes,tipi_danno:["fuoco","freddo"]}},0,input).total).toBe(4);
 });
+
+test("a named stunned target automatically fails a verified Strength or Dexterity spell save, except actual Legendary Resistance",()=>{
+ const turn={version:1,round:2,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false,monkStuns:[{target:"Orco uno",expiresRound:2}]};
+ const a={...actor,regolamento:"2014",turno_gioco:turn};
+ const c={...spell(1,save(2,6)),attributes:{...spell(1,save(2,6)).attributes,tiro_salvezza:"Destrezza",tempo_lancio:"1 azione",durata:"Istantanea"}};
+ const catalog={edition:"2014",baseSpells:[c]},opts={catalog,damageOutcome:"success",damageRolls:[4,5],monkStunnedSave:{target:"Orco uno",legendaryResistance:false}};
+ expect(spellDamagePlan(a,c,1,opts)).toMatchObject({outcome:"failure",stunnedSave:{target:"Orco uno",ability:"Destrezza",legendaryResistance:false}});
+ expect(resolveSpellDamage(a,c,1,opts)).toMatchObject({total:9,outcome:"failure",monkStunnedSave:{target:"Orco uno",outcome:"failure"}});
+ expect(resolveSpellDamage(a,c,1,{...opts,monkStunnedSave:{target:"Orco uno",legendaryResistance:true}})).toMatchObject({total:4,outcome:"success",monkStunnedSave:{legendaryResistance:true}});
+ expect(resolveSpellDamage(a,c,1,{...opts,monkStunnedSave:null})).toMatchObject({total:4,outcome:"success"});
+ expect(()=>resolveSpellDamage(a,c,1,{...opts,monkStunnedSave:{target:"Goblin",legendaryResistance:false}})).toThrow(/ancora stordita/);
+ expect(()=>resolveSpellDamage(a,c,1,{...opts,catalog:{edition:"2014",baseSpells:[]}})).toThrow(/verificato/);
+ expect(()=>resolveSpellDamage(a,c,1,{...opts,houndSave:{target:"Orco uno"}})).toThrow(/automaticamente/);
+ const expired={...a,turno_gioco:{...turn,round:3,monkStuns:[]}};expect(()=>resolveSpellDamage(expired,c,1,opts)).toThrow(/ancora stordita/);
+ const con={...c,attributes:{...c.attributes,tiro_salvezza:"Costituzione"}};expect(()=>resolveSpellDamage(a,con,1,{...opts,catalog:{edition:"2014",baseSpells:[con]}})).toThrow(/Forza o Destrezza/);
+ const mixed={...c,attributes:{...c.attributes,tiro_salvezza:"Forza o Destrezza"}};expect(()=>resolveSpellDamage(a,mixed,1,{...opts,catalog:{edition:"2014",baseSpells:[mixed]}})).toThrow(/Forza o Destrezza/);
+ const strength={...c,attributes:{...c.attributes,tiro_salvezza:"Forza"}};expect(resolveSpellDamage(a,strength,1,{...opts,catalog:{edition:"2014",baseSpells:[strength]}}).monkStunnedSave.ability).toBe("Forza");
+});
+
+test("a named sculpted creature cannot also be assigned the same spell's auto-failed stunned save",()=>{
+ const a={...actor,regolamento:"2014",turno_gioco:{version:1,round:1,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false,monkStuns:[{target:"Orco",expiresRound:2}]}};
+ const c=spell(1,save(2,6));c.attributes={...c.attributes,tiro_salvezza:"forza",tempo_lancio:"1 azione",durata:"Istantanea"};
+ const opts={catalog:{edition:"2014",baseSpells:[c]},monkStunnedSave:{target:"Orco",legendaryResistance:false},damageRolls:[4,5]};
+ expect(()=>resolveSpellDamage(a,c,1,{...opts,sculptTargets:"Lia; ORCO"})).toThrow(/Plasmare/);
+ expect(resolveSpellDamage(a,c,1,{...opts,sculptTargets:"Lia"}).total).toBe(9);
+});

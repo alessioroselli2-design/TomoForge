@@ -1,8 +1,12 @@
+import {gameRuleset} from "./turnActions";
+import {pactBladeBinding,pactBladePosition} from "./warlockPacts";
+import {knownInvocations} from "./warlockInvocations";
 import {forgeBlessedItem} from "./clericForge";
 import {hasFightingStyle} from "./fightingStyles";
 import {attunementCapacity,infusionAttunedCount,equippedInfusion,infusionBonus} from "./artificerInfusions";
 import {gameClassContexts} from "./classFeatures";
 import {hasAdvanceFeat} from "./abilityAdvance";
+import {racialTalent} from "./racialTalentRules";
 import {equipmentState,isEquipmentCard} from "./characterEquipment";
 import {evolutionHistory,linkedEvolutionReferences} from "./cardEvolutions";
 
@@ -14,7 +18,7 @@ const mod=v=>v===null?null:Math.floor((v-10)/2);
 const abilityKeys=["for","des","cos","int","sag","car"];
 const stages=["dormiente","risvegliato","esaltato"];
 const baseWeapons={"frusta":["1d4","tagliente"],"lancia":["1d6","perforante"],"martello da guerra":["1d8","contundente"],"mazza":["1d6","contundente"],"mazza ferrata":["1d8","perforante"],"morning star":["1d8","perforante"],"piccone da guerra":["1d8","perforante"],"pugnale":["1d4","perforante"],"stocco":["1d8","perforante"]};
-const baseArmors={"cuoio borchiato":"12 + modificatore di Des"};
+const baseArmors={"cuoio borchiato":"12 + modificatore di Des","armatura chiodata":"14 + modificatore di Des (max 2)","spiked armor":"14 + modificatore di Des (max 2)"};
 const damageTypes=["acido","freddo","fuoco","fulmine","veleno","tuono","radioso","necrotico","psichico","forza","contundente","perforante","tagliente"];
 export function effectsConfig(attrs={}){
  const c=attrs[EFFECTS_KEY];
@@ -43,6 +47,23 @@ const kindOf=(card,a)=>{
  return "item";
 };
 const subtype=(a,prefix)=>norm(a.tipo).match(new RegExp("^"+prefix+"\\s*\\(([^)]+)\\)$"))?.[1];
+// A weapon's Pact eligibility uses its linked, trusted reference, not a
+// generated card title or a temporary combat bonus. Missing facts remain unknown.
+const knownBool=v=>v===true||["si","sì","true","yes"].includes(norm(v))?true:v===false||["no","false"].includes(norm(v))?false:null;
+function pactWeaponReference(a,reference,evolution,card){
+ const rarity=norm(a.rarita??a.rarity),artifactRarity=/^(artefatto|artifact)\b/.test(rarity),knownMagicRarity=["comune","non comune","raro","rara","molto raro","molto rara","leggendario","leggendaria","common","uncommon","rare","very rare","legendary"].includes(rarity);
+ const artifact=artifactRarity?true:knownBool(a.artefatto??a.artifact)??(knownMagicRarity?false:null);
+ const fields=[a.descrizione,a.description,reference.description,a.proprieta_e_effetti?.descrizione].filter(v=>typeof v==="string").join(" ");
+ const explicitSentient=knownBool(a.senziente??a.sentient??a.proprieta_e_effetti?.senziente);
+ const sourceSentient=/\b(?:senzienza|sentience)\s*[:.]|(?:^|[\s.;:])(?:è|is)\s+(?:un[ao]?\s+|un[’']\s*)?(?:arma\s+|weapon\s+)?(?:magica\s+)?(?:senziente|sentient)\b/i.test(fields)&&!/\b(?:non\s+è|is\s+not)\s+(?:un[ao]?\s+|un[’']\s*)?(?:arma\s+|weapon\s+)?(?:magica\s+)?(?:senziente|sentient)\b/i.test(fields);
+ const sentient=explicitSentient===true||sourceSentient?true:explicitSentient;
+ const type=norm(a.arma_base??a.base_weapon??subtype(a,"arma")),anyWeapon=/^(qualsiasi arma|qualunque arma|qualsiasi|qualunque|any weapon|any)$/.test(type);
+ const actualType=norm(card?.attributes?.arma_base??card?.attributes?.base_weapon??subtype(card?.attributes??{},"arma")),actualBaseName=actualType&&!/^(qualsiasi arma|qualunque arma|qualsiasi|qualunque|any weapon|any)$/.test(actualType)?actualType:null;
+ const structured=a.proprieta_e_effetti;
+ const intrinsicBonus=evolution?stageEffects(evolution.lines).weaponBonus:int(structured?.bonus_attacco_danno,1,3)??0;
+ const explicitMagic=knownBool(a.magico??a.magical);
+ return {id:reference.id,baseName:anyWeapon?null:type||null,actualBaseName:anyWeapon?actualBaseName:null,anyWeapon,artifact,sentient,magic:explicitMagic!==false&&(explicitMagic===true||knownMagicRarity||artifactRarity||intrinsicBonus>0||Boolean(evolution)),intrinsicBonus};
+}
 function staged(card,reference){
  const raw=reference?.attributes?.stadi_evolutivi;
  if(!raw){if(evolutionHistory(card,true).some(e=>e.mode==="official"))throw Error("Progressione non supportata dagli effetti automatici");return null;}
@@ -79,6 +100,7 @@ function stageEffects(lines){
 const ordinaryMelee=new Set(["randello","pugnale","randello pesante","ascia da mano","giavellotto","martello leggero","mazza","bastone ferrato","falcetto","lancia","ascia da battaglia","mazzafrusto","falcione","ascia bipenne","spadone","alabarda","lancia da cavaliere","spada lunga","maglio","mazza ferrata","stocco","scimitarra","spada corta","tridente","piccone da guerra","martello da guerra","frusta","morning star"]);
 const ordinaryRanged=new Set(["balestra leggera","dardo","arco corto","fionda","cerbottana","balestra a mano","balestra pesante","arco lungo","rete"]);
 const weaponProperties=a=>norm(Array.isArray(a.proprieta)?a.proprieta.join(", "):a.proprieta||a.proprieta_arma);
+const verifiedDoubleBlade=a=>a?.eberron2019_double_blade_original_visual_20261028?.damage_main==="2d4 tagliente"&&a?.eberron2019_double_blade_original_visual_20261028?.property==="due mani";
 function weaponAbility(card,a,scores){
  const sub=subtype(a,"arma")||norm(card.name),prop=weaponProperties(a),category=norm(a.categoria_arma||a.categoria||a.tipo_arma);
  const finesse=/\b(accurata|accuratezza|finesse)\b/.test(prop)||["frusta","pugnale","stocco","scimitarra","spada corta","dardo"].includes(sub);
@@ -160,14 +182,18 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
   if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";
   if(kind==="armor"){
+   const spiked=["armatura chiodata","spiked armor"].includes(norm(card.name))&&!evolution;
    const category=norm(a.categoria_armatura||a.categoria||a.tipo);
-   row.stealthDisadvantage=a.svantaggio_furtivita===true||["si","sì","yes"].includes(norm(a.svantaggio_furtivita));
-   row.armorCategory=/pesant|heavy/.test(category)?"heavy":/medi|medium/.test(category)?"medium":/legger|light/.test(category)?"light":null;
-   row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")];armorRows.push(row);
+   row.stealthDisadvantage=spiked||a.svantaggio_furtivita===true||["si","sì","yes"].includes(norm(a.svantaggio_furtivita));
+   row.armorCategory=/pesant|heavy/.test(category)?"heavy":/medi|medium/.test(category)?"medium":/legger|light/.test(category)?"light":spiked?"medium":null;
+   // PHB 2014 Medium Armor Master removes only disadvantage imposed by medium armor.
+   if(row.armorCategory==="medium"&&gameRuleset(attrs)==="2014"&&hasAdvanceFeat(attrs,"medium-armor-master"))row.stealthDisadvantage=false;
+   row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")]??(spiked?baseArmors[norm(card.name)]:undefined);armorRows.push(row);
   }
   if(kind==="shield"){row.shield=parseShield(a.classe_armatura);shieldRows.push(row);}
   if(kind==="weapon"){
-   row.weaponAttributes=a;
+   if(trusted)row.pactReference=pactWeaponReference(a,reference,evolution,card);
+   row.weaponAttributes=verifiedDoubleBlade(a)?{...a,categoria_arma:"guerra mischia",proprieta:"due mani"+(racialTalent(attrs,"revenant-blade")?" accurata":"")}:a;
    const base=baseWeapons[subtype(a,"arma")];
    const raw=a.danno??base?.[0];
    row.dice=typeof raw==="string"&&/^\d{1,2}d\d{1,2}$/i.test(raw.trim())?raw.trim():null;
@@ -186,21 +212,33 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   const other=first?.id==="barbarian"?scores.cos:scores.sag;
   const natural=first&&other!==null&&(first.id==="barbarian"||!shield)?10+mod(scores.des)+mod(other):null;
   const draconic=old.some(c=>c.id==="sorcerer"&&c.sub==="discendenza draconica")?13+mod(scores.des):null;
-  const bases=[natural,draconic].filter(v=>v!==null);
+  // PHB 2014: the first class granting Unarmored Defense owns that
+  // formula. A shield disables Monk's, not Barbarian's. A saved legacy CA
+  // matching the now-disabled Monk formula is not a permanent base AC.
+  const legacyDex=int(attrs.des,1,30),legacyWis=int(attrs.sag,1,30);
+  const oldMonkBase=legacyDex!==null&&legacyWis!==null?10+mod(legacyDex)+mod(legacyWis):null;
+  const liveMonkBase=scores.sag!==null?10+mod(scores.des)+mod(scores.sag):null;
+  const ordinary=first?.id==="monk"&&shield&&(config.baseAc===null||config.baseAc===0||[oldMonkBase,liveMonkBase].filter(v=>v!==null).includes(config.baseAc))?10+mod(scores.des):null;
+  const dragonScales=racialTalent(attrs,"dragon-hide")?13+mod(scores.des):null;
+  const bases=[natural,draconic,ordinary,dragonScales].filter(v=>v!==null);
   if(bases.length)result.ac=Math.max(...bases);
  }
  if(result.ac!==null&&hasAdvanceFeat(attrs,"dual-wielder")&&result.rows.filter(r=>r.kind==="weapon"&&["main","off"].includes(r.slot)&&ordinaryMelee.has(norm(r.name))&&!/due mani|two.handed/.test(weaponProperties(r.weaponAttributes||{}))).length===2)result.ac+=1;
+ if(result.ac!==null&&racialTalent(attrs,"revenant-blade")&&result.rows.filter(r=>["main","off"].includes(r.slot)).length===1&&result.rows.some(r=>r.kind==="weapon"&&["main","off"].includes(r.slot)&&verifiedDoubleBlade(r.weaponAttributes)))result.ac+=1;
  if(shield){if(shield.shield===null){result.ac=null;result.notices.push(shield.name+": bonus scudo da verificare");}else if(result.ac!==null)result.ac+=shield.shield;}
  if(result.ac!==null)result.ac+=result.rows.filter(r=>r.kind!=="shield"||r===shield).reduce((sum,r)=>sum+(r.extraAc||0),0);
  if(shieldRows.length>1)result.notices.push("Un solo scudo contribuisce alla CA.");
+ let bound=null,boundPosition=null;try{bound=pactBladeBinding(attrs);boundPosition=pactBladePosition(attrs);}catch{result.notices.push("Vincolo dell’arma del Patto da verificare");}
  for(const row of result.rows.filter(r=>r.kind==="weapon")){
+  const boundHeld=boundPosition?.presence==="held"&&bound?.card.card_id===row.card_id&&bound.sourceId===row.pactReference?.id&&row.pactReference?.magic===true&&row.pactReference.artifact!==true&&row.pactReference.sentient!==true;
+  const pactBonus=boundHeld&&!row.weaponBonus&&!row.pactReference.intrinsicBonus&&knownInvocations(attrs).includes("improved-pact-weapon")?1:0;
   const choice=config.weapons[row.card_id]||{},a=row.weaponAttributes||{};
   const ability=["for","des"].includes(choice.ability)?choice.ability:weaponAbility(row,a,scores);
-  const knownProficiency=typeof choice.proficient==="boolean"?choice.proficient:weaponProficiency(attrs,row,a);
+  const knownProficiency=boundHeld?true:typeof choice.proficient==="boolean"?choice.proficient:weaponProficiency(attrs,row,a);
   const bonus=ability?mod(scores[ability]):null,prof=knownProficiency===true?proficiency(attrs):knownProficiency===false?0:null;
   row.ability=ability;row.proficient=knownProficiency;
-  row.attack=bonus!==null&&prof!==null?bonus+prof+row.weaponBonus:null;
-  row.damageBonus=bonus!==null?bonus+row.weaponBonus:null;
+  row.attack=bonus!==null&&prof!==null?bonus+prof+row.weaponBonus+pactBonus:null;
+  row.damageBonus=bonus!==null?bonus+row.weaponBonus+pactBonus:null;
   delete row.weaponAttributes;
  }
  result.resistances=[...new Set(result.resistances)];

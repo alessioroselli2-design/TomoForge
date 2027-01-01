@@ -42,6 +42,7 @@ const profileByKey=new Map(Object.values(profiles).map(p=>[p.key,p]));
 const maxClock=5256000;
 
 export function durableSummonPlan(a,card,slotLevel,options={}){
+ if(options.mascotForm===true&&["trova famiglio","find familiar"].includes(norm(card?.name)))return null;
  const c=conjurer(a,options.sourceRefs),ref=conjurationCastReference(card,options.catalog),p=profiles[norm(card?.name)];
  const durable=Boolean(c?.level>=14),mighty=Boolean(shepherd(a,options.sourceRefs)?.level>=6&&["animals","woodland","fey"].includes(p?.key));
  if(!durable&&!mighty||!ref||!p||ref.level!==p.level||!Number.isInteger(slotLevel)||slotLevel<p.level||slotLevel>9)return null;

@@ -1,3 +1,4 @@
+import {exhaustionLevelPatch} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -11,7 +12,7 @@ export function frenzyEnding(a){
  if(!berserker(a)||a.privilegi_classe_gioco?.active?.rage?.frenzy!==true)return {};
  const base=int(a.indebolimento??a.livello_indebolimento??0,0,6);if(base===null)throw Error("Livello di indebolimento non riconosciuto.");
  const next=Math.min(6,base+1);
- return {indebolimento:String(next),...(next===6?{pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(a).round,cause:"instant"},effetti_attivi:(a.effetti_attivi??[]).filter(r=>!r.concentration),prove_concentrazione:[],trasformazione_attiva:null}:{})};
+ return {...exhaustionLevelPatch(a,next),...(next===6?{pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(a).round,cause:"instant"},effetti_attivi:(a.effetti_attivi??[]).filter(r=>!r.concentration),prove_concentrazione:[],trasformazione_attiva:null}:{})};
 }
 export function mindlessRage(a,refs=[]){return Boolean(berserker(a,refs)?.level>=6&&a.privilegi_classe_gioco?.active?.rage&&!activePolymorph(a));}
 export function berserkerState(a){

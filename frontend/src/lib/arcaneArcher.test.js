@@ -28,3 +28,24 @@ test("Curving magical arrow rerolls a miss at different target and consumes bonu
  const b={...a,...attack(a,"miss")},p=curvingShot(b,{index:0,target:"B",originalTarget:"A",distance:18,natural:15,ac:18});expect(p.turno_gioco).toMatchObject({bonus:true,attacks:[{outcome:"hit",curvingShot:{target:"B"}}]});
  const c={...a,...archerTraining(a,{skill:"Arcano",cantrip:"Prestidigitazione"})};expect(resolveCheck(c,{kind:"skill",skill:"Arcano",roll:10}).total).toBe(19);
 });
+
+test("Piercing and Seeking resolve named stunned Dexterity saves without a roll and preserve each other target's actual outcome",()=>{
+ const actor={...a,livello:12,sag:16,livelli_classi:[{classe:"Guerriero",livello:7,sottoclasse:"Arciere Arcano"},{classe:"Monaco",livello:5,sottoclasse:"Via della Lunga Morte"}],turno_gioco:{version:1,round:2,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false,monkStuns:[{target:"Orco",expiresRound:2},{target:"Drago",expiresRound:2}]}};
+ const b=learn(actor,["piercing","seeking"]),options={key:"piercing",weaponId:w.id,weaponRolls:[5],rolls:[4],targets:[{name:"Orco",inLine:true},{name:"Goblin",inLine:true,save:20},{name:"Drago",inLine:true,legendaryResistance:true}]};
+ const p=archerySaveArrow(b,options,catalog);
+ expect(p.arciere_arcano_gioco.lastShot.results).toEqual([{target:"Orco",save:null,success:false,damage:12,monkStunnedSave:{target:"Orco",ability:"Destrezza",outcome:"failure",legendaryResistance:false}},{target:"Goblin",save:20,success:true,damage:6},{target:"Drago",save:null,success:true,damage:6,monkStunnedSave:{target:"Drago",ability:"Destrezza",outcome:"success",legendaryResistance:true}}]);
+ expect(()=>archerySaveArrow(b,{...options,targets:[{name:"Goblin",inLine:true}]},catalog)).toThrow();
+ expect(()=>archerySaveArrow(b,{...options,targets:[{name:"Goblin",inLine:true,save:20,legendaryResistance:true}]},catalog)).toThrow(/Leggendaria/);
+ const seeking=archerySaveArrow(b,{...options,key:"seeking",targets:[{name:"Orco",seenLastMinute:true,path:true,inRange:true}]},catalog);
+ expect(seeking.arciere_arcano_gioco.lastShot.results[0]).toMatchObject({success:false,locationRevealed:true,save:null});
+ expect(()=>archerySaveArrow(b,{...options,key:"seeking",targets:[{name:"Orco",seenLastMinute:true,path:false,inRange:true}]},catalog)).toThrow(/percorso/);
+});
+
+test("curving shot reassesses the actual new creature: exhaustion selects the lower die, stunned advantage cancels",()=>{
+ const turn={version:1,round:2,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false,monkStuns:[{target:"Orco",expiresRound:2}]};
+ const actor={...a,indebolimento:"3",turno_gioco:turn};const b={...actor,...attack(actor,"miss")};
+ const input={index:0,originalTarget:"A",target:"Goblin",distance:12,natural:18,second:2,ac:15};
+ expect(curvingShot(b,input).turno_gioco.attacks[0].curvingShot).toMatchObject({natural:2,outcome:"miss",roll:"disadvantage",exhaustionDisadvantage:true});
+ expect(()=>curvingShot(b,{...input,second:""})).toThrow(/d20/);
+ expect(curvingShot(b,{...input,target:"Orco",second:""}).turno_gioco.attacks[0].curvingShot).toMatchObject({natural:18,outcome:"hit",roll:"normal",monkStunnedTarget:"Orco"});
+});

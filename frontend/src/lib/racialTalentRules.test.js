@@ -24,7 +24,7 @@ test("Racial feat prerequisites and independent Infernal Constitution defensive 
 });
 test("Dwarven Fortitude uses actual class Hit Die once when Dodging, Elven Accuracy rerolls one advantage die",()=>{
  const b=advance("Nano delle Colline","f1","cos"),c={...b,...dwarvenDodge(b,{classId:"fighter",roll:6})};
- expect(c.turno_gioco.action).toBe(true);expect(c.dadi_vita_spesi.fighter).toBe(1);expect(c.pf_attuali).toBe("46");
+ expect(c.turno_gioco.action).toBe(true);expect(c.dadi_vita_spesi.fighter).toBe(1);expect(c.pf_attuali).toBe("47");
  expect(()=>dwarvenDodge(c,{classId:"fighter",roll:6})).toThrow();
  const d=advance("Elfo dei Boschi","f2","des");
  expect(elvenAccuracy(d,{ability:"des",mode:"advantage",first:5,second:12,replacement:18}).selected).toBe(18);

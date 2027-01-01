@@ -1,0 +1,28 @@
+import React,{act,useState} from "react";
+import {createRoot} from "react-dom/client";
+import SpiritsBardPanel from "./SpiritsBardPanel";
+import CombatAttackPanel from "./CombatAttackPanel";
+import LivingCardsPanel from "./LivingCardsPanel";
+import {api} from "@/lib/api";
+import {toast} from "sonner";
+import {spiritPool,spiritState} from "@/lib/spiritsBard";
+import {nextRound} from "@/lib/characterLivingCards";
+global.IS_REACT_ACT_ENVIRONMENT=true;
+jest.mock("@/lib/api",()=>({api:{get:jest.fn()}}));
+jest.mock("@/components/TradingCard",()=>({CardFront:({card})=><div>{card.name} originale</div>}));
+jest.mock("sonner",()=>({toast:{error:jest.fn(),success:jest.fn()}}));
+const source={edition:"2014",verification:"owner_rule_visual_20261231"},base={classe:"Bardo",sottoclasse:"Collegio degli Spiriti",livello:15,regolamento:"2014",for:14,des:16,cos:14,int:12,sag:12,car:18,punti_ferita:90,pf_attuali:50,classe_armatura:15,velocita:"9",equipaggiamento:["Spada Lunga"],slot_incantesimi:[{livello:1,totale:4,usati:0}]};
+const sword={id:"sword",name:"Spada Lunga",source,category:"guerra_mischia",finesse:false,thrown:false,twoHanded:false,damageDice:"1d8",damageType:"tagliente",properties:"Versatile (1d10)"};
+const guide={id:"reference:guide",name:"Guida",type:"spell",referenceOnly:true,reference_ids:["guide"],attributes:{livello:0,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 minuto",concentrazione:"Sì",scuola:"Divinazione",gittata:"Contatto"}},detect={id:"reference:detect",name:"Individuazione del Magico",type:"spell",referenceOnly:true,reference_ids:["detect"],attributes:{livello:1,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 10 minuti",concentrazione:"Sì",scuola:"Divinazione"}};
+const catalog={edition:"2014",classes:[{name:"Bardo",source,progression:[]}],weapons:[sword],gear:[],baseSpells:[guide],baseSpellAccess:[],spiritSessionSpells:[detect],subclassSpells:[guide],spellAccess:[{id:"guidance",name:guide.name,parent:"Bardo",subclass:"Collegio degli Spiriti",spellLevel:0,classLevel:3,mode:"prepared",source}]};
+function helper(){const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host),updates=jest.fn();const label=(title,tag="input",scope=host)=>[...scope.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(title))?.querySelector(tag),btn=(t,scope=host)=>[...scope.querySelectorAll("button")].find(b=>b.textContent.includes(t)),set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(el,String(value));el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});},click=async(el)=>{expect(el).toBeTruthy();await act(async()=>el.click());},cleanup=async()=>{await act(async()=>root.unmount());host.remove();};return {host,root,updates,label,btn,set,click,cleanup};}
+test("real tale roll and confer followed by actual attack, ghost die and invisibility expiry",async()=>{
+ const {host,root,updates,label,btn,set,click,cleanup}=helper();
+ function Harness(){const [a,setA]=useState(base),change=p=>{updates(p);setA(old=>({...old,...p}));};return <><SpiritsBardPanel attrs={a} catalog={catalog} onChange={change}/><CombatAttackPanel attributes={a} catalog={catalog} sourceRefs={[]} onChange={change}/><button onClick={()=>change(nextRound(a))}>Round test</button></>;}
+ try{await act(async()=>root.render(<Harness/>));await click(btn("Registra focus"));await set(label("Racconto d12 1"),8);await set(label("Racconto d12 2"),8);await click(btn("Tira racconto"));expect(updates.mock.calls[1][0].collegio_spiriti_gioco.tale.number).toBe(8);await click(btn("Conferisci racconto"));expect(updates.mock.calls[2][0].collegio_spiriti_gioco.active.number).toBe(8);await click(btn("Round test"));await click(host.querySelector('[data-testid="play-attack"]'));const fight=host.querySelector('[data-testid="combat-attack-panel"]');await set(label("Arma","select",fight),"sword");await set(label("Esito del tiro","select",fight),"hit");await set(label("Creatura colpita","input",fight),"Orco");await set(label("d12 necrotico del Fantasma","input",fight),5);await click(btn("REGISTRA ESITO",fight));expect(updates.mock.calls.at(-1)[0].turno_gioco.attacks[0]).toMatchObject({roll:"advantage",spiritGhost:{damage:5}});expect(updates.mock.calls.at(-1)[0].collegio_spiriti_gioco.active).toBeNull();expect(toast.error).not.toHaveBeenCalled();}finally{await cleanup();}
+});
+test("real Spirit session grants temporary spell in grimoire, Guidance displays correct distance",async()=>{
+ const {host,root,updates,label,btn,set,click,cleanup}=helper();api.get.mockResolvedValue({data:[]});
+ function Harness(){const [a,setA]=useState(base),change=p=>{updates(p);setA(old=>({...old,...p}));};return <><SpiritsBardPanel attrs={a} catalog={catalog} onChange={change}/><LivingCardsPanel embedded attributes={a} catalog={catalog} onChange={change}/></>;}
+ try{await act(async()=>root.render(<Harness/>));await click(btn("Registra focus"));await set(label("Numero partecipanti"),2);await set(label("Incantesimo di divinazione","select"),detect.name);await click(label("Tutti consenzienti"));await click(label("Rituale di un'ora"));await click(btn("Registra Seduta Spiritica"));expect(updates.mock.calls[1][0].collegio_spiriti_gioco.session.name).toBe(detect.name);expect(btn(detect.name)).toBeTruthy();await click(btn("Guida"));expect(host.textContent).toContain("gittata da Bardo: 18 m");expect(toast.error).not.toHaveBeenCalled();}finally{await cleanup();}
+});

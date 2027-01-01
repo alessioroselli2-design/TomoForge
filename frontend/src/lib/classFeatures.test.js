@@ -1,4 +1,4 @@
-import {CLASS_NAMES,classContext,gameClassContexts,rogueFighterComposition,rogueFighterPrerequisite,multiclassComposition,multiclassPrerequisiteErrors,classSpellcasting,multiclassSpellBlock,setOptionalSpellLists,optionalSpellListsEnabled,recomposeSlots,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
+import {CLASS_NAMES,classContext,gameClassContexts,spellClassCandidates,rogueFighterComposition,rogueFighterPrerequisite,multiclassComposition,multiclassPrerequisiteErrors,classSpellcasting,multiclassSpellBlock,setOptionalSpellLists,optionalSpellListsEnabled,recomposeSlots,classFeatures,classSlots,withClassSlots,featurePool,applyClassFeature,adjustClassPool,classState,managedClassResource,classEndActive,sustainRage} from "./classFeatures";
 import {changeVitals,restGame} from "./characterPlay";
 import {catalog} from "./wildShapeFixtures";
 import {consumeTurnAction,actionBlock,turnState,recordAttackAction} from "./turnActions";
@@ -265,4 +265,30 @@ test("Eldritch Master restores only spent pact slots after a minute, once per lo
  expect(()=>use({...restored,slot_incantesimi:c.slot_incantesimi},"eldritch-master",{seconds:60})).toThrow();
  expect(pool(rest(restored,"lungo"),"eldritch-master").available).toBe(1);
  expect(()=>use(character("Warlock",19),"eldritch-master",{seconds:60})).toThrow();
+});
+
+test("Tasha optional class lists are independent and preserve legacy global choice, including multiclass slot source",()=>{
+ const a={...multiclassComposition([{classe:"Bardo",livello:5},{classe:"Chierico",livello:5}]),car:16,sag:16};
+ const catalog={edition:"2014",baseSpellAccess:[
+  {name:"Aura di Vitalità",spellLevel:3,classes:["paladin"],optionalClasses:["cleric","druid"],coreIndexed:true,optionalIndexed:true},
+  {name:"Fortezza della Mente",spellLevel:3,classes:[],optionalClasses:["bard","wizard"],coreIndexed:false,optionalIndexed:true},
+  {name:"Comando",spellLevel:1,classes:["cleric","paladin"],optionalClasses:["bard"],coreIndexed:true,optionalIndexed:true},
+ ]};
+ const options={catalog,learning:true},card=(name,livello)=>({name,attributes:{livello}});
+ const choices=(attrs,name,level)=>spellClassCandidates(attrs,card(name,level),level,options).map(r=>r.id);
+ expect(choices(a,"Aura di Vitalità",3)).toEqual([]);
+ const b={...a,...setOptionalSpellLists(a,true,undefined,"cleric")};
+ expect(optionalSpellListsEnabled(b,"cleric")).toBe(true);
+ expect(optionalSpellListsEnabled(b,"bard")).toBe(false);
+ expect(choices(b,"Aura di Vitalità",3)).toEqual(["cleric"]);
+ expect(choices(b,"Fortezza della Mente",3)).toEqual([]);
+ expect(choices(b,"Comando",1)).toEqual(["cleric"]);
+ const c={...b,...setOptionalSpellLists(b,true,undefined,"bard")};
+ expect(choices(c,"Fortezza della Mente",3)).toEqual(["bard"]);
+ expect(choices(c,"Comando",1)).toEqual(["bard","cleric"]);
+ const global={...a,...setOptionalSpellLists(a,true)},d={...global,...setOptionalSpellLists(global,false,undefined,"cleric")};
+ expect(optionalSpellListsEnabled(d,"cleric")).toBe(false);
+ expect(optionalSpellListsEnabled(d,"bard")).toBe(true);
+ expect(choices(d,"Aura di Vitalità",3)).toEqual([]);
+ expect(spellClassCandidates(b,{...card("Fortezza della Mente",3),attributes:{livello:3,classi:["Bardo"]}},3,{catalog,learning:false})).toEqual([]);
 });

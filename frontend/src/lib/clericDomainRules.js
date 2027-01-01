@@ -1,3 +1,4 @@
+import {arcanaGrantedCantrip} from "./arcanaCleric";
 import {gameClassContexts,classIncapacitated,spellClassCandidates} from "./classFeatures";
 import {attackLedger} from "./combatActions";
 import {turnState} from "./turnActions";
@@ -9,16 +10,16 @@ const domains={
  "dominio della vita":"life","life domain":"life","dominio della guerra":"war","war domain":"war","dominio della tempesta":"tempest","tempest domain":"tempest",
  "dominio dell inganno":"trickery","trickery domain":"trickery","dominio della natura":"nature","nature domain":"nature","dominio della forgia":"forge","forge domain":"forge",
  "dominio della morte":"death","death domain":"death","dominio dell ordine":"order","order domain":"order","dominio del crepuscolo":"twilight","twilight domain":"twilight",
- "dominio della conoscenza":"knowledge","knowledge domain":"knowledge","dominio della luce":"light","light domain":"light","dominio della tomba":"grave","grave domain":"grave","dominio della pace":"peace","peace domain":"peace"
+ "dominio dell arcano":"arcana","arcana domain":"arcana","dominio della conoscenza":"knowledge","knowledge domain":"knowledge","dominio della luce":"light","light domain":"light","dominio della tomba":"grave","grave domain":"grave","dominio della pace":"peace","peace domain":"peace"
 };
 export function clericDomain(a,refs=[]){const c=gameClassContexts(a,refs).find(x=>x.id==="cleric"&&x.edition==="2014"&&domains[key(x.sub)]);return c?{...c,domain:domains[key(c.sub)]}:null;}
 const strikeTypes={life:["radioso"],war:[],tempest:["tuono"],trickery:["veleno"],nature:["freddo","fuoco","fulmine"],forge:["fuoco"],death:["necrotico"],order:["psichico"],twilight:["radioso"]};
 const types=["contundente","perforante","tagliente","acido","freddo","fuoco","forza","fulmine","necrotico","veleno","psichico","radioso","tuono"];
 const int=(v,min,max)=>/^-?\d+$/.test(String(v??"").trim())&&Number(v)>=min&&Number(v)<=max?Number(v):null;
-export function clericStrikeAvailable(a,refs=[]){const c=clericDomain(a,refs);return Boolean(c?.level>=8&&Object.hasOwn(strikeTypes,c.domain));}
+export function clericStrikeAvailable(a,refs=[]){const c=clericDomain(a,refs);return Boolean(a.colpi_benedetti_gioco!==true&&c?.level>=8&&Object.hasOwn(strikeTypes,c.domain));}
 export function clericStrikeCandidates(a,refs=[]){
  const c=clericDomain(a,refs);
- if(!(c?.level>=8)||!Object.hasOwn(strikeTypes,c.domain)||classIncapacitated(a)||activePolymorph(a))return [];
+ if(a.colpi_benedetti_gioco===true||!(c?.level>=8)||!Object.hasOwn(strikeTypes,c.domain)||classIncapacitated(a)||activePolymorph(a))return [];
  const entries=attackLedger(a);if(entries.some(r=>r.clericDivineStrike))return [];
  return entries.map((r,index)=>({...r,index})).filter(r=>r.targetCreature!==false&&!r.foregone&&!r.sunBolt&&!r.bladesongCantrip&&r.outcome!=="miss"&&!(r.channel==="reaction"&&r.reactionOutside===true)&&Boolean(r.weapon)&&norm(r.weapon)!=="colpo senz’armi"&&norm(r.weapon)!=="colpo senz armi"&&(!r.weaponDamageType||types.includes(norm(r.weaponDamageType)))).map(r=>({...r,types:c.domain==="war"?(types.includes(norm(r.weaponDamageType))?[norm(r.weaponDamageType)]:[]):strikeTypes[c.domain],dice:(c.level>=14?2:1)*(r.outcome==="critical"?2:1)})).filter(r=>r.types.length);
 }
@@ -31,7 +32,7 @@ export function clericDivineStrike(a,{index,type,rolls,orderTarget=""}={},refs=[
 }
 export function clericPotentCantrip(a,card,level,options={}){
  const c=clericDomain(a,options.sourceRefs);
- if(!(c?.level>=8)||!["knowledge","light","grave","peace"].includes(c.domain)||level!==0||!reviewedSpellCandidates(card,options.catalog).length)return null;
+ if(a.colpi_benedetti_gioco===true||!(c?.level>=8)||!["knowledge","light","grave","peace","arcana"].includes(c.domain)||level!==0||!reviewedSpellCandidates(card,options.catalog).length)return null;
  const candidates=spellClassCandidates(a,card,0,options).filter(r=>r.maxKnownLevel>=0);
  if(!candidates.some(r=>r.id==="cleric"))return null;
  const selected=options.clericPotentCaster??(candidates.length===1?"cleric":"");
@@ -44,6 +45,7 @@ export function clericDomainTraining(a,refs=[]){
 }
 const lightNames=["luce","light"],graveNames=["salvare i morenti","salvare il morente","spare the dying"];
 export function clericGrantedCantrip(a,card,options={}){
+ if(arcanaGrantedCantrip(a,card,options))return true;
  const c=clericDomain(a,options.sourceRefs);
  if(!c||!["light","grave","nature","death"].includes(c.domain)||c.level<1)return false;
  const raw=String(card?.attributes?.livello??"").trim().toLowerCase();
@@ -71,6 +73,7 @@ export function clericTrainingState(a,domain){
 }
 export function clericSkillTraining(a,refs=[]){
  const c=clericDomain(a,refs);if(!c)return {skills:[],expertise:[],languages:[]};
+ if(c.domain==="arcana")return {skills:["Arcano"],expertise:[],languages:[]};
  const s=clericTrainingState(a,c.domain);
  return {skills:s.skills,expertise:c.domain==="knowledge"?s.skills:[],languages:c.domain==="knowledge"?s.languages:[]};
 }

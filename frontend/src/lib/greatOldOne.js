@@ -1,3 +1,4 @@
+import {exhaustionAttackDisadvantage} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool,spellClassCandidates} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {combatArmorClass} from "./warMagic";
@@ -61,7 +62,7 @@ export function entropicSpellAttack(a,card,level,input={}){
  const v=input.entropicSpell,source=reviewedSpellCandidates(card,input.catalog).find(r=>["melee","ranged"].includes(r.attributes?.attacco_incantesimo));
  const casters=spellClassCandidates(a,card,level,input),caster=v.caster?casters.find(c=>c.id===v.caster):casters.length===1?casters[0]:null;
  if(!source||!caster||!Number.isInteger(caster.attack)||!entropicAdvantage(a,v.target,input.sourceRefs)||input.luckySpell||input.portentSpell||input.assassinSpell||input.favoredSpell||input.duelistSpell||input.seeking||input.metamagic==="seeking")throw Error("Interdizione Entropica richiede il prossimo attacco verificato contro la stessa creatura, senza altri ritiri.");
- const mode=v.externalMode==="disadvantage"?"normal":"advantage",first=int(v.roll,1,20),second=int(v.second,1,20),ac=int(v.ac,1,99);
+ const mode=exhaustionAttackDisadvantage(a,input.sourceRefs)||v.externalMode==="disadvantage"?"normal":"advantage",first=int(v.roll,1,20),second=int(v.second,1,20),ac=int(v.ac,1,99);
  if(!["normal","advantage","disadvantage"].includes(v.externalMode)||first===null||mode==="advantage"&&second===null||ac===null&&String(v.ac??"").trim()!=="")throw Error("Registra i risultati dei d20 effettivi e la CA, se nota.");
  const natural=mode==="advantage"?Math.max(first,second):first,total=natural+caster.attack,outcome=natural===1?"miss":natural===20?"critical":ac!==null?total>=ac?"hit":"miss":v.outcome;
  if(!["hit","miss","critical"].includes(outcome)||natural!==20&&outcome==="critical")throw Error("Registra l’esito effettivo del tiro.");

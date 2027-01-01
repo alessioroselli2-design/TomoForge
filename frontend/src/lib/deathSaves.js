@@ -1,3 +1,6 @@
+import {paladinAuraBonus} from "./paladinAura";
+import {endPactObjectsOnDeath} from "./warlockPacts";
+import {endScribesOnDeath} from "./scribesRules";
 import {defyDeath,defyDeathAvailable} from "./undeadPatrons";
 import {soulArtificeSave} from "./artificerBase";
 import {elixirSelf,elixirBoldness} from "./artificerSpecialties";
@@ -39,7 +42,7 @@ export function deathSaveOptions(a,refs=[],dynamic){
  const state=deathSaveState(a,refs),contexts=gameClassContexts(a,refs);
  if(!state||state.status!=="rolling")return null;
  const diamond=contexts.some(c=>c.id==="monk"&&c.level>=14),proficiency=diamond?2+Math.floor((Number(a.livello)-1)/4):0;
- const car=integer(dynamic?.status==="ready"?dynamic.scores?.car??a.car:a.car,1,30),aura=rageBeyondDeathActive(a,refs)&&contexts.some(c=>c.id==="paladin"&&c.level>=6)&&car!==null&&!a.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","privo di sensi","priva di sensi","unconscious"].includes(String(r.name).toLowerCase()))?Math.max(1,Math.floor((car-10)/2)):0;
+ const aura=paladinAuraBonus(a,refs,dynamic);
  const features=classFeatures(a,refs),options=[];
  for(const [id,resource,label] of [["lucky","lucky","Fortunato"],["indomitable","indomitable","Indomito"],["diamond-soul","ki","Anima Adamantina"],["favored-gods","favored-gods","Prescelto dagli Dèi"],["dark-luck","dark-luck","Fortuna dell’Oscuro"]]){
   if(id==="diamond-soul"&&!diamond)continue;
@@ -72,7 +75,7 @@ export function resolveDeathSave(a,input={},refs=[],dynamic){
  else if(die===1||total<10){const failures=Math.min(3,row.failures+(die===1?2:1));patch.tiri_salvezza_morte=failures===3?failedDeath(a,row,refs):{...row,failures};result=failures===3?patch.tiri_salvezza_morte.status:"failure";}
  else {const successes=row.successes+1;result=successes===3?"stable":"success";patch.tiri_salvezza_morte=successes===3?{...blank(round),status:"stable"}:{...row,successes};}
  if(input.defyRoll!==undefined&&String(input.defyRoll).trim()!==""){if(!["success","stable","revived"].includes(result))throw Error("Sfidare la Morte richiede un tiro contro morte riuscito.");Object.assign(patch,defyDeath({...a,...patch},{roll:input.defyRoll,trigger:"save",successful:true},refs));result="defy";}
- if(result==="dead"&&a.benedizione_forgia_gioco!=null)patch.benedizione_forgia_gioco=null;
+ if(result==="dead"){if(a.benedizione_forgia_gioco!=null)patch.benedizione_forgia_gioco=null;Object.assign(patch,endScribesOnDeath(a),endPactObjectsOnDeath({...a,...patch},refs));}
  return {die,total,result,patch};
 }
 export function stabilizeDeathSave(a,refs=[]){

@@ -1,3 +1,5 @@
+import {travelSelfBonuses} from "./travelSpellRules";
+import {exhaustionEffectiveHPMax} from "./exhaustionRules";
 import {transmuter,transmuterPolymorphReference} from "./transmuterRules";
 import {polymorphOptions,validPolymorphForm} from "./wildShapeRules";
 import {classIncapacitated,classSpellBlock} from "./classFeatures";
@@ -51,12 +53,13 @@ export function shapechangerVitals(a,kind,n,options={}){
  const s=shapechangerState(a),r=activePolymorph(a);
  if(!r||!Number.isInteger(n)||n<0||n>9999)throw Error("Metamorfosi non attiva o quantità non valida.");
  if(kind==="temporary")return {pf_temporanei:String(n)};
+ const maximum=exhaustionEffectiveHPMax(a,r.form.hp,true),current=Math.min(maximum,r.hp);
  if(kind==="heal"||kind==="current"){
-  const next=kind==="heal"?Math.min(r.form.hp,r.hp+n):Math.min(r.form.hp,n);
+  const next=kind==="heal"?Math.min(maximum,current+n):Math.min(maximum,n);
   return next>0?patch({...s,active:{...r,hp:next}}):endShapechanger(a);
  }
  if(kind!=="damage")throw Error("Operazione della forma non valida.");
- const temporary=gameNumber(a.pf_temporanei)??0,absorbed=Math.min(temporary,n),damage=n-absorbed,remaining=r.hp-damage;
+ const temporary=gameNumber(a.pf_temporanei)??0,absorbed=Math.min(temporary,n),damage=n-absorbed,remaining=current-damage;
  const tempPatch={pf_temporanei:String(temporary-absorbed)};
  if(remaining<=0){const end=endShapechanger(a),working={...a,...end,...tempPatch};return {...end,...tempPatch,...(remaining<0?changeVitals(working,"damage",-remaining,{...options,skipConcentration:r.origin!=="wild-surge",skipArcaneWard:true}):{})};}
  return {...tempPatch,...patch({...s,active:{...r,hp:remaining}}),...(!options.skipConcentration&&n&&a.effetti_attivi?.some(e=>e.concentration)?{prove_concentrazione:[...pendingConcentration(a),{effect:a.effetti_attivi.find(e=>e.concentration).id,dc:Math.max(10,Math.floor(n/2))}]}:{})};
@@ -77,7 +80,7 @@ export function shapechangerCheck(a,input={}){
  const r=activePolymorph(a),kind=input.kind??"ability",key=kind==="skill"?skillAbilities[input.skill]:kind==="initiative"?"des":input.ability;
  if(!r||!["ability","skill","save","initiative"].includes(kind)||!Object.hasOwn(abilities,key))throw Error("Scegli una prova della forma.");
  const score=r.form.scores[key],base=Math.floor((score-10)/2),bonus=kind==="skill"?listed(r.form.skills,input.skill,input.skill):kind==="save"?listed(r.form.saves,abilities[key],key):null;
- const modifier=bonus??base,natural=naturalRoll(input),dc=String(input.dc??"").trim()===""?null:int(input.dc,1,99);
+ const modifier=(bonus??base)+(kind==="skill"&&norm(input.skill)==="furtivita"?travelSelfBonuses(a).stealth:0),natural=naturalRoll(input),dc=String(input.dc??"").trim()===""?null:int(input.dc,1,99);
  if(input.dc!==undefined&&String(input.dc).trim()!==""&&dc===null)throw Error("CD non valida.");
  return {natural,modifier,total:natural+modifier,dc,success:dc===null?null:natural+modifier>=dc};
 }

@@ -1,3 +1,4 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
 const talents=a=>Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[];
@@ -24,11 +25,11 @@ export function elapseChef(a,rounds){
 }
 export function chefMeal(a,{targets,ingredients,tools}={},refs=[]){
  const s=chefState(a),p=pb(a);
- if(!chefFeat(a)||gameRuleset(a,refs)!=="2014"||!s.shortReady||p===null||ingredients!==true||tools!==true||!Array.isArray(targets)||!targets.length||targets.length>4+p||new Set(targets.map(r=>norm(r.name))).size!==targets.length||targets.filter(r=>r.self===true).length>1||targets.some(r=>!text(r.name)||typeof r.self!=="boolean"||r.ate!==true||r.hitDieSpent!==true||int(r.roll,1,8)===null))throw Error("Cuoco: durante il riposo breve, strumenti e ingredienti, fino a 4 + competenza creature che mangiano e spendono almeno un Dado Vita. Registra d8 reale.");
+ if(!chefFeat(a)||gameRuleset(a,refs)!=="2014"||!s.shortReady||p===null||ingredients!==true||tools!==true||!Array.isArray(targets)||!targets.length||targets.length>4+p||new Set(targets.map(r=>norm(r.name))).size!==targets.length||targets.filter(r=>r.self===true).length>1||targets.some(r=>!text(r.name)||typeof r.self!=="boolean"||r.ate!==true||r.hitDieSpent!==true||!(r.self&&giftEverLiving(a,refs))&&int(r.roll,1,8)===null))throw Error("Cuoco: durante il riposo breve, strumenti e ingredienti, fino a 4 + competenza creature che mangiano e spendono almeno un Dado Vita. Registra d8 reale.");
  const own=targets.find(r=>r.self),hp=int(a.pf_attuali,0,9999),max=int(a.punti_ferita,1,9999);
  if(own&&spentDice(a)<=(s.shortHitDice??spentDice(a)))throw Error("Spendi prima almeno un Dado Vita di questo personaggio dopo il riposo breve.");
  if(own&&(hp===null||max===null||hp===0))throw Error("PF attuali non validi per la cura.");
- return {...(own?{pf_attuali:String(Math.min(max,hp+Number(own.roll)))}:{}),cuoco_gioco:{...s,shortReady:false,groups:targets.map(r=>({name:r.name.trim(),healing:Number(r.roll)}))}};
+ return {...(own?{pf_attuali:String(Math.min(max,hp+(giftEverLiving(a,refs)?8:Number(own.roll))))}:{}),cuoco_gioco:{...s,shortReady:false,groups:targets.map(r=>({name:r.name.trim(),healing:r.self&&giftEverLiving(a,refs)?8:Number(r.roll)}))}};
 }
 export function chefTreats(a,{hourCompleted,ingredients,tools}={},refs=[]){
  const s=chefState(a),p=pb(a);

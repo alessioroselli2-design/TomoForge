@@ -1,3 +1,4 @@
+import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
@@ -33,7 +34,7 @@ function Undying({attrs,refs,disabled,apply}){
  <details><summary>Protezione contro i Non Morti</summary>{input("Creatura non morta che ti bersaglia direttamente",ward,setWard,"target")}{input("d20 TS",ward,setWard,"save","number")}{input("Modificatore TS",ward,setWard,"modifier","number")}{select("Modalità",ward,setWard,"advantage",[["normal","Normale"],["advantage","Vantaggio"],["disadvantage","Svantaggio"]])}{ward.advantage!=="normal"&&input("Secondo d20",ward,setWard,"second","number")}{button("REGISTRA TS DEL NON MORTO",disabled,()=>apply(()=>amongDead(attrs,ward,refs)))}{s.last?.kind==="ward"&&<p>{s.last.target}: {s.last.immune?"immune al privilegio":s.last.success?"TS riuscito, immune per 24 ore":"TS fallito: deve cambiare bersaglio o rinunciare"}.</p>}{s.immune.map(r=><p key={r.target}>{r.target} · immunità residua {Math.ceil(r.remaining/600)} ore</p>)}</details>
  {p.level>=6&&<p>Sfidare la Morte: {s.defyUsed?"utilizzo esaurito":"disponibile"}; recuperi d8+COS dopo un TS contro morte riuscito oppure stabilizzando una creatura con Salvare i Morenti. Azionabile dai rispettivi registri.</p>}
  {p.level>=10&&<p>Natura Imperitura: non richiedi cibo, acqua, respirazione o sonno; l’invecchiamento rallenta. I riposi lunghi restano necessari per i privilegi.</p>}
- {p.level>=14&&<details><summary>Vita Indistruttibile · {s.lifeUsed?"utilizzo esaurito":"disponibile"}</summary>{input("d8 di cura",life,setLife,"roll","number")}{check("Riattacchi una parte del corpo recisa che tieni in posizione",life,setLife,"rejoin")}{button("RECUPERA PF (AZIONE BONUS)",disabled||s.lifeUsed,()=>apply(()=>indestructibleLife(attrs,life,refs)))}</details>}
+ {p.level>=14&&<details><summary>Vita Indistruttibile · {s.lifeUsed?"utilizzo esaurito":"disponibile"}</summary>{giftEverLiving(attrs,refs)?<p className="text-gold">Dono degli Imperituri: d8 di cura massimizzato.</p>:input("d8 di cura",life,setLife,"roll","number")}{check("Riattacchi una parte del corpo recisa che tieni in posizione",life,setLife,"rejoin")}{button("RECUPERA PF (AZIONE BONUS)",disabled||s.lifeUsed,()=>apply(()=>indestructibleLife(attrs,life,refs)))}</details>}
  </section>;
 }
 export default function UndeadPatronsPanel({attrs,refs,disabled,onChange}){

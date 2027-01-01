@@ -9,6 +9,7 @@ import {
   getCardExportLayout,
   renderCardBackCanvas,
   renderCardCanvas,
+  sheetPrivilegeItems,
 } from "./cardExport";
 import {artworkWindowFor} from "./cardArtworkWindows";
 import {artworkPlacement} from "./artworkFraming";
@@ -540,6 +541,29 @@ describe("card export renderers", () => {
   const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card),txt=pages.map(written).join(" ");
   for(const name of ["Percezione","Arcano","Natura","Carisma","Destrezza","Armature medie","Scudi","Armi semplici","Armi da guerra","Liuto","Flauto"])expect(txt).toContain(name);
  });
+test("renders automatic CD and unlocked privileges on the actual A4 canvas, even when saved fields were empty",async()=>{
+ const attrs={...abilities,classe:"Ladro",livello:9,regolamento:"2014",razza:"Mezzelfo",int:18,livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}],talenti:["Robusto"]};
+ const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},{type:"character",name:"Collaudo",attributes:attrs});const all=pages.map(written).flat().join(" ");
+ for(const name of ["16","Recupero Arcano","Canto della Lama","Talento: Robusto"])expect(all).toContain(name);
+ expect(attrs.cd_incantesimi).toBeUndefined();
+});
+
+test('A4 uses only exact unlocked class and subclass progression, not unselected options or other versions',async()=>{
+ const attrs={...abilities,classe:"Ladro",livello:9,regolamento:"2014",razza:"Mezzelfo",sottoclasse:"",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}],privilegi:["Attacco Furtivo"],slot_incantesimi:[{livello:2,totale:2,usati:1,recupero:"breve"},{livello:2,totale:3,usati:1,recupero:"lungo"}]};
+ const src={edition:"2014",title:"Manuale",page:100};
+ const catalog={edition:"2014",classes:[{name:"Ladro",source:src,progression:[{level:1,label:"Maestria, Attacco Furtivo, Gergo Ladresco"},{level:5,label:"Schivata Prodigiosa"}]}],subclasses:[{name:"Cantore della Lama",parent:"Mago",source:src,progression:[{level:6,label:"Attacco Extra (Cantore della Lama)"},{level:10,label:"Canto della Difesa"}]},{name:"Canto della Lama",parent:"Mago",source:src,progression:[{level:6,label:"Attacco Extra revisionato"}]}],featureInventory:[{name:"Opzione non scelta",parent:"Ladro",level:1,source:src}]};
+ const items=sheetPrivilegeItems(attrs,[],catalog);expect(items).toEqual(expect.arrayContaining(["Gergo Ladresco","Attacco Extra (Cantore della Lama)"]));expect(items.filter(s=>s==="Attacco Furtivo")).toHaveLength(1);
+ for(const missing of ["Schivata Prodigiosa","Canto della Difesa","Attacco Extra revisionato","Opzione non scelta"])expect(items).not.toContain(missing);
+ const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},{type:"character",name:"Collaudo",attributes:attrs},catalog),txt=pages.map(written).join(" ");expect(txt).toContain("Attacco Extra");expect(txt).toContain("(Patto)");expect(txt).toContain("L2: 2/3");expect(txt).toContain("Manuale · p. 100");
+});
+
+test("the approved A4 stat grid prints effective class movement rather than the stored racial base",async()=>{
+ const attrs={classe:"Monaco",livello:11,regolamento:"2014",velocita:"9 m",velocita_base_gioco:{version:1,origin:"entered"},des:16,sag:16,cos:14,livelli_classi:[{classe:"Monaco",livello:6},{classe:"Barbaro",livello:5}]};
+ const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},{type:"character",name:"Monaco Barbaro",attributes:attrs});
+ expect(pages.map(written).join(" ")).toContain("VELOCITÀ: 16,5 m");expect(attrs.velocita).toBe("9 m");
+});
+
+
 });
 
 
@@ -549,3 +573,12 @@ describe("card export renderers", () => {
  expect(crop.sy).toBeCloseTo((900-crop.sh)/2);expect(crop.sw/crop.sh).toBeCloseTo(900/400);
  expect(coverCrop(0,900,900,400)).toBeNull();
  });
+
+
+test("A4 sheet lists unlocked multiclass features and chosen talents without duplicating manual privileges",()=>{
+ const attrs={...abilities,classe:"Ladro",livello:9,regolamento:"2014",razza:"Mezzelfo",sottoclasse:"",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}],privilegi:["Attacco Furtivo"],talenti:["Robusto"]};
+ const items=sheetPrivilegeItems(attrs);expect(items.filter(x=>x==="Attacco Furtivo")).toHaveLength(1);
+ expect(items).toEqual(expect.arrayContaining(["Attacco Furtivo","Recupero Arcano","Canto della Lama","Talento: Robusto"]));
+ expect(items).not.toContain("Schivata Prodigiosa");
+ expect(sheetPrivilegeItems({...attrs,regolamento:"2024",privilegi:["Privilegio manuale"]})).toEqual(["Privilegio manuale","Talento: Robusto"]);
+});

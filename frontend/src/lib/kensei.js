@@ -1,3 +1,4 @@
+import {kiActionPatch} from "./optionalMonk";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -68,7 +69,7 @@ export function deftStrike(a,{index,rolls}={},refs=[]){
  const hit=deftCandidates(a,refs).find(r=>r.index===Number(index)),die=kenseiMartialDie(a,refs),count=hit?.outcome==="critical"?2:1,ki=kiInfo(a,refs);
  if(!hit||!ki||!Array.isArray(rolls)||rolls.length!==count||rolls.some(v=>int(v,1,die)===null))throw Error("Tutt’Uno con la Lama: colpo reale con arma Kensei, 1 Ki e "+count+"d"+die+".");
  const row={dice:count,die,total:rolls.reduce((n,v)=>n+Number(v),0)},s=kenseiState(a),key=hit.channel==="reaction"&&hit.reactionOutside?"deftOutside":"deftOwn";
- return {...adjustClassPool(a,ki.feature,1),kensei_gioco:{...s,[key]:turnState(a).round},turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,kenseiDeft:row}:r)}};
+ const patch={...adjustClassPool(a,ki.feature,1),kensei_gioco:{...s,[key]:turnState(a).round},turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,kenseiDeft:row}:r)}};return {...patch,...kiActionPatch(a,patch,attackLedger(a)[hit.index].channel??"action",refs)};
 }
 export function kenseiHeldWeapons(a,catalog,refs=[]){return held(a,catalog,refs);}
 export function sharpenKensei(a,{cardId,amount,noExistingBonus}={},catalog,refs=[],dynamic){

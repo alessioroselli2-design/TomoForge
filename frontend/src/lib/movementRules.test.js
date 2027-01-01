@@ -39,3 +39,47 @@ test("nonmagical difficult terrain uses Ranger's own level; Mobile requires an a
  expect(terrainMovementCost({...dashed,...advanceTurn(dashed)},{terrain:"magical",distance:3}).cost).toBe(6);
  expect(terrainMovementCost({...mobile,...recordDashAction(mobile)},{terrain:"magical",distance:3}).cost).toBe(3);
 });
+
+test("Monk 9 moves along walls and liquids, paying difficult terrain only, at own class level",()=>{
+ const {monkSurfaceAvailable,monkSurfacePlan,recordMonkSurfaceMove,settleMonkSurface,monkSurfacePending}=require("./movementRules");
+ const a={...base,...multiclassComposition([{classe:"Monaco",livello:9},{classe:"Ladro",livello:3}])};
+ const input={surface:"wall",terrain:"normal",distance:4.5,remaining:6,end:"unsupported"};
+ expect(monkSurfaceAvailable(a)).toBe(true);
+ expect(monkSurfacePlan(a,input)).toMatchObject({meters:4.5,cost:4.5,remaining:1.5,position:"wall"});
+ expect(()=>monkSurfacePlan(a,{...input,terrain:"magical"})).toThrow(/supera/);
+ const low={...base,...multiclassComposition([{classe:"Monaco",livello:8},{classe:"Ladro",livello:4}])};
+ expect(monkSurfaceAvailable(low)).toBe(false);
+ expect(monkSurfaceAvailable({...a,regolamento:"2024"})).toBe(false);
+ expect(monkSurfaceAvailable({...a,equipaggiamento_attivo:{off:{card_id:"shield",name:"Scudo",type:"armor"}}})).toBe(true); // 2014 separate level-9 feature
+ expect(monkSurfaceAvailable({...a,equipaggiamento_attivo:{main:{card_id:"sword",name:"Spada lunga",type:"weapon"}}})).toBe(true);
+ const b={...a,...recordMonkSurfaceMove(a,input)};expect(monkSurfacePending(b)).toBe(true);
+ expect(()=>advanceTurn(b)).toThrow(/punto di arrivo/);
+ const c={...b,...settleMonkSurface(b,"support")};expect(monkSurfacePending(c)).toBe(false);expect(advanceTurn(c).turno_gioco.monkSurface).toBeUndefined();
+ expect(()=>settleMonkSurface(b,"swim")).toThrow();
+ const d={...a,...recordMonkSurfaceMove(a,{...input,surface:"liquid"})};
+ expect(settleMonkSurface(d,"swim").turno_gioco.monkSurface.position).toBe("swim");
+});
+
+test("Actual movement prevents Steady Aim; a vertical fall uses shared damage and Slow Fall once",()=>{
+ const {recordMonkSurfaceMove,finishMonkSurfaceFall,monkSurfaceFallPlan,monkSurfacePending}=require("./movementRules");
+ const {steadyAimToggle,activateSteadyAim}=require("./steadyAim");
+ const {resolveDamageEvent}=require("./advancedClassRules");
+ const {nextRound}=require("./characterLivingCards");
+ const a={...base,...multiclassComposition([{classe:"Monaco",livello:9},{classe:"Ladro",livello:3}])};
+ const ready={...a,...steadyAimToggle(a,true)};
+ const input={surface:"wall",terrain:"normal",distance:6,remaining:9,end:"unsupported"};
+ const b={...ready,...recordMonkSurfaceMove(ready,input)};
+ expect(()=>activateSteadyAim(b,0)).toThrow(/movimento/);
+ expect(()=>recordMonkSurfaceMove({...ready,...activateSteadyAim(ready,0)},input)).toThrow();
+ expect(()=>nextRound(b)).toThrow(/Movimento senza Armatura/);
+ expect(()=>monkSurfaceFallPlan(b,6,[4])).toThrow(/2d6/);
+ const fall=monkSurfaceFallPlan(b,6,[4,5]);expect(fall.damage).toBe(9);
+ const result=resolveDamageEvent(b,{amount:fall.damage,kind:"fall",type:"Contundente",reaction:"slow-fall"});
+ const c={...b,...finishMonkSurfaceFall(b,{height:6,rolls:[4,5],damage:result.damage,damagePatch:result.patch})};
+ expect(c.turno_gioco.reaction).toBe(true);expect(c.turno_gioco.monkSurface).toMatchObject({position:"fallen",fallDamage:0,fallHeight:6});
+ expect(Number(c.pf_attuali)).toBe(50);expect(monkSurfacePending(c)).toBe(false);expect(nextRound(c).turno_gioco.round).toBe(2);
+ const raw=resolveDamageEvent(b,{amount:fall.damage,kind:"fall",type:"Contundente"});
+ const d={...b,...finishMonkSurfaceFall(b,{height:6,rolls:[4,5],damage:raw.damage,damagePatch:raw.patch})};
+ expect(Number(d.pf_attuali)).toBe(41);expect(d.effetti_attivi.some(x=>x.name==="Prono")).toBe(true);
+ expect(()=>finishMonkSurfaceFall(d,{height:6,rolls:[4,5],damage:0,damagePatch:{}})).toThrow();
+});

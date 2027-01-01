@@ -1,3 +1,20 @@
+import {endPactObjectsOnDeath} from "./warlockPacts";
+import {devilSightKnown,devilSightSees,ghostGazeActive,ghostDarkvisionSees} from "./warlockSenses";
+import {alertKnown,alertUnseenAdvantage} from "./socialFeats";
+import {highSorceryWardAvailable,highSorceryWard} from "./highSorceryFeats";
+import {planarSootheAvailable,planarSoothe} from "./planarFeats";
+import {giantSuccessorInfo,giantStormActive,giantFrostReaction,giantCloudReaction} from "./giantSuccessorRules";
+import {racialTalent} from "./racialTalentRules";
+import {flegestoActive,flegestoRetaliation} from "./flegestoRules";
+import {wildBarbDamageEvent} from "./wildMagicBarbarian";
+import {hasFightingStyle} from "./fightingStyles";
+import {returnedMissileFacts} from "./returnedMissile";
+import {crownChampionActive,oathbreakerResistance} from "./crownOathbreaker";
+import {battleragerRetaliation,battleragerRetaliationPatch} from "./battlerager";
+import {scribesCommunionAvailable,scribesCommunion,endScribesOnDeath} from "./scribesRules";
+import {tombAvailable,tombStart,tombActive} from "./warlockInvocationFeatures";
+import {spiritActive,spiritRetaliation} from "./spiritsBard";
+import {lunarBoonDiscount} from "./lunarSorcery";
 import {astralDeflectAvailable,astralDeflect} from "./astralMonk";
 import {drakeReflexAvailable,drakeReflex} from "./rangerCompanions";
 import {disperseAvailable,disperseSwarm} from "./tashaRanger";
@@ -41,7 +58,7 @@ import {battleMasterContext,battleManeuverAvailable,battleParry} from "./battleM
 // A player records facts of an event, never whether a rule is applicable.
 import {gameClassContexts,classFeatures,classState,featurePool,adjustClassPool,classIncapacitated,spellClassCandidates,halfOrc2014,classIncapacityPatch} from "./classFeatures";
 import {gameNumber,changeVitals,gameVitals} from "./characterPlay";
-import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
+import {actionBlock,consumeTurnAction,turnState,gameRuleset} from "./turnActions";
 import {classDefenseTraits} from "./classExtensions";
 import {resolveCheck,checkRollMode} from "./checkRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
@@ -61,28 +78,41 @@ export const hasSlowFall=(a,refs=[])=>classLevel(a,"monk",refs)>=4;
 export const damageTypes=["Contundente","Perforante","Tagliente","Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
 export function damageReactionOptions(a,kind,refs=[],dynamic,catalog){
  if(classIncapacitated(a)||actionBlock(a,"reaction"))return [];
- return [...(astralDeflectAvailable(a,refs)?[{key:"astral-deflect",label:"Deviare Energia · d10 + Saggezza"}]:[]),...(drakeReflexAvailable(a,refs)?[{key:"drake-reflex",label:"Resistenza Riflessiva · danno a te"}]:[]),...(disperseAvailable(a,refs)?[{key:"swarm-disperse",label:"Dispersione Brulicante · resistenza e teletrasporto"}]:[]),...(typeof kind==="string"&&kind.startsWith("melee-hit")&&stormFuryAvailable(a,refs)?[{key:"storm-fury",label:"Furia della Tempesta"}]:[]),...(guardianCoilAvailable(a,refs)?[{key:"guardian-coil",label:"Spirale Guardiana · riduci danno"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&wardingManeuverAvailable(a,catalog,refs)?[{key:"cavalier-ward",label:"Manovra Protettiva · d8 CA"}]:[]),...(psiWarriorInfo(a,refs)?.available>0?[{key:"psi-field",label:"Campo Protettivo · riduci danno"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&clericReactionPool(a,"sentinel",refs)?.available>0?[{key:"grave-sentinel",label:"Sentinella alla Porta della Morte · annulla critico"}]:[]),...(kind!=="fall"&&dampenElementsReady(a,refs)?[{key:"dampen-elements",label:"Mitigare Elementi · resistenza a un danno elementale"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&misdirectionAvailable(a,refs)?[{key:"mastermind-misdirection",label:"Fuorviare · cambia bersaglio dell’attacco"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&spectralDefense(a,refs)?[{key:"spectral-defense",label:"Difesa Spettrale · resistenza a tutto l’attacco"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&hexArmorAvailable(a,refs)?[{key:"hex-armor",label:"Armatura dei Sortilegi · d6 4–6 manca"}]:[]),...(songDefenseSlots(a,refs,dynamic).length?[{key:"song-defense",label:"Canzone di Difesa · 5 PF per livello slot"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&illusorySelfAvailable(a,refs)?[{key:"illusory-self",label:"Sosia Illusorio · attacco mancato automaticamente"}]:[]),...(["visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&arcaneDeflectionDefense(a,refs,dynamic)?[{key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&battleManeuverAvailable(a,catalog,"parry",refs)?[{key:"battle-parry",label:"Parata · dado di superiorità"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
+ return [...(highSorceryWardAvailable(a,refs)?[{key:"sorcery-ward",label:"Protezione delle Vesti Bianche"}]:[]),...(planarSootheAvailable(a,refs)?[{key:"planar-soothe",label:"Lenire il Dolore · reazione"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&giantSuccessorInfo(a,"giant-frost",refs)?.pool?.available>0?[{key:"giant-frost",label:"Vendetta Gelida · reazione dopo danni"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&giantSuccessorInfo(a,"giant-cloud",refs)?.pool?.available>0?[{key:"giant-cloud",label:"Fuga tra le Nuvole · resistenza e teletrasporto"}]:[]),...(scribesCommunionAvailable(a,refs)?[{key:"scribes-communion",label:"Comunione con il Testo · annulla il danno e perde incantesimi"}]:[]),...(tombAvailable(a,refs)?[{key:"tomb-levistus",label:"Tomba di Levistus · PF temporanei e ghiaccio"}]:[]),...(astralDeflectAvailable(a,refs)?[{key:"astral-deflect",label:"Deviare Energia · d10 + Saggezza"}]:[]),...(drakeReflexAvailable(a,refs)?[{key:"drake-reflex",label:"Resistenza Riflessiva · danno a te"}]:[]),...(disperseAvailable(a,refs)?[{key:"swarm-disperse",label:"Dispersione Brulicante · resistenza e teletrasporto"}]:[]),...(typeof kind==="string"&&kind.startsWith("melee-hit")&&stormFuryAvailable(a,refs)?[{key:"storm-fury",label:"Furia della Tempesta"}]:[]),...(guardianCoilAvailable(a,refs)?[{key:"guardian-coil",label:"Spirale Guardiana · riduci danno"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&wardingManeuverAvailable(a,catalog,refs)?[{key:"cavalier-ward",label:"Manovra Protettiva · d8 CA"}]:[]),...(psiWarriorInfo(a,refs)?.available>0?[{key:"psi-field",label:"Campo Protettivo · riduci danno"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&clericReactionPool(a,"sentinel",refs)?.available>0?[{key:"grave-sentinel",label:"Sentinella alla Porta della Morte · annulla critico"}]:[]),...(kind!=="fall"&&dampenElementsReady(a,refs)?[{key:"dampen-elements",label:"Mitigare Elementi · resistenza a un danno elementale"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&misdirectionAvailable(a,refs)?[{key:"mastermind-misdirection",label:"Fuorviare · cambia bersaglio dell’attacco"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&spectralDefense(a,refs)?[{key:"spectral-defense",label:"Difesa Spettrale · resistenza a tutto l’attacco"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&hexArmorAvailable(a,refs)?[{key:"hex-armor",label:"Armatura dei Sortilegi · d6 4–6 manca"}]:[]),...(songDefenseSlots(a,refs,dynamic).length?[{key:"song-defense",label:"Canzone di Difesa · 5 PF per livello slot"}]:[]),...(typeof kind==="string"&&kind.includes("hit")&&illusorySelfAvailable(a,refs)?[{key:"illusory-self",label:"Sosia Illusorio · attacco mancato automaticamente"}]:[]),...(["visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&arcaneDeflectionDefense(a,refs,dynamic)?[{key:"arcane-deflection",label:"Deviazione Arcana · +2 CA al colpo"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&battleManeuverAvailable(a,catalog,"parry",refs)?[{key:"battle-parry",label:"Parata · dado di superiorità"}]:[]),...(["visible-hit","melee-hit","ranged-weapon-hit"].includes(kind)&&hasUncannyDodge(a,refs)?[{key:"dodge",label:"Schivata Prodigiosa"}]:[]),...(kind==="fall"&&hasSlowFall(a,refs)?[{key:"slow-fall",label:"Lentezza di Caduta"}]:[]),...(["ranged-weapon-hit","ranged-weapon-hit-unseen"].includes(kind)&&hasDeflectMissiles(a,refs)?[{key:"deflect",label:"Deviare Proiettili"}]:[]),...(kind==="dex-success"&&!hasEvasion(a,refs)&&shieldMasterBonus(a,dynamic)!==null?[{key:"shield-master",label:"Maestro degli Scudi"}]:[]),...(["melee-hit","melee-hit-unseen"].includes(kind)&&defensiveDuelistAC(a,catalog,refs,dynamic)?[{key:"defensive-duelist",label:"Duellante Difensivo"}]:[])];
 }
 export function damageTypeRequired(a,refs=[],dynamic){
  const traits=classDefenseTraits(gameClassContexts(a,refs),a);
  const formTraits=wildDefenseTraits(a,{nonmagicalAttack:true});
- return Boolean(wildPlant(a)||wildSurgeActive(a,"piercing",refs)||wildSurgeActive(a,"shield",refs)||dampenElementsReady(a,refs)||thoughtShield(a,refs)||fiendResilience(a,refs)||formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
+ return Boolean(crownChampionActive(a,refs)||oathbreakerResistance(a,refs)||tombActive(a,refs)||wildPlant(a)||wildSurgeActive(a,"piercing",refs)||wildSurgeActive(a,"shield",refs)||dampenElementsReady(a,refs)||thoughtShield(a,refs)||fiendResilience(a,refs)||formTraits.immunity.length||formTraits.resistance.length||formTraits.vulnerability.length||traits.immunity.length||traits.resistance.length||classState(a).active.rage||dynamic?.resistances?.length||a.resistenze?.length||hasAdvanceFeat(a,"heavy-armor-master"));
 }
+// 2014 Rogue 18: incoming attack rolls cannot have advantage while the
+// Rogue is not incapacitated. Preserve real disadvantage or ordinary rolls;
+// do not invent an opponent's roll or reverse a hit already resolved by DM.
+export function elusiveActive(a,refs=[]){return !activePolymorph(a)&&!classIncapacitated(a)&&gameClassContexts(a,refs).some(c=>c.id==="rogue"&&c.edition==="2014"&&c.level>=18);}
+export function incomingAdvantageBlocked(a,refs=[]){return elusiveActive(a,refs)||tranceActive(a,refs)||giantStormActive(a,refs);}
 export function canResolveDamage(a,refs=[],dynamic){
- try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(astralDeflectAvailable(a,refs)||drakeReflexAvailable(a,refs)||disperseAvailable(a,refs)||fungalCriticalProtected(a,refs)||tashaSorceryInfo(a,refs)?.state.ward?.self||tranceActive(a,refs)||wildPlant(a)||wildSurgeActive(a,"piercing",refs)||wildSurgeActive(a,"shield",refs)||stormFuryAvailable(a,refs)||undyingPatron(a,refs)||guardianCoilAvailable(a,refs)||cavalierInfo(a,refs)?.level>=7&&cavalierInfo(a,refs)?.wardAvailable>0||psiWarriorInfo(a,refs)?.available>0||clericReactionPool(a,"sentinel",refs)?.available>0||dampenElementsReady(a,refs)||misdirectionAvailable(a,refs)||spectralDefense(a,refs)||landStride(a,refs)||thoughtShield(a,refs)||fiendResilience(a,refs)||gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||ancientsAura(a,refs)||conquestInvincible(a,refs)||redemptionCapstone(a,refs)||hasSurvivalRules(a,refs)||hexArmorAvailable(a,refs)||songDefenseSlots(a,refs,dynamic).length||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||(battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry")||martialAdeptKnown(a).includes("parry")))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
+ try{const traits=classDefenseTraits(gameClassContexts(a,refs),a);return Boolean(devilSightKnown(a,refs)||ghostGazeActive(a,refs)||alertKnown(a,refs)||highSorceryWardAvailable(a,refs)||planarSootheAvailable(a,refs)||giantStormActive(a,refs)||giantSuccessorInfo(a,"giant-frost",refs)?.pool?.available>0||giantSuccessorInfo(a,"giant-cloud",refs)?.pool?.available>0||flegestoActive(a,refs)||elusiveActive(a,refs)||crownChampionActive(a,refs)||oathbreakerResistance(a,refs)||scribesCommunionAvailable(a,refs)||tombAvailable(a,refs)||tombActive(a,refs)||astralDeflectAvailable(a,refs)||drakeReflexAvailable(a,refs)||disperseAvailable(a,refs)||fungalCriticalProtected(a,refs)||tashaSorceryInfo(a,refs)?.state.ward?.self||tranceActive(a,refs)||wildPlant(a)||wildSurgeActive(a,"piercing",refs)||wildSurgeActive(a,"shield",refs)||stormFuryAvailable(a,refs)||undyingPatron(a,refs)||guardianCoilAvailable(a,refs)||cavalierInfo(a,refs)?.level>=7&&cavalierInfo(a,refs)?.wardAvailable>0||psiWarriorInfo(a,refs)?.available>0||clericReactionPool(a,"sentinel",refs)?.available>0||dampenElementsReady(a,refs)||misdirectionAvailable(a,refs)||spectralDefense(a,refs)||landStride(a,refs)||thoughtShield(a,refs)||fiendResilience(a,refs)||gameVitals(a).current===0||activeWildForm(a)?.form.formKind==="elemental"||selfWard(a)||abjurationWard(a,refs)?.hp>0||spellResistance(a,refs)||ancientsAura(a,refs)||conquestInvincible(a,refs)||redemptionCapstone(a,refs)||hasSurvivalRules(a,refs)||hexArmorAvailable(a,refs)||songDefenseSlots(a,refs,dynamic).length||arcaneDeflectionAvailable(a,refs)||illusorySelfAvailable(a,refs)||(battleMasterContext(a,refs)&&classState(a).items["battle-maneuvers"]?.includes("parry")||martialAdeptKnown(a).includes("parry")||hasFightingStyle(a,"superior-technique",refs)&&classState(a).items["battle-technique"]?.includes("parry")))||hasUncannyDodge(a,refs)||hasEvasion(a,refs)||hasSlowFall(a,refs)||hasDeflectMissiles(a,refs)||Boolean(classState(a).active.rage)||Boolean(dynamic?.resistances?.length)||Boolean(traits.immunity.length||traits.resistance.length)||hasAdvanceFeat(a,"heavy-armor-master")||hasAdvanceFeat(a,"dungeon-delver")||hasAdvanceFeat(a,"shield-master")||hasAdvanceFeat(a,"defensive-duelist")||Boolean(Array.isArray(a.resistenze)?a.resistenze.length:a.resistenze);}catch{return false;}
 }
-export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",nonmagicalAttack=false,trap=false,spellDamage=false,fiendOrigin="other",thoughtSource="",redemptionSource="",redemptionCreature,misdirectionTarget="",misdirectionDistance="",misdirectionCover=false,misdirectionTargeted=false,mundanePlantMovement=false,astralDeflectRoll="",deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",relentlessRoll="",relentlessSecond="",attackTotal="",songSlot="",hexAttacker="",hexArmorRoll="",critical=false,cavalierGuardRoll="",psiFieldRoll="",coilDistance="",coilRoll="",sentinelAttacker="",sentinelNormal="",shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback="",huskRoll="",huskWait="",huskTargets=[],undyingWard=null,stormFuryInput=null,clockWardDice=[],wildMissile=false,sporeNormalDamage="",wildfireDistance="",swarmDisperse=null,drakeDistance=""}={},refs=[],dynamic,catalog){
+export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",battleragerHit=null,wildBarbRetaliation=null,flegestoHit=null,spiritVendetta=null,nonmagicalAttack=false,weaponAttack=false,trap=false,spellDamage=false,fiendOrigin="other",thoughtSource="",redemptionSource="",redemptionCreature,incomingAttackMode="",incomingOtherAdvantage=false,incomingDarknessOnly=false,incomingDarknessNonmagical=false,incomingDarknessDistance="",misdirectionTarget="",misdirectionDistance="",misdirectionCover=false,misdirectionTargeted=false,mundanePlantMovement=false,astralDeflectRoll="",deflectRoll="",parryRoll="",missileCatchable=false,returnMissile=false,returnOutcome="",returnInput=null,relentlessRoll="",relentlessSecond="",attackTotal="",songSlot="",hexAttacker="",hexArmorRoll="",critical=false,cavalierGuardRoll="",psiFieldRoll="",coilDistance="",coilRoll="",sentinelAttacker="",sentinelNormal="",shroudTargets=[],survivalChoice="",survivalRoll="",survivalSecond="",survivalExternal="normal",survivalBonus="",survivalFallback="",huskRoll="",huskWait="",huskTargets=[],undyingWard=null,stormFuryInput=null,clockWardDice=[],wildMissile=false,sporeNormalDamage="",wildfireDistance="",swarmDisperse=null,drakeDistance="",scribeCommunion=null,giantFrostInput=null,giantCloudInput=null,planarSootheRoll="",sorceryWardInput=null}={},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa i danni effettivi della forma di Metamorfosi.");
  if(!["other","mundane","magical","silvered"].includes(fiendOrigin))throw Error("Origine della Resilienza Immonda non valida.");
  if(typeof spellDamage!=="boolean"||spellDamage&&(nonmagicalAttack||kind==="fall"))throw Error("Origine del danno non valida.");
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&reaction!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
  const raw=gameNumber(amount);
  if(raw===null||typeof critical!=="boolean"||typeof kind!=="string"||critical&&!kind.includes("hit")||!["other","visible-hit","unseen-hit","melee-hit","melee-hit-unseen","ranged-weapon-hit","ranged-weapon-hit-unseen","dex-success","dex-failure","fall"].includes(kind)||type&&!damageTypes.includes(type))throw Error("Dati del danno non validi.");
+ if(!["","normal","advantage","disadvantage"].includes(incomingAttackMode)||incomingAttackMode&&!kind.includes("hit"))throw Error("Modalità del tiro per colpire avversario non valida.");
+ if(kind.includes("unseen")&&incomingDarknessOnly===true&&(devilSightKnown(a,refs)||ghostGazeActive(a,refs)&&incomingDarknessNonmagical===true)){
+  const d=String(incomingDarknessDistance??"").trim();if(!d||!Number.isFinite(Number(d))||Number(d)<0)throw Error("Indica la distanza effettiva dell’attaccante nell’oscurità.");
+  if(devilSightSees(a,{darknessOnly:true,darknessDistance:incomingDarknessDistance},refs))throw Error("Vista del Diavolo: l’attaccante entro 36 m nell’oscurità è visibile. Registra il colpo come visibile.");
+  if(ghostDarkvisionSees(a,{darknessOnly:true,darknessNonmagical:incomingDarknessNonmagical,darknessDistance:incomingDarknessDistance},refs))throw Error("Sguardo Fantasma: l’attaccante entro 9 m nell’oscurità non magica è visibile. Registra il colpo come visibile.");
+ }
+ if(incomingAttackMode==="advantage"&&alertUnseenAdvantage(a,kind,refs)&&incomingOtherAdvantage!==true)throw Error("Allerta: il fatto che l’attaccante non sia visto non gli concede vantaggio; registra un’altra causa effettiva o correggi il tiro.");
+ if(incomingAttackMode==="advantage"&&incomingAdvantageBlocked(a,refs))throw Error((elusiveActive(a,refs)?"Inafferrabile":giantStormActive(a,refs)?"Aura del Vortice":"Trance dell’Ordine")+": il tiro avversario non può avere vantaggio. Registra il tiro corretto senza vantaggio prima del danno.");
  const redemptionProtected=redemptionDamageSource(a,{source:redemptionSource,creature:redemptionCreature,kind},refs);
- let damage=raw;const effects=[];let wardPatch={};
+ let damage=raw,hitOccurred=kind.includes("hit");const effects=[];let wardPatch={};const spikeEvent=battleragerHit?battleragerRetaliation(a,{...battleragerHit,kind},refs):null;
  if(critical&&fungalCriticalProtected(a,refs)){const normal=gameNumber(sporeNormalDamage,raw);if(normal===null||String(sporeNormalDamage??"").trim()===""||normal>raw)throw Error("Corpo Fungino: indica il danno normale senza dadi aggiuntivi del critico.");damage=normal;critical=false;effects.push("Corpo Fungino: critico trasformato in colpo normale");}
  if(wildMissile===true){if(!wildSurgeActive(a,"shield",refs)||norm(type)!=="forza")throw Error("Immunità a Dardo Incantato non disponibile.");damage=0;effects.push("Scudo spettrale: immune a Dardo Incantato");}
- if(undyingWard){if(!undyingPatron(a,refs))throw Error("In Mezzo ai Morti non disponibile.");wardPatch=amongDead(a,undyingWard,refs);const ward=wardPatch.patrono_imperituro_gioco.last;if(!ward.immune&&!ward.success){if(reaction)throw Error("Il non morto non può bersagliarti: nessuna reazione a questo danno.");damage=0;effects.push("In Mezzo ai Morti: il non morto deve cambiare bersaglio o rinunciare.");}}
+ if(undyingWard){if(!undyingPatron(a,refs))throw Error("In Mezzo ai Morti non disponibile.");wardPatch=amongDead(a,undyingWard,refs);const ward=wardPatch.patrono_imperituro_gioco.last;if(!ward.immune&&!ward.success){if(reaction)throw Error("Il non morto non può bersagliarti: nessuna reazione a questo danno.");damage=0;hitOccurred=false;effects.push("In Mezzo ai Morti: il non morto deve cambiare bersaglio o rinunciare.");}}
 
  if(mundanePlantMovement===true){if(!landStride(a,refs)||kind!=="other")throw Error("Il beneficio si applica al passaggio attraverso piante non magiche.");damage=0;effects.push("Andatura sul Territorio: nessun danno dalle piante non magiche attraversate.");}let caught=false,relentless=null,spent={};
  // For dexterity save events, enter the full, unreduced damage. Evasion
@@ -97,32 +127,37 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   const valid=damageReactionOptions(a,kind,refs,dynamic,catalog).find(r=>r.key===reaction);
   if(!valid)throw Error("Questa reazione non è disponibile per il danno registrato.");
   turn=consumeTurnAction(a,"reaction");
-  if(reaction==="drake-reflex"){if(damage<=0)throw Error("Resistenza Riflessiva richiede danno effettivo.");turn=drakeReflex(a,{distance:drakeDistance},refs);effects.push("Resistenza Riflessiva");}
+  if(reaction==="sorcery-ward"){const r=highSorceryWard(a,{...sorceryWardInput,self:true,amount:damage},refs);turn=r.patch;damage=r.damage;effects.push("Protezione delle Vesti Bianche: −"+r.reduction+" danni");}
+  else if(reaction==="planar-soothe"){const r=planarSoothe(a,{target:"Me stesso",self:true,amount:damage,roll:planarSootheRoll},refs);turn=r.patch;damage=r.damage;effects.push("Lenire il Dolore: −"+r.reduced+" danni");}
+  else if(reaction==="giant-cloud"){turn=giantCloudReaction(a,{...giantCloudInput,visible:true,incomingAttack:true},refs);effects.push("Fuga tra le Nuvole: teletrasporto "+giantCloudInput.distance+" m");}
+  else if(reaction==="giant-frost"){/* resolve only after actual effective incoming damage */}
+  else if(reaction==="tomb-levistus"){if(damage<=0)throw Error("Tomba di Levistus richiede danni effettivi.");turn=tombStart(a,refs);effects.push("Tomba di Levistus: "+turn.pf_temporanei+" PF temporanei");}
+  else if(reaction==="drake-reflex"){if(damage<=0)throw Error("Resistenza Riflessiva richiede danno effettivo.");turn=drakeReflex(a,{distance:drakeDistance},refs);effects.push("Resistenza Riflessiva");}
   else if(reaction==="astral-deflect"){const r=astralDeflect(a,{type,damage,roll:astralDeflectRoll},refs,dynamic);turn=r.patch;damage=r.damage;effects.push("Deviare Energia: −"+r.reduction+" danni");}
   else if(reaction==="swarm-disperse"){if(damage<=0)throw Error("Dispersione Brulicante richiede danno effettivo.");turn=disperseSwarm(a,swarmDisperse??{},refs);effects.push("Dispersione Brulicante: teletrasporto "+swarmDisperse.distance+" m");}
   else if(reaction==="storm-fury"){turn=stormFury(a,{...stormFuryInput,meleeHit:kind.startsWith("melee-hit")},refs);const r=turn.stregoneria_tempesta_gioco.lastFury;effects.push("Furia della Tempesta: "+r.damage+" fulmine"+(r.push?" e spinta "+r.push+" m":""));}
-  else if(reaction==="cavalier-ward"){const result=wardingManeuver(a,{self:true,hit:true,critical,attackTotal,ac:combatArmorClass(a,refs,dynamic),die:cavalierGuardRoll,damage},catalog,refs);turn=result.patch;damage=result.damage;cavalierResistance=result.resistance;}
+  else if(reaction==="cavalier-ward"){const result=wardingManeuver(a,{self:true,hit:true,critical,attackTotal,ac:combatArmorClass(a,refs,dynamic),die:cavalierGuardRoll,damage},catalog,refs);turn=result.patch;damage=result.damage;cavalierResistance=result.resistance;if(result.patch.cavaliere_errante_gioco?.lastWard?.hit===false)hitOccurred=false;}
   else if(reaction==="guardian-coil"){const result=guardianCoil(a,{target:"Me stesso",self:true,distance:coilDistance,received:true,damage,roll:coilRoll},refs);turn=result.patch;damage=result.damage;effects.push("Spirale Guardiana");}
   else if(reaction==="psi-field"){const result=psiField(a,{self:true,damage,roll:psiFieldRoll,received:true},refs);turn=result.patch;damage=result.damage;}
   else if(reaction==="grave-sentinel"){const normal=gameNumber(sentinelNormal,raw);if(critical!==true||normal===null||String(sentinelNormal??"").trim()===""||normal>raw)throw Error("Sentinella: registra il danno normale senza dadi/effetti aggiuntivi del critico.");turn=sentinelAtDeathsDoor(a,{attacker:sentinelAttacker,victim:"Me stesso",distance:0,visible:true,critical:true},refs);damage=normal;critical=false;effects.push("Critico trasformato in colpo normale");}
   else if(reaction==="dampen-elements"){if(raw<=0||!dampenTypes.includes(norm(type)))throw Error("Mitigare Elementi richiede danni effettivi da acido, freddo, fuoco, fulmine o tuono.");}
-  else if(reaction==="mastermind-misdirection"){turn=mastermindMisdirection(a,{target:misdirectionTarget,distance:misdirectionDistance,grantingCover:misdirectionCover,targeted:misdirectionTargeted},refs);damage=0;effects.push("Attacco deviato su "+misdirectionTarget.trim()+", risolvi l’attacco contro la sua CA.");}
-  else if(reaction==="hex-armor"){const hex=hexArmorReaction(a,{target:hexAttacker,roll:hexArmorRoll},refs);turn=hex.patch;if(hex.miss){damage=0;effects.push("Attacco mancato automaticamente");}}
+  else if(reaction==="mastermind-misdirection"){turn=mastermindMisdirection(a,{target:misdirectionTarget,distance:misdirectionDistance,grantingCover:misdirectionCover,targeted:misdirectionTargeted},refs);damage=0;hitOccurred=false;effects.push("Attacco deviato su "+misdirectionTarget.trim()+", risolvi l’attacco contro la sua CA.");}
+  else if(reaction==="hex-armor"){const hex=hexArmorReaction(a,{target:hexAttacker,roll:hexArmorRoll},refs);turn=hex.patch;if(hex.miss){damage=0;hitOccurred=false;effects.push("Attacco mancato automaticamente");}}
   else if(reaction==="song-defense"){const song=songDefense(a,songSlot,damage,refs,dynamic);damage-=song.reduction;spent=song.patch;}
-  else if(reaction==="illusory-self"){turn=illusorySelf(a,kind,refs);damage=0;}
+  else if(reaction==="illusory-self"){turn=illusorySelf(a,kind,refs);damage=0;hitOccurred=false;}
   else if(reaction==="dodge")damage=Math.floor(damage/2);
   else if(reaction==="shield-master")damage=0;
   else if(reaction==="arcane-deflection"){
    const defense=arcaneDeflectionDefense(a,refs,dynamic),hit=gameNumber(attackTotal,99);
    if(!defense||typeof critical!=="boolean"||!critical&&(hit===null||hit<defense.ac))throw Error("Indica il totale del tiro per colpire avversario (o un critico).");
    turn=arcaneDeflectionPatch(a,refs,shroudTargets);
-   if(!critical&&hit<defense.ac+2){damage=0;effects.push("Attacco mancato · CA "+(defense.ac+2));}
+   if(!critical&&hit<defense.ac+2){damage=0;hitOccurred=false;effects.push("Attacco mancato · CA "+(defense.ac+2));}
    else effects.push("L’attacco colpisce comunque");
   }
   else if(reaction==="defensive-duelist"){
    const defense=defensiveDuelistAC(a,catalog,refs,dynamic),hit=gameNumber(attackTotal,99);
    if(!defense||typeof critical!=="boolean"||!critical&&(hit===null||hit<defense.ac))throw Error("Indica il totale del tiro per colpire al tavolo (o un critico).");
-   if(!critical&&hit<defense.ac+defense.bonus){damage=0;effects.push("Attacco mancato · CA "+(defense.ac+defense.bonus));}
+   if(!critical&&hit<defense.ac+defense.bonus){damage=0;hitOccurred=false;effects.push("Attacco mancato · CA "+(defense.ac+defense.bonus));}
    else effects.push("L’attacco colpisce comunque");
   }
   else if(reaction==="battle-parry"){
@@ -131,19 +166,20 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   }
   else if(reaction==="slow-fall")damage=Math.max(0,damage-5*classLevel(a,"monk",refs));
   else if(reaction==="deflect"){
-   const die=gameNumber(deflectRoll,10),dex=mod(a,"des"),level=classLevel(a,"monk",refs);
+   const die=gameNumber(deflectRoll,10),dex=mod({...a,des:dynamic?.status==="ready"?dynamic.scores?.des??a.des:a.des},"des"),level=classLevel(a,"monk",refs);
    if(!die||dex===null)throw Error("Indica il d10 (1–10) e la Destrezza del personaggio.");
    damage=Math.max(0,damage-Math.max(0,die+dex+level));
    caught=damage===0&&missileCatchable===true;
    if(caught)effects.push("Proiettile afferrato");
    if(returnMissile){
     const ki=classFeatures(a,refs).find(f=>f.id==="ki");
-    if(!caught||!ki||featurePool(a,ki).available<1||!["miss","hit","critical"].includes(returnOutcome))throw Error("Il rilancio richiede un proiettile afferrato, 1 Ki e l'esito del tiro per colpire.");
+    if(!caught||!ki||featurePool(a,ki).available<1||!returnInput&&!["miss","hit","critical"].includes(returnOutcome))throw Error("Il rilancio richiede un proiettile afferrato, 1 Ki e l'esito del tiro per colpire.");
     spent=adjustClassPool(a,ki,1);
     // The returned missile is a monk-weapon attack made during the same
     // reaction; it must never charge another reaction or Attack action.
-    turn.turno_gioco={...turn.turno_gioco,returnedMissile:{outcome:returnOutcome,range:6,longRange:18,proficiency:2+Math.floor((Number(a.livello)-1)/4)}};
-    effects.push("Proiettile rilanciato · "+({miss:"mancato",hit:"colpito",critical:"critico"}[returnOutcome]));
+    const returned=returnInput?returnedMissileFacts(a,returnInput,catalog,refs,dynamic):{outcome:returnOutcome,range:6,longRange:18,proficiency:2+Math.floor((Number(a.livello)-1)/4)};
+    turn.turno_gioco={...turn.turno_gioco,returnedMissile:returned};
+    effects.push("Proiettile rilanciato · "+({miss:"mancato",hit:"colpito",critical:"critico"}[returned.outcome])+(returned.damage!=null?" · "+returned.damage+" danni "+returned.damageType.toLowerCase():""));
    }
   }
   effects.push(valid.label);
@@ -159,17 +195,28 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  const res=Array.isArray(a.resistenze)?a.resistenze:typeof a.resistenze==="string"?a.resistenze.split(/[,;\n]/):[];
  const wild=activeWildForm(a),formTraits=wildDefenseTraits(a,{nonmagicalAttack});
  const heavyArmor=!wild&&dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="heavy");
- const traits=classDefenseTraits(gameClassContexts(a,refs),a,{heavyArmor,nonmagicalAttack});
+ const nonmagicalWeaponAttack=nonmagicalAttack===true&&(weaponAttack===true||kind.startsWith("ranged-weapon-hit"))&&kind!=="fall";
+ const traits=classDefenseTraits(gameClassContexts(a,refs),a,{heavyArmor,nonmagicalAttack,nonmagicalWeaponAttack});
  const resistances=[...res.filter(r=>typeof r==="string"),...(!wild&&dynamic?.status==="ready"?dynamic.resistances||[]:[]),...traits.resistance,...formTraits.resistance].map(norm);
- if(type&&heavyArmor&&nonmagicalAttack&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
+ if(type&&damage>0&&heavyArmor&&nonmagicalWeaponAttack&&gameRuleset(a,refs)==="2014"&&hasAdvanceFeat(a,"heavy-armor-master")&&["contundente","perforante","tagliente"].includes(norm(type))){damage=Math.max(0,damage-3);effects.push("Maestro delle Armature Pesanti");}
  const rage=Boolean(classState(a).active.rage)&&!heavyArmor;
  if(type&&(traits.immunity.includes(norm(type))||formTraits.immunity.includes(norm(type)))){if(["swarm-disperse","drake-reflex"].includes(reaction))throw Error("Il danno è annullato dall’immunità.");damage=0;effects.push("Immunità");}
- else if(cavalierResistance||reaction==="dampen-elements"||redemptionProtected||conquestInvincible(a,refs)||(reaction==="spectral-defense"||reaction==="swarm-disperse"||reaction==="drake-reflex")||spellDamage&&(spellResistance(a,refs)||ancientsAura(a,refs))||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||thoughtShield(a,refs)&&norm(type)==="psichico"||fiendResists(a,type,fiendOrigin,refs)||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
+ else if(cavalierResistance||reaction==="giant-cloud"||reaction==="dampen-elements"||redemptionProtected||conquestInvincible(a,refs)||(reaction==="spectral-defense"||reaction==="swarm-disperse"||reaction==="drake-reflex")||spellDamage&&(spellResistance(a,refs)||ancientsAura(a,refs))||trap&&hasAdvanceFeat(a,"dungeon-delver")||type&&(resistances.includes(norm(type))||thoughtShield(a,refs)&&norm(type)==="psichico"||fiendResists(a,type,fiendOrigin,refs)||rage&&["Contundente","Perforante","Tagliente"].includes(type))){
   damage=Math.floor(damage/2);effects.push("Resistenza");
  }
- if(damage&&(wildPlant(a)||type&&(formTraits.vulnerability.includes(norm(type))||norm(type)==="perforante"&&wildSurgeActive(a,"piercing",refs)))){damage*=2;effects.push("Vulnerabilità");}
+ if(damage&&(norm(type)==="fuoco"&&tombActive(a,refs)||wildPlant(a)||type&&(formTraits.vulnerability.includes(norm(type))||norm(type)==="perforante"&&wildSurgeActive(a,"piercing",refs)))){damage*=2;effects.push("Vulnerabilità");}
+ if(reaction==="giant-frost"){turn=giantFrostReaction(a,{...giantFrostInput,visible:true,hit:hitOccurred,received:damage},refs);const r=turn.talenti_giganti_gioco.last;effects.push("Vendetta Gelida: "+r.target+" · "+r.damage+" freddo"+(r.success?"":" · velocità 0 fino al termine del suo prossimo turno"));}
+ if(reaction==="scribes-communion"){
+  const result=scribesCommunion(a,{...scribeCommunion,damage},catalog,refs);
+  const used={...wardPatch,...arcane.patch,...spent,...result.patch};
+  if(result.zero)Object.assign(used,changeVitals({...a,...used},"current",0,{sourceRefs:refs}));
+  const wildBarb=wildBarbDamageEvent(a,{...a,...used},{hit:hitOccurred,damage:0,retaliation:wildBarbRetaliation,failedSave:kind==="dex-failure"},refs);Object.assign(used,wildBarb.patch);if(wildBarb.retaliation)effects.push("Risposta di forza: "+wildBarb.retaliation.damage+" danni da forza.");
+  const fire=flegestoRetaliation(a,{hit:hitOccurred,kind,input:flegestoHit},refs);if(fire){Object.assign(used,fire.patch);effects.push("Fiamme di Flegesto: "+fire.event.target+" subisce "+fire.event.damage+" danni da fuoco.");}
+  return {patch:used,damage:0,effects:[...effects,"Comunione con il Testo: danno annullato",...(result.zero?["Libro insufficiente: scendi a 0 PF"]:[])],caught:false,relentless:null,survivalOffer:{options:[],needsType:false,wild:false},survivalResult:null};
+ }
  if(returnMissile&&reaction!=="deflect")throw Error("Prima devia il proiettile.");
- const hp=gameVitals(a),net=Math.max(0,damage-hp.temporary);
+ if(reaction==="tomb-levistus"&&!damage)throw Error("Tomba di Levistus: il danno è stato annullato.");
+ const hp=gameVitals({...a,...turn,...spent}),net=Math.max(0,damage-hp.temporary);
  const activeRage=Boolean(classState(a).active.rage);
  if(activeRage&&classLevel(a,"barbarian",refs)>=11&&!hp.form&&hp.current>0&&hp.max>0&&net>=hp.current&&net-hp.current<hp.max){
   const count=classState(a).marks["relentless-rage-attempts"]??0;
@@ -193,7 +240,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
   if(Array.isArray(patch.effetti_attivi??a.effetti_attivi))patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi).filter(r=>r.kind!=="condition"||!["prono","prona","prone","incosciente","unconscious"].includes(norm(r.name)));
  }
  if(wildPlant(a)&&String(patch.pf_attuali)==="0")Object.assign(patch,breakWildPlant({...a,...patch}));
- if(survival.lethalExhaustion){Object.assign(patch,classIncapacityPatch({...a,...patch}));patch.pf_attuali="0";patch.pf_temporanei="0";patch.tiri_salvezza_morte={version:1,status:"dead",successes:0,failures:3,lastRound:turnState(a).round,cause:"instant"};patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi??[]).filter(r=>!r.concentration);patch.prove_concentrazione=[];effects.push("Indebolimento 6: morte.");}
+ if(survival.lethalExhaustion){Object.assign(patch,classIncapacityPatch({...a,...patch}),endScribesOnDeath({...a,...patch}));Object.assign(patch,endPactObjectsOnDeath({...a,...patch},refs));patch.pf_attuali="0";patch.pf_temporanei="0";patch.tiri_salvezza_morte={version:1,status:"dead",successes:0,failures:3,lastRound:turnState(a).round,cause:"instant"};patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi??[]).filter(r=>!r.concentration);patch.prove_concentrazione=[];effects.push("Indebolimento 6: morte.");}
  if(survival.extraTurn)Object.assign(patch,samuraiExtraTurn({...a,...patch},refs));
  if(relentlessRoll!==""){
   const state=classState({...a,...patch});
@@ -203,6 +250,19 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",no
  const redemptionReflection=redemptionReflect(a,{source:redemptionSource,protectedSource:redemptionProtected,kind,damage},refs);
  if(redemptionReflection){effects.push("Emissario di Redenzione: "+redemptionReflection.target+" subisce "+redemptionReflection.damage+" danni radiosi prima delle sue difese.");patch.redenzione_gioco={...redemptionState(a),lastReflection:redemptionReflection};}
  const reflection=thoughtReflection(a,type,damage,thoughtSource,refs);if(reflection){effects.push("Scudo del Pensiero: "+reflection.target+" subisce "+reflection.damage+" danni psichici prima delle sue difese.");patch.ultimo_riflesso_pensiero=reflection;}
+ const vendetta=spiritActive(a,refs);
+ if(spiritVendetta){
+  if(vendetta?.number!==5||!vendetta.self||!["melee-hit","melee-hit-unseen"].includes(kind)||typeof spiritVendetta.hit!=="boolean")throw Error("Vendicatore richiede un attacco in mischia contro il bersaglio del racconto.");
+  if(spiritVendetta.hit){
+   const result=spiritRetaliation({...a,...patch},{attacker:spiritVendetta.attacker,roll:spiritVendetta.roll,hit:true,melee:true,eventId:"tf:vendetta:"+turnState(a).round+":"+(vendetta.events?.length??0)},refs);
+   Object.assign(patch,result);effects.push("Vendicatore: "+result.collegio_spiriti_gioco.last.name+" subisce "+result.collegio_spiriti_gioco.last.damage+" danni da forza.");
+  }
+ }
+ if(spikeEvent){Object.assign(patch,battleragerRetaliationPatch({...a,...patch},spikeEvent));effects.push("Castigo Chiodato: "+spikeEvent.target+" subisce 3 danni perforanti.");}
+ const orcTurn=turnState({...a,...patch});
+ if(orcTurn.orcFuryReaction||racialTalent(a,"orcish-fury",refs)&&survival.survives&&(survivalChoice==="relentless-endurance"||survivalFallback==="relentless-endurance")){const next={...orcTurn};delete next.orcFuryReaction;if(racialTalent(a,"orcish-fury",refs)&&survival.survives&&(survivalChoice==="relentless-endurance"||survivalFallback==="relentless-endurance")&&!next.reaction&&!classIncapacitated({...a,...patch})){next.orcFuryReaction=true;effects.push("Furia Orchesca: puoi effettuare subito un attacco con arma usando la reazione.");}patch.turno_gioco=next;}
+ const wildBarb=wildBarbDamageEvent(a,{...a,...patch},{hit:hitOccurred,damage,retaliation:wildBarbRetaliation,failedSave:kind==="dex-failure"},refs);Object.assign(patch,wildBarb.patch);if(wildBarb.retaliation)effects.push("Risposta di forza: "+wildBarb.retaliation.target+" subisce "+wildBarb.retaliation.damage+" danni da forza.");
+ const fire=flegestoRetaliation(a,{hit:hitOccurred,kind,input:flegestoHit},refs);if(fire){Object.assign(patch,fire.patch);effects.push("Fiamme di Flegesto: "+fire.event.target+" subisce "+fire.event.damage+" danni da fuoco.");}
  return {patch:reconcileWildfirePatch(a,patch),damage,effects,caught,relentless,survivalOffer,...(reflection?{reflection}:{}),survivalResult:survival.result??null};
 }
 // Only a small set of factual, independent numeric effects is surfaced here.
@@ -221,6 +281,7 @@ export function passiveClassRules(a,refs=[]){
   }
   if(id==="bard"&&l>=2)put(id,2,"Factotum","+"+Math.floor((2+Math.floor((Number(a.livello)-1)/4))/2)+" alle prove senza competenza");
   if(id==="cleric"&&l>=5)put(id,5,"Distruggere Non Morti","GS ≤ "+(l>=17?"4":l>=14?"3":l>=11?"2":l>=8?"1":"1/2"));
+  if(id==="druid"&&l>=18)put(id,18,"Corpo Senza Tempo","Invecchi di un anno per ogni dieci anni trascorsi; l’età effettiva si gestisce al tavolo.");
   if(id==="druid"&&l>=18)put(id,18,"Incantesimi Bestiali","Incantesimi da Druido con componenti verbali e somatiche in Forma Selvatica");
   if(id==="druid"&&l===20)put(id,20,"Arcidruido","Forma Selvatica illimitata; in forma ignora solo i materiali senza costo e non consumati");
   if(id==="fighter"&&l>=3&&["campione","champion"].includes(sub))put(id,3,"Intervallo critico",""+(l>=15?18:19)+"–20 con attacchi con arma");
@@ -229,14 +290,20 @@ export function passiveClassRules(a,refs=[]){
    if(l>=2)put(id,2,"Movimento senza Armatura","+"+movement+" m senza armatura né scudo");
    if(l>=4)put(id,4,"Lentezza di Caduta","Riduzione "+(5*l)+" PF · reazione");
    if(l>=7)put(id,7,"Evasione","TS DES: nessun danno se riuscito; metà se fallito");
+   if(l>=6)put(id,6,"Colpi Potenziati dal Ki","Colpi senz’armi magici per superare resistenze e immunità agli attacchi non magici.");
+   if(l>=10)put(id,10,"Purezza del Corpo","Immune a veleni e malattie.");
+   if(l>=13)put(id,13,"Lingua del Sole e della Luna","Comprendi ogni lingua parlata; ogni creatura che comprende una lingua capisce ciò che dici.");
    if(l>=14)put(id,14,"Anima Adamantina","Competenza in tutti i tiri salvezza");
+   if(l>=15)put(id,15,"Corpo Senza Tempo","Non subisci la fragilità della vecchiaia né invecchiamento magico; non hai bisogno di cibo o acqua.");
   }
   if(id==="paladin"){
+   if(l>=3)put(id,3,"Salute Divina","Immune alle malattie.");
    if(l>=6&&ability("car")!==null)put(id,6,"Aura di Protezione",sign(Math.max(1,ability("car")))+" ai TS · "+(l>=18?9:3)+" m se cosciente");
    if(l>=10)put(id,10,"Aura di Coraggio","Immunità alla paura · "+(l>=18?9:3)+" m se cosciente");
    if(l>=11)put(id,11,"Punizione Divina Migliorata","+1d8 radioso sui colpi con arma da mischia");
   }
-  if(id==="ranger"&&l>=8)put(id,8,"Andatura sul Territorio","Terreno difficile non magico: nessuna penalità al movimento");
+  if(id==="ranger"&&l>=2)put(id,2,"Focus da Incantatore (Ranger)","Opzione Tasha, se concordata: puoi usare un focus druidico per gli incantesimi da Ranger.");
+  if(id==="ranger"&&l>=8)put(id,8,"Andatura sul Territorio","Terreno difficile non magico senza costo aggiuntivo; attraversa piante non magiche senza danni. Vantaggio ai TS contro piante magiche che impediscono il movimento.");
   if(id==="rogue"){
    if(swashbuckler(a,refs)){
     put(id,3,"Gioco di Gambe","I bersagli che attacchi in mischia non possono effettuare attacchi di opportunità contro di te per questo turno.");
@@ -246,6 +313,7 @@ export function passiveClassRules(a,refs=[]){
    if(l>=7)put(id,7,"Evasione","TS DES: nessun danno se riuscito; metà se fallito");
    if(l>=11)put(id,11,"Dote Affidabile","Minimo 10 sul d20 nelle prove con competenza");
    if(l>=14)put(id,14,"Percezione Cieca","Creature nascoste/invisibili entro 3 m se puoi udire");
+   if(l>=18)put(id,18,"Inafferrabile",elusiveActive(a,refs)?"Attivo: gli attacchi contro di te non hanno vantaggio.":"Non attivo mentre sei incapacitato o in Metamorfosi.");
   }
   if(id==="sorcerer"&&l>=3)put(id,3,"Metamagia",metamagicLimit(a,refs)+" opzioni conosciute");
   if(id==="warlock"&&l>=2)put(id,2,"Suppliche Occulte",(l>=18?8:l>=15?7:l>=12?6:l>=9?5:l>=7?4:l>=5?3:2)+" suppliche conosciute");
@@ -290,7 +358,7 @@ const saveType=a=>Boolean(pos(a,["tiro_salvezza","ts","saving_throw","tiri_salve
 const isDamage=a=>Boolean(pos(a,["danno","damage"])||a.infligge_danno===true);
 export function metamagicSpellModifier(a,card,time,rules,level,options={}){
  const chosen=options.metamagic||"",empowered=options.empowered===true,seeking=options.seeking===true,refs=options.sourceRefs||[];
- if(!chosen&&!empowered&&!seeking)return {time,rules,patch:{},note:""};
+ if(!chosen&&!empowered&&!seeking){if(Number(options.lunarBoonUses)>0)throw Error("Doni Lunari richiede Metamagia.");return {time,rules,patch:{},note:""};}
  if(!metamagicLimit(a,refs))throw Error("Metamagia non disponibile per questo lancio.");
  const ids=[...(chosen?[chosen]:[]),...(empowered&&chosen!=="empowered"?["empowered"]:[]),...(seeking&&chosen!=="seeking"?["seeking"]:[])];
  if(ids.some(id=>!knownMetamagic(a,refs).includes(id)))throw Error("Questa Metamagia non è conosciuta.");
@@ -348,10 +416,11 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
   total+=d.cost??Math.max(1,options.slotLevel??level);
  }
  if(seekingAttack?.outcome&&options.damageOutcome&&seekingAttack.outcome!==options.damageOutcome)throw Error("L’esito dei danni deve corrispondere al nuovo tiro Mirato.");
+ const boon=lunarBoonDiscount(a,card,ids,options.lunarBoonUses,refs,options.catalog);total=Math.max(0,total-boon.discount);if(boon.discount)note.push("Doni Lunari: −"+boon.discount+" punti");
  const restricted=feat?featurePool(a,feat).available:0,regular=f?featurePool(a,f).available:0;
  if(restricted+regular<total)throw Error("Punti stregoneria insufficienti.");
  const costFeat=Math.min(total,restricted),costNormal=total-costFeat;
- let patch=costFeat?adjustClassPool(a,feat,costFeat):{};
+ let patch=boon.patch;if(costFeat)patch={...patch,...adjustClassPool({...a,...patch},feat,costFeat)};
  if(costNormal)patch={...patch,...adjustClassPool({...a,...patch},f,costNormal)};
  return {time:nextTime,rules:nextRules,patch,note:note.join(" · "),...(damageTypes?{damageTypes}:{}),...(seekingAttack?{seekingAttack}:{})};
 }

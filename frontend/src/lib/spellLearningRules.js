@@ -1,5 +1,18 @@
+import {spellIdentityName,spellIdentityLevel,spellRecordTier} from "./spellIdentityRules";
+import {divineAffinityKnown} from "./sorcererOrigins";
+import {shadowDarknessKnown} from "./shadowSorcery";
+import {fathomlessEvard} from "./fathomlessPatron";
+import {undyingSpareKnown} from "./undeadPatrons";
+import {spiritSessionKnown} from "./spiritsBard";
+import {stolenSpell} from "./arcaneTricksterRules";
+import {styleCantripKnown} from "./styleCantrips";
+import {isTomeCantrip,isChainFamiliar} from "./warlockPacts";
+import {illusionBonusCantrip} from "./illusionistRules";
+import {rangerPrimalKnown} from "./optionalRanger";
+import {lunarKnown} from "./lunarSorcery";
 import {tashaOriginKnown} from "./tashaSorcery";
 import {clericGrantedCantrip} from "./clericDomainRules";
+import {celestialGrantedCantrip} from "./celestialPatron";
 import {arcaneTrickster,isMageHandName} from "./arcaneTricksterRules";
 import {magicalSecretsRecords} from "./magicalSecrets";
 import {verifiedSpellMechanics} from "./verifiedSpellMechanics";
@@ -42,9 +55,9 @@ const thirdCaster=c=>["fighter","rogue"].includes(c.id);
 const schools={fighter:["abiurazione","invocazione","abjuration","evocation"],rogue:["ammaliamento","illusione","enchantment","illusion"]};
 const spellSchool=card=>norm(card?.attributes?.scuola??card?.attributes?.school);
 const unrestrictedLimit=c=>1+(c.level>=8?1:0)+(c.level>=14?1:0)+(c.level>=20?1:0);
-const spellKey=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
+const spellKey=spellIdentityName;
 const list=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[\n;,]+/).map(x=>x.trim()).filter(Boolean):[];
-const levelOf=value=>{let s=String(value??"").trim().toLowerCase();if(s==="trucchetto")return 0;return /^\d$/.test(s)?Number(s):null;};
+const levelOf=spellIdentityLevel;
 const refLevel=c=>levelOf(c?.attributes?.livello??c?.spellLevel);
 const active=(k)=>typeof k!=="object"||k.preparato!==false&&k.prepared!==false;
 function entries(a,catalog){
@@ -55,33 +68,50 @@ function entries(a,catalog){
   const name=typeof k==="string"?k:k.nome??k.name;
   if(!name)continue;
   const explicit=typeof k==="object"?k.classe_incantatrice:null;
-  const key=spellKey(name)+":"+(explicit||"");
   const matches=pool.filter(x=>spellKey(x.name)===spellKey(name));
-  const levels=[...new Set(matches.map(refLevel).filter(x=>x!==null))];
-  const level=levelOf(typeof k==="object"?k.livello_incantesimo:null)??(levels.length===1?levels[0]:null);
+  const level=spellRecordTier(k,catalog);
+  const key=spellKey(name)+":"+(level??"unknown")+":"+(explicit||"");
   const card=matches.find(x=>refLevel(x)===level&&x.attributes)||{name,attributes:{livello:level}};
-  if(!rows.has(key))rows.set(key,{name,level,explicit,card});
+  if(!rows.has(key))rows.set(key,{name,level,explicit,card,matches});
  }
- const assignedNames=new Set([...rows.values()].filter(r=>r.explicit).map(r=>spellKey(r.name)));
- return [...rows.values()].filter(r=>r.explicit||!assignedNames.has(spellKey(r.name)));
+ const identity=r=>spellKey(r.name)+":"+(r.level??"unknown");
+ const assignedNames=new Set([...rows.values()].filter(r=>r.explicit).map(identity));
+ return [...rows.values()].filter(r=>r.explicit||!assignedNames.has(identity(r)));
+}
+// Grant knowledge is independent of the ordinary known/prepared quota.
+// A same-named spell from another class must still count for that class.
+export function automaticClassSpell(a,c,card,level,options={}){
+ return Boolean(subclassSpellAccess(a,card,level,options).some(r=>r.mode==="prepared"&&spellKey(r.parent)===spellKey(c.name)&&spellKey(r.subclass)===spellKey(c.sub))
+  ||c.id==="ranger"&&rangerPrimalKnown(a,card,options)
+  ||c.id==="sorcerer"&&(tashaOriginKnown(a,card,options)||lunarKnown(a,card,options)||divineAffinityKnown(a,card,options)||shadowDarknessKnown(a,card,options))
+  ||c.id==="warlock"&&(fathomlessEvard(a,card,options)||undyingSpareKnown(a,card,options)||celestialGrantedCantrip(a,card,options)||isTomeCantrip(a,card,options)||isChainFamiliar(a,card,options))
+  ||c.id==="bard"&&spiritSessionKnown(a,card,options)
+  ||c.id==="rogue"&&(level===0&&isMageHandName(card?.name)&&arcaneTrickster(a,options.sourceRefs)||stolenSpell(a,card,level,options))
+  ||c.id==="cleric"&&level===0&&clericGrantedCantrip(a,card,options)
+  ||c.id==="wizard"&&level===0&&illusionBonusCantrip(a,card,options)
+  ||level===0&&styleCantripKnown(a,card,options).includes(c.id));
 }
 export function spellLearningEnabled(a,options={}){
  return options.catalog?.edition==="2014"&&Array.isArray(options.catalog.baseSpellAccess)&&classSpellcasting(a,options.sourceRefs).some(c=>c.edition==="2014");
 }
-export function spellLearningChoices(a,card,level,options={}){
- if(!spellLearningEnabled(a,options)||!Number.isInteger(level))return [];
- const rows=entries(a,options.catalog);
- return spellClassCandidates(a,card,level,{...options,learning:true}).filter(c=>c.edition==="2014"&&(c.maxSpellLevel>=level||c.id==="warlock"&&level>=6&&c.maxKnownLevel>=level)).map(c=>{
+function classUsage(a,c,level,options,rows){
   const capacity=spellSelectionCapacity(a,c,level);
   const secrets=c.id==="bard"?magicalSecretsRecords(a,options):[];
   const mandatoryHand=c.id==="rogue"&&level===0&&arcaneTrickster(a,options.sourceRefs);
   let used=mandatoryHand?1:0,ambiguous=0,offSchool=0;
   const restricted=thirdCaster(c)&&level>0;
   for(const row of rows){
-   if(row.level===null||c.id==="sorcerer"&&(!row.explicit||row.explicit==="sorcerer")&&tashaOriginKnown(a,row.card,options)||c.id==="cleric"&&row.level===0&&clericGrantedCantrip(a,row.card,options)||mandatoryHand&&row.level===0&&isMageHandName(row.name))continue;
+   if(row.explicit&&row.explicit!==c.id)continue;
+   if(row.level===null){
+    // Homonymous legacy names have no proven tier. Reserve one uncertain
+    // choice if any reviewed candidate could belong to this quota; do not
+    // guess a tier or silently allow overbooking it.
+    if(row.matches.some(r=>{const n=refLevel(r);return n!==null&&spellSelectionCapacity(a,c,n).kind===capacity.kind&&spellClassCandidates(a,r,n,{...options,learning:true}).some(k=>k.id===c.id&&k.maxKnownLevel>=n);}))ambiguous++;
+    continue;
+   }
+   if(automaticClassSpell(a,c,row.card,row.level,options))continue;
    if(c.id==="bard"&&row.explicit==="bard"&&secrets.some(r=>spellKey(r.nome??r.name)===spellKey(row.name)&&r.livello_incantesimo===row.level))continue;
    if(c.id==="wizard"&&c.level===20&&row.level===3&&(!row.explicit||row.explicit==="wizard")&&a.privilegi_classe_gioco?.items?.["wizard-signature"]?.includes(spellKey(row.name)))continue;
-   if(subclassSpellAccess(a,row.card,row.level,options).some(r=>r.mode==="prepared"&&spellKey(r.parent)===spellKey(c.name)&&spellKey(r.subclass)===spellKey(c.sub)))continue;
    if(spellSelectionCapacity(a,c,row.level).kind!==capacity.kind)continue;
    const count=()=>{used++;if(restricted&&row.level>0&&spellSchool(row.card)&&!schools[c.id].some(s=>spellSchool(row.card).includes(s)))offSchool++;};
    if(row.explicit){if(row.explicit===c.id)count();continue;}
@@ -93,12 +123,38 @@ export function spellLearningChoices(a,card,level,options={}){
   // Show the uncertainty separately; new additions always carry their class.
   let reason=capacity.limit===null?"Completa il punteggio della caratteristica da incantatore.":used>=capacity.limit?"Limite degli incantesimi della classe raggiunto.":"";
   if(!reason&&!options.resolvingLegacy&&ambiguous&&used+ambiguous>=capacity.limit)reason="Associa gli incantesimi già conosciuti alle rispettive classi prima di aggiungerne altri.";
-  if(!reason&&restricted){
-   const school=spellSchool(verifiedSpellMechanics(card,options.catalog));
-   if(!school)reason="Scuola dell’incantesimo non verificata.";
-   else if(!schools[c.id].some(s=>school.includes(s))&&offSchool>=unrestrictedLimit(c))reason="Scelte fuori dalle scuole della sottoclasse esaurite.";
-  }
-  return {...c,...capacity,used,ambiguous,reason};
+  return {...c,...capacity,used,ambiguous,reason,offSchool};
+}
+function choiceForCard(usage,card,level,options){
+ const {offSchool,...choice}=usage;
+ let reason=choice.reason;
+ if(!reason&&thirdCaster(choice)&&level>0){
+  const school=spellSchool(verifiedSpellMechanics(card,options.catalog));
+  if(!school)reason="Scuola dell’incantesimo non verificata.";
+  else if(!schools[choice.id].some(s=>school.includes(s))&&offSchool>=unrestrictedLimit(choice))reason="Scelte fuori dalle scuole della sottoclasse esaurite.";
+ }
+ return {...choice,reason};
+}
+const candidateLevel=(c,level)=>c.edition==="2014"&&(c.maxSpellLevel>=level||c.id==="warlock"&&level>=6&&c.maxKnownLevel>=level);
+export function spellLearningChoices(a,card,level,options={}){
+ if(!spellLearningEnabled(a,options)||!Number.isInteger(level))return [];
+ const rows=entries(a,options.catalog);
+ return spellClassCandidates(a,card,level,{...options,learning:true}).filter(c=>candidateLevel(c,level)).map(c=>choiceForCard(classUsage(a,c,level,options,rows),card,level,options));
+}
+// Bulk options for a single advancing class: the same used/ambiguous quota
+// is computed once per kind, not repeatedly for every catalogue card.
+export function spellLearningOptionsForClass(a,cards,classId,options={}){
+ if(!spellLearningEnabled(a,options))return [];
+ const c=classSpellcasting(a,options.sourceRefs).find(r=>r.id===classId&&r.edition==="2014");
+ if(!c)return [];
+ const rows=entries(a,options.catalog),cache=new Map();
+ return cards.flatMap(card=>{
+  const level=refLevel(card);
+  if(level===null||!candidateLevel(c,level)||!spellClassCandidates(a,card,level,{...options,learning:true}).some(r=>r.id===c.id)||automaticClassSpell(a,c,card,level,options))return [];
+  const kind=spellSelectionCapacity(a,c,level).kind;
+  if(!cache.has(kind))cache.set(kind,classUsage(a,c,level,options,rows));
+  const choice=choiceForCard(cache.get(kind),card,level,options);
+  return choice.reason?[]:[{card,level,choice}];
  });
 }
 export function chooseSpellLearningClass(a,card,level,options={}){

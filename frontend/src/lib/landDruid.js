@@ -2,7 +2,8 @@ import {gameClassContexts} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {activePolymorph} from "./shapechanger";
 export const landDruid=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="druid"&&c.edition==="2014"&&["circolo della terra","circle of the land"].includes(c.sub)&&c.level>=2)??null;
-export const landStride=(a,refs=[])=>Boolean(landDruid(a,refs)?.level>=6&&!activePolymorph(a));
+// PHB 2014: identical rule for Land Druid 6 and Ranger 8.
+export const landStride=(a,refs=[])=>Boolean(!activePolymorph(a)&&(landDruid(a,refs)?.level>=6||gameClassContexts(a,refs).some(c=>c.id==="ranger"&&c.edition==="2014"&&c.level>=8)));
 export const natureWard=(a,refs=[])=>Boolean(landDruid(a,refs)?.level>=10&&!activePolymorph(a));
 export function natureWardCondition(a,condition,sourceType,refs=[]){
  const name=norm(condition);

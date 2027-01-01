@@ -19,8 +19,9 @@ from reference_library import (
 from reference_evolutions import evolution_projection
 from wild_shape_catalog import wild_shape_rules, wild_shape_catalog, BEAST_TYPES, FEATURE_NAMES, ELEMENTAL_NAMES
 from summon_catalog import summon_catalog, SUMMON_TYPES
+from strixhaven_mascot_catalog import strixhaven_mascot_catalog, STRIXHAVEN_MASCOT_IDS
 from ranger_companion_catalog import ranger_companion_catalog
-from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, ARTIFICER_TIER_NAMES
+from class_play_catalog import class_play_catalog, PLAY_SPELL_NAMES, INFUSION_RULES, REPLICA_TABLES, subclass_spell_cards, base_spell_access, class_spell_list_coverage, spirit_session_spell_cards, invocation_spell_cards, primal_awareness_spell_cards, ARTIFICER_TIER_NAMES, RUNE_CARVER_SPELLS, PLANAR_FEAT_SPELLS, dragonlance_feat_spell_cards, STRIXHAVEN_FEAT_SPELLS, REMAINING_MAGIC_SPELLS
 from srd_2014_spell_classes import SRD_ATTRIBUTION
 from core.auth import get_current_user, require_premium
 from core.db import get_db, SupabaseDatabase
@@ -306,11 +307,20 @@ async def read_only_class_play_catalog(
     artificer: bool = False,
     summons: bool = False,
     companions: bool = False,
+    progression_only: bool = False,
     user: User = Depends(get_current_user),
     db: SupabaseDatabase = Depends(get_db),
 ):
     """Verified structured progressions, weapon and infusion properties, not PDF text."""
     response.headers["Cache-Control"] = "private, no-store"
+    if progression_only:
+        # Printing the character sheet only needs exact class/subclass tables.
+        # Avoid downloading spells, equipment, powers or unrelated private data.
+        records = await private_reference_records(
+            user.user_id, db=db, reference_types={"class", "subclass"}, play_metadata_only=True,
+        )
+        catalog = class_play_catalog(records, edition)
+        return {key: catalog[key] for key in ("edition", "classes", "subclasses")}
     references = await private_reference_records(
         user.user_id, db=db, reference_types={"class", "subclass", "weapon", "armor", "shield", "tool"} if edition == "2014" else {"class", "subclass", "weapon", "armor", "shield"} if demo or artificer else {"class", "subclass", "weapon"},
     )
@@ -328,13 +338,43 @@ async def read_only_class_play_catalog(
     ) if edition == "2014" else []
     art_tables = await private_reference_records(
         user.user_id, db=db, reference_types={"other"}, normalized_names=set(ARTIFICER_TIER_NAMES), play_metadata_only=True,
-    ) if edition == "2014" and (demo or artificer) else []
+    ) if edition == "2014" else []
     optional_tables = await private_reference_records(
         user.user_id, db=db, reference_types={"other"}, normalized_names={"lista incantesimi aggiuntivi del warlock"}, play_metadata_only=True,
     ) if edition == "2014" else []
-    catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables, [*mechanics, *optional_tables])
+    optional_sources = [*mechanics, *optional_tables]
+    catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables, optional_sources, references)
     catalog["baseSpells"] = subclass_spell_cards(spell_rows, catalog["baseSpellAccess"], edition)
+    catalog["classSpellListCoverage"] = class_spell_list_coverage(references, optional_sources, catalog["baseSpellAccess"], catalog["baseSpells"], edition)
+    # Missing list headings are source-reviewed read-only projections, not
+    # private database records and never separate generated cards.
+    existing_features = {r["id"] for r in catalog["featureInventory"]}
+    parents = {"cleric": "Chierico", "druid": "Druido", "paladin": "Paladino"}
+    for row in catalog["classSpellListCoverage"]:
+        if row["kind"] == "optional" and row.get("id", "").startswith("manual-rule:") and row["id"] not in existing_features and row["classId"] in parents:
+            catalog["featureInventory"].append({"id": row["id"], "name": row["name"], "source": row["source"],
+                                                "parent": parents[row["classId"]], "subclass": "", "level": row["unlock"], "referenceOnly": True})
+    # Project independent grants only if the corresponding verified feat
+    # exists. A user with Strixhaven or Eberron but without Bigby must still
+    # receive the corresponding gameplay data.
+    feat_names = {normalize_reference_name(row["name"]) for row in catalog["feats"]}
+    if feat_names & {"cartomante", "cartomancer", "marchio del drago aberrante", "aberrant dragonmark"}:
+        catalog["remainingMagicSpells"] = subclass_spell_cards(spell_rows, [{"name": name, "spellLevel": tier} for name, tier in REMAINING_MAGIC_SPELLS], edition)
+    if feat_names & {"iniziato di strixhaven", "strixhaven initiate", "mascotte di strixhaven", "strixhaven mascot"}:
+        catalog["strixhavenFeatSpells"] = subclass_spell_cards(spell_rows, [{"name": name, "spellLevel": tier} for name, tier in STRIXHAVEN_FEAT_SPELLS], edition)
+        if feat_names & {"mascotte di strixhaven", "strixhaven mascot"}:
+            mascots = await private_reference_records(user.user_id, db=db, reference_types={"monster"}, reference_ids=STRIXHAVEN_MASCOT_IDS, play_metadata_only=True)
+            catalog["strixhavenMascots"] = strixhaven_mascot_catalog(mascots, edition)
+    if feat_names & {"iniziato dell alta stregoneria", "initiate of high sorcery", "adepto delle vesti nere", "adept of the black robes", "adepto delle vesti rosse", "adept of the red robes", "adepto delle vesti bianche", "adept of the white robes", "prescelto divino", "divinely favored"}:
+        catalog["dragonlanceFeatSpells"] = dragonlance_feat_spell_cards(spell_rows, edition)
+    if feat_names & {"discendente dei piani esterni", "scion of the outer planes", "emissario delle terre esterne", "outlands envoy"}:
+        catalog["planarFeatSpells"] = subclass_spell_cards(spell_rows, [{"name": name, "spellLevel": level} for name, level in PLANAR_FEAT_SPELLS], edition)
+    if feat_names & {"forgiarune", "rune carver", "rune shaper"}:
+        catalog["runeCarverSpells"] = subclass_spell_cards(spell_rows, [{"name": name, "spellLevel": 1} for name in RUNE_CARVER_SPELLS], edition)
     catalog["subclassSpells"] = subclass_spell_cards(spell_rows, catalog["spellAccess"], edition)
+    catalog["subclassSpells"] += primal_awareness_spell_cards(spell_rows, [*catalog["baseSpells"], *catalog["subclassSpells"]], mechanics, edition)
+    catalog["spiritSessionSpells"] = spirit_session_spell_cards(spell_rows, [*catalog["baseSpells"], *catalog["subclassSpells"]], edition)
+    catalog["invocationSpells"] = invocation_spell_cards(spell_rows, [*catalog["baseSpells"], *catalog["subclassSpells"], *catalog["spiritSessionSpells"]], edition) if catalog["invocations"] else []
     if edition == "2014" and (summons or companions):
         groups = await asyncio.gather(*(private_reference_records(
             user.user_id, db=db, reference_types={"monster"}, attribute_equals=("tipo_creatura", typ), play_metadata_only=True,
@@ -394,7 +434,11 @@ async def apply_private_reference(reference_id: str, user: User = Depends(get_cu
     if record.get("reference_type") == "subclass":
         classes = await private_reference_records(user.user_id, db=db, reference_types={"class"})
         return {**subclass_card_payload(record, classes), "reference_id": record["id"]}
-    return {**reference_to_card_payload(record), "reference_id": record["id"]}
+    payload = {**reference_to_card_payload(record), "reference_id": record["id"]}
+    if record.get("reference_type") in {"race", "subrace"}:
+        from class_play_catalog import _source
+        payload["movement_base_2014"] = bool(_source(record, "2014"))
+    return payload
 
 
 @router.post("/library/{reference_id}/translation-retry")

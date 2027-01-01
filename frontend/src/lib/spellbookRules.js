@@ -1,3 +1,5 @@
+import {spellRecordMatches,spellRecordTier} from "./spellIdentityRules";
+import {scribesQuillAvailable} from "./scribesRules";
 import {transmuter,transmuterPolymorphReference} from "./transmuterRules";
 // The 2014 Wizard's book is independent of the prepared list. Legacy spell
 // records stay intact; new book entries use the existing spell-list storage.
@@ -22,8 +24,8 @@ function identities(a,options){
  const pool=sources(options),result=new Map();
  for(const r of [...list(a.incantesimi),...list(a.incantesimi_preparati)]){
   if(!r||!recordName(r))continue;
-  const name=recordName(r),matches=pool.filter(x=>key(x.name)===key(name)),tiers=[...new Set(matches.map(cardLevel).filter(x=>x!==null))];
-  const level=levelOf(typeof r==="object"?r.livello_incantesimo:null)??(tiers.length===1?tiers[0]:null);
+  const name=recordName(r),matches=pool.filter(x=>key(x.name)===key(name));
+  const level=spellRecordTier(r,options.catalog);
   if(!level||level>9)continue;
   const card=matches.find(x=>cardLevel(x)===level&&x.attributes)||{name,attributes:{livello:level}};
   const explicit=recordClass(r),possible=explicit?[]:spellClassCandidates(a,card,level,{...options,learning:true}).filter(c=>c.maxKnownLevel>=level);
@@ -76,7 +78,21 @@ export function wizardBookPlan(a,card,options={}){
  const verified=sources(options).find(r=>key(r.name)===key(card.name)&&cardLevel(r)===level&&r.attributes?.scuola);
  const school=key(verified?.attributes?.scuola),sub=key(wizard.sub);
  const discount=Boolean(school&&(sub==="scuola di "+school||sub==="scuola della "+school||sub==="scuola dell "+school));
- return {wizard,level,already:Boolean(existing),origin:existing?.origin,freeTotal:6+2*(wizard.level-1),freeUsed:rows.filter(r=>!["copiato","servitori-non-morti","mutarforma"].includes(r.origin)).length,canFree:fitsFreeChoices(rows,wizard.level,level),copyHours:level*(discount?1:2),copyGP:level*(discount?25:50)};
+ return {wizard,level,already:Boolean(existing),origin:existing?.origin,freeTotal:6+2*(wizard.level-1),freeUsed:rows.filter(r=>!["copiato","servitori-non-morti","mutarforma"].includes(r.origin)).length,canFree:fitsFreeChoices(rows,wizard.level,level),copyHours:level*(discount?1:2),copyGP:level*(discount?25:50),quillCopyMinutes:scribesQuillAvailable(a,options.sourceRefs)?level*2:null};
+}
+// Bulk free-learning options for a level-up list. Reuse the same verified
+// book ownership and historical slot-allocation rules as wizardBookPlan,
+// but resolve the existing book only once rather than once per candidate.
+export function wizardBookLearningOptions(a,cards,options={}){
+ const wizard=classSpellcasting(a,options.sourceRefs).find(c=>c.id==="wizard"&&c.edition==="2014");
+ if(!wizard||options.catalog?.edition!=="2014"||!Array.isArray(options.catalog.baseSpellAccess))return [];
+ const rows=wizardBookEntries(a,options),known=new Set(rows.map(r=>key(r.name)+":"+r.level)),fits=new Map();
+ return cards.filter(card=>{
+  const n=cardLevel(card);
+  if(!n||n>wizard.maxSpellLevel||known.has(key(card.name)+":"+n))return false;
+  if(!fits.has(n))fits.set(n,fitsFreeChoices(rows,wizard.level,n));
+  return fits.get(n)&&spellClassCandidates(a,card,n,{...options,learning:true}).some(c=>c.id==="wizard");
+ });
 }
 export function addWizardBookSpell(a,card,options={}){
  const plan=wizardBookPlan(a,card,options);
@@ -85,6 +101,7 @@ export function addWizardBookSpell(a,card,options={}){
  const mode=options.bookMode??"livello";
  if(!["livello","copiato"].includes(mode))throw Error("Origine dell’incantesimo non riconosciuta.");
  if(mode==="livello"&&!plan.canFree)throw Error("Scelte gratuite del libro esaurite per questo livello. Registra una copia solo dopo averla effettuata.");
+ if(options.scribesQuill===true&&(mode!=="copiato"||!plan.quillCopyMinutes))throw Error("Calamo Incantato non disponibile per questa copia.");
  if(mode==="copiato"&&options.copyCompleted!==true)throw Error("Registra la copia dopo aver completato tempo e costo richiesti.");
  if(a.incantesimi!=null&&!Array.isArray(a.incantesimi)&&typeof a.incantesimi!=="string")throw Error("Grimorio salvato non riconosciuto.");
  return {incantesimi:[...list(a.incantesimi),{nome:card.name,classe_incantatrice:"wizard",livello_incantesimo:plan.level,origine_libro:mode,preparato:false,prepared:false,...(card.referenceOnly&&card.reference_ids?.[0]?{reference_id:card.reference_ids[0]}:{card_id:card.id})}]};
@@ -99,7 +116,7 @@ export function unprepareSpell(a,card,classId,options={}){
  const level=cardLevel(card),choice=unprepareChoices(a,card,options).find(c=>c.id===classId);
  if(!choice)throw Error("Questo incantesimo non può essere rimosso dalla lista preparata della classe.");
  if(!preparationWindow(a))throw Error("Modifica la preparazione alla creazione o dopo un riposo lungo.");
- const matching=r=>r&&key(recordName(r))===key(card.name)&&(!recordClass(r)||recordClass(r)===classId);
+ const matching=r=>spellRecordMatches(r,card,options.catalog)&&(!recordClass(r)||recordClass(r)===classId);
  const metadata={classe_incantatrice:classId,livello_incantesimo:level,preparato:false,prepared:false};
  const mark=r=>({...((typeof r==="object"&&r)||{nome:card.name}),...metadata});
  const spells=list(a.incantesimi),prepared=list(a.incantesimi_preparati);

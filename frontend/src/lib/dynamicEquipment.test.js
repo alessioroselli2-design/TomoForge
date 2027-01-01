@@ -78,3 +78,21 @@ test("weapon uses known category and saved proficiencies automatically and can b
  expect(deriveEquipment(a,{sword:{card:sword}}).rows[0]).toMatchObject({ability:"for",proficient:true,attack:6,damageBonus:3,dice:"1d8"});
  expect(deriveEquipment({...a,competenze_armi:""}, {sword:{card:sword}}).rows[0]).toMatchObject({attack:null,damageBonus:3});
 });
+test("2014 unarmored defense belongs to the first qualifying class, and a shield disables only the Monk formula",()=>{
+ const {multiclassComposition}=require("./classFeatures");
+ const shield={id:"shield",name:"Scudo",type:"armor",attributes:{categoria_armatura:"scudo",classe_armatura:"+2 alla CA"}};
+ const leather={id:"leather",name:"Cuoio",type:"armor",attributes:{categoria_armatura:"leggera",classe_armatura:"11 + modificatore di Des"}};
+ const base={regolamento:"2014",des:16,cos:18,sag:16,for:14,classe_armatura:"16",equipaggiamento_attivo:{}};
+ const monk={...base,...multiclassComposition([{classe:"Monaco",livello:3},{classe:"Barbaro",livello:2}])};
+ const barb={...base,...multiclassComposition([{classe:"Barbaro",livello:2},{classe:"Monaco",livello:3}])};
+ expect(deriveEquipment(monk).ac).toBe(16);
+ expect(deriveEquipment(barb).ac).toBe(17);
+ const shielded={equipaggiamento_attivo:{off:slot(shield)}},loaded={shield:{card:shield}};
+ expect(deriveEquipment({...monk,...shielded},loaded).ac).toBe(15);
+ expect(deriveEquipment({...barb,...shielded},loaded).ac).toBe(19);
+ expect(deriveEquipment({...monk,...shielded,classe_armatura:""},loaded).ac).toBe(15);
+ expect(deriveEquipment({...monk,...shielded,effetti_equipaggiamento:{baseAc:17}},loaded).ac).toBe(19);
+ // Unknown legacy base (e.g. racial natural armor) is retained, not guessed.
+ expect(deriveEquipment({...monk,...shielded,classe_armatura:"17"},loaded).ac).toBe(19);
+ expect(deriveEquipment({...monk,equipaggiamento_attivo:{armor:slot(leather),off:slot(shield)}},{...loaded,leather:{card:leather}}).ac).toBe(16);
+});

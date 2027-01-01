@@ -1,3 +1,38 @@
+import {ageGoodberries} from "./goodberryRules";
+import {endPactObjectsOnDeath,elapsePactBlade} from "./warlockPacts";
+import {restVoiceChain} from "./warlockSenses";
+import {poisonerElapsed} from "./tableCombatFeats";
+import {cartomancerElapsed} from "./remainingMagicFeats";
+import {planarElapsed} from "./planarFeats";
+import {restSolamnia} from "./solamniaFeats";
+import {runeCarverRest} from "./runeCarver";
+import {giantSuccessorElapsed} from "./giantSuccessorRules";
+import {expireGiantStrike} from "./giantFeatRules";
+import {elapseDragonbornFear} from "./dragonbornBreath";
+import {elapseWildBarb,wildBarbSpiritPending} from "./wildMagicBarbarian";
+import {elapseTurnUndead} from "./turnUndead";
+import {exhaustionEffectiveHPMax,exhaustionHPBaseKnown,rawExhaustionLevel2014} from "./exhaustionRules";
+import {monkSurfacePending} from "./movementRules";
+import {restEmptyBody} from "./emptyBodyMonk";
+import {dedicatedWeaponRest} from "./optionalMonk";
+import {restRangerOptions} from "./optionalRanger";
+import {restDeftExplorer} from "./deftExplorer";
+import {elapseCrown,elapseOathbreaker} from "./crownOathbreaker";
+import {restArcana} from "./arcanaCleric";
+import {restLongDeath} from "./longDeathMonk";
+import {restPurple} from "./purpleDragon";
+import {battleragerTempDamage,clearBattleragerTemp} from "./battlerager";
+import {restChronurgy} from "./chronurgyRules";
+import {restGravity} from "./gravityRules";
+import {restEcho,syncEchoAvatar} from "./echoKnight";
+import {restScribes,endScribesOnDeath} from "./scribesRules";
+import {wizardFormulaRestPatch} from "./versatileCantripRules";
+import {elapseWildCompanion} from "./wildCompanion";
+import {restInvocationFeatures,tombTempReplaced,protectorReady,consumeSelfProtector} from "./warlockInvocationFeatures";
+import {restInvocations} from "./warlockInvocations";
+import {restSpirits,clearSpiritTraveler} from "./spiritsBard";
+import {restLunar} from "./lunarSorcery";
+import {dragonFallPending,endDragonMonk} from "./ascendantDragonMonk";
 import {endElementalFangs} from "./elementalMonk";
 import {endAstral} from "./astralMonk";
 import {totemFlightPending} from "./totemBarbarian";
@@ -44,6 +79,9 @@ import {elapseBeast} from "./beastBarbarian";
 import {elapseStorm} from "./stormBarbarian";
 import {elapseAncestral} from "./ancestralBarbarian";
 import {elapseArchfey,archfeyDamageEvent} from "./archfeyRules";
+import {fadeAwayDamageEvent,endFadeAway} from "./fadeAwayRules";
+import {endBountifulLuck} from "./bountifulLuck";
+import {endFlegesto} from "./flegestoRules";
 import {elapseCreation} from "./creationBard";
 import {elapseGlamour} from "./glamourBard";
 import {elapseEloquence} from "./eloquenceBard";
@@ -80,7 +118,7 @@ import {absorbArcaneWard,resetArcaneWard} from "./abjuration";
 import {clearOwnLeadership} from "./inspiringLeaderState";
 import {selfWard,consumeSelfWard,elapseWards} from "./deathWard";
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
-import {recoverHitDice} from "./hitDice";
+import {recoverHitDice,resetSongOfRest} from "./hitDice";
 import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources,rageBeyondDeathActive} from "./classFeatures";
 import {turnState,resetTurnAfterRest} from "./turnActions";
 import {activeWildForm} from "./wildShapeRules";
@@ -93,14 +131,15 @@ export function gameNumber(value,max=9999){
  return Number.isSafeInteger(n)&&n<=max?n:null;
 }
 function baseVitals(attrs={}){
- const max=gameNumber(attrs.punti_ferita);
+ const max=exhaustionEffectiveHPMax(attrs);
  const stored=gameNumber(attrs.pf_attuali);
  return {max,current:max===null?stored:Math.min(max,stored??max),temporary:gameNumber(attrs.pf_temporanei)??0,assumed:stored===null&&max!==null};
 }
 export function gameVitals(attrs={}){
  const base=baseVitals(attrs),poly=activePolymorph(attrs),wild=activeWildForm(attrs);
- if(poly)return {max:poly.form.hp,current:poly.hp,temporary:base.temporary,assumed:false,form:poly.name,base};
- return wild?{max:wild.form.hp,current:wild.hp,temporary:base.temporary,assumed:false,form:wild.name,base}:base;
+ if(poly){const max=exhaustionEffectiveHPMax(attrs,poly.form.hp,true);return {max,current:Math.min(max,poly.hp),temporary:base.temporary,assumed:false,form:poly.name,base};}
+ if(wild){const max=exhaustionEffectiveHPMax(attrs,wild.form.hp,true);return {max,current:Math.min(max,wild.hp),temporary:base.temporary,assumed:false,form:wild.name,base};}
+ return base;
 }
 export function pendingConcentration(attrs){
  const current=attrs.effetti_attivi?.find?.(r=>r.concentration===true);
@@ -115,31 +154,31 @@ function concentrationDamagePatch(attrs,damage,sourceRefs=[]){
  const rows=pendingConcentration(attrs);
  return {prove_concentrazione:[...rows,{effect:current.id,dc:Math.max(10,Math.floor(damage/2))}]};
 }
-export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false,critical=false,sourceRefs=[],skipArcaneWard=false}={}){
+export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserveOne=false,critical=false,sourceRefs=[],skipArcaneWard=false,unpreventable=false}={}){
  const n=gameNumber(amount);
  const hp=gameVitals(attrs);
  if(n===null)throw Error("Inserisci un numero intero valido");
  if(activePolymorph(attrs))return shapechangerVitals(attrs,kind,n,{skipConcentration,preserveOne,critical,sourceRefs,skipArcaneWard});
- if(kind==="damage"&&n>0&&!skipArcaneWard&&attrs.interdizione_arcana_gioco!=null){
+ if(kind==="damage"&&n>0&&!skipArcaneWard&&!unpreventable&&attrs.interdizione_arcana_gioco!=null){
   const ward=absorbArcaneWard(attrs,n,sourceRefs);
   if(ward.absorbed&&deathSaveState(attrs,sourceRefs)?.status==="dead")throw Error("Il personaggio è morto: occorre una risurrezione effettiva o una rettifica manuale.");
   if(ward.absorbed)return {...ward.patch,...(ward.damage?changeVitals({...attrs,...ward.patch},kind,ward.damage,{skipConcentration,preserveOne,critical,sourceRefs,skipArcaneWard:true}):{})};
  }
- if(kind==="temporary")return {pf_temporanei:String(n),...sporesTempPatch(attrs,n,{replacement:true}),...(attrs.armaiolo_gioco?.fieldActive?{armaiolo_gioco:{...armorerState(attrs),fieldActive:false}}:{})};
+ if(kind==="temporary")return {pf_temporanei:String(n),...clearBattleragerTemp(attrs),...tombTempReplaced(attrs),...clearSpiritTraveler(attrs),...sporesTempPatch(attrs,n,{replacement:true}),...(attrs.armaiolo_gioco?.fieldActive?{armaiolo_gioco:{...armorerState(attrs),fieldActive:false}}:{})};
  const wild=activeWildForm(attrs);
  if(wild){
   const state=attrs.privilegi_classe_gioco;
   const absorbed=kind==="damage"?Math.min(hp.temporary,n):0;
   let current;
-  if(kind==="damage")current=wild.hp-(n-absorbed);
-  else if(kind==="heal")current=Math.min(wild.form.hp,wild.hp+n);
-  else if(kind==="current")current=Math.min(wild.form.hp,n);
+  if(kind==="damage")current=hp.current-(n-absorbed);
+  else if(kind==="heal")current=Math.min(hp.max,hp.current+n);
+  else if(kind==="current")current=Math.min(hp.max,n);
   else throw Error("Operazione non valida");
   const active={...state.active};
   if(current>0)active.wild={...wild,hp:current};else delete active.wild;
-  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{...archfeyDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),pf_temporanei:String(hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{})}:{})};
+  const patch={privilegi_classe_gioco:{...state,active},...(kind==="damage"?{...archfeyDamageEvent(attrs,n,sourceRefs),...fadeAwayDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),pf_temporanei:String(hp.temporary-absorbed),...battleragerTempDamage(attrs,hp.temporary-absorbed),...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{})}:{})};
   // Reverting at 0 beast HP is automatic and never consumes a bonus action.
-  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true})}:patch;
+  return current<0?{...patch,...changeVitals({...attrs,...patch},"damage",-current,{skipConcentration:true,critical,sourceRefs,skipArcaneWard:true,unpreventable})}:patch;
  }
  if(hp.max===null||hp.max<1||hp.current===null)throw Error("Inserisci prima i PF massimi nella scheda");
  const death=deathSaveState(attrs,sourceRefs);
@@ -154,15 +193,16 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(attrs.prese_gioco?.targets?.some(r=>r.pinned))patch.effetti_attivi=(attrs.effetti_attivi??[]).filter(r=>r.id!=="tf:grappler-pin"&&!r.concentration);
   const rows=attrs.effetti_attivi;
   if(Array.isArray(rows)&&rows.every(r=>r&&typeof r.concentration==="boolean"&&typeof r.id==="string")&&rows.some(r=>r.concentration)){patch.effetti_attivi=rows.filter(r=>!r.concentration&&(!attrs.prese_gioco?.targets?.some(x=>x.pinned)||r.id!=="tf:grappler-pin"));patch.prove_concentrazione=[];}
-  return patch;
+  return {...patch,...syncEchoAvatar({...attrs,...patch})};
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
-  const ward=!preserveOne&&hp.current>0&&n-absorbed>=hp.current&&selfWard(attrs);
-  const next=Math.max((preserveOne||ward)&&hp.current>0?1:0,hp.current-(n-absorbed));
+  const ward=!unpreventable&&!preserveOne&&hp.current>0&&n-absorbed>=hp.current&&selfWard(attrs);
+  const protector=!unpreventable&&!preserveOne&&!ward&&hp.current>0&&n-absorbed>=hp.current&&n-absorbed-hp.current<hp.max&&protectorReady(attrs,sourceRefs);
+  const next=Math.max((preserveOne||ward||protector)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
-  const forgeEnd=deathUpdate.tiri_salvezza_morte?.status==="dead"?forgeDeath(attrs):{};
-  return reconcileRangerCompanionPatch(attrs,reconcileWildfirePatch(attrs,{...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...sporesTempPatch(attrs,hp.temporary-absorbed),...deathUpdate,...forgeEnd,...(ward?consumeSelfWard(attrs):{})}));
+  const forgeEnd=deathUpdate.tiri_salvezza_morte?.status==="dead"?{...forgeDeath(attrs),...endScribesOnDeath(attrs)}:{};
+  const damagePatch={...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...fadeAwayDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...sporesTempPatch(attrs,hp.temporary-absorbed),...battleragerTempDamage(attrs,hp.temporary-absorbed),...deathUpdate,...forgeEnd,...(ward?consumeSelfWard(attrs):{}),...(protector?consumeSelfProtector(attrs,sourceRefs):{})};if(deathUpdate.tiri_salvezza_morte?.status==="dead")Object.assign(damagePatch,endPactObjectsOnDeath({...attrs,...damagePatch},sourceRefs));return reconcileRangerCompanionPatch(attrs,reconcileWildfirePatch(attrs,damagePatch));
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
  if(kind==="current")return withVitals({pf_attuali:String(Math.min(hp.max,n))});
@@ -179,7 +219,7 @@ export function instantDeathEvent(attrs,refs=[]){
  if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.concentration!=="boolean"||typeof r.id!=="string"))throw Error("Effetti salvati non riconosciuti.");
  const hp=gameVitals(attrs);
  if(hp.max===null||hp.current===null||hp.max<1)throw Error("Imposta prima i PF massimi.");
- return {negated:false,patch:{...classIncapacityPatch(attrs),...forgeDeath(attrs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration),prove_concentrazione:[]}};
+ return {negated:false,patch:{...classIncapacityPatch(attrs),...forgeDeath(attrs),...endScribesOnDeath(attrs),...endPactObjectsOnDeath({...attrs,...classIncapacityPatch(attrs)},refs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration&&!["tf:echo-avatar-blind","tf:echo-avatar-deaf"].includes(r.id)),prove_concentrazione:[]}};
 }
 const recoverType=value=>["breve","lungo","manuale"].includes(value)?value:"manuale";
 export function gameSlots(attrs={}){
@@ -227,6 +267,9 @@ export function removeGameResource(attrs,index){
  return {risorse_gioco:(Array.isArray(attrs.risorse_gioco)?attrs.risorse_gioco:[]).filter((_,i)=>i!==index)};
 }
 export function restGame(attrs,rest,sourceRefs=[],options={}){
+ if(wildBarbSpiritPending(attrs))throw Error("Risolvi lo spirito esplosivo prima di completare il riposo.");
+ if(monkSurfacePending(attrs))throw Error("Movimento senza Armatura: risolvi il punto di arrivo prima del riposo.");
+ if(dragonFallPending(attrs))throw Error("Risolvi la posizione delle Ali Spiegate prima del riposo.");
  if(totemFlightPending(attrs))throw Error("Risolvi la posizione del volo totemico prima del riposo.");
  if(!["breve","lungo"].includes(rest))throw Error("Riposo non valido");
  const shortSanctuary=options.genieSanctuary===true;if(shortSanctuary&&(rest!=="breve"||!genieSanctuaryEligible(attrs,sourceRefs)))throw Error("Santuario del Genio non disponibile.");
@@ -236,7 +279,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
  const normalized=normalizeClassResources(attrs,sourceRefs);
  attrs={...attrs,...normalized};
- const patch={...normalized,...resetTurnAfterRest(attrs)};
+ const patch={...normalized,...resetTurnAfterRest(attrs),...endFadeAway(attrs),...endBountifulLuck(attrs),...endFlegesto(attrs),...wizardFormulaRestPatch(attrs,rest,options.catalog,options.wizardFormula,sourceRefs),...dedicatedWeaponRest(attrs,rest,options.catalog,options.monkDedicated,sourceRefs)};
  const hp=baseVitals(attrs);
  if(rest==="lungo"){
   Object.assign(patch,recoverHitDice(attrs,sourceRefs,options.hitDiceRecovery));
@@ -250,7 +293,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;
- Object.assign(patch,endElementalFangs(attrs),endAstral(attrs),wildSorceryRest(attrs,rest,restRounds),classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,restRounds,rest),elapsePeace(attrs,restRounds,rest),elapseOrder(attrs,restRounds,rest),elapseTrickeryCleric(attrs,restRounds),elapseKnowledge(attrs,restRounds,rest),elapseGrave(attrs,restRounds,rest),elapseNatureLight(attrs,restRounds),elapseEldritch(attrs,restRounds),elapseArcher(attrs,restRounds,rest),elapseRunes(attrs,restRounds,rest),elapsePsiWarrior(attrs,restRounds,rest),elapseCavalier(attrs,restRounds,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,restRounds,rest),elapseCannons(attrs,restRounds,rest),elapseSmith(attrs,restRounds,rest),elapseArmorer(attrs,restRounds,rest),restStoredSpell(attrs,rest),elapseGenie(attrs,restRounds,rest,sanctuary),elapseFathomless(attrs,restRounds,rest),elapseUndead(attrs,restRounds,rest),elapseUndying(attrs,restRounds,rest),elapseDragon(attrs,restRounds),elapseStormSorcery(attrs,restRounds,rest),elapseShadowSorcery(attrs,restRounds),elapseTashaSorcery(attrs,restRounds,rest),elapseSpores(attrs,restRounds,rest),elapseTashaRanger(attrs,restRounds,rest),elapseRangerCompanion(attrs,restRounds,rest),elapseWildfire(attrs,restRounds,rest));
+ Object.assign(patch,ageGoodberries(attrs,restRounds),elapsePactBlade(attrs,restRounds,sourceRefs),poisonerElapsed(attrs,restRounds),cartomancerElapsed(attrs,restRounds,rest),planarElapsed(attrs,restRounds,rest),restSolamnia(attrs),runeCarverRest(attrs,rest),giantSuccessorElapsed(attrs,restRounds,true),expireGiantStrike(attrs,restRounds,true),elapseDragonbornFear(attrs,restRounds),elapseTurnUndead(attrs,restRounds),elapseCrown(attrs,restRounds,rest),elapseOathbreaker(attrs,restRounds,rest),restArcana(attrs),restLongDeath(attrs),restPurple(attrs),restChronurgy(attrs,rest,options.foodAndWater),restGravity(attrs,rest),restEcho(attrs,rest),restScribes(attrs,rest,options.catalog,options.scribeScroll,sourceRefs),restInvocationFeatures(attrs,rest),restVoiceChain(attrs),restInvocations(attrs,rest),restSpirits(attrs,rest),restLunar(attrs,rest),endDragonMonk(attrs),endElementalFangs(attrs),endAstral(attrs),wildSorceryRest(attrs,rest,restRounds),classRestPatch({...attrs,...patch},rest,sourceRefs),clericReactionsRest(attrs,rest),forgeRest(attrs,rest),elapseTwilight(attrs,restRounds,rest),elapsePeace(attrs,restRounds,rest),elapseOrder(attrs,restRounds,rest),elapseTrickeryCleric(attrs,restRounds),elapseKnowledge(attrs,restRounds,rest),elapseGrave(attrs,restRounds,rest),elapseNatureLight(attrs,restRounds),elapseEldritch(attrs,restRounds),elapseArcher(attrs,restRounds,rest),elapseRunes(attrs,restRounds,rest),elapsePsiWarrior(attrs,restRounds,rest),elapseCavalier(attrs,restRounds,rest),restSamuraiDeath(attrs,rest),elapseAlchemist(attrs,restRounds,rest),elapseCannons(attrs,restRounds,rest),elapseSmith(attrs,restRounds,rest),elapseArmorer(attrs,restRounds,rest),restStoredSpell(attrs,rest),elapseGenie(attrs,restRounds,rest,sanctuary),elapseFathomless(attrs,restRounds,rest),elapseUndead(attrs,restRounds,rest),elapseUndying(attrs,restRounds,rest),elapseDragon(attrs,restRounds),elapseStormSorcery(attrs,restRounds,rest),elapseShadowSorcery(attrs,restRounds),elapseTashaSorcery(attrs,restRounds,rest),elapseSpores(attrs,restRounds,rest),elapseTashaRanger(attrs,restRounds,rest),elapseRangerCompanion(attrs,restRounds,rest),elapseWildfire(attrs,restRounds,rest),elapseWildCompanion(attrs,restRounds));
  const projection=(patch.effetti_attivi??attrs.effetti_attivi)?.find?.(r=>r.id==="tf:spirit-projection");
  if(projection&&projection.remaining_rounds<=restRounds){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>r!==projection);patch.prove_concentrazione=[];}
  else if(projection)patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).map(r=>r===projection?{...r,remaining_rounds:r.remaining_rounds-restRounds}:r);
@@ -258,10 +301,15 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(Array.isArray(wardRows)&&wardRows.some(r=>r.death_ward)){patch.effetti_attivi=elapseWards(wardRows,restRounds);}
  const alchemyRows=restAlchemyEffects(patch.effetti_attivi??attrs.effetti_attivi);if(alchemyRows){patch.effetti_attivi=alchemyRows;if(!alchemyRows.some(r=>r.concentration))patch.prove_concentrazione=[];}
  const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
- Object.assign(patch,elapseSoulknife(attrs,restRounds),elapsePhantom(attrs,restRounds,rest,sourceRefs),elapseTrickster(attrs,restRounds),resetThiefReflex(attrs),elapseInquisitive(attrs,restRounds),elapseRedemption(attrs,restRounds,rest),elapseConquest(attrs,restRounds),elapseOath(attrs,restRounds),chefRest(attrs,rest),elapseBerserker(attrs,restRounds),elapseBeast(attrs,restRounds,true),elapseStorm(attrs,restRounds),elapseAncestral(attrs,restRounds),elapseArchfey(attrs,restRounds),elapseCreation(attrs,restRounds),elapseGlamour(attrs,restRounds,true),elapseEloquence(attrs,restRounds,true),elapseKensei(attrs,restRounds,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,restRounds,rest==="lungo"),elapseBardInspiration(attrs,restRounds),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,restRounds),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,restRounds),restEnchantment(attrs,rest),elapseConjuration(attrs,restRounds,rest),elapseDurableSummons(attrs,restRounds,rest),elapseIllusion(attrs,restRounds,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
+ Object.assign(patch,elapseSoulknife(attrs,restRounds),elapsePhantom(attrs,restRounds,rest,sourceRefs),elapseTrickster(attrs,restRounds),resetThiefReflex(attrs),elapseInquisitive(attrs,restRounds),elapseRedemption(attrs,restRounds,rest),elapseConquest(attrs,restRounds),elapseOath(attrs,restRounds),chefRest(attrs,rest),elapseBerserker(attrs,restRounds),elapseBeast(attrs,restRounds,true),elapseWildBarb(attrs,restRounds,rest),elapseStorm(attrs,restRounds),elapseAncestral(attrs,restRounds),elapseArchfey(attrs,restRounds),elapseCreation(attrs,restRounds),elapseGlamour(attrs,restRounds,true),elapseEloquence(attrs,restRounds,true),elapseKensei(attrs,restRounds,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,restRounds,rest==="lungo"),elapseBardInspiration(attrs,restRounds),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,restRounds),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,restRounds),restEnchantment(attrs,rest),elapseConjuration(attrs,restRounds,rest),elapseDurableSummons(attrs,restRounds,rest),elapseIllusion(attrs,restRounds,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
+ Object.assign(patch,restRangerOptions({...attrs,...patch}));
+ Object.assign(patch,restEmptyBody({...attrs,...patch}));
+ Object.assign(patch,restDeftExplorer({...attrs,...patch},rest,sourceRefs));
  if(rest==="lungo"&&options.foodAndWater===true&&gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)>0&&gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)<6)patch.indebolimento=String(gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)-1);
- if(attrs.canto_riposo_usato===true)patch.canto_riposo_usato=false;
- return patch;
+ if(rest==="lungo"&&exhaustionHPBaseKnown(attrs)&&rawExhaustionLevel2014(attrs,sourceRefs)>=4&&rawExhaustionLevel2014({...attrs,...patch},sourceRefs)<4){const max=exhaustionEffectiveHPMax({...attrs,...patch});if(max!==null&&max>0)patch.pf_attuali=String(max);}
+ if(Array.isArray(patch.effetti_attivi??attrs.effetti_attivi)&&(patch.effetti_attivi??attrs.effetti_attivi).some(r=>r.gravityFeature)){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>!r.gravityFeature);patch.prove_concentrazione=[];}
+ Object.assign(patch,resetSongOfRest(attrs));
+ return {...patch,...syncEchoAvatar({...attrs,...patch})};
 }
 
 

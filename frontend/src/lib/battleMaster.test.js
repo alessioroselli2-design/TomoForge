@@ -276,3 +276,53 @@ test("Battle Master/Divine Soul can apply Prescelto dagli Dèi after a miss even
  expect(featurePool(p,classFeatures(p).find(f=>f.id==="favored-gods")).available).toBe(0);
  expect(()=>recordClassAttack(c,context,catalog,{...input,favoredAC:16})).toThrow(/già colpito/);
 });
+
+test('Superior Technique grants one separate d6 and one maneuver to non-Battle Master, shares action and recovers on rest',()=>{
+ const {selectFightingStyle}=require('./fightingStyles'),{selectTechniqueManeuver}=require('./battleMaster'),{restGame}=require('./characterPlay');
+ let c=merge({...a,sottoclasse:'Campione'},selectFightingStyle({...a,sottoclasse:'Campione'},'fighter-1','superior-technique'));
+ expect(battleMasterInfo(c,catalog)).toMatchObject({hasTechnique:true,isBattleMaster:false,die:6,limit:1,pool:{available:1,total:1}});
+ c=merge(c,selectTechniqueManeuver(c,catalog,'precision'));
+ expect(()=>selectTechniqueManeuver(c,catalog,'trip')).toThrow();
+ c=merge(c,recordClassAttack(c,classContext(c),catalog,{weaponId:'stocco',mode:'melee',ability:'des',roll:'normal',naturalRoll:7,outcome:'hit',target:'other',nearbyEnemy:false,battleManeuver:'precision',battleDice:[5]}));
+ expect(attackLedger(c)[0]).toMatchObject({attackTotalModifier:12,maneuver:{id:'precision',attackBonus:5}});
+ expect(battleMasterInfo(c,catalog).techniquePool.available).toBe(0);
+ c=merge(c,restGame(c,'breve'));expect(battleMasterInfo(c,catalog).techniquePool.available).toBe(1);
+});
+
+test('Superior Technique and Battle Master use separate dice pools, any known maneuver and selected die size',()=>{
+ const {selectFightingStyle}=require('./fightingStyles'),{selectTechniqueManeuver,selectBattleDieSource}=require('./battleMaster');
+ let c=merge(a,selectFightingStyle(a,'fighter-1','superior-technique'));
+ c=merge(c,selectTechniqueManeuver(c,catalog,'rally'));c=learn(c,'trip');expect(()=>learn(c,'rally')).toThrow();
+ expect(battleMasterInfo(c,catalog)).toMatchObject({die:8,limit:4,classPool:{available:4},techniquePool:{available:1}});
+ c=merge(c,selectBattleDieSource(c,catalog,'technique'));
+ expect(battleMasterInfo(c,catalog)).toMatchObject({source:'technique',die:6});
+ c=strike(c);
+ expect(()=>applyBattleHit(c,catalog,{index:0,id:'trip',dice:[8],ability:'des',save:'failure',size:'medium'})).toThrow();
+ c=merge(c,applyBattleHit(c,catalog,{index:0,id:'trip',dice:[6],ability:'des',save:'failure',size:'medium'}));
+ expect(battleMasterInfo(c,catalog)).toMatchObject({source:'class',die:8,classPool:{available:4},techniquePool:{available:0}});
+});
+
+test('Superior Technique Parry enables the real damage resolution panel even on a base Fighter',()=>{
+ const {selectFightingStyle}=require('./fightingStyles'),{selectTechniqueManeuver}=require('./battleMaster');
+ let c={...a,sottoclasse:'Campione'};
+ c=merge(c,selectFightingStyle(c,'fighter-1','superior-technique'));c=merge(c,selectTechniqueManeuver(c,catalog,'parry'));
+ expect(canResolveDamage(c)).toBe(true);
+ expect(damageReactionOptions(c,'melee-hit',[],null,catalog).map(r=>r.key)).toContain('battle-parry');
+ const d=resolveDamageEvent(c,{amount:12,kind:'melee-hit',reaction:'battle-parry',parryRoll:6},[],null,catalog);expect(d.damage).toBe(2); // d6 + DES 4
+ expect(battleMasterInfo(merge(c,d.patch),catalog).techniquePool.available).toBe(0);
+});
+
+test("Strength-save maneuvers use the named stunned hit automatically, not a Wisdom save or unrelated creature",()=>{
+ let c=learn(learn(learn(a,"push"),"trip"),"menace");
+ c={...c,livello:10,sag:16,livelli_classi:[{classe:"Guerriero",livello:5,sottoclasse:"Maestro di Battaglia"},{classe:"Monaco",livello:5,sottoclasse:"Via della Lunga Morte"}],turno_gioco:{version:1,round:2,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false,monkStuns:[{target:"Orco uno",expiresRound:2},{target:"Orco due",expiresRound:2}]}};
+ const hit=merge(c,recordClassAttack(c,gameClassContexts(c)[0],catalog,{weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",targetCreature:true,nearbyEnemy:false,monkStunnedTarget:"Orco uno"}));
+ const input={index:0,id:"push",dice:[5],ability:"des",size:"medium",pushMeters:3};
+ expect(attackLedger(merge(hit,applyBattleHit(hit,catalog,input)))[0].maneuver).toMatchObject({save:"failure",outcome:"Spinto di 3 m",monkStunnedSave:{target:"Orco uno",ability:"Forza",legendaryResistance:false}});
+ expect(attackLedger(merge(hit,applyBattleHit(hit,catalog,{...input,stunLegendaryResistance:true})))[0].maneuver).toMatchObject({save:"success",monkStunnedSave:{outcome:"success",legendaryResistance:true}});
+ expect(()=>applyBattleHit(hit,catalog,{...input,stunnedTarget:"Orco due"})).toThrow(/effettivamente colpito/);
+ expect(()=>applyBattleHit(hit,catalog,{index:0,id:"menace",dice:[5],ability:"des"})).toThrow(/esito/);
+ expect(attackLedger(merge(hit,applyBattleHit(hit,catalog,{...input,size:"huge"})))[0].maneuver.monkStunnedSave).toBeUndefined();
+ const unnamed=merge(c,recordClassAttack(c,gameClassContexts(c)[0],catalog,{weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",target:"other",targetCreature:true,nearbyEnemy:false}));
+ expect(attackLedger(merge(unnamed,applyBattleHit(unnamed,catalog,{...input,stunnedTarget:"Orco due"})))[0].maneuver.monkStunnedSave.target).toBe("Orco due");
+ expect(()=>applyBattleHit(unnamed,catalog,{...input,stunnedTarget:"Goblin"})).toThrow(/effettivamente colpito/);
+});

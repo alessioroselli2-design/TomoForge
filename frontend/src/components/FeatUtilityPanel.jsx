@@ -1,13 +1,16 @@
+import {actionBlock} from "@/lib/turnActions";
+import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
-import {healerFeat,healerState,registerHealerKit,applyHealer,resetHealerTarget} from "@/lib/healerFeat";
+import {healerFeat,healerState,registerHealerKit,applyHealer,resetHealerTarget,healerFastHands,healerKitPossessed} from "@/lib/healerFeat";
 import {linguisticFeat,cipherRows,cipherDC,createCipher,teachCipher,resolveCipher} from "@/lib/linguist";
 const field="w-full bg-input border p-2 min-h-11 text-base";
 function Healer({attrs,refs,disabled,onChange}){
- const [charges,setCharges]=React.useState(""),[mode,setMode]=React.useState("heal"),[target,setTarget]=React.useState("self"),[name,setName]=React.useState(""),[distance,setDistance]=React.useState(""),[hitDice,setHitDice]=React.useState(""),[dice,setDice]=React.useState(""),[dying,setDying]=React.useState(false),[rest,setRest]=React.useState("");
+ const [charges,setCharges]=React.useState(""),[mode,setMode]=React.useState("heal"),[target,setTarget]=React.useState("self"),[name,setName]=React.useState(""),[distance,setDistance]=React.useState(""),[hitDice,setHitDice]=React.useState(""),[dice,setDice]=React.useState(""),[dying,setDying]=React.useState(false),[rest,setRest]=React.useState(""),[choice,setChoice]=React.useState("");
  let s;try{s=healerState(attrs);}catch(e){return <p role="alert">{e.message}</p>;}
  const apply=fn=>{try{onChange(fn());}catch(e){toast.error(e.message);}};
+ const fast=healerFastHands(attrs,refs),actionFree=!actionBlock(attrs,"action"),bonusFree=fast&&!actionBlock(attrs,"bonus"),channel=fast&&(choice==="bonus"&&bonusFree||!actionFree&&bonusFree)?"bonus":"action",possessed=healerKitPossessed(attrs);
  return <section className="space-y-2 border border-gold-deep/35 p-2 text-sm" data-testid="healer-feat">
   <h3 className="font-heading text-gold">Guaritore</h3><p>Borsa del Guaritore · {s.charges} utilizzi rimasti</p>
   <details><summary className="cursor-pointer">Registra le borse fisicamente disponibili</summary><label className="block">Utilizzi effettivi rimasti<input type="number" min="0" max="100" className={field} value={charges} onChange={e=>setCharges(e.target.value)}/></label><p className="text-xs">Una borsa nuova ha 10 utilizzi. Il riposo non li ripristina.</p><Button type="button" disabled={disabled||charges===""} onClick={()=>apply(()=>registerHealerKit(attrs,charges,refs))}>REGISTRA BORSE</Button></details>
@@ -15,8 +18,10 @@ function Healer({attrs,refs,disabled,onChange}){
   <label className="block">Intervento<select className={field} value={mode} onChange={e=>setMode(e.target.value)}><option value="heal">Cura · 1d6 + 4 + Dadi Vita massimi</option><option value="stabilize">Stabilizza una creatura morente · 1 PF</option></select></label>
   <label className="block">Bersaglio<select className={field} value={target} onChange={e=>setTarget(e.target.value)}><option value="self">Te stesso</option><option value="other">Altra creatura</option></select></label>
   {target==="other"&&<><label className="block">Nome della creatura<input className={field} maxLength="100" value={name} onChange={e=>setName(e.target.value)}/></label><label className="block">Distanza (m)<input className={field} type="number" min="0" max="1.5" step="0.5" value={distance} onChange={e=>setDistance(e.target.value)}/></label>{mode==="heal"?<label className="block">Dadi Vita massimi della creatura<input className={field} type="number" min="1" max="99" value={hitDice} onChange={e=>setHitDice(e.target.value)}/></label>:<label><input type="checkbox" checked={dying} onChange={e=>setDying(e.target.checked)}/> Creatura morente a 0 PF</label>}</>}
-  {mode==="heal"&&<label className="block">Risultato effettivo del d6<input className={field} type="number" min="1" max="6" value={dice} onChange={e=>setDice(e.target.value)}/></label>}
-  <Button type="button" disabled={disabled||s.charges<1} onClick={()=>apply(()=>applyHealer(attrs,{mode,target,name,distance,hitDice,dice,dying},refs))}>USA BORSA</Button>
+  {mode==="heal"&&(target==="self"&&giftEverLiving(attrs,refs)?<p className="text-gold">Dono degli Imperituri: d6 di cura massimizzato.</p>:<label className="block">Risultato effettivo del d6<input className={field} type="number" min="1" max="6" value={dice} onChange={e=>setDice(e.target.value)}/></label>)}
+  {fast&&<label className="block">Uso della borsa<select className={field} value={channel} onChange={e=>setChoice(e.target.value)}><option value="action" disabled={!actionFree}>Azione</option><option value="bonus" disabled={!bonusFree}>Mani Veloci · azione bonus</option></select></label>}
+  {!possessed&&s.charges>0&&<p className="text-sm text-amber-200">Non c’è più una borsa nell’inventario: registra quella effettivamente disponibile.</p>}
+  <Button type="button" disabled={disabled||s.charges<1||!possessed||channel==="bonus"&&!bonusFree||channel==="action"&&!actionFree} onClick={()=>apply(()=>applyHealer(attrs,{mode,target,name,distance,hitDice,dice,dying,channel},refs))}>USA BORSA</Button>
   {s.treated.length>0&&<div className="space-y-1"><p>Cure in recupero: {s.treated.map(t=>t.name).join(" · ")}</p>{s.treated.some(t=>t.id!=="self")&&<><label>Creatura che ha effettivamente completato un riposo<select className={field} value={rest} onChange={e=>setRest(e.target.value)}><option value="">Scegli creatura</option>{s.treated.filter(t=>t.id!=="self").map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><Button type="button" variant="outline" disabled={disabled||!rest} onClick={()=>apply(()=>resetHealerTarget(attrs,rest))}>REGISTRA RIPOSO DEL BERSAGLIO</Button></>}</div>}
  </section>;
 }

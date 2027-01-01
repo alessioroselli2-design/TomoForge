@@ -5124,3 +5124,56 @@ def test_multiclass_manual_completion_can_use_a_verified_subclass_tier_when_feat
     references.rows.append(record("Critico migliorato", "class_feature", {"classe": "Guerriero", "sottoclasse": "Campione", "livello": 3}))
     again, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": completed}, "owner-1", db=db))
     assert again == completed
+
+
+def test_multiclass_manual_completion_marks_exact_racial_speed_only_if_missing():
+    from services.cards import manual_completion_preview_for_card
+
+    def record(name, kind, attrs):
+        return make_reference(name, reference_type=kind, attributes=attrs, review_status="verified",
+                              source_refs=[{"ruleset": "2014", "source_status": "active", "page": 42}])
+
+    monk = record("Monaco", "class", {"dado_vita": "d8"})
+    barbarian = record("Barbaro", "class", {"dado_vita": "d12"})
+    elf = record("Elfo", "race", {"velocita": "9 metri"})
+    wood = record("Elfo Silvano", "subrace", {"velocita": "10,5 m"})
+    refs = server.MemoryCollection()
+    refs.rows.extend([monk, barbarian, elf, wood])
+    db = SimpleNamespace(private_reference_records=refs)
+    attributes = {"classe": "Monaco", "livello": 11, "regolamento": "2014", "razza": "Elfo", "sottorazza": "Elfo Silvano",
+                  "livelli_classi": [{"classe": "Monaco", "livello": 6}, {"classe": "Barbaro", "livello": 5}],
+                  "pf_attuali": "51", "punti_ferita": "72", "velocita": ""}
+    completed, changes, sources = asyncio.run(manual_completion_preview_for_card({"attributes": attributes}, "owner-1", db=db))
+    assert completed["velocita"] == "10,5 m"
+    assert completed["velocita_base_gioco"] == {"version": 1, "origin": "race", "reference_id": wood["id"]}
+    assert wood["id"] in sources and any(change["field"] == "velocita_base_gioco" for change in changes)
+    legacy = {**attributes, "velocita": "18 m"}
+    preserved, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": legacy}, "owner-1", db=db))
+    assert preserved["velocita"] == "18 m" and "velocita_base_gioco" not in preserved
+    conflict = record("Elfo Silvano", "subrace", {"velocita": "12 m"})
+    refs.rows.append(conflict)
+    unresolved, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": attributes}, "owner-1", db=db))
+    assert unresolved["velocita"] == "" and "velocita_base_gioco" not in unresolved
+
+
+def test_verified_race_source_marker_in_apply_and_missing_subrace_does_not_inherit_parent():
+    from services.cards import manual_completion_preview_for_card
+    def record(name, kind, attrs, year="2014"):
+        return make_reference(name, reference_type=kind, attributes=attrs, review_status="verified",
+                              source_refs=[{"ruleset": year, "source_status": "active", "page": 42}])
+    elf = record("Elfo", "race", {"velocita": "9 m"})
+    wood = record("Elfo Silvano", "subrace", {})
+    newelf = record("Elfo 2024", "race", {"velocita": "9 m"}, "2024")
+    refs = server.MemoryCollection()
+    refs.rows.extend([elf, wood, newelf, record("Monaco", "class", {"dado_vita": "d8"}), record("Barbaro", "class", {"dado_vita": "d12"})])
+    db = SimpleNamespace(private_reference_records=refs)
+    user = server.User(user_id="owner-1", email="fixture@example.invalid", name="Fixture")
+    assert asyncio.run(server.apply_private_reference(elf["id"], user, db=db))["movement_base_2014"] is True
+    assert asyncio.run(server.apply_private_reference(newelf["id"], user, db=db))["movement_base_2014"] is False
+    attrs = {"classe": "Monaco", "livello": 11, "regolamento": "2014", "razza": "Elfo", "sottorazza": "Elfo Silvano",
+             "livelli_classi": [{"classe": "Monaco", "livello": 6}, {"classe": "Barbaro", "livello": 5}], "velocita": ""}
+    completed, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": attrs}, "owner-1", db=db))
+    assert completed["velocita"] == "" and "velocita_base_gioco" not in completed
+    single = {**attrs, "livello": 6}; single.pop("livelli_classi")
+    completed, _, _ = asyncio.run(manual_completion_preview_for_card({"attributes": single}, "owner-1", db=db))
+    assert completed["velocita"] == "" and "velocita_base_gioco" not in completed

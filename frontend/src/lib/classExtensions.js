@@ -1,3 +1,13 @@
+import {paladinConscious} from "./paladinAura";
+import {giftEverLiving} from "./warlockInvocationFeatures";
+import {planarResistance} from "./planarFeats";
+import {giantSuccessorResistance} from "./giantSuccessorRules";
+import {dragonbornResistance} from "./dragonbornBreath";
+import {emptyBodyActive} from "./emptyBodyMonk";
+import {crownChampionActive,oathbreakerResistance} from "./crownOathbreaker";
+import {legacyBladesinger,scagBladesingerRace} from "./subclassEligibility";
+import {lunarResistances} from "./lunarSorcery";
+import {dragonResistance} from "./ascendantDragonMonk";
 import {totemBearResistance} from "./totemBarbarian";
 import {drakeResistance} from "./rangerCompanions";
 import {fungalBody} from "./sporeDruid";
@@ -12,7 +22,7 @@ import {runeHillResistance,runeCarried} from "./runeKnight";
 import {racialTalent} from "./racialTalentRules";
 import {stormSoul} from "./stormBarbarian";
 import {stoneResistance} from "./transmuterRules";
-import {isZealotContext,zealotConsciousAtZero} from "./zealotRules";
+import {isZealotContext} from "./zealotRules";
 // Explicit 2014 rules, checked against the imported player manuals. Class
 // level (not total level), roll values, and action/resource costs are distinct.
 import {normalizeRuleName as norm,readStarryState} from "./transformationState";
@@ -59,12 +69,28 @@ export function extendedClassFeatures(a,c){
  if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("hidden-paths","Sentieri Nascosti",10,wi,"lungo","Teletrasporto: te stesso entro 18 m con azione bonus oppure creatura toccata consenziente entro 9 m con un’azione.",{mode:"attack-event",aliases:["Hidden Paths"]}),row("dream-walker","Viandante dei Sogni",14,1,"lungo","Dopo riposo breve, Sogno, Scrutare o Cerchio di Teletrasporto senza slot né materiali.",{mode:"spell-event",aliases:["Walker in Dreams"]}));
  if(c.id==="druid"&&named(c,"Circolo dei Sogni","Circle of Dreams"))out.push(row("dreams-balm","Balsamo della Corte dell’Estate",2,l,"lungo","Cura a distanza con una riserva di d6 (al massimo metà del livello da druido, arrotondato per difetto, per utilizzo); 1 PF temporaneo per dado impiegato.",{action:"bonus",input:"healing-dice",diceLimit:Math.floor(l/2),tempPerDie:true}));
  if(c.id==="fighter"&&named(c,"Samurai"))out.push(row("fighting-spirit","Spirito Combattivo",3,3,"lungo","Vantaggio agli attacchi con arma per questo turno e "+(l>=15?15:l>=10?10:5)+" PF temporanei.",{action:"bonus",input:"none",temporary:l>=15?15:l>=10?10:5}));
+ if(c.id==="sorcerer"&&named(c,"Stregoneria Lunare","Lunar Sorcery")){
+  for(const [key,label] of [["full","Luna Piena"],["new","Luna Nuova"],["crescent","Luna Crescente"]]){
+   out.push(row("lunar-free-"+key,label+" · incantesimo gratuito",1,1,"lungo","Un incantesimo di 1° della fase attiva senza slot.",{mode:"spell-event"}));
+   out.push(row("lunar-phenomenon-"+key,"Fenomeno Lunare · "+label,18,1,"lungo","Uso gratuito della fase; ulteriori usi 5 punti stregoneria.",{mode:"attack-event"}));
+  }
+  out.push(row("lunar-boon","Doni Lunari",6,2+Math.floor((Number(a.livello)-1)/4),"lungo","Riduci di un punto una Metamagia della scuola della fase.",{mode:"spell-event"}));
+ }
+ if(c.id==="paladin"&&named(c,"Giuramento delle Sentinelle","Oath of the Watchers","Giuramento di Gloria","Oath of Glory")){
+  if(named(c,"Giuramento di Gloria","Oath of Glory"))out.push(row("glorious-defense","Difesa Gloriosa",15,minimumMod(a,"car"),"lungo","Reazione: bonus CA a te o un alleato contro un colpo; possibile contrattacco.",{mode:"attack-event"}));
+  out.push(row("tasha-oath-capstone",named(c,"Giuramento di Gloria","Oath of Glory")?"Leggenda Vivente":"Baluardo dei Mortali",20,1,"lungo","Trasformazione per 1 minuto; ulteriore uso con slot 5° livello.",{mode:"attack-event"}));
+ }
+ if(c.id==="monk"&&named(c,"Via del Drago Ascendente","Way of the Ascendant Dragon")){
+  const pb=2+Math.floor((Number(a.livello)-1)/4);
+  out.push(row("dragon-presence","Presenza Draconica",3,1,"lungo","Ritira una prova fallita di Persuasione o Intimidire; si consuma solo se la ripetizione riesce.",{mode:"check-event"}),row("dragon-breath","Soffio del Drago",3,pb,"lungo","Sostituisce un attacco; dopo gli usi gratuiti costa 2 Ki.",{mode:"attack-event"}),row("dragon-wings","Ali Spiegate",6,pb,"lungo","Quando usi Passo del Vento, volo fino a fine turno.",{mode:"attack-event"}),row("dragon-aura","Aspetto del Dragone",11,1,"lungo","Aura di 3 m per un minuto; ulteriori usi 3 Ki.",{mode:"attack-event"}));
+ }
+ if(c.id==="monk"&&named(c,"Via della Misericordia","Way of Mercy"))out.push(row("mercy-resurrection","Mano della Misericordia Suprema",17,1,"lungo","Rianima una creatura toccata morta da non più di 24 ore, 5 Ki.",{mode:"attack-event"}));
  if(c.id==="monk"&&named(c,"Via della Mano Aperta","Way of the Open Hand"))out.push(row("wholeness","Integrità del Corpo",6,1,"lungo","Recupera "+3*l+" PF.",{action:"action",input:"none",healing:3*l}));
  if(c.id==="sorcerer"&&named(c,"Anima Divina","Divine Soul")){
   out.push(row("favored-gods","Prescelto dagli Dèi",1,1,"breve","Dopo un attacco mancato o un tiro salvezza fallito, aggiungi 2d4.",{mode:"check-event"}));
   out.push(row("unearthly-recovery","Recupero Ultraterreno",18,1,"lungo","Se hai meno della metà dei PF massimi, recuperi metà dei PF massimi.",{action:"bonus",input:"none",belowHalf:true}));
  }
- if(c.id==="wizard"&&named(c,"Canto della Lama","Bladesinging"))out.push(row("bladesong","Melodia della Lama",2,2+Math.floor((Number(a.livello)-1)/4),"lungo","Un minuto: CA e concentrazione + Int (minimo +1), velocità +3 m e vantaggio ad Acrobazia.",{mode:"attack-event",action:"bonus",aliases:["Bladesong"]}));
+ if(c.id==="wizard"&&(named(c,"Canto della Lama","Bladesinging")||legacyBladesinger(c.sub)&&scagBladesingerRace(a)))out.push(row("bladesong",legacyBladesinger(c.sub)?"Canto della Lama":"Melodia della Lama",2,legacyBladesinger(c.sub)?2:2+Math.floor((Number(a.livello)-1)/4),legacyBladesinger(c.sub)?"breve":"lungo","Un minuto: CA e concentrazione + Int (minimo +1), velocità +3 m e vantaggio ad Acrobazia.",{mode:"attack-event",action:"bonus",aliases:["Bladesong"]}));
  if(c.id==="wizard"&&named(c,"Magia della Guerra","War Magic"))out.push(row("power-surge","Impulso di Potere",6,minimumMod(a,"int"),"manuale","Una riserva iniziale di 1; aumenta con Controincantesimo o Dissolvi Magie riusciti, aggiunge "+Math.floor(l/2)+" danni da forza a un bersaglio di un incantesimo da mago per turno.",{mode:"spell-event",initialAvailable:1,preserveRemaining:true,aliases:["Power Surge"]}));
  if(c.id==="warlock"&&named(c,"Lama del Sortilegio","Hexblade"))out.push(row("hexblade-curse","Maledizione della Lama del Sortilegio",1,1,"breve","Un minuto contro una creatura visibile entro 9 m: bonus competenza ai danni, critico 19–20, recupero PF alla morte.",{mode:"attack-event",action:"bonus",aliases:["Hexblade's Curse"]}));
  if(c.id==="warlock"&&named(c,"L’Insondabile","L'Insondabile","The Fathomless"))out.push(row("grasping-tentacles","Presa dei Tentacoli",10,1,"lungo","Tentacoli neri di Evard conosciuto; lancio gratuito una volta per riposo lungo; PF temporanei e concentrazione protetta dai danni.",{mode:"spell-event"}));
@@ -92,6 +118,10 @@ export function extensionBlock(a,c,f,t,s){
  if(["words-terror","mantle-whispers","shadow-lore"].includes(f.id))return "Disponibile nel pannello Collegio dei Sussurri.";
  if(f.id==="inspiration"&&c.edition==="2014")return "Disponibile nel pannello Ispirazione Bardica.";
  if(["hunter-sense","magic-nemesis"].includes(f.id))return "Disponibile nel pannello Uccisore di Mostri.";
+ if(["dragon-breath","dragon-wings","dragon-aura"].includes(f.id))return "Disponibile nel pannello Via del Drago Ascendente.";
+ if(f.id.startsWith("lunar-phenomenon-"))return "Disponibile nel pannello Stregoneria Lunare.";
+ if(["glorious-defense","tasha-oath-capstone"].includes(f.id))return "Disponibile nel pannello Giuramenti di Tasha.";
+ if(f.id==="mercy-resurrection")return "Disponibile nel pannello Via della Misericordia.";
  if(["drake-summon","drake-breath"].includes(f.id))return "Disponibile nel pannello Guardiano dei Draghi.";
  if(f.id==="swarm-flight")return "Disponibile nel pannello Custode degli Sciami.";
  if(f.id==="detect-portal")return "Disponibile nel pannello Viandante dell’Orizzonte.";
@@ -113,7 +143,7 @@ export function extensionBlock(a,c,f,t,s){
  if(f.input==="end-spell"&&!a.effetti_attivi?.some?.(r=>r.kind==="spell"))return "Nessun incantesimo attivo sulla scheda.";
  return "";
 }
-export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
+export function extensionEffect(a,c,f,input,s,t,{heal,integer,refs=[]}){
  const patch={};let cost=1,state;
  if(f.activeId){state={...s,active:{...s.active,[f.activeId]:{name:f.label,rounds:f.activeRounds}}};}
  else if(f.eventOnly){}
@@ -124,7 +154,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
  }else if(f.healing||f.belowHalf)Object.assign(patch,heal(a,f.healing||Math.floor(Number(a.punti_ferita)/2)));
  else if(f.input==="healing-dice"){
   cost=integer(input.dice,1,f.diceLimit??0);
-  const amount=cost&&integer(input.amount,cost,6*cost);
+  const amount=cost&&(input.target!=="ally"&&giftEverLiving(a,refs)?6*cost:integer(input.amount,cost,6*cost));
   if(!cost||!amount)throw Error("Indica numero di d6 e somma dei risultati (da "+(cost||1)+" a "+6*(cost||1)+").");
   if(input.target==="ally"){const label=String(input.allyName??"").trim(),meters=Number(input.allyDistance),max=f.id==="dreams-balm"?36:18;if(!label||label.length>100||String(input.allyDistance??"").trim()===""||!Number.isFinite(meters)||meters<0||meters>max||input.allyVisible!==true)throw Error("Indica una creatura visibile entro "+max+" m.");patch.ultimo_soccorso_classe={feature:f.label,target:label,amount,temporary:f.tempPerDie?cost:0};}
   else{
@@ -141,8 +171,13 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer}){
 }
 
 const physical=["contundente","perforante","tagliente"];
-export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false}={}){
+export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAttack=false,nonmagicalWeaponAttack=false}={}){
  const resistance=new Set(),immunity=new Set(),conditions=new Set();
+ try{planarResistance(attrs).forEach(t=>resistance.add(t));}catch{/* invalid saved planar state */}
+ try{giantSuccessorResistance(attrs).forEach(t=>resistance.add(t));}catch{/* invalid saved talent state */}
+ try{const breath=dragonbornResistance(attrs);if(breath)resistance.add(breath);}catch{/* invalid saved ancestry */}
+ try{lunarResistances(attrs).forEach(x=>resistance.add(x));}catch{/* invalid saved phase */}
+ try{const draconicAura=dragonResistance(attrs);if(draconicAura)resistance.add(draconicAura);}catch{/* invalid saved aura */}
  if(totemBearResistance(attrs))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","forza","necrotico","veleno","radioso","tuono"].forEach(x=>resistance.add(x));
  if(fungalBody(attrs))["accecato","accecata","blinded","assordato","assordata","deafened","spaventato","spaventata","frightened","avvelenato","avvelenata","poisoned"].forEach(x=>conditions.add(x));
  if(wildSurgeActive(attrs,"resist"))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","forza","necrotico","veleno","psichico","radioso","tuono"].forEach(x=>resistance.add(x));
@@ -157,9 +192,11 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  const has=(id,level,...subs)=>contexts.some(c=>c.edition==="2014"&&c.id===id&&c.level>=level&&(!subs.length||named(c,...subs)));
  if(has("druid",14,"Circolo delle Stelle","Circle of Stars","Circle of the Stars")){try{if(readStarryState(attrs))physical.forEach(x=>resistance.add(x));}catch{/* invalid transformation is not a resistance */}}
  if(has("druid",10,"Circolo della Terra","Circle of the Land")){immunity.add("veleno");["avvelenato","avvelenata","malattia","disease"].forEach(x=>conditions.add(x));}
- if(has("monk",10)){immunity.add("veleno");conditions.add("avvelenato");}
- if(has("paladin",10)&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts))&&!attrs.effetti_attivi?.some?.(r=>r.kind==="condition"&&["incosciente","unconscious"].includes(norm(r.name))))conditions.add("spaventato");
- if(has("paladin",7,"Giuramento di Dedizione","Oath of Devotion")&&(String(attrs.pf_attuali)!=="0"||zealotConsciousAtZero(attrs,contexts)))conditions.add("affascinato");
+ if(has("paladin",3))["malattia","disease"].forEach(x=>conditions.add(x));
+ if(has("monk",10)){immunity.add("veleno");["avvelenato","avvelenata","poisoned","malattia","disease"].forEach(x=>conditions.add(x));}
+ if(emptyBodyActive(attrs))["contundente","perforante","tagliente","acido","freddo","fuoco","fulmine","necrotico","veleno","psichico","radioso","tuono"].forEach(x=>resistance.add(x));
+ if(has("paladin",10)&&paladinConscious(attrs))["spaventato","spaventata","frightened"].forEach(x=>conditions.add(x));
+ if(has("paladin",7,"Giuramento di Dedizione","Giuramento di Devozione","Oath of Devotion")&&paladinConscious(attrs))["affascinato","affascinata","charmed"].forEach(x=>conditions.add(x));
  if(has("artificer",15,"Alchimista","Alchemist")){["acido","veleno"].forEach(x=>resistance.add(x));["avvelenato","avvelenata","poisoned"].forEach(x=>conditions.add(x));}
  if(has("warlock",6,"L’Insondabile","L'Insondabile","The Fathomless"))resistance.add("freddo");
  if(has("warlock",6,"Il Celestiale","Celestial"))resistance.add("radioso");
@@ -171,6 +208,7 @@ export function classDefenseTraits(contexts,attrs,{heavyArmor=false,nonmagicalAt
  if(has("cleric",6,"Dominio della Forgia","Forge Domain"))resistance.add("fuoco");
  if(has("cleric",17,"Dominio della Forgia","Forge Domain")){immunity.add("fuoco");if(heavyArmor&&nonmagicalAttack)physical.forEach(x=>resistance.add(x));}
  if(has("cleric",17,"Dominio della Guerra","War Domain")&&nonmagicalAttack)physical.forEach(x=>resistance.add(x));
+ if(nonmagicalWeaponAttack&&(crownChampionActive(attrs)||oathbreakerResistance(attrs)))physical.forEach(x=>resistance.add(x));
  if(has("barbarian",6,"Cammino del Berserker","Path of the Berserker")&&attrs.privilegi_classe_gioco?.active?.rage){conditions.add("affascinato");conditions.add("spaventato");}
  return {resistance:[...resistance],immunity:[...immunity],conditions:[...conditions]};
 }

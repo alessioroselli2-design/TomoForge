@@ -9,12 +9,12 @@ test("coverage is conservative, includes all variants and does not treat an enab
  expect(auditRuleCoverage2014({edition:"2014",classes:[]}).complete).toBe(false);
 });
 
-test("audited Savage Attacker is linked while other selectable feats remain partial",()=>{const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"savage",name:"Aggressore Selvaggio",source},{id:"alert",name:"Allerta",source},{id:"unknown-source",name:"Da verificare"}]});expect(r.feats.map(f=>f.status)).toEqual(["linked","partial"]);expect(r.sourceUnresolved).toHaveLength(1);expect(r.complete).toBe(false);});
+test("audited Savage Attacker is linked while other unreviewed selectable feats remain partial",()=>{const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"savage",name:"Aggressore Selvaggio",source},{id:"keen",name:"Mente Acuta",source},{id:"unknown-source",name:"Da verificare"}]});expect(r.feats.map(f=>f.status)).toEqual(["linked","partial"]);expect(r.sourceUnresolved).toHaveLength(1);expect(r.complete).toBe(false);});
 
 
-test("Robusto has verified total-level HP progression, while partial feats remain explicitly partial",()=>{
+test("Robusto, Tenace and Resiliente have verified advancement while Fortunato remains partial",()=>{
  const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"t",name:"Robusto",source},{id:"d",name:"Tenace",source},{id:"r",name:"Resiliente",source},{id:"l",name:"Fortunato",source}]});
- expect(r.feats.map(v=>v.status)).toEqual(["linked","partial","partial","partial"]);
+ expect(r.feats.map(v=>v.status)).toEqual(["linked","linked","linked","partial"]);
  expect(r.complete).toBe(false);
 });
 
@@ -33,4 +33,219 @@ test("implemented but incomplete subclass features cannot be accidentally promot
 test("verified paladin oath group remains partial when target effects require the table",()=>{
  const catalog={edition:"2014",classes:[{name:"Paladino",source,progression:[]}],subclasses:[{name:"Giuramento di Redenzione",parent:"Paladino",source,progression:[{level:3,label:"Incanalare Divinità: bonus Persuasione oppure risposta radiosa ai danni inflitti da un avversario",source},{level:7,label:"Aura del Guardiano: usa la reazione per assorbire i danni destinati a un alleato",source},{level:20,label:"Emissario di Redenzione",source}]}]};
  const r=auditRuleCoverage2014(catalog);expect(r.profiles[1].issues.map(r=>r.status)).toEqual(["partial","partial","partial"]);expect(r.complete).toBe(false);
+});
+test("recovered scene features stay partial, not falsely fully automated",()=>{
+ const catalog={edition:"2014",classes:[{name:"Stregone",source,progression:[]}],subclasses:[{name:"Stregoneria Lunare",parent:"Stregone",source,progression:[{level:1,label:"Fuoco Lunare"},{level:18,label:"Fenomeno Lunare"}]}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.complete).toBe(false);expect(r.profiles.find(p=>p.subclass==="Stregoneria Lunare")?.issues?.some(v=>v.name==="Fuoco Lunare"&&v.status==="partial")??r.profiles.some(p=>p.issues.some(v=>v.name==="Fuoco Lunare"&&v.status==="partial"))).toBe(true);
+});
+
+test("historical Mastermind source aliases remain audited under the one canonical archetype",()=>{
+ const catalog={edition:"2014",classes:[{name:"Ladro",source,progression:[]}],subclasses:[{name:"Pianificatore",source,parent:"Ladro",progression:[]}],featureInventory:[{id:"scag",name:"Depistaggio",canonicalName:"Fuorviare",canonicalSubclass:"Pianificatore",parent:"Ladro",subclass:"Maestro degli Intrighi",level:13,source}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.unmatched).toHaveLength(0);expect(r.profiles.find(p=>p.subclass==="Pianificatore").issues).toEqual(expect.arrayContaining([expect.objectContaining({name:"Fuorviare",status:"partial"})]));
+});
+
+test("sidekick records remain visible but are separate from the thirteen player-class audit",()=>{
+ const result=auditRuleCoverage2014({edition:"2014",classes:[{name:"Guerriero",source,progression:[]}],featureInventory:[{id:"npc",name:"Vigore",parent:"Seguace",subclass:"Guerriero",source},{id:"missing",name:"Non verificato",parent:"Esperto (Seguace)",source:null}]});
+ expect(result.nonPlayerInventory).toHaveLength(2);expect(result.unmatched).toHaveLength(0);expect(result.sourceUnresolved).toHaveLength(0);expect(result.complete).toBe(false);
+});
+
+test("exact reviewed Italian Fighter aliases do not double count or claim full automation",()=>{
+ const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[]}],subclasses:[{name:"Guerriero Psionico",source,parent:"Guerriero",progression:[{level:10,label:"Guardia Mentale"}]}],featureInventory:[{id:"old",name:"Guardia Mentale",canonicalName:"Scudo Mentale",parent:"Guerriero",subclass:"Guerriero Psionico",level:10,source},{id:"current",name:"Scudo Mentale",parent:"Guerriero",subclass:"Guerriero Psionico",level:10,source}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.profiles.find(p=>p.subclass==="Guerriero Psionico").issues.filter(x=>["Scudo Mentale","Guardia Mentale"].includes(x.name))).toEqual([expect.objectContaining({name:"Scudo Mentale",status:"partial"})]);
+});
+
+test('exact combined table entries are split without splitting real privilege names; structural levels do not conceal missing subclass tiers',()=>{
+ const catalog={edition:'2014',classes:[{name:'Monaco',source,progression:[{level:1,label:'Difesa Senza Armatura e Arti Marziali'},{level:5,label:'Attacco Extra e Colpo Stordente'},{level:6,label:'Privilegio Tradizione'},{level:11,label:'Privilegio Tradizione'},{level:13,label:'Lingua del Sole e della Luna'}]}],subclasses:[{name:'Via della Mano Aperta',parent:'Monaco',source,progression:[{level:6,label:'Integrità del Corpo'}]}]};
+ const r=auditRuleCoverage2014(catalog),main=r.profiles[0],sub=r.profiles[1];
+ expect(main.structuralHeadings.map(h=>h.level)).toEqual([6,11]);
+ expect(sub.structuralHeadings.map(h=>h.level)).toEqual([6]);
+ expect(sub.issues).toContainEqual(expect.objectContaining({name:'Privilegio Tradizione',level:11,status:'pending'}));
+ expect(main.issues.map(i=>i.name)).toContain('Lingua del Sole e della Luna');
+ expect(main.issues.map(i=>i.name)).not.toContain('Difesa Senza Armatura e Arti Marziali');
+ expect(main.issues.map(i=>i.name)).not.toContain('Attacco Extra');
+ expect(main.issues.map(i=>i.name)).toContain('Colpo Stordente');
+ expect(r.complete).toBe(false);
+});
+test('generic table label with missing or inconsistent source does not mark unearned Extra Attack',()=>{
+ const catalog={edition:'2014',classes:[{name:'Guerriero',source,progression:[{level:5,label:'Attacco Extra (2 attacchi)'},{level:11,label:'Attacco Extra (3 attacchi)'},{level:20,label:'Attacco Extra (4 attacchi)'}]}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.profiles[0].issues.filter(i=>i.name.includes('Attacco Extra'))).toHaveLength(0);
+ const incorrect={...catalog,classes:[{name:'Guerriero',source,progression:[{level:5,label:'Attacco Extra (3 attacchi)'}]}]};
+ expect(auditRuleCoverage2014(incorrect).profiles[0].issues).toEqual(expect.arrayContaining([expect.objectContaining({name:'Attacco Extra (3 attacchi)',status:'pending'})]));
+});
+
+test("verified defensive reactions and checks are linked only at documented class tiers",()=>{
+ const catalog={edition:"2014",classes:[
+  {name:"Monaco",source,progression:[{level:4,label:"Caduta Lenta"},{level:7,label:"Elusione"},{level:13,label:"Anima Adamantina"},{level:14,label:"Anima Adamantina"}]},
+  {name:"Ladro",source,progression:[{level:5,label:"Schivata Prodigiosa"},{level:7,label:"Elusione"},{level:11,label:"Talento Affidabile"}]},
+  {name:"Barbaro",source,progression:[{level:2,label:"Percezione del Pericolo"},{level:18,label:"Potenza Indomabile"}]}
+ ],subclasses:[{name:"Via del Maestro Ubriaco",parent:"Monaco",source,progression:[{level:3,label:"Caduta Lenta insolita"}]}],featureInventory:[{id:"unverified",name:"Caduta Lenta",parent:"Monaco",level:4,source:null}]};
+ const result=auditRuleCoverage2014(catalog);
+ expect(result.profiles.find(p=>p.class==="Ladro").issues).toEqual([]);
+ expect(result.profiles.find(p=>p.class==="Barbaro").issues).toEqual([]);
+ expect(result.profiles.find(p=>p.class==="Monaco"&&!p.subclass).issues.map(i=>i.name)).not.toContain("Caduta Lenta");
+ expect(result.sourceUnresolved).toContainEqual(expect.objectContaining({name:"Caduta Lenta",id:"unverified"}));
+ expect(result.profiles.find(p=>p.class==="Monaco"&&!p.subclass).issues).toContainEqual(expect.objectContaining({name:"Anima Adamantina",level:13,status:"displayed"}));
+ expect(result.profiles.find(p=>p.subclass==="Via del Maestro Ubriaco").issues).toContainEqual(expect.objectContaining({name:"Caduta Lenta insolita",status:"pending"}));
+});
+
+test("same-source descriptive progression titles are counted once; different levels and unverified entries remain unresolved",()=>{
+ const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[{level:1,label:"Recuperare Energie: guarisce con un dado"},{level:2,label:"Regola diversa: testo non collegato"},{level:3,label:"Regola non verificata: testo"}]}],subclasses:[],featureInventory:[{id:"second-wind",name:"Recuperare Energie",parent:"Guerriero",subclass:"",level:1,source},{id:"different",name:"Regola diversa",parent:"Guerriero",subclass:"",level:3,source},{id:"unknown",name:"Regola non verificata",parent:"Guerriero",subclass:"",level:3,source:null}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.verifiedProgressionAliases).toBe(1);expect(r.profiles[0].issues.some(i=>i.name.startsWith("Recuperare Energie:"))).toBe(false);expect(r.profiles[0].issues.some(i=>i.name==="Regola diversa: testo non collegato"&&i.status==="pending")).toBe(true);expect(r.profiles[0].issues.some(i=>i.name==="Regola non verificata: testo")).toBe(true);expect(r.complete).toBe(false);
+});
+
+test('numeric progression tiers are verified from the actual resource and attack engines; false tier counts are not linked',()=>{
+ const tier=(level,label)=>({level,label,source});
+ const r=auditRuleCoverage2014({edition:'2014',classes:[{name:'Guerriero',source,progression:[tier(9,'Indomito (1)'),tier(13,'Indomito (2)'),tier(17,'Indomito (3); Azione Impetuosa (2 usi)'),tier(11,'Indomito (3)')]},{name:'Chierico',source,progression:[tier(6,'Incanalare Divinità (2 usi)'),tier(18,'Incanalare Divinità (3 usi)')]},{name:'Barbaro',source,progression:[tier(9,'Critico Brutale 1 dado'),tier(13,'Critico Brutale 2 dadi'),tier(17,'Critico Brutale 3 dadi')]}]});
+ for(const c of r.profiles.filter(p=>p.class!=='Guerriero'))expect(c.issues).toEqual([]);
+ // The canonical same-name tier may be merged; a distinct wrong label must remain pending.
+ const wrong=auditRuleCoverage2014({edition:'2014',classes:[{name:'Guerriero',source,progression:[tier(11,'Indomito (3)')]}]});expect(wrong.profiles[0].issues[0]).toMatchObject({name:'Indomito (3)',status:'pending'});
+ const trueFighter=auditRuleCoverage2014({edition:'2014',classes:[{name:'Guerriero',source,progression:[tier(9,'Indomito (1)'),tier(13,'Indomito (2)'),tier(17,'Indomito (3); Azione Impetuosa (2 usi)')]}]});expect(trueFighter.profiles[0].issues).toEqual([]);
+});
+
+test('exact verified subclass selection headings are not separate automations; incorrect level or absent subclass stays unresolved',()=>{
+ const catalog={edition:'2014',classes:[{name:'Barbaro',source,progression:[{level:3,label:'Cammino Primordiale'},{level:4,label:'Cammini Primordiali (Tasha)'}]}],subclasses:[{name:'Cammino del Berserker',parent:'Barbaro',source,progression:[{level:3,label:'Frenesia'}]}]};const a=auditRuleCoverage2014(catalog);expect(a.profiles[0].structuralHeadings).toEqual(expect.arrayContaining([expect.objectContaining({name:'Cammino Primordiale',level:3})]));expect(a.profiles[0].issues.some(i=>i.name==='Cammini Primordiali (Tasha)')).toBe(true);expect(auditRuleCoverage2014({...catalog,subclasses:[]}).profiles[0].issues.some(i=>i.name==='Cammino Primordiale')).toBe(true);
+ const druid=auditRuleCoverage2014({edition:'2014',classes:[{name:'Druido',source,progression:[{level:1,label:'Incantesimi'}]}]});expect(druid.profiles[0].issues[0]).toMatchObject({name:'Incantesimi',status:'partial'});
+});
+
+test('cleric Scacciare and exact Destroy Undead class-level thresholds are linked to verified actual rules, not wrong level numbers',()=>{
+ const tier=(level,label)=>({level,label,source});const result=auditRuleCoverage2014({edition:'2014',classes:[{name:'Chierico',source,progression:[tier(2,'Scacciare Non Morti'),tier(5,'Distruggere Non Morti; Distruggere Non Morti GS 1/2'),tier(8,'Distruggere Non Morti GS 1'),tier(11,'Distruggere Non Morti GS 2'),tier(14,'Distruggere Non Morti GS 3'),tier(17,'Distruggere Non Morti GS 4'),tier(6,'Distruggere Non Morti GS 3')]}]});
+ expect(result.profiles[0].issues.every(i=>i.name==='Distruggere Non Morti GS 3'&&i.level===6)).toBe(true);
+ const incorrect=auditRuleCoverage2014({edition:'2014',classes:[{name:'Chierico',source,progression:[tier(6,'Distruggere Non Morti GS 3')]}]});expect(incorrect.profiles[0].issues[0]).toMatchObject({name:'Distruggere Non Morti GS 3',status:'pending'});
+});
+
+test('exact base aliases distinguish implemented class features from partial and wrong-level source headings',()=>{
+ const c={edition:'2014',classes:[{name:'Guerriero',source,progression:[{level:6,label:'incremento caratteristiche extra'},{level:7,label:'incremento caratteristiche extra'}]},{name:'Ladro',source,progression:[{level:1,label:'Maestria'},{level:10,label:'incremento caratteristiche extra'}]},{name:'Stregone',source,progression:[{level:2,label:'Fonte di Magia; Incantesimi Flessibili'},{level:3,label:'Opzioni della Metamagia'}]},{name:'Mago',source,progression:[{level:18,label:'Padronanza degli Incantesimi'},{level:1,label:'Libro Degli Incantesimi'}]},{name:'Esploratore',source,progression:[{level:8,label:'Andatura sul Territorio (Esploratore)'}]},{name:'Paladino',source,progression:[{level:18,label:'Miglioramento Aura (9 m)'}]}]};const r=auditRuleCoverage2014(c),p=name=>r.profiles.find(x=>x.class===name);
+ expect(p('Guerriero').issues).toEqual(expect.arrayContaining([expect.objectContaining({level:7,status:'pending'})]));expect(p('Guerriero').issues.some(i=>i.level===6)).toBe(false);expect(p('Ladro').issues).toHaveLength(0);expect(p('Stregone').issues).toEqual([expect.objectContaining({name:'Opzioni della Metamagia',status:'partial'})]);expect(p('Mago').issues).toEqual([expect.objectContaining({name:'Libro Degli Incantesimi',status:'partial'})]);expect(p('Esploratore').issues).toHaveLength(0);expect(p('Paladino').issues).toHaveLength(0);
+});
+
+test('Artificer exact source-linked infusion options are partially automated, not all assumed complete',()=>{
+ const c={edition:'2014',classes:[{name:'Artefice',source,progression:[{level:1,label:'Inventore Magico'},{level:2,label:'Infondere Un Oggetto; Arma Migliorata; Scudo Repellente'}]}],infusions:[{id:'w',name:'Arma Migliorata',key:'arma migliorata',level:2,target:'weapon',source},{id:'s',name:'Scudo Repellente',key:'scudo repellente',level:6,target:'shield',source}]};const r=auditRuleCoverage2014(c).profiles[0].issues;expect(r).toEqual(expect.arrayContaining([expect.objectContaining({name:'Inventore Magico',status:'partial'}),expect.objectContaining({name:'Infondere Un Oggetto',status:'partial'}),expect.objectContaining({name:'Arma Migliorata',status:'partial'}),expect.objectContaining({name:'Scudo Repellente',status:'pending'})]));
+});
+
+test('verified subclass table heading is recognized only for complete tiers, exact subclass and source',()=>{
+ const sub={name:'L\'Insondabile',parent:'Warlock',source,progression:[{level:1,label:'Incantesimi aggiuntivi'}]};
+ const spellAccess=[1,2,3,4,5].flatMap(level=>['A','B'].map(n=>({name:n+level,parent:'Warlock',subclass:sub.name,source,mode:'expanded',spellLevel:level,classLevel:2*level-1})));
+ const catalog={edition:'2014',classes:[{name:'Warlock',source,progression:[]}],subclasses:[sub],spellAccess};
+ const issue=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub.name).issues.find(i=>i.name==='Incantesimi aggiuntivi');
+ expect(issue(catalog)).toMatchObject({status:'partial'});expect(issue({...catalog,spellAccess:spellAccess.slice(0,-1)})).toMatchObject({status:'pending'});
+ expect(issue({...catalog,spellAccess:spellAccess.map(r=>({...r,subclass:'Il Genio'}))})).toMatchObject({status:'pending'});
+});
+test("owner composite aliases are recognized only for the verified exact class, subtype, edition and class level",()=>{
+ const label="Divinatore Sapiente e Portento",base={edition:"2014",classes:[{name:"Mago",source,progression:[]}],subclasses:[{name:"Scuola di Divinazione",parent:"Mago",source,progression:[{level:2,label}]}]};
+ const status=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass)?.issues.find(i=>i.name===label)?.status;
+ expect(status(base)).toBe("partial");expect(status({...base,subclasses:[{...base.subclasses[0],name:"Scuola di Invocazione"}]})).toBe("pending");
+ expect(status({...base,subclasses:[{...base.subclasses[0],progression:[{level:5,label}]}]})).toBe("pending");
+ const altered={...base,subclasses:[{...base.subclasses[0],progression:[{level:2,label:label+" e privilegio inventato"}]}]};expect(auditRuleCoverage2014(altered).profiles.find(p=>p.subclass).issues[0].status).toBe("pending");
+});
+test("verified Arcane Archer class-level ten placeholder is structural, not an invented separate rule",()=>{
+ const base={edition:"2014",classes:[{name:"Guerriero",source,progression:[{level:10,label:"privilegio Archetipo"}]}],subclasses:[{name:"Arciere Arcano",parent:"Guerriero",source:{...source,title:"Guida Onnicomprensiva di Xanathar"},progression:[{level:3,label:"Tiro Arcano"}]}]};
+ const p=auditRuleCoverage2014(base).profiles.find(r=>r.subclass==="Arciere Arcano");expect(p.structuralHeadings).toContainEqual({name:"privilegio Archetipo",origin:"Guerriero",level:10});
+ const wrong={...base,subclasses:[{...base.subclasses[0],source:{...source,title:"Fonte diversa"}}]};expect(auditRuleCoverage2014(wrong).profiles.find(r=>r.subclass).issues.some(i=>i.name==="privilegio Archetipo"&&i.status==="pending")).toBe(true);
+});
+test("Hollow One provenance identifies supernatural gift separately, unrelated same-label feat remains unreviewed",()=>{
+ const gift={id:"ref_egtw_hollow_one_supernatural_gift",name:"Hollow One (Dono Soprannaturale)",source:{...source,title:"Explorer’s Guide to Wildemount",page:183}};
+ const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[gift,{...gift,id:"other"}]});
+ expect(r.nonFeatInventory).toEqual([{name:gift.name,id:gift.id,source:gift.source,kind:"supernatural-gift"}]);expect(r.feats).toEqual([{name:gift.name,id:"other",status:"pending"}]);
+});
+
+test('reviewed PHB personal feats link only after dedicated effect coverage',()=>{
+ const names=['Allerta','Attore','Osservatore','Atleta','Resiliente','Tenace','Mente Acuta'];
+ const r=auditRuleCoverage2014({edition:'2014',featInventory:names.map((name,i)=>({name,id:'f'+i,source}))});
+ expect(r.feats.map(x=>x.status)).toEqual(['linked','linked','linked','linked','linked','linked','partial']);
+});
+test('source-reviewed Talisman and Far Scribe are linked but Ancient Secrets and Investment retain partial coverage',()=>{
+ const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon'];
+ const r=auditRuleCoverage2014({edition:'2014',classes:[],invocations:keys.map(key=>({id:key,key,name:key,source}))});
+ expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||k==='improved-pact-weapon'?'linked':'partial']));
+ expect(r.complete).toBe(false);
+});
+
+test("Bard Factotum, class expertise and inspiration tiers require exact source level",()=>{
+ const tier=(level,label)=>({level,label}),c={edition:"2014",classes:[{name:"Bardo",source,progression:[tier(1,"Ispirazione Bardica d6"),tier(2,"Factotum; Canto di Riposo"),tier(3,"Maestria"),tier(5,"Ispirazione d8; Fonte di Ispirazione"),tier(10,"Ispirazione d10; Maestria"),tier(15,"Ispirazione d12")]}]};
+ expect(auditRuleCoverage2014(c).profiles[0].issues).toEqual([]);
+ const wrong={...c,classes:[{...c.classes[0],progression:[tier(8,"Ispirazione d10"),tier(8,"Factotum")]}]};
+ const issues=auditRuleCoverage2014(wrong).profiles[0].issues;
+ expect(issues).toEqual(expect.arrayContaining([expect.objectContaining({level:8,name:"Ispirazione d10"}),expect.objectContaining({level:8,name:"Factotum"})]));
+ expect(issues).toHaveLength(2);
+});
+
+test("optional class spell list links only with exact source and fully verified membership, not merely one optional spell",()=>{
+ const id="ref_da74ddabf2914a6e9091e69e33c4c3dd",label="Incantesimi del Bardo Aggiuntivi",owner={title:"Calderone Omnicomprensivo di Tasha",physicalPage:28,edition:"2014"};
+ const c={edition:"2014",classes:[{name:"Bardo",source,progression:[]}],featureInventory:[{id,name:label,parent:"Bardo",subclass:"",level:1,source:owner}],baseSpellAccess:Array.from({length:15},(_,i)=>({name:"Incantesimo "+i,spellLevel:1,optionalClasses:["bard"]})),classSpellListCoverage:[{id,name:label,classId:"bard",kind:"optional",unlock:1,source:owner,complete:true,expected:15,available:15,missing:[]}]};
+ expect(auditRuleCoverage2014(c).profiles[0].issues).toEqual([]);
+ const table=c.classSpellListCoverage[0];
+ for(const change of [{complete:false},{available:14},{missing:[{name:"X"}]},{source:{...owner,physicalPage:31}},{id:"fake"}]){
+  expect(auditRuleCoverage2014({...c,classSpellListCoverage:[{...table,...change}]}).profiles[0].issues[0]).toMatchObject({name:label,status:"partial"});
+ }
+ expect(auditRuleCoverage2014({...c,baseSpellAccess:c.baseSpellAccess.slice(1)}).profiles[0].issues[0].status).toBe("partial");
+});
+
+
+test('exact Paladin aura and improved-smite labels are linked only at their verified class levels',()=>{
+ const c={edition:'2014',classes:[{name:'Paladino',source,progression:[{level:6,label:'Aura di Protezione'},{level:10,label:'Aura di Coraggio'},{level:11,label:'Punizione Divina Migliorata'},{level:18,label:'Miglioramento Aura (9 m)'},{level:9,label:'Aura di Protezione'}]}]};
+ const p=auditRuleCoverage2014(c).profiles.find(r=>r.class==='Paladino');
+ expect(p.issues.some(r=>r.level===6||r.level===10||r.level===11||r.level===18)).toBe(false);expect(p.issues.some(r=>r.level===9)).toBe(true);
+});
+
+test('Rogue Blindsense links the verified class tier, never a wrong-level duplicate',()=>{
+ const c={edition:'2014',classes:[{name:'Ladro',source,progression:[{level:14,label:'Percezione Cieca'},{level:13,label:'Percezione Cieca'}]}]};const p=auditRuleCoverage2014(c).profiles.find(r=>r.class==='Ladro');expect(p.issues.some(r=>r.level===14)).toBe(false);expect(p.issues.some(r=>r.level===13)).toBe(true);
+});
+
+test('Oath of Devotion immunity and exact expansion are linked only for the verified subclass',()=>{
+ const c={edition:'2014',classes:[{name:'Paladino',source,progression:[]}],subclasses:[{name:'Giuramento di Dedizione',parent:'Paladino',source,progression:[{level:7,label:'Aura di Devozione'},{level:18,label:'Aura di Devozione: ampliamento'}]},{name:'Giuramento di Vendetta',parent:'Paladino',source,progression:[{level:7,label:'Aura di Devozione'}]}]};const r=auditRuleCoverage2014(c),p=r.profiles.find(x=>x.subclass==='Giuramento di Dedizione'),q=r.profiles.find(x=>x.subclass==='Giuramento di Vendetta');expect(p.issues.some(r=>r.name.includes('Aura di Devozione'))).toBe(false);expect(q.issues.some(r=>r.name==='Aura di Devozione')).toBe(true);
+});
+test('actual Ranger camouflage/Vanish and Rogue Steady Aim coverage links exact class tiers, not a wrong-tier duplicate',()=>{
+ const c={edition:'2014',classes:[{name:'Ranger',source,progression:[{level:10,label:'Nascondersi in Piena Vista'},{level:14,label:'Svanire'},{level:13,label:'Svanire'}]},{name:'Ladro',source,progression:[{level:3,label:'Mira Ferma'},{level:2,label:'Mira Ferma'}]}]};
+ const by=auditRuleCoverage2014(c).profiles;
+ const ranger=by.find(x=>['Ranger','Esploratore'].includes(x.class));expect(ranger.issues.some(r=>r.level===10||r.level===14)).toBe(false);expect(ranger.issues.some(r=>r.name==='Svanire'&&r.level===13)).toBe(true);
+ const rogue=by.find(x=>x.class==='Ladro');expect(rogue.issues.some(r=>r.level===3)).toBe(false);expect(rogue.issues.some(r=>r.name==='Mira Ferma'&&r.level===2)).toBe(true);
+});
+
+test('actual optional Magical Guidance and Rogue Elusive link only their exact class level and edition',()=>{
+ const c={edition:'2014',classes:[{name:'Stregone',source,progression:[{level:5,label:'Guida Magica'},{level:4,label:'Guida Magica'}]},{name:'Ladro',source,progression:[{level:18,label:'Inafferrabile'},{level:17,label:'Inafferrabile'}]}]};
+ const profiles=auditRuleCoverage2014(c).profiles;
+ expect(profiles.find(r=>r.class==='Stregone').issues.filter(r=>r.name==='Guida Magica').map(r=>r.level)).toEqual([4]);
+ expect(profiles.find(r=>r.class==='Ladro').issues.filter(r=>r.name==='Inafferrabile').map(r=>r.level)).toEqual([17]);
+});
+
+test('Star Map exact source and its free Guiding Bolt progression link only when both map-specific grants are present',()=>{
+ const t={edition:'2014',title:'Calderone Omnicomprensivo di Tasha',page:40},sub={name:'Circolo delle Stelle',parent:'Druido',source:t,progression:[{level:2,label:'Carta Celeste: Guida; Dardo Tracciante sempre preparato e gratuito per un numero di lanci pari al bonus di competenza per riposo lungo'}]};
+ const catalog={edition:'2014',classes:[{name:'Druido',source,progression:[]}],subclasses:[sub],featureInventory:[{id:'map',name:'Carta Celeste',source:{...t,page:39},parent:'Druido',subclass:sub.name,level:2}],spellAccess:[{name:'Guida',parent:'Druido',subclass:sub.name,source:t,classLevel:2,mode:'prepared',spellLevel:0,requires:'star-map'},{name:'Dardo Tracciante',parent:'Druido',subclass:sub.name,source:t,classLevel:2,mode:'prepared',spellLevel:1,requires:'star-map',freeFeature:'star-bolt'}]};
+ const mapIssues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub.name).issues.filter(r=>r.name==='Carta Celeste'||r.name.startsWith('Dardo Tracciante'));
+ expect(mapIssues(catalog)).toHaveLength(0);expect(mapIssues({...catalog,spellAccess:catalog.spellAccess.slice(0,1)})).toHaveLength(2);expect(mapIssues({...catalog,featureInventory:[{...catalog.featureInventory[0],source:{...t,title:'Altra fonte'}}]}).some(r=>r.name==='Carta Celeste')).toBe(true);
+});
+
+test('exact complete domain/oath/patron spell tables link only the real spell grant behavior and not a composite privilege or wrong source/card',()=>{
+ const cleric={name:'Chierico',source,progression:[]},paladin={name:'Paladino',source,progression:[]},warlock={name:'Warlock',source,progression:[]};
+ const dom={name:'Dominio della Vita',parent:'Chierico',source,progression:[{level:1,label:'Incantesimi del Dominio della Vita'},{level:1,label:'Competenze Bonus e Incantesimi del Dominio della Vita'}]};
+ const oath={name:'Giuramento di Dedizione',parent:'Paladino',source,progression:[{level:3,label:'Incantesimi del Giuramento di Dedizione'}]};
+ const patron={name:'Il Grande Antico',parent:'Warlock',source,progression:[{level:1,label:'Lista Ampliata degli Incantesimi'}]};
+ const all=[];for(const [s,mode,tiers] of [[dom,'prepared',[1,3,5,7,9]],[oath,'prepared',[3,5,9,13,17]],[patron,'expanded',[1,3,5,7,9]]])for(let i=0;i<5;i++)for(let j=0;j<2;j++)all.push({name:`${s.name} ${i+1}-${j}`,parent:s.parent,subclass:s.name,mode,source,classLevel:tiers[i],spellLevel:i+1});
+ const cards=all.map((r,i)=>({id:'s'+i,name:r.name,type:'spell',source,attributes:{livello:r.spellLevel,tempo_lancio:'1 azione',durata:'Istantanea'}}));
+ const cat={edition:'2014',classes:[cleric,paladin,warlock],subclasses:[dom,oath,patron],spellAccess:all,baseSpells:cards};
+ const issues=(x,s)=>auditRuleCoverage2014(x).profiles.find(p=>p.subclass===s).issues;
+ expect(issues(cat,dom.name).some(r=>r.name==='Incantesimi del Dominio della Vita')).toBe(false);expect(issues(cat,dom.name).some(r=>r.name.startsWith('Competenze Bonus e'))).toBe(true);
+ expect(issues(cat,oath.name).some(r=>r.name==='Incantesimi del Giuramento di Dedizione')).toBe(false);expect(issues(cat,patron.name).some(r=>r.name==='Lista Ampliata degli Incantesimi')).toBe(false);
+ expect(issues({...cat,baseSpells:cards.slice(1)},dom.name).some(r=>r.name==='Incantesimi del Dominio della Vita')).toBe(true);
+ expect(issues({...cat,spellAccess:all.map((r,i)=>i===0?{...r,mode:'expanded'}:r)},dom.name).some(r=>r.name==='Incantesimi del Dominio della Vita')).toBe(true);
+ expect(issues({...cat,subclasses:[dom,oath,{...patron,progression:[{level:1,label:'Lista Ampliata degli Incantesimi del Celestiale'}]}]},patron.name).some(r=>r.name.includes('Celestiale'))).toBe(true);
+});
+
+test('Ranger Swarmkeeper spell heading includes the bonus cantrip and all five exact known tiers, not unrelated later grants',()=>{
+ const ranger={name:'Esploratore',source,progression:[]},sub={name:'Custode degli Sciami',parent:'Esploratore',source,progression:[{level:3,label:'Magia del Custode degli Sciami'}]};const tiers=[[3,0],[3,1],[5,2],[9,3],[13,4],[17,5]],spellAccess=tiers.map(([classLevel,spellLevel],i)=>({name:'Prova '+i,parent:'Esploratore',subclass:sub.name,source,classLevel,spellLevel,mode:'prepared'}));const baseSpells=spellAccess.map((r,i)=>({id:'s'+i,name:r.name,type:'spell',source,attributes:{livello:r.spellLevel,tempo_lancio:'1 azione',durata:'Istantanea'}}));
+ const cat={edition:'2014',classes:[ranger],subclasses:[sub],spellAccess,baseSpells};const issues=x=>auditRuleCoverage2014(x).profiles.find(p=>p.subclass===sub.name).issues;
+ expect(issues(cat).some(r=>r.name==='Magia del Custode degli Sciami')).toBe(false);expect(issues({...cat,spellAccess:spellAccess.slice(1)}).some(r=>r.name==='Magia del Custode degli Sciami')).toBe(true);
+});
+
+test('specific verified Tasha optional advancement rows are linked only at exact source level and with real choices',()=>{
+ const tasha={edition:'2014',title:'Calderone Omnicomprensivo di Tasha'};const row=(id,name,parent,level,page)=>({id,name,parent,level,source:{...tasha,page}});const cards=['Mano Magica','Raggio di Gelo','Guida','Luce'].map((name,i)=>({name,id:'c'+i,type:'spell',source,attributes:{livello:0,tempo_lancio:'1 azione',durata:'Istantanea'}}));
+ const c={edition:'2014',classes:[{name:'Guerriero',source,progression:[]},{name:'Esploratore',source,progression:[]},{name:'Mago',source,progression:[]},{name:'Chierico',source,progression:[]}],subclasses:[{name:'Maestro di Battaglia',parent:'Guerriero',source,progression:[{level:3,label:'Superiorità in Combattimento'}]}],featureInventory:[row('fighter','Versatilità Marziale','Guerriero',4,43),row('ranger','Versatilità Marziale (Ranger)','Esploratore',4,66),row('wizard','Formule Dei Trucchetti','Mago',3,53),row('cleric','Trucchetti Versatili','Chierico',4,31)],baseSpells:cards,baseSpellAccess:cards.map((v,i)=>({name:v.name,spellLevel:0,classes:[i<2?'wizard':'cleric']}))};
+ const a=auditRuleCoverage2014(c);expect(a.profiles.filter(p=>!p.subclass).flatMap(p=>p.issues).filter(r=>['fighter','ranger','wizard','cleric'].includes(r.id))).toHaveLength(0);
+ const wrong={...c,featureInventory:c.featureInventory.map(v=>v.id==='wizard'?{...v,source:{...v.source,page:54}}:v)};expect(auditRuleCoverage2014(wrong).profiles.find(p=>p.class==='Mago').issues).toContainEqual(expect.objectContaining({id:'wizard',status:'partial'}));
+ const incomplete={...c,baseSpells:[]};expect(auditRuleCoverage2014(incomplete).profiles.find(p=>p.class==='Chierico').issues).toContainEqual(expect.objectContaining({id:'cleric',status:'partial'}));
+});
+
+test('verified 2014 movement, armor and sense features are linked only at their actual owning class tiers',()=>{
+ const tier=(level,label)=>({level,label,source});const c={edition:'2014',classes:[{name:'Monaco',source,progression:[tier(1,'Difesa Senza Armatura e Arti Marziali'),tier(2,'Movimento Senza Armatura'),tier(6,'Colpi Potenziati dal Ki'),tier(9,'Movimento Senza Armatura migliorato'),tier(10,'Purezza Del Corpo')]},{name:'Barbaro',source,progression:[tier(1,'Difesa Senza Armatura'),tier(5,'Movimento Veloce'),tier(7,'Balzo Istintivo')]},{name:'Esploratore',source,progression:[tier(18,'Sensi Ferini'),tier(20,'Sterminatore di Nemici')]}]};expect(auditRuleCoverage2014(c).profiles.flatMap(p=>p.issues)).toEqual([]);
+ const wrong={...c,classes:[{name:'Esploratore',source,progression:[tier(17,'Sensi Ferini'),tier(19,'Sterminatore di Nemici')]}]};expect(auditRuleCoverage2014(wrong).profiles[0].issues).toEqual(expect.arrayContaining([expect.objectContaining({name:'Sensi Ferini',status:'partial'}),expect.objectContaining({name:'Sterminatore di Nemici',status:'partial'})]));
 });

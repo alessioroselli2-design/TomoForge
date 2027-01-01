@@ -1,7 +1,8 @@
+import {spellRecordMatches,legacyAmbiguousRecord} from "./spellIdentityRules";
 // Explicit, historical 2014 Bard grants, not shared multiclass caster level.
 // Each grant has two choices and its own maximum tier. Lore's additional
 // choices never count against the normal known-spell or cantrip columns.
-import {gameClassContexts} from "./classFeatures";
+import {gameClassContexts,optionalSpellListsEnabled} from "./classFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
 const list=value=>Array.isArray(value)?value:typeof value==="string"?value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean):[];
@@ -20,15 +21,15 @@ export function magicalSecretsRecords(a,options={}){
  const used=new Map(),names=new Set(),result=[];
  for(const r of rows){
   const g=grants.find(g=>g.level===r.livello_segreti),name=key(nameOf(r)),level=r.livello_incantesimo;
-  if(!g||r.classe_incantatrice!=="bard"||!name||names.has(name)||!Number.isInteger(level)||level<0||level>g.max||r.preparato===false||r.prepared===false||(used.get(g.level)||0)>=2)continue;
+  if(!g||r.classe_incantatrice!=="bard"||!name||names.has(name+":"+level)||!Number.isInteger(level)||level<0||level>g.max||r.preparato===false||r.prepared===false||(used.get(g.level)||0)>=2)continue;
   if(options.catalog?.edition==="2014"&&!verifiedSecret(a,name,level,options.catalog))continue;
-  used.set(g.level,(used.get(g.level)||0)+1);names.add(name);result.push({...r,grant:g.level});
+  used.set(g.level,(used.get(g.level)||0)+1);names.add(name+":"+level);result.push({...r,grant:g.level});
  }
  return result;
 }
 function verifiedSecret(a,name,level,catalog){
  if(catalog?.edition!=="2014")return false;
- const core=(catalog.baseSpellAccess||[]).some(r=>key(r.name)===key(name)&&r.spellLevel===level&&(r.classes?.length||r.optionalClasses?.length&&a.privilegi_classe_gioco?.items?.["optional-spell-lists"]?.includes("tasha")));
+ const core=(catalog.baseSpellAccess||[]).some(r=>key(r.name)===key(name)&&r.spellLevel===level&&(r.classes?.length||r.optionalClasses?.some(id=>optionalSpellListsEnabled(a,id))));
  return core;
 }
 export function isMagicalSecret(a,card,level,options={}){
@@ -38,7 +39,7 @@ export function magicalSecretsOptions(a,card,options={}){
  const level=levelOf(card);
  if(level===null||!card?.name||!verifiedSecret(a,card.name,level,options.catalog))return [];
  const rows=magicalSecretsRecords(a,options);
- if(list(a.incantesimi).some(r=>key(nameOf(r))===key(card.name)&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice==="bard"))||list(a.incantesimi_preparati).some(r=>key(nameOf(r))===key(card.name)&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice==="bard"))||list(a.trucchetti).some(r=>key(nameOf(r))===key(card.name)&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice==="bard")))return [];
+ if(list(a.incantesimi).some(r=>(spellRecordMatches(r,card,options.catalog)||legacyAmbiguousRecord(r,card,options.catalog))&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice==="bard"))||list(a.incantesimi_preparati).some(r=>(spellRecordMatches(r,card,options.catalog)||legacyAmbiguousRecord(r,card,options.catalog))&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice==="bard"))||list(a.trucchetti).some(r=>(spellRecordMatches(r,card,options.catalog)||legacyAmbiguousRecord(r,card,options.catalog))&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice==="bard")))return [];
  return magicalSecretsGrants(a,options.sourceRefs).map(g=>({...g,used:rows.filter(r=>r.grant===g.level).length})).filter(g=>g.used<2&&level<=g.max);
 }
 export function learnMagicalSecret(a,card,grant,options={}){

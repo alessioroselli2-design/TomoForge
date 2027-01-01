@@ -1,0 +1,46 @@
+import {enterEmptyBody,emptyBodyActive,emptyBodyProjectionPlan} from './emptyBodyMonk';
+import {gameClassContexts,classFeatures,featurePool,multiclassComposition,classContext} from './classFeatures';
+import {classDefenseTraits} from './classExtensions';
+import {resolveDamageEvent} from './advancedClassRules';
+import {nextRound,activeEffects,activateSpell,spellCastBlock,grantedFreeSpell,addCondition} from './characterLivingCards';
+import {restGame} from './characterPlay';
+import {setMonkOption} from './optionalMonk';
+import {recordClassAttack,attackLedger} from './combatActions';
+import {turnState} from './turnActions';
+const source={edition:'2014',title:'Fixture',page:91};
+const base={classe:'Monaco',livello:18,regolamento:'2014',for:12,des:16,cos:14,int:12,sag:16,car:10,punti_ferita:100,pf_attuali:100};
+const m=(a,p)=>({...a,...p}),ki=a=>featurePool(a,classFeatures(a).find(f=>f.id==='ki')).available;
+const projection={name:'Proiezione Astrale',type:'spell',id:'reference:astral',reference_ids:['astral'],source,attributes:{livello:9,tempo_lancio:'1 ora',durata:'Speciale',concentrazione:'No'}};
+const cat={edition:'2014',classes:[{name:'Monaco',source,progression:[{level:5,label:'Attacco Extra'}]},{name:'Guerriero',source,progression:[]}],baseSpells:[projection],baseSpellAccess:[{name:projection.name,spellLevel:9,classes:['wizard','cleric','warlock'],coreIndexed:true}],weapons:[]};
+test('Empty Body spends 4 class Ki as action, ten rounds invisible and resistant except force, ends at rest; no level-total inflation',()=>{
+ const low={...base,...multiclassComposition([{classe:'Monaco',livello:17},{classe:'Guerriero',livello:3}])};
+ expect(()=>enterEmptyBody(low)).toThrow();
+ let a=m(base,setMonkOption(base,'fueled',true));
+ a=m(a,enterEmptyBody(a));expect(ki(a)).toBe(14);expect(turnState(a)).toMatchObject({action:true,kiActionSpent:true});expect(emptyBodyActive(a)).toBe(true);
+ expect(activeEffects(a)[0].remaining_rounds).toBe(10);expect(()=>enterEmptyBody(a)).toThrow();
+ expect(resolveDamageEvent(a,{amount:11,type:'Psichico'}).damage).toBe(5);expect(resolveDamageEvent(a,{amount:11,type:'Forza'}).damage).toBe(11);
+ a=m(a,nextRound(a));
+ a=m(a,recordClassAttack(a,classContext(a),cat,{weaponId:'unarmed',mode:'melee',target:'other',targetCreature:true,roll:'normal',outcome:'hit',nearbyEnemy:false}));
+ expect(attackLedger(a)[0]).toMatchObject({roll:'advantage',kiEmpowered:true,magicalAttack:true});expect(emptyBodyActive(a)).toBe(true);
+ for(let i=0;i<9;i++)a=m(a,nextRound(a));expect(emptyBodyActive(a)).toBe(false);
+ const b=m(base,enterEmptyBody(base));expect(emptyBodyActive(m(b,restGame(b,'breve')))).toBe(false);
+});
+test('Monk purity prevents both poison damage and generic poisoned/disease condition in verified 2014 rules',()=>{
+ const a={...base,livello:10};const traits=classDefenseTraits(gameClassContexts(a),a);
+ expect(traits.immunity).toContain('veleno');
+ expect(traits.conditions).toEqual(expect.arrayContaining(['avvelenato','avvelenata','poisoned','malattia','disease']));
+ expect(resolveDamageEvent(a,{amount:17,type:'Veleno'}).damage).toBe(0);
+ expect(resolveDamageEvent({...a,livello:9},{amount:17,type:'Veleno'}).damage).toBe(17);
+});
+test('Empty Body Astral Projection is a verified one-hour self-only cast spending 8 Ki, no slots',()=>{
+ const options={catalog:cat,id:'astral-test',specialCast:true,slot:'free',freeFeature:'ki',completedLongCast:true};
+ expect(emptyBodyProjectionPlan(base,projection,options)).toMatchObject({available:2,total:2,cost:8});
+ expect(grantedFreeSpell(base,projection,options)).toMatchObject({emptyBodyAstral:true});
+ expect(spellCastBlock(base,projection,{...options,completedLongCast:false})).toMatch(/completa|tempo|lancio/i);
+ expect(spellCastBlock(base,projection,{...options,astralProjectionOthers:true})).toMatch(/soltanto su di te/i);
+ expect(spellCastBlock(base,projection,options)).toBe('');
+ const a=m(base,activateSpell(base,projection,options));
+ expect(ki(a)).toBe(10);expect(turnState(a).round).toBe(601);expect(activeEffects(a).some(r=>r.name===projection.name&&r.mode==='manual')).toBe(true);
+ expect(a.slot_incantesimi).toBeUndefined();
+ expect(emptyBodyProjectionPlan({...base,livello:17},projection,options)).toBeNull();
+});

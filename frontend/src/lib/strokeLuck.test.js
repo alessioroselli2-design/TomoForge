@@ -1,0 +1,78 @@
+import {strokeLuckFeature,strokeLuckAttackPlan,recordStrokeLuckTableAttack,strokeLuckTableLast} from './strokeLuck';
+import {restGame} from './characterPlay';
+import {classContext,multiclassComposition} from './classFeatures';
+import {recordClassAttack,attackLedger} from './combatActions';
+import {resolveCheck} from './checkRules';
+import {activateSpell,nextRound,spellAttackAugmentPlan,spellAttackAugment} from './characterLivingCards';
+import {eldritchBeamPlan,resolveEldritchBeams} from './eldritchBeams';
+import {turnState} from './turnActions';
+const source={edition:'2014'}, weapon={id:'r',name:'Stocco',source,category:'guerra_mischia',finesse:true,properties:'Accurata'};
+const base={classe:'Ladro',sottoclasse:'Assassino',livello:20,regolamento:'2014',for:12,des:16,cos:14,int:16,car:16,sag:12,punti_ferita:120,pf_attuali:120,equipaggiamento:['Stocco']};
+const catalog={edition:'2014',classes:[{name:'Ladro',source,progression:[{level:20,label:'Colpo di Fortuna'}]}],weapons:[weapon]};
+const miss={weaponId:'r',mode:'melee',roll:'normal',outcome:'miss',target:'other',targetCreature:true,nearbyEnemy:false,strokeLuck:true,strokeLuckInRange:true};
+test('level 20 rogue only; a genuine missed in-range attack becomes an ordinary hit, sharing once/rest reserve with ability checks',()=>{
+ expect(strokeLuckFeature(base)?.id).toBe('stroke-luck');
+ expect(strokeLuckFeature({...base,livello:19})).toBeNull();
+ expect(strokeLuckFeature({...base,...multiclassComposition([{classe:'Ladro',livello:19},{classe:'Guerriero',livello:1}])})).toBeNull();
+ expect(()=>recordClassAttack(base,classContext(base),catalog,{...miss,strokeLuckInRange:false})).toThrow();
+ expect(()=>recordClassAttack(base,classContext(base),catalog,{...miss,outcome:'hit'})).toThrow();
+ const p=recordClassAttack(base,classContext(base),catalog,miss),a={...base,...p};
+ expect(attackLedger(a)[0]).toMatchObject({outcome:'hit',strokeLuck:{originalOutcome:'miss',withinRange:true}});
+ expect(turnState(a)).toMatchObject({action:true,bonus:false,reaction:false});
+ expect(strokeLuckFeature(a)).toBeNull();
+ expect(()=>resolveCheck(a,{kind:'ability',ability:'int',roll:2,dc:20,checkFeature:'stroke-luck'})).toThrow();
+ expect(strokeLuckFeature({...a,...restGame(a,'breve')})).not.toBeNull();
+});
+test('failed ability check uses 20, not separate resource; invalid DC, successful checks, saves and duplicate use rejected',()=>{
+ const input={kind:'ability',ability:'int',roll:2,dc:19,checkFeature:'stroke-luck'};
+ expect(()=>resolveCheck(base,{...input,dc:4})).toThrow();
+ expect(()=>resolveCheck(base,{...input,kind:'save'})).toThrow();
+ const result=resolveCheck(base,input), a={...base,...result.patch};
+ expect(result).toMatchObject({die:20,total:23});
+ expect(strokeLuckFeature(a)).toBeNull();expect(turnState(a)).toMatchObject({action:false,bonus:false,reaction:false});
+ expect(()=>recordClassAttack(a,classContext(a),catalog,miss)).toThrow();
+});
+const fire={id:'f',type:'spell',name:'Dardo di Fuoco',source,attributes:{livello:0,tempo_lancio:'1 azione',durata:'Istantanea',gittata:'36 m',attacco_incantesimo:'ranged',tipi_danno:['fuoco'],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:'attack'}}};
+const arcane={...base,sottoclasse:'Mistificatore Arcano',incantesimi:[{nome:fire.name,classe_incantatrice:'rogue',livello_incantesimo:0,card_id:fire.id}]};
+const spells={...catalog,baseSpells:[fire],baseSpellAccess:[{name:fire.name,spellLevel:0,classes:['wizard'],coreIndexed:true}]};
+test('genuine verified single spell miss can become a regular hit with actual damage, no natural critical or extra cast',()=>{
+ const options={id:'cast',catalog:spells,spellAugment:{caster:'rogue',target:'Orco',natural:1,ac:18,mode:'normal',strokeLuck:true,strokeLuckInRange:true},damageRolls:{0:4,1:5,2:6,3:7}};
+ expect(spellAttackAugmentPlan(arcane,fire,0,options)?.strokeLuck).toBe(true);
+ expect(()=>spellAttackAugment(arcane,fire,0,{...options,spellAugment:{...options.spellAugment,strokeLuckInRange:false}})).toThrow();
+ expect(()=>spellAttackAugment(arcane,fire,0,{...options,spellAugment:{...options.spellAugment,natural:20}})).toThrow();
+ const p=activateSpell(arcane,fire,options),a={...arcane,...p};
+ expect(turnState(a).lastSpellAugment).toMatchObject({natural:1,outcome:'hit',strokeLuck:{originalOutcome:'miss',withinRange:true}});
+ expect(strokeLuckFeature(a)).toBeNull();
+});
+test('only one actual missed Eldritch Blast beam in range can be converted, with feat caster source',()=>{
+ const beam={...fire,id:'beam',name:'Deflagrazione Occulta',attributes:{...fire.attributes,tipi_danno:['forza'],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:'attack',per:'beam'}}};
+ const c={...catalog,feats:[{id:'sniper',name:'Cecchino Magico',source}],baseSpells:[beam],baseSpellAccess:[{name:beam.name,spellLevel:0,classes:['warlock']}]};
+ const a={...base,talenti:[{nome:'Cecchino Magico',classe_talento:'warlock',trucchetti_talento:[{id:beam.id,name:beam.name,level:0}]}]};
+ const row={name:'Orco',distance:9,first:1,ac:18,mode:'normal',extra:0,rolls:[],hexRolls:[]};
+ const opts={id:'beam',catalog:c,eldritchBeams:[{...row,strokeLuck:true,rolls:[5]},row,row,row]};
+ expect(eldritchBeamPlan(a,beam,opts)).toMatchObject({strokeLuck:true,count:4});
+ expect(resolveEldritchBeams(a,beam,opts).results.map(r=>r.outcome)).toEqual(['hit','miss','miss','miss']);
+ expect(()=>resolveEldritchBeams(a,beam,{...opts,eldritchBeams:[opts.eldritchBeams[0],opts.eldritchBeams[0],row,row]})).toThrow();
+ const b={...a,...activateSpell(a,beam,opts)};
+ expect(turnState(b).lastEldritchBeams[0]).toMatchObject({force:5,natural:1,strokeLuck:{originalOutcome:'miss',withinRange:true}});
+ expect(strokeLuckFeature(b)).toBeNull();
+});
+test('untracked table attack records actual target and neither invents damage nor consumes another action',()=>{
+ const input={target:'Orco',attack:'Raggio speciale',outcome:'miss',withinRange:true,notRecorded:true};
+ expect(()=>recordStrokeLuckTableAttack(base,{...input,notRecorded:false})).toThrow();
+ expect(()=>strokeLuckAttackPlan(base,{outcome:'critical',withinRange:true})).toThrow();
+ const a={...base,...recordStrokeLuckTableAttack(base,input)};
+ expect(strokeLuckTableLast(a)).toMatchObject({target:'Orco',attack:'Raggio speciale',outcome:'hit'});
+ expect(turnState(a)).toMatchObject({action:false,bonus:false,reaction:false});
+ expect(attackLedger(a)).toEqual([]);
+ expect(strokeLuckFeature(a)).toBeNull();
+ expect(strokeLuckFeature({...a,...nextRound(a)})).toBeNull();
+});
+test('a converted missed weapon attack does not create a critical on its own; Assassinare still applies to a genuinely surprised target',()=>{
+ const armed={...base,des:20}, c={...catalog,weapons:[{...weapon,damageDice:'1d8',damageType:'perforante'}]};
+ const input={...miss,naturalRoll:1,hostileTarget:true,assassinAttack:{target:'Orco',status:'surprised'},deathStrike:{total:18},damageRolls:[4,7]};
+ const p=recordClassAttack(armed,classContext(armed),c,input);
+ expect(attackLedger({...armed,...p})[0]).toMatchObject({outcome:'critical',naturalRoll:1,strokeLuck:{originalOutcome:'miss'},deathStrike:{dc:19,total:18,success:false}});
+ const r=recordClassAttack(armed,classContext(armed),c,{...miss,naturalRoll:1,damageRolls:[4]});
+ expect(attackLedger({...armed,...r})[0]).toMatchObject({outcome:'hit',naturalRoll:1});
+});

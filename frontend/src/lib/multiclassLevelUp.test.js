@@ -126,3 +126,9 @@ test("choosing verified Zealot at Barbarian 3 requires the permanent Divine Fury
  expect(p.furia_divina_tipo).toBe("radioso");expect(p.livelli_classi[1]).toMatchObject({classe:"Barbaro",livello:3,sottoclasse:"Cammino Dello Zelota"});
  const q=multiclassLevelUpPatch({...a,...p},{name:"Guerriero",asi:{mode:"scores",first:"for",second:"for"}},verified);expect(q.furia_divina_tipo).toBeUndefined();
 });
+
+test("fighter advancement, not total character level, grants Rune Knight replacement",()=>{
+ const a=multi(["Guerriero",4,"Cavaliere Runico"],["Ladro",3,"Furfante"]);
+ expect(multiclassLevelUpPatch(a,{name:"Guerriero"},catalog)).toMatchObject({runa_sostituzione_livello:5,livello:8});
+ expect(multiclassLevelUpPatch(a,{name:"Ladro",asi:{mode:"scores",first:"des",second:"des"}},catalog)).not.toHaveProperty("runa_sostituzione_livello");
+});

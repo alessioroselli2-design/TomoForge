@@ -1,4 +1,6 @@
+import {exhaustionAttackDisadvantage} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
+import {automaticStunnedSave,monkStunAdvantage} from "./monkStunRules";
 import {ownedWeapons} from "./classPlayCatalog";
 import {attackLedger,reserveArcaneArrow} from "./combatActions";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -60,16 +62,19 @@ export function applyArcherHit(a,{index,key,target,rolls,save,immune,ally,nearby
 }
 export function archerySaveArrow(a,{key,weaponId,targets,weaponRolls,rolls}={},catalog,dynamic,refs=[]){
  const p=shotReady(a,key,refs),s=arcaneArcherState(a),c=arcaneArcher(a,refs),w=ownedWeapons(a,catalog,c).find(x=>x.id===weaponId&&archerBow(x));
- if(!w||!arcaneShots[key].replace||!Array.isArray(targets)||!targets.length||targets.length>100||key==="seeking"&&targets.length!==1||new Set(targets.map(t=>norm(t.name))).size!==targets.length||targets.some(t=>!text(t.name)||int(t.save,-30,99)===null||key==="piercing"&&t.inLine!==true||key==="seeking"&&(t.seenLastMinute!==true||t.path!==true||t.inRange!==true)))throw Error("Freccia speciale: arco posseduto, creature effettive nella linea o bersaglio visto nell’ultimo minuto entro gittata con percorso libero.");
- const base=resolveWeaponDice(weaponAttackProfile(a,w,{mode:"ranged",outcome:"hit"},catalog,dynamic,refs),weaponRolls).total,extra=dice(rolls,archerShotDice(p,key)),total=base+extra,results=targets.map(t=>({target:t.name.trim(),save:Number(t.save),success:Number(t.save)>=p.dc,damage:Number(t.save)>=p.dc?Math.floor(total/2):total,...(key==="seeking"?{locationRevealed:Number(t.save)<p.dc}:{})}));
+ if(!w||!arcaneShots[key].replace||!Array.isArray(targets)||!targets.length||targets.length>100||key==="seeking"&&targets.length!==1||new Set(targets.map(t=>norm(t.name))).size!==targets.length||targets.some(t=>!text(t.name)||!monkStunAdvantage(a,t.name)&&int(t.save,-30,99)===null||key==="piercing"&&t.inLine!==true||key==="seeking"&&(t.seenLastMinute!==true||t.path!==true||t.inRange!==true)))throw Error("Freccia speciale: arco posseduto, creature effettive nella linea o bersaglio visto nell’ultimo minuto entro gittata con percorso libero.");
+ const base=resolveWeaponDice(weaponAttackProfile(a,w,{mode:"ranged",outcome:"hit"},catalog,dynamic,refs),weaponRolls).total,extra=dice(rolls,archerShotDice(p,key)),total=base+extra,results=targets.map(t=>{const stunned=automaticStunnedSave(a,t.name,"Destrezza",t.legendaryResistance??false,refs);if(!stunned&&int(t.save,-30,99)===null)throw Error("Registra il tiro salvezza effettivo della creatura non stordita.");const success=stunned?stunned.outcome==="success":Number(t.save)>=p.dc;return {target:t.name.trim(),save:stunned?null:Number(t.save),success,damage:success?Math.floor(total/2):total,...(stunned?{monkStunnedSave:stunned}:{}),...(key==="seeking"?{locationRevealed:!success}:{})};});
  const event={key,weapon:w.name,dc:p.dc,base,extra,results};
  const patch=reserveArcaneArrow(a,c,catalog,w,event);
  return {...patch,arciere_arcano_gioco:{...s,used:s.used+1,lastShot:event}};
 }
-export function curvingShot(a,{index,target,originalTarget,distance,natural,ac}={},refs=[]){
- const c=arcaneArcher(a,refs),r=attackLedger(a)[Number(index)],d=int(natural,1,20),armor=int(ac,1,99);
+export function curvingShot(a,{index,target,originalTarget,distance,natural,second,externalMode="normal",ac}={},refs=[]){
+ const c=arcaneArcher(a,refs),r=attackLedger(a)[Number(index)],first=int(natural,1,20),other=int(second,1,20),armor=int(ac,1,99);
+ const stunned=monkStunAdvantage(a,target),exhausted=exhaustionAttackDisadvantage(a,refs),adv=stunned||externalMode==="advantage",dis=exhausted||externalMode==="disadvantage",mode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
+ if(!["normal","advantage","disadvantage"].includes(externalMode)||first===null||mode!=="normal"&&other===null)throw Error("Tiro Curvo: registra i d20 effettivi per la creatura nuova.");
+ const d=mode==="advantage"?Math.max(first,other):mode==="disadvantage"?Math.min(first,other):first;
  if(!(c?.level>=7)||!r||!archerBow(r.weapon)||r.mode!=="ranged"||r.outcome!=="miss"||r.foregone||r.curvingShot||r.magicalAttack!==true||!able(a)||actionBlock(a,"bonus")||!text(target)||!text(originalTarget)||norm(target)===norm(originalTarget)||r.archerTarget&&norm(r.archerTarget)!==norm(originalTarget)||!dist(distance,18)||d===null||armor===null||!Number.isInteger(r.attackTotalModifier))throw Error("Tiro Curvo: freccia magica mancata, altra creatura entro 18 m dal bersaglio originale, azione bonus e nuovo d20 reale.");
- const total=d+r.attackTotalModifier,outcome=d===1?"miss":d===20?"critical":total>=armor?"hit":"miss",p=consumeTurnAction(a,"bonus"),event={target:target.trim(),originalTarget:originalTarget.trim(),natural:d,total,outcome};
+ const total=d+r.attackTotalModifier,outcome=d===1?"miss":d===20?"critical":total>=armor?"hit":"miss",p=consumeTurnAction(a,"bonus"),event={target:target.trim(),originalTarget:originalTarget.trim(),natural:d,total,outcome,roll:mode,...(stunned?{monkStunnedTarget:target.trim()}:{}),...(exhausted?{exhaustionDisadvantage:true}:{})};
  return {...p,turno_gioco:{...p.turno_gioco,attacks:attackLedger(a).map((x,i)=>i===Number(index)?{...x,outcome,naturalRoll:d,attackTotal:total,curvingShot:event}:x)}};
 }
 const able=a=>!classIncapacitated(a)&&!activePolymorph(a);

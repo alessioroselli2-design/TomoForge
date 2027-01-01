@@ -1,3 +1,5 @@
+import {EXHAUSTION_HP_BASE,exhaustionEffectiveHPMax,exhaustionHPBaseKnown} from "./exhaustionRules";
+import {movementSpeedText,movementBaseKnown} from "./classMovementSpeed";
 import {activeEquipment,deriveEquipment} from "./dynamicEquipment";
 import {loadEquipmentCards} from "./dynamicEquipmentData";
 
@@ -8,9 +10,11 @@ export function characterCardPresentation(card,dynamic){
  if(!card||card.type!=="character"||!dynamic||isPresentedCharacter(card))return card;
  const original=card.attributes||{};
  const attributes={...original};
+ if(exhaustionHPBaseKnown(original)){const max=exhaustionEffectiveHPMax(original);if(max!==null){attributes.punti_ferita=String(max);if(/^\d+$/.test(String(original.pf_attuali??"")))attributes.pf_attuali=String(Math.min(max,Number(original.pf_attuali)));delete attributes[EXHAUSTION_HP_BASE];}}
  // Treat live equipment as a read-only view, never as the saved character base.
  // A missing/unverified equipment source must not silently print the original CA.
  if(dynamic.status==="ready"){
+  if(movementBaseKnown(original))attributes.velocita=movementSpeedText(original,card.source_refs,dynamic);
   if(dynamic.ac!==null&&dynamic.ac!==undefined)attributes.classe_armatura=String(dynamic.ac);
   else if(dynamic.hasActive)attributes.classe_armatura="—";
   for(const key of ABILITIES){

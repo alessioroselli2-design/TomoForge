@@ -1,3 +1,4 @@
+import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
@@ -23,7 +24,7 @@ function EffectDetail({attrs,refs,catalog,dynamic,disabled,apply,spec,result}){
  {["poison","randomFly"].includes(type)&&<>{input("Creatura casuale determinata al tavolo",form,setForm,"target")}{input("Distanza (m)",form,setForm,"distance","number")}{check("Il bersaglio casuale sei tu",form,setForm,"self")}{type==="poison"&&input("d4 effettivo (ore)",form,setForm,"die","number")}</>}
  {type==="summonDice"&&input("d6 effettivo",form,setForm,"die","number")}
  {positions&&Array.from({length:Math.min(6,summonCount)},(_,i)=><div className="border p-1" key={i}>{input("Spazio "+(i+1),form,setForm,"position"+i)}{input("Distanza (m)",form,setForm,"distance"+i,"number")}{check("Spazio libero",form,setForm,"free"+i)}</div>)}
- {Array.from({length:rollCount},(_,i)=><React.Fragment key={i}>{input("d"+faces+" effettivo "+(i+1),form,setForm,"die"+i,"number")}</React.Fragment>)}
+ {type==="healDice"&&giftEverLiving(attrs,refs)?<p className="text-gold">Dono degli Imperituri: 2d10 di cura massimizzati.</p>:Array.from({length:rollCount},(_,i)=><React.Fragment key={i}>{input("d"+faces+" effettivo "+(i+1),form,setForm,"die"+i,"number")}</React.Fragment>)}
  {type==="spellDamage"&&spec.key==="fireball"&&select("Il tuo TS Destrezza",form,setForm,"selfSave",[["success","Riuscito"],["failure","Fallito"]])}
  {targetMode&&input("d10 danno necrotico",form,setForm,"die","number")}
  {type==="sheep"&&<>{select("Modalità TS Saggezza",form,setForm,"mode",[["normal","Normale"],["advantage","Vantaggio"],["disadvantage","Svantaggio"]])}{input("d20 TS Saggezza",form,setForm,"roll","number")}{form.mode!=="normal"&&input("Secondo d20",form,setForm,"second","number")}{loading&&<p>Carico il catalogo verificato delle bestie.</p>}{error&&<p>{error} La trasformazione resta un evento da risolvere al tavolo se la scheda non è disponibile.</p>}</>}

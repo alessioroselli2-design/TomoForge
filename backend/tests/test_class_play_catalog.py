@@ -199,7 +199,7 @@ def test_warlock_tasha_uses_exact_reviewed_table_instead_of_empty_duplicate_feat
 
 def test_catalog_exposes_supported_feat_aliases_for_real_character_advancement():
     names = ["Maestro in Armi Pesanti", "Tiratore di Prima", "Esperto in Balestre",
-             "Aggressore Selvaggio", "Attaccante Selvaggio", "Carica", "Maestro d'Armi"]
+             "Aggressore Selvaggio", "Attaccante Selvaggio", "Carica", "Maestro d'Armi", "Cecchino Magico"]
     records = [base(name, "feat", {}) for name in names]
     records += [{**base("Fortunato", "feat", {}), "review_status": "needs_review"},
                 base("Robusto", "feat", {}, [{"ruleset": "2024", "source_status": "active"}])]
@@ -597,3 +597,840 @@ def test_monk_exact_reviewed_astral_and_elemental_owner_source():
                                   elemental["source_refs"][1]]}
     assert _source(additional, "2014")["page"] == 93
     assert _source({**additional, "level": "17"}, "2014") is None
+
+
+def test_recovered_mercy_dragon_exact_owner_identity():
+    from class_play_catalog import _source
+    mercy = {"id": "ref_c294b2212531249ac43be29737be32fc", "name": "Via della Misericordia",
+             "reference_type": "subclass", "parent_class": "Monaco", "review_status": "verified",
+             "attributes": {"classe_genitore": "Monaco"},
+             "source_refs": [{"sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                              "filename": "Calderone-Omnicomprensivo-di-TASHA.pdf",
+                              "source_role": "owner_scan_original_visual_rules_audit", "physical_page_start": 59,
+                              "physical_page_end": 60}]}
+    dragon = {**mercy, "id": "ref_e061d7bd9665418e49e87e28587f70d7", "name": "Via del Drago Ascendente",
+              "source_refs": [{"sha256": "f844e50d4c69ba2989bd7e221bbe70038e0a56f25cc3eada1825933ce0d4547a",
+                               "filename": "950799222-D-D-5e-Il-Tesoro-dei-Draghi-di-Fizban.pdf",
+                               "source_role": "owner_original_italian_scanned_manual",
+                               "physical_page_start": 14, "physical_page_end": 15}]}
+    assert _source(mercy, "2014")["verification"] == "heading_only"
+    assert _source(dragon, "2014")["page"] == 14
+    assert _source({**mercy, "id": "different"}, "2014") is None
+    assert _source(dragon, "2024") is None
+    heal = {**mercy, "reference_type": "class_feature", "id": "ref_9ceb223509c17ef51d65456b6dce7758",
+            "name": "Mano Guaritrice", "parent_subclass": mercy["name"], "level": "3",
+            "source_refs": [{**mercy["source_refs"][0], "source_role": "original_owner_PDF_visual_verified",
+                             "physical_page_end": 59}]}
+    assert _source(heal, "2014")["verification"] == "owner_rule_visual_20261231"
+    assert _source({**heal, "level": "6"}, "2014") is None
+
+
+def test_recovered_tasha_paladin_exact_oath_grants():
+    watchers = {"id": "ref_c8bf3eceffdd5ea59b3d02bb65c3b3fb", "name": "Incantesimi di Giuramento (Sentinelle)",
+                "reference_type": "class_feature", "parent_class": "Paladino", "parent_subclass": "Giuramento delle Sentinelle",
+                "level": "3", "review_status": "verified", "attributes": {"livello": 3},
+                "source_refs": [{"page": 62, "filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf"}]}
+    glory = {**watchers, "id": "ref_7a2d9229e6300f010074b26009314c67", "name": "Incantesimi del Giuramento di Gloria",
+             "parent_subclass": "Giuramento di Gloria",
+             "source_refs": [{"sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e",
+                              "filename": "Calderone-Omnicomprensivo-di-TASHA.pdf",
+                              "source_role": "Italian_owner_original_manual_visual_check",
+                              "physical_page_start": 63, "physical_page_end": 63}]}
+    access = class_play_catalog([watchers, glory], "2014")["spellAccess"]
+    assert len(access) == 20
+    assert {r["spellLevel"] for r in access} == {1, 2, 3, 4, 5}
+    assert all(r["classLevel"] in (3, 5, 9, 13, 17) and r["mode"] == "prepared" for r in access)
+    assert any(r["name"] == "Velocità" and r["spellLevel"] == 3 and r["classLevel"] == 9 for r in access)
+    assert any(r["name"] == "Vedere Invisibilità" and r["spellLevel"] == 2 for r in access)
+    assert not class_play_catalog([{**watchers, "id": "test-not-verified"}], "2014")["spellAccess"]
+    assert not class_play_catalog([watchers, glory], "2024")["spellAccess"]
+
+
+def test_recovered_lunar_origin_exact_independent_spell_access():
+    parent = {"id": "ref_2175fa1b80537bb0803e1dce406f39fa", "name": "Incarnazione Lunare", "reference_type": "class_feature",
+              "review_status": "verified", "parent_class": "Stregone", "parent_subclass": "Stregoneria Lunare",
+              "level": "1", "attributes": {"livello": 1},
+              "source_refs": [{"sha256": "d867631c2344fbc8b1274478f01ad64e2f22989bf340b6b5ed8e001e63ce53a8",
+                               "filename": "682072052-5e-DnD-Dragonlance-Shadow-of-the-Dragon-Queen-Mong-IcYPD5.pdf",
+                               "source_role": "original_owner_English_PDF_checked",
+                               "physical_page_start": 36, "physical_page_end": 36}]}
+    fire = {**parent, "id": "ref_5f3b3e74ba21d5c7c1c003999d4cd28b", "name": "Fuoco Lunare"}
+    access = class_play_catalog([parent, fire], "2014")["spellAccess"]
+    assert len(access) == 16 and all(r.get("originBonus") for r in access)
+    assert any(r["name"] == "Fiamma Sacra" and r["spellLevel"] == 0 for r in access)
+    assert len([r for r in access if r["spellLevel"] == 5]) == 3
+    assert not class_play_catalog([{**parent, "id": "unknown"}], "2014")["spellAccess"]
+    assert not class_play_catalog([parent, fire], "2024")["spellAccess"]
+
+
+def test_spirits_bard_exact_source_and_guidance_grant():
+    from class_play_catalog import _source
+    subclass = {"id": "ref_4a6d6854da15887a73a2eb92067d65f7", "name": "Collegio degli Spiriti", "reference_type": "subclass",
+                "parent_class": "Bardo", "review_status": "verified",
+                "source_refs": [{"sha256": "7d8e6479f592df1630fc3abb02d3612a1d8514b3faff8d558288005185980209",
+                                 "filename": "667440680-Guida-Di-Von-Richten-a-Ravenloft.pdf",
+                                 "logical_source_id": "vrgr_2021_it", "source_role": "owner_original_italian_scanned_manual",
+                                 "physical_page_start": 28, "physical_page_end": 29}]}
+    assert _source(subclass, "2014")["verification"] == "heading_only"
+    whispers = {**subclass, "id": "ref_36405e1d41019559eca829559b482eec", "name": "Sussurri Guida", "reference_type": "class_feature",
+                "parent_subclass": subclass["name"], "level": "3", "source_refs": [{**subclass["source_refs"][0],
+                   "source_role": "original_owner_pdf_visual_check", "physical_page_end": 28}]}
+    access = class_play_catalog([subclass, whispers], "2014")["spellAccess"]
+    assert len(access) == 1 and access[0]["name"] == "Guida" and access[0]["spellLevel"] == 0 and access[0]["classLevel"] == 3
+    assert not class_play_catalog([{**whispers, "id": "not-verified"}], "2014")["spellAccess"]
+
+
+def test_spirit_session_extra_spells_do_not_grant_ordinary_class_membership():
+    from class_play_catalog import base_spell_access, spirit_session_spell_cards
+    row = {"id": "test-extra", "name": "Incantesimo di prova", "reference_type": "spell",
+           "review_status": "verified",
+           "attributes": {"livello": 3, "scuola": "Necromanzia", "tempo_lancio": "1 azione",
+                          "durata": "Istantanea", "concentrazione": "No"},
+           "source_refs": [{"filename": "Manuale.pdf", "page": 99, "logical_source_id": "test",
+                            "ruleset": "2014", "source_status": "active", "source_title": "Manuale"}]}
+    assert not base_spell_access([row], "2014")
+    cards = spirit_session_spell_cards([row], [], "2014")
+    assert len(cards) == 1 and cards[0]["name"] == row["name"] and cards[0]["referenceOnly"]
+    assert not spirit_session_spell_cards([row], cards, "2014")
+    assert not spirit_session_spell_cards([row], [], "2024")
+    assert not spirit_session_spell_cards([{**row, "attributes": {**row["attributes"], "scuola": "Invocazione"}}], [], "2014")
+
+
+def test_supplemental_active_licensed_authority_beats_derived_extraction_aid():
+    root = {"name": "Legame Con Le Bestie", "reference_type": "spell", "review_status": "verified",
+            "attributes": {"livello": 1, "scuola": "Divinazione", "tempo_lancio": "1 azione",
+                           "durata": "Concentrazione, fino a 10 minuti", "concentrazione": "Sì"}}
+    canonical = {**root, "id": "licensed", "source_refs": [{"page": 161, "filename": "Xanathar.pdf",
+                 "ruleset": "2014", "source_role": "authority", "source_status": "active",
+                 "authority_class": "licensed_translation", "source_title": "Guida di Xanathar"}]}
+    derived = {**root, "id": "derived", "attributes": {**root["attributes"], "durata": "Concentrazione, massimo 10 minuti"},
+               "source_refs": [{"page": 3, "filename": "Ranger.pdf", "ruleset": "2014",
+                                "source_role": "extraction_aid", "source_status": "active",
+                                "authority_class": "extraction_aid", "source_title": "Ranger"}]}
+    access = [{"name": root["name"], "spellLevel": 1}]
+    for rows in ([canonical, derived], [derived, canonical]):
+        selected = subclass_spell_cards(rows, access, "2014")
+        assert len(selected) == 1 and selected[0]["id"] == "reference:licensed"
+    inconsistent = {**canonical, "id": "licensed-other", "attributes": {**root["attributes"], "tempo_lancio": "1 reazione"}}
+    assert not subclass_spell_cards([canonical, inconsistent], access, "2014")
+
+
+def test_scag_original_bladesinger_is_distinct_and_mastermind_aliases_do_not_duplicate():
+    filename = "513231762-Guida-Degli-Avventurieri-Alla-Costa-Della-Spada-D-D.pdf"
+    def scag(rid, name, kind, parent, subclass=None):
+        role = "original_SCAG_2015_rules_publicly_compared" if kind == "subclass" else "original_2015_book_and_official_errata_comparison"
+        return {**base(name, kind, {"classe": parent, "privilegi_per_livello": {"6": "Attacco Extra"}}, [{"filename": filename, "logical_source_id": "scag_2015_it", "source_role": role, "page": 135 if parent == "Ladro" else 142}]), "id": rid, "parent_class": parent, "parent_subclass": subclass}
+    blade = scag("ref_scag_2015_bladesinging", "Cantore della Lama", "subclass", "Mago")
+    revised = base("Canto della Lama", "subclass", {"classe": "Mago"})
+    master = scag("ref_scag_2015_mastermind", "Maestro degli Intrighi", "subclass", "Ladro")
+    feature = scag("ref_scag_2015_misdirection", "Depistaggio", "class_feature", "Ladro", "Maestro degli Intrighi")
+    canonical = {**base("Pianificatore", "subclass", {"classe": "Ladro"}), "id": "ref_fee67c9388a95da7af657b98e450debd"}
+    rows = class_play_catalog([blade, revised, master, feature, canonical], "2014")
+    assert {s["name"] for s in rows["subclasses"]} == {"Cantore della Lama", "Canto della Lama", "Pianificatore"}
+    old = next(s for s in rows["subclasses"] if s["name"] == "Cantore della Lama")
+    assert old["variant"] == "scag_2015_original" and old["source"]["page"] == 132
+    assert rows["featureInventory"][0]["canonicalName"] == "Fuorviare"
+    assert rows["featureInventory"][0]["name"] == "Depistaggio"
+    assert rows["featureInventory"][0]["canonicalSubclass"] == "Pianificatore"
+    assert rows["featureInventory"][0]["source"]["page"] == 129
+    assert class_play_catalog([master, feature], "2014")["subclasses"][0]["name"] == "Maestro degli Intrighi"
+    assert "canonicalSubclass" not in class_play_catalog([master, feature], "2014")["featureInventory"][0]
+    bad = {**blade, "id": "unrelated"}
+    assert not class_play_catalog([bad], "2014")["subclasses"]
+    assert not class_play_catalog([blade], "2024")["subclasses"]
+
+
+def test_warlock_owner_phb_invocation_index_can_recover_reviewed_unimported_options_read_only():
+    owner_phb = base("Warlock", "class", {}, [{"logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 114}])
+    without = class_play_catalog([base("Warlock", "class", {})], "2014")
+    assert without["invocations"] == []
+    rows = class_play_catalog([owner_phb], "2014")["invocations"]
+    assert len({r["key"] for r in rows}) == len(rows) == 32
+    assert all(r["referenceOnly"] and r["id"].startswith("manual-rule:phb_2014_it:") and r["source"]["page"] in (118, 119) for r in rows)
+    assert {"armor", "mask", "mire-mind", "one-shadows", "gaze-two-minds"} <= {r["key"] for r in rows}
+    assert class_play_catalog([owner_phb], "2024")["invocations"] == []
+
+
+def test_invocation_granted_spell_projection_never_claims_ordinary_list_membership():
+    from class_play_catalog import invocation_spell_cards
+    spell = base("Inviare", "spell", {"livello": 3, "tempo_lancio": "1 azione", "durata": "1 round"})
+    wrong = {**base("Metamorfosi", "spell", {"livello": 2, "tempo_lancio": "1 azione", "durata": "1 ora"})}
+    result = invocation_spell_cards([spell, wrong], [], "2014")
+    assert len(result) == 1 and result[0]["name"] == "Inviare" and result[0]["referenceOnly"]
+    assert invocation_spell_cards([spell], result, "2014") == []
+    assert invocation_spell_cards([spell], [], "2024") == []
+
+
+def test_print_catalog_reads_only_owner_class_progression(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import Response
+    from routers import library
+    calls = []
+    row = base("Ladro", "class", {"riepilogo_progressione_per_livello": {"1": "Attacco Furtivo"}})
+
+    async def read(user_id, **kwargs):
+        calls.append((user_id, kwargs))
+        return [row]
+
+    monkeypatch.setattr(library, "private_reference_records", read)
+    response = Response()
+    result = asyncio.run(library.read_only_class_play_catalog(
+        response, edition="2014", progression_only=True, user=SimpleNamespace(user_id="owner-test"), db=None,
+    ))
+    assert list(result) == ["edition", "classes", "subclasses"]
+    assert result["classes"][0]["progression"] == [{"level": 1, "label": "Attacco Furtivo"}]
+    assert calls == [("owner-test", {"db": None, "reference_types": {"class", "subclass"}, "play_metadata_only": True})]
+    assert response.headers["Cache-Control"] == "private, no-store"
+
+
+def test_exact_tasha_druid_reviewed_sources_recover_heading_only_provenance_without_db_edit():
+    row = {**base("Forma Siderale", "class_feature", {"livello": 2}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "source_role": "original_owner_pdf_visual_verified", "source_text_scope": "heading_only", "physical_page_start": 41},
+    ]), "id": "ref_9849f8a69f106e3db35d8030a6309515", "parent_class": "Druido", "parent_subclass": "Circolo delle Stelle", "level": 2}
+    source = class_play_catalog([row], "2014")["featureInventory"][0]["source"]
+    assert source == {"title": "Calderone Omnicomprensivo di Tasha", "page": 40, "physicalPage": 41, "edition": "2014", "verification": "owner_rule_visual_20261231"}
+    for wrong in ({**row, "id": "unrelated"}, {**row, "level": 3}, {**row, "parent_subclass": "Circolo delle Spore"}, {**row, "source_refs": [{**row["source_refs"][0], "sha256": "wrong"}]}, {**row, "source_refs": [{**row["source_refs"][0], "source_status": "archived"}]}):
+        assert class_play_catalog([wrong], "2014")["featureInventory"][0]["source"] is None
+    assert class_play_catalog([row], "2024")["featureInventory"][0]["source"] is None
+
+
+def test_exact_tasha_cleric_domain_provenance_matches_record_and_page_only():
+    row = {**base("Occhi della Notte", "class_feature", {"livello": 1}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf", "page": 33},
+    ]), "id": "ref_60eb355f0d3b5e0fb6463d0166dd2411", "parent_class": "Chierico", "parent_subclass": "Dominio del Crepuscolo", "level": 1}
+    source = class_play_catalog([row], "2014")["featureInventory"][0]["source"]
+    assert source["page"] == 32 and source["physicalPage"] == 33 and source["verification"] == "owner_rule_visual_20261231"
+    wrong = {**row, "source_refs": [{**row["source_refs"][0], "page": 34}]}
+    assert class_play_catalog([wrong], "2014")["featureInventory"][0]["source"] is None
+    wrong = {**row, "parent_subclass": "Dominio della Pace"}
+    assert class_play_catalog([wrong], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_exact_tasha_cleric_domain_tables_have_two_always_prepared_per_odd_class_level():
+    defs = [("ref_1d2551a566d9545b946fe6497bf5227e", "Dominio del Crepuscolo", 32, "Luminescenza", "Fuorviare"),
+            ("ref_aebdee9e026f5b2cab5f01fa4903abcc", "Dominio dell'Ordine", 34, "Comando", "Dominare Persone"),
+            ("ref_c52cab1a9cdf5d7bae9ed70e768d5f16", "Dominio della Pace", 35, "Eroismo", "Ristorare Superiore")]
+    for rid, domain, physical, first, last in defs:
+        row = {**base(f"Incantesimi del {domain}", "class_feature", {"livello": 1}, [
+            {"filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf", "page": physical},
+        ]), "id": rid, "parent_class": "Chierico", "parent_subclass": domain, "level": 1}
+        tiers = class_play_catalog([row], "2014")["spellAccess"]
+        assert len(tiers) == 10
+        assert sorted((x["classLevel"], x["spellLevel"]) for x in tiers) == [(n, (n + 1) // 2) for n in (1, 1, 3, 3, 5, 5, 7, 7, 9, 9)]
+        assert all(x["mode"] == "prepared" and x["source"]["physicalPage"] == physical for x in tiers)
+        assert any(x["name"] == first and x["classLevel"] == 1 for x in tiers)
+        assert any(x["name"] == last and x["classLevel"] == 9 for x in tiers)
+        assert not class_play_catalog([{**row, "id": "unrelated"}], "2014")["spellAccess"]
+
+
+def test_exact_legacy_domain_spell_alias_uses_owner_phb_review_without_creating_new_record():
+    row = {**base("Zona Della Verità", "spell", {"livello": 2, "tempo_lancio": "1 azione", "durata": "10 minuti", "componenti": "V, S"}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e_1787286581630.pdf", "page": 879, "language": "es"},
+    ]), "id": "ref_c655921388965ac896554c3446611cdc", "source_language": "es", "translation_status": "translated"}
+    access = [{"name": "Zona di Verità", "spellLevel": 2}]
+    cards = subclass_spell_cards([row], access, "2014")
+    assert len(cards) == 1 and cards[0]["name"] == "Zona di Verità"
+    assert cards[0]["reference_ids"] == [row["id"]] and cards[0]["referenceOnly"]
+    assert cards[0]["source"]["page"] == 289 and cards[0]["attributes"]["tiro_salvezza"] == "carisma"
+    assert not subclass_spell_cards([{**row, "id": "unrelated"}], access, "2014")
+
+
+def test_exact_optional_divine_power_reference_is_recovered_without_database_change():
+    row = {**base("Imbrigliare Il Potere Divino", "class_feature", {"livello": 2}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf", "page": 32},
+    ]), "id": "ref_5cfb3019e08a500289c9d950530a8216", "parent_class": "Chierico", "parent_subclass": "", "level": 2}
+    source = class_play_catalog([row], "2014")["featureInventory"][0]["source"]
+    assert source["page"] == 31 and source["physicalPage"] == 32
+    actual = {**row, "source_refs": [*row["source_refs"], {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "source_role": "owner_original_pdf_visual_verified", "logical_source_id": "tce_2020_it", "physical_sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "physical_page_start": 32, "physical_page_end": 32}]}
+    assert class_play_catalog([actual], "2014")["featureInventory"][0]["source"] == source
+    for wrong in ({**row, "level": 3}, {**row, "parent_class": "Paladino"}, {**row, "id": "other"}):
+        assert class_play_catalog([wrong], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_fighter_exact_legacy_alias_and_printed_page_recovery():
+    row = {**base("Statura Gigantesca", "class_feature", {"livello": 10}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "physical_page_start": 45, "physical_page_end": 45, "source_text_scope": "heading_only"},
+    ]), "id": "ref_7ba3b2202cd0bf33fd7f97174f5e4e0d", "parent_class": "Guerriero", "parent_subclass": "Cavaliere Runico", "level": 10}
+    entry = class_play_catalog([row], "2014")["featureInventory"][0]
+    assert entry["canonicalName"] == "Statura Torreggiante" and entry["source"]["page"] == 44
+    for wrong in ({**row, "level": 11}, {**row, "parent_subclass": "Guerriero Psionico"}, {**row, "source_refs": [{**row["source_refs"][0], "physical_page_start": 46}]}):
+        entry = class_play_catalog([wrong], "2014")["featureInventory"][0]
+        assert entry["source"] is None and "canonicalName" not in entry
+
+
+def test_tasha_barbarian_exact_optional_training_and_source_page():
+    row = {**base("Conoscenza Primordiale", "class_feature", {"livello": 3}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf", "page": 25},
+    ]), "id": "ref_8c6112a8c1395e4a8044e4f0e42b28f4", "parent_class": "Barbaro", "parent_subclass": "", "level": 3}
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"]["physicalPage"] == 25
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"]["page"] == 24
+    unrelated = {**row, "parent_class": "Guerriero"}
+    assert class_play_catalog([unrelated], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_bard_exact_creation_and_eloquence_provenance():
+    row = {**base("Arte Oratoria", "class_feature", {"livello": 3}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "physical_page_start": 29, "source_text_scope": "heading_only"},
+    ]), "id": "ref_43c8e339846c9f1afcbbf690ba99c693", "parent_class": "Bardo", "parent_subclass": "Collegio dell'Eloquenza", "level": 3}
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"]["page"] == 28
+    assert class_play_catalog([{**row, "parent_subclass": "Collegio della Creazione"}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_rogue_exact_soulknife_and_steady_aim_sources():
+    row = {**base("Potere Psionico (Lama Spirituale)", "class_feature", {"livello": 3}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "physical_page_start": 51, "source_text_scope": "heading_only"},
+    ]), "id": "ref_bd3bb8804dcc93ce91e1f3551f390de9", "parent_class": "Ladro", "parent_subclass": "Lama Spirituale", "level": 3}
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"]["page"] == 50
+    assert class_play_catalog([{**row, "parent_class": "Guerriero"}], "2014")["featureInventory"][0]["source"] is None
+    aim = {**base("Mira Ferma", "class_feature", {"livello": 3}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf", "page": 49},
+    ]), "id": "ref_5970d5a8df885a4fa8187d540ae71430", "parent_class": "Ladro", "parent_subclass": "", "level": 3}
+    assert class_play_catalog([aim], "2014")["featureInventory"][0]["source"]["page"] == 48
+    assert class_play_catalog([{**aim, "level": 2}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_phb_druid_spanish_legacy_identity_uses_verified_italian_rule_and_name():
+    owner = {**base("Druido", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 65},
+    ]), "id": "test-druid-owner"}
+    row = {**base("Passo della Terra", "class_feature", {"livello": 6}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e.pdf", "source_role": "owner_original_Spanish_PDF_verified", "source_text_scope": "heading_only", "physical_page_start": 133},
+    ]), "id": "ref_58a9a0c92fbb259e908a15096e847caf", "parent_class": "Druido", "parent_subclass": "Circolo della Terra", "level": 6}
+    item = class_play_catalog([owner, row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 69 and item["canonicalName"] == "Andatura sul Territorio"
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+    wrong = {**row, "level": 7}
+    assert class_play_catalog([owner, wrong], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_phb_paladin_exact_legacy_identity_uses_verified_italian_rule_and_name():
+    owner = {**base("Paladino", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 96},
+    ]), "id": "test-paladin-owner"}
+    row = {**base("Incanalare Divinità: Arma Sacra", "class_feature", {"livello": 3}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e.pdf", "source_role": "owner_Spanish_original_pdf_checked", "source_text_scope": "heading_only", "physical_page_start": 212, "physical_page_end": 212},
+    ]), "id": "ref_a36bf08e7dc368612dca5731f0e8e488", "parent_class": "Paladino", "parent_subclass": "Giuramento di Dedizione", "level": 3}
+    item = class_play_catalog([owner, row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 99 and item["canonicalName"] == "Incanalare Divinità: Arma Consacrata"
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+    for wrong in ({**row, "level": 7}, {**row, "parent_subclass": "Giuramento degli Antichi"}, {**row, "source_refs": [{**row["source_refs"][0], "physical_page_end": 213}]}):
+        assert class_play_catalog([owner, wrong], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_phb_cleric_exact_legacy_crosscheck_and_italian_rule_alias():
+    owner = {**base("Chierico", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 57},
+    ]), "id": "test-cleric-owner"}
+    row = {**base("Sacerdote Guerriero", "class_feature", {"livello": 1}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e.pdf", "source_role": "owner_PHB2014_original_Spanish_crosscheck", "sha256": "22987ea29717120c7b3ec4650017faa9fb0c0e9e7542be1357eda6b780ae71ad", "source_text_scope": "heading_only", "physical_page_start": 119, "physical_page_end": 119},
+    ]), "id": "ref_fc9f5c28f1cb40195d96156209582196", "parent_class": "Chierico", "parent_subclass": "Dominio Della Guerra", "level": 1}
+    item = class_play_catalog([owner, row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 60 and item["canonicalName"] == "Sacerdote di Guerra"
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+    for wrong in ({**row, "level": 2}, {**row, "parent_subclass": "Dominio della Vita"}, {**row, "source_refs": [{**row["source_refs"][0], "sha256": "wrong"}]}):
+        assert class_play_catalog([owner, wrong], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_phb_wizard_exact_spanish_legacy_portent_matches_italian_rule():
+    owner = {**base("Mago", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 82},
+    ]), "id": "test-wizard-owner"}
+    row = {**base("Presagio", "class_feature", {"livello": 2}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e.pdf", "source_role": "owner_Spanish_original_pdf_checked", "source_text_scope": "heading_only", "physical_page_start": 180, "physical_page_end": 180},
+    ]), "id": "ref_1722bb7c754a7a72b511c46f552bc2eb", "parent_class": "Mago", "parent_subclass": "Scuola di Divinazione", "level": 2}
+    item = class_play_catalog([owner, row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 86 and item["canonicalName"] == "Portento"
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+    for wrong in ({**row, "level": 3}, {**row, "parent_subclass": "Scuola di Ammaliamento"}, {**row, "source_refs": [{**row["source_refs"][0], "physical_page_end": 183}]}):
+        assert class_play_catalog([owner, wrong], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_wizard_original_bladesinger_reference_is_not_scag_version():
+    row = {**base("Canzone di Difesa", "class_feature", {"livello": 10}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "physical_page_start": 54, "source_text_scope": "heading_only"},
+    ]), "id": "ref_b4eaf16b53e2ab3a3b106c7544a6063b", "parent_class": "Mago", "parent_subclass": "Canto della Lama", "level": 10}
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"]["page"] == 53
+    assert class_play_catalog([{**row, "parent_subclass": "Cantore della Lama"}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_scribes_exact_owner_subclass_record_recovers_existing_progression():
+    row = {**base("Ordine degli Scribi", "subclass", {"privilegi_per_livello": {"2": ["Calamo Incantato"], "6": ["Mente Manifesta"]}}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "source_role": "owner_scan_original_visual_rules_audit", "source_text_scope": "headings_only", "physical_page_start": 54, "physical_page_end": 56},
+    ]), "id": "ref_a70790055669c934020a1d435c5fdcd6", "parent_class": "Mago"}
+    item = class_play_catalog([row], "2014")["subclasses"][0]
+    assert item["name"] == "Ordine degli Scribi" and item["source"]["page"] == 53
+    assert [r["level"] for r in item["progression"]] == [2, 6]
+    assert not class_play_catalog([{**row, "id": "other"}], "2014")["subclasses"]
+
+
+def test_phb_warlock_exact_legacy_thirsting_blade_identity_retains_canonical_invocation():
+    owner = {**base("Warlock", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 114},
+    ]), "id": "test-warlock-owner"}
+    row = {**base("Filo Assetato", "class_feature", {"livello": 5}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e_1787286581630.pdf", "page": 105, "language": "es"},
+    ]), "id": "ref_7d2157c21b455e0195caa98528df9e4a", "parent_class": "Warlock", "level": 5}
+    canonical = {**base("Lama Assetata", "class_feature", {"livello": 5}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 118},
+    ]), "id": "ref_daaa1869f80b5b2091f2ad5d9000941e", "parent_class": "Warlock", "level": 5}
+    result = class_play_catalog([owner, row, canonical], "2014")
+    item = next(r for r in result["featureInventory"] if r["id"] == row["id"])
+    assert item["source"]["page"] == 118 and item["canonicalName"] == "Lama Assetata"
+    assert [r["id"] for r in result["invocations"] if r["key"] == "thirsting-blade"] == [canonical["id"]]
+    result = class_play_catalog([owner, row], "2014")
+    assert [r["name"] for r in result["invocations"] if r["key"] == "thirsting-blade"] == ["Lama Assetata"]
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_phb_fighter_exact_legacy_second_wind_and_eldritch_knight_aliases():
+    owner = {**base("Guerriero", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 70},
+    ]), "id": "test-fighter-owner"}
+    row = {**base("Riprendere Fiato", "class_feature", {"livello": 1}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e_1787286581630.pdf", "page": 150, "language": "es"},
+    ]), "id": "ref_15eef207e40d5d7f8a50880d16675167", "parent_class": "Guerriero", "level": 1}
+    item = class_play_catalog([owner, row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 72 and item["canonicalName"] == "Recuperare Energie"
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_artificer_original_flash_of_genius_and_armor_source():
+    row = {**base("Lampo Di Genio", "class_feature", {"livello": 7}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf", "page": 14},
+    ]), "id": "ref_a2852fbe25bf5b85a80d0206e0c1683a", "parent_class": "Artefice", "level": 7}
+    item = class_play_catalog([row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 13 and item["source"]["physicalPage"] == 14
+    assert class_play_catalog([{**row, "level": 6}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_sorcerer_original_clockwork_feature_page_and_subclass_identity():
+    row = {**base("Ripristino dell'Equilibrio", "class_feature", {"livello": 1}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "physical_page_start": 72, "source_text_scope": "heading_only"},
+    ]), "id": "ref_221b75d1d913754f3695d4f9af68d2dd", "parent_class": "Stregone", "parent_subclass": "Anima Meccanica", "level": 1}
+    item = class_play_catalog([row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 71 and item["source"]["physicalPage"] == 72
+    assert class_play_catalog([{**row, "parent_subclass": "Mente Aberrante"}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_tasha_warlock_exact_heading_only_genie_vessel_uses_verified_page_range():
+    row = {**base("Recipiente del Genio", "class_feature", {"livello": 1}, [
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "physical_page_start": 77, "physical_page_end": 78, "source_text_scope": "heading_only"},
+    ]), "id": "ref_902523567c87030f0af344737d9414ac", "parent_class": "Warlock", "parent_subclass": "Il Genio", "level": 1}
+    item = class_play_catalog([row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 76 and item["source"]["physicalPage"] == 77
+    assert class_play_catalog([{**row, "level": 2}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_exact_legacy_phb_feat_alias_uses_existing_canonical_identity_only():
+    old = {**base("Sanatore", "feat", {}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e_1787286581630.pdf", "page": 346, "language": "es"},
+    ]), "id": "ref_f1e7a5f2c75356e39eb0a014a319b092"}
+    canonical = {**base("Guaritore", "feat", {}, [
+        {"filename": "Manuale_del_giocatore__1787259882002.pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 167},
+    ]), "id": "ref_976e9c8c24b853fbb26bf611034b9471"}
+    result = class_play_catalog([old, canonical], "2014")
+    assert [r["id"] for r in result["featInventory"]] == [canonical["id"]]
+    assert [r["id"] for r in result["feats"]] == [canonical["id"]]
+    assert class_play_catalog([old], "2014")["featInventory"][0]["source"] is None
+    wrong = {**old, "source_refs": [{**old["source_refs"][0], "page": 345}]}
+    assert [r["id"] for r in class_play_catalog([wrong, canonical], "2014")["featInventory"]] == [old["id"], canonical["id"]]
+
+
+def test_svirfneblin_feat_exact_italian_cross_publication_source():
+    row = {**base("Magia degli Svirfneblin", "feat", {}, [
+        {"filename": "513231762-Guida-Degli-Avventurieri-Alla-Costa-Della-Spada-D-D.pdf", "page": 115, "source_role": "SCAG_2015_feat_cross_publication_link", "logical_source_id": "scag_2015_it", "original_english_title": "Svirfneblin Magic"},
+    ]), "id": "ref_2f501a607edcbd4294910a57a54383ec"}
+    result = class_play_catalog([row], "2014")
+    item = result["featInventory"][0]
+    assert result["feats"][0]["id"] == row["id"]
+    assert item["source"]["page"] == 115 and item["source"]["physicalPage"] == 117
+    assert class_play_catalog([{**row, "id": "unknown"}], "2014")["featInventory"][0]["source"] is None
+
+
+def test_phb_remaining_monk_legacy_record_source_verified():
+    owner = {**base("Monaco", "class", {}, [
+        {"filename": "Manuale del giocatore .pdf", "logical_source_id": "phb_2014_it", "ruleset": "2014", "source_status": "active", "page": 90},
+    ]), "id": "test-monk-owner"}
+    row = {**base("Mantello d'Ombra", "class_feature", {"livello": 11}, [
+        {"filename": "731764731-D-D-Manual-Del-Jugador-5e.pdf", "source_role": "Spanish_2014_original_PHB_source_checked", "sha256": "22987ea29717120c7b3ec4650017faa9fb0c0e9e7542be1357eda6b780ae71ad", "source_text_scope": "heading_only", "physical_page_start": 199, "physical_page_end": 199},
+    ]), "id": "ref_5d6549e688182b2447c9adac64a49214", "parent_class": "Monaco", "parent_subclass": "Via dell'Ombra", "level": 11}
+    item = class_play_catalog([owner, row], "2014")["featureInventory"][0]
+    assert item["source"]["page"] == 93 and item["canonicalName"] == "Manto di Ombre"
+    assert class_play_catalog([row], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_wildemount_exact_subclass_and_feature_printed_pages():
+    subclass = {**base("Cavaliere dell'Eco", "subclass", {"privilegi_per_livello": {"3": ["Manifestare Eco"]}}, [
+        {"filename": "469650052-Explorer-s-Guide-to-Wildemount-pdf.pdf", "sha256": "15b34ddd1b33832fe2169821974d3a8d2de8470679ec49225e7e8669f029ce76", "source_role": "primary_private_original_full_subclass_section", "physical_page_start": 184, "physical_page_end": 185},
+    ]), "id": "ref_c3274b30b92ca3756191a4c75bcf35bb", "parent_class": "Guerriero"}
+    row = {**base("Manifestare Eco", "class_feature", {"livello": 3}, [
+        {"filename": "469650052-Explorer-s-Guide-to-Wildemount-pdf.pdf", "source_role": "original_owner_english_pdf_text_verified", "source_text_scope": "heading_only", "physical_page_start": 184, "physical_page_end": 184},
+    ]), "id": "ref_f9691111dffaf537fc0621d63a105642", "parent_class": "Guerriero", "parent_subclass": "Cavaliere dell'Eco", "level": 3}
+    result = class_play_catalog([subclass, row], "2014")
+    assert result["subclasses"][0]["source"]["page"] == 183
+    assert result["featureInventory"][0]["source"]["page"] == 183
+    assert class_play_catalog([{**row, "level": 4}], "2014")["featureInventory"][0]["source"] is None
+
+
+def test_recovered_arcana_crown_oathbreaker_spell_tables_use_exact_owner_sources():
+    scag = "513231762-Guida-Degli-Avventurieri-Alla-Costa-Della-Spada-D-D.pdf"
+    dmg = "724962906-D-D-5e-Manuale-Del-Dungeon-Master.pdf"
+    rows = []
+    for rid, title, parent, sub, level, filename, page, role in (
+        ("ref_0d74c859e1078d82030e3c55e60d4415", "Incantesimi del Dominio dell'Arcano", "Chierico", "Dominio dell'Arcano", 1, scag, 127, "original_owner_pdf_visual_verified"),
+        ("ref_9254d7e221e8d665452c188712b23908", "Incantesimi del Giuramento della Corona", "Paladino", "Giuramento della Corona", 3, scag, 139, "original_owner_pdf_visual_verified"),
+        ("ref_39214d897a2d4f137fb86f83c1a73dd8", "Incantesimi da Apostata", "Paladino", "Paladino Apostata", 3, dmg, 97, "owner_original_Italian_pdf_image_review"),
+    ):
+        rows.append({**base(title, "class_feature", {"livello": level}, [
+            {"filename": filename, "source_role": role, "source_text_scope": "heading_only",
+             "sha256": "a0fabb873bc91ad528f542400c4764b03d82ffa3f3b497491b240570d3ef2dc2" if filename == scag else "d22dc45050343159e447ce8bfc02035d536094ee3f29e12593bc76471e369719",
+             "physical_page_start": page, "physical_page_end": page},
+        ]), "id": rid, "parent_class": parent, "parent_subclass": sub, "level": level})
+    result = class_play_catalog(rows, "2014")["spellAccess"]
+    assert len(result) == 30
+    assert all(r["mode"] == "prepared" and r["tableKind"] == "reviewedFeature" for r in result)
+    assert {(r["name"], r["classLevel"], r["spellLevel"]) for r in result} >= {
+        ("Dardo Incantato", 1, 1), ("Legame Planare", 9, 5),
+        ("Guardiani Spirituali", 9, 3), ("Costrizione", 17, 5),
+        ("Intimorire Infernale", 3, 1), ("Dominare Persone", 17, 5),
+    }
+    assert not class_play_catalog([{**rows[0], "id": "unverified-duplicate"}], "2014")["spellAccess"]
+
+
+def test_primal_awareness_projection_requires_exact_owner_table_and_does_not_create_base_membership():
+    from class_play_catalog import primal_awareness_spell_cards, base_spell_access
+    row = {**base("Consapevolezza Primitiva", "class_feature", {"classe": "Esploratore", "livello": 3}, [
+        {"page": 66, "filename": "Calderone-Omnicomprensivo-di-TASHA_1787259976040.pdf"},
+        {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "source_role": "original_pdf_visual_editorial_summary",
+         "physical_sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e", "logical_source_id": "tce_2020_it", "physical_page_start": 66, "physical_page_end": 66},
+    ]), "id": "ref_3d09d2100c994441a790833d6272f973", "parent_class": "Esploratore", "level": "3", "translation_status": "not_required", "source_language": "it"}
+    beast = base("Percezione Delle Bestie", "spell", {"livello": 2, "tempo_lancio": "1 azione", "durata": "Concentrazione, fino a 1 ora", "scuola": "Divinazione"},
+                 [{"ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it", "page": 261}])
+    other = {**beast, "id": "invalid", "name": "Incantesimo estraneo"}
+    assert base_spell_access([beast], "2014") == []
+    cards = primal_awareness_spell_cards([beast, other], [], [row], "2014")
+    assert [c["name"] for c in cards] == [beast["name"]]
+    assert primal_awareness_spell_cards([beast], cards, [row], "2014") == []
+    assert primal_awareness_spell_cards([beast], [], [{**row, "id": "impostore"}], "2014") == []
+    assert primal_awareness_spell_cards([beast], [], [row], "2024") == []
+
+
+def test_wood_elf_and_drow_magic_project_from_verified_xanathar_2014():
+    rows = [base(name, "feat", {}, [{"filename": "Guida Onnicomprensiva di Xanathar.pdf", "logical_source_id": "xanathar_2017_it", "ruleset": "2014", "source_status": "active", "page": 75}]) for name in ("Magia Degli Elfi Dei Boschi", "Alta Magia Drow")]
+    result = class_play_catalog(rows, "2014")
+    assert {r["name"] for r in result["feats"]} == {r["name"] for r in rows}
+
+
+def test_verified_phb_longstrider_projects_actual_creature_target_and_upcast_rule():
+    row = base("Passo Veloce", "spell", {"livello": "1", "durata": "1 ora", "tempo_lancio": "1 azione", "concentrazione": False, "gittata": "Contatto", "scuola": "Trasmutazione"}, [{"source_title": "Manuale del Giocatore", "ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it", "page": 260}])
+    cards = subclass_spell_cards([row], [{"name": "Passo Veloce", "spellLevel": 1}], "2014")
+    assert cards[0]["attributes"]["bersagli_massimi"] == 1
+    assert cards[0]["attributes"]["bersagli_solo_creature"] is True
+    assert cards[0]["attributes"]["bersagli_aumento_slot"] is True
+
+
+def test_verified_phb_support_cantrips_project_single_creature_rule():
+    for name, school, page in (("Guida", "Divinazione", 240), ("Resistenza", "Abiurazione", 270)):
+        row = base(name, "spell", {"livello": "0", "durata": "Concentrazione, fino a 1 minuto", "tempo_lancio": "1 azione", "concentrazione": True, "gittata": "Contatto", "scuola": school}, [{"source_title": "Manuale del Giocatore", "ruleset": "2014", "source_status": "active", "logical_source_id": "phb_2014_it", "page": page}])
+        card = subclass_spell_cards([row], [{"name": name, "spellLevel": 0}], "2014")[0]
+        assert card["attributes"]["bersagli_massimi"] == 1
+        assert card["attributes"]["bersagli_solo_creature"] is True
+        assert card["attributes"]["bersagli_aumento_slot"] is False
+
+def test_owner_reviewed_tasha_optional_lists_use_exact_visual_source_and_actual_spell_records():
+    from class_play_catalog import base_spell_access, optional_spell_membership, _REVIEWED_TASHA_OPTIONAL_LISTS, _TASHA_OPTIONAL_SOURCE_SHA
+
+    def table(row_id, record):
+        title, parent, _, unlock, first, last, _ = record
+        row = base(title, "class_feature", {"classe": parent, "tipo_contenuto": "class_feature_spell_list"}, [{
+            "logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_editorial_summary",
+            "physical_sha256": _TASHA_OPTIONAL_SOURCE_SHA, "physical_page_start": first, "physical_page_end": last,
+        }])
+        return {**row, "id": row_id, "parent_class": parent, "parent_subclass": "", "level": unlock}
+
+    tables = [table(i, t) for i, t in _REVIEWED_TASHA_OPTIONAL_LISTS.items()]
+    result = optional_spell_membership(tables, "2014")
+    assert result[("comando", 1)] == {"bard"}
+    assert result[("lama del disastro", 9)] == {"wizard", "sorcerer", "warlock"}
+    assert result[("rinascita", 3)] == {"ranger"}
+    assert result[("unto", 1)] == {"sorcerer"}
+    assert result[("parlare con i morti", 3)] == {"wizard"}
+    assert ("comando", 2) not in result
+    assert optional_spell_membership([{**tables[0], "review_status": "needs_review"}], "2014") == {}
+    assert optional_spell_membership([{**tables[0], "source_refs": [{**tables[0]["source_refs"][0], "physical_sha256": "unverified"}]}], "2014") == {}
+    assert optional_spell_membership([{**tables[0], "level": 2}], "2014") == {}
+    assert optional_spell_membership(tables, "2024") == {}
+    actual = [base("Comando", "spell", {"livello": 1}), base("Rinascita", "spell", {"livello": 3}), base("Unto", "spell", {"livello": 1})]
+    rows = {r["name"]: r for r in base_spell_access(actual, "2014", optional_tables=tables)}
+    assert "bard" in rows["Comando"]["optionalClasses"] and "bard" not in rows["Comando"]["classes"]
+    assert "ranger" in rows["Rinascita"]["optionalClasses"] and "ranger" not in rows["Rinascita"]["classes"]
+    assert "sorcerer" in rows["Unto"]["optionalClasses"] and "sorcerer" not in rows["Unto"]["classes"]
+    assert len(rows) == 3  # Source list alone does not invent a spell card.
+
+
+def test_reviewed_tasha_spell_identity_requires_exact_id_level_page_hash_and_remains_optional():
+    from class_play_catalog import base_spell_access, _source, _TASHA_OPTIONAL_SOURCE_SHA, _REVIEWED_TASHA_OPTIONAL_SPELLS
+    spell_id = "ref_511ef4d0fbcbce30286f10dc43fc3625"
+    name, level, first, last, role = _REVIEWED_TASHA_OPTIONAL_SPELLS[spell_id]
+    ref = {"logical_source_id": "tce_2020_it", "source_role": role, "physical_sha256": _TASHA_OPTIONAL_SOURCE_SHA, "physical_page_start": first, "physical_page_end": last}
+    spell = {**base(name, "spell", {"livello": level}, [ref]), "id": spell_id}
+    assert _source(spell, "2014")["physicalPage"] == 114
+    assert _source({**spell, "id": "unknown"}, "2014") is None
+    assert _source({**spell, "attributes": {"livello": 1}}, "2014") is None
+    assert _source({**spell, "source_refs": [{**ref, "physical_sha256": "unverified"}]}, "2014") is None
+    assert _source(spell, "2024") is None
+    t = {**base("Incantesimi Del Mago Aggiuntivi", "class_feature", {"classe": "Mago", "tipo_contenuto": "class_feature_spell_list"}, [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_verified", "physical_sha256": _TASHA_OPTIONAL_SOURCE_SHA, "physical_page_start": 53, "physical_page_end": 53}]), "id": "ref_8e677d158e1a5c2984953c3d712169c0", "parent_class": "Mago", "level": 1}
+    rows = base_spell_access([spell], "2014", optional_tables=[t]);assert rows[0]["name"] == name and rows[0]["optionalClasses"] == ["wizard"] and "wizard" not in rows[0]["classes"]
+
+
+def test_exact_tasha_patron_and_armorer_tables_have_distinct_tiers_and_modes():
+    from class_play_catalog import _TASHA_OPTIONAL_SOURCE_SHA
+
+    def table(rid, name, parent, sub, level, physical, armorer=False):
+        ref = {"filename": "Calderone-Omnicomprensivo-di-TASHA.pdf", "physical_page_start": physical, "physical_page_end": physical, "source_text_scope": "heading_only"}
+        if armorer:
+            ref.update(sha256=_TASHA_OPTIONAL_SOURCE_SHA, source_role="original_Italian_owner_pdf_verified")
+        return {**base(name, "class_feature", {"livello": level}, [ref]), "id": rid, "parent_class": parent, "parent_subclass": sub, "level": level}
+
+    genie = table("ref_cff64df99ba433e4b7e52fc730e79f78", "Lista ampliata degli incantesimi del Genio", "Warlock", "Il Genio", 1, 77)
+    fathomless = table("ref_c0aa68f6382bb1131ec39000fd88600e", "Incantesimi aggiuntivi dell'Insondabile", "Warlock", "L'Insondabile", 1, 79)
+    armorer = table("ref_2d56b69c9dbc4b9e5ee325633eadeab8", "Incantesimi dell'Armaiolo", "Artefice", "Armaiolo", 3, 16, True)
+    result = class_play_catalog([genie, fathomless, armorer], "2014")["spellAccess"]
+    assert len(result) == 46
+    g = [r for r in result if r["id"] == genie["id"]]
+    assert len(g) == 26 and all(r["mode"] == "expanded" and r["source"]["physicalPage"] == 78 for r in g)
+    assert {(r["spellLevel"], r["classLevel"]) for r in g} == {(1,1),(2,3),(3,5),(4,7),(5,9),(9,17)}
+    assert next(r for r in g if r["name"] == "Palla di Fuoco")["patronKind"] == "efreeti"
+    assert "patronKind" not in next(r for r in g if r["name"] == "Desiderio")
+    f = [r for r in result if r["id"] == fathomless["id"]]
+    assert len(f) == 10 and all(r["mode"] == "expanded" for r in f)
+    assert next(r for r in f if r["name"] == "Evoca Elementale")["spellVariant"] == "water-elemental"
+    assert next(r for r in f if r["name"] == "Mano di Bigby")["spellVariant"] == "tentacle-appearance"
+    a = [r for r in result if r["id"] == armorer["id"]]
+    assert len(a) == 10 and all(r["mode"] == "prepared" for r in a)
+    assert {(r["spellLevel"], r["classLevel"]) for r in a} == {(1,3),(2,5),(3,9),(4,13),(5,17)}
+    for wrong in ({**genie,"level":2}, {**fathomless,"parent_subclass":"Il Genio"}, {**armorer,"source_refs":[{**armorer["source_refs"][0],"sha256":"bad"}]}):
+        assert class_play_catalog([wrong], "2014")["spellAccess"] == []
+    assert class_play_catalog([genie, fathomless, armorer], "2024")["spellAccess"] == []
+
+
+def test_original_undead_and_undying_patron_tables_have_separate_verified_choices():
+    from class_play_catalog import _UNDEAD_UNDYING_TABLES
+
+    def table(rid, entry):
+        n, sub, _, filename, sha, physical, _, role, _ = entry
+        ref = {"filename": filename, "source_role": role, "source_text_scope": "heading_only", "physical_page_start": physical, "physical_page_end": physical}
+        if sub == "l imperituro": ref["sha256"] = sha
+        else: ref["logical_source_id"] = "vrgr_2021_it"
+        return {**base(n, "class_feature", {"livello": 1}, [ref]), "id": rid, "parent_class": "Warlock", "parent_subclass": sub, "level": 1}
+
+    records = [table(i, e) for i, e in _UNDEAD_UNDYING_TABLES.items()]
+    result = class_play_catalog(records, "2014")["spellAccess"]
+    assert len(result) == 20 and all(r["mode"] == "expanded" for r in result)
+    assert {r["subclass"] for r in result if r["name"] == "Vita Falsata"} == {"il non morto", "l imperituro"}
+    assert {r["subclass"] for r in result if r["name"] == "Destriero Fantomatico"} == {"il non morto"}
+    assert {r["subclass"] for r in result if r["name"] == "Conoscenza delle Leggende"} == {"l imperituro"}
+    assert {(r["spellLevel"],r["classLevel"]) for r in result} == {(1,1),(2,3),(3,5),(4,7),(5,9)}
+    for r in records:
+        assert class_play_catalog([{**r,"level":2}], "2014")["spellAccess"] == []
+        assert class_play_catalog([{**r,"source_refs":[{**r['source_refs'][0],"physical_page_start":1}]}], "2014")["spellAccess"] == []
+    assert class_play_catalog(records,"2024")["spellAccess"] == []
+
+
+def test_missing_original_phb_domain_and_archfey_tables_require_matching_owner_record():
+    active = {"filename":"Manuale del Giocatore (1).pdf","source_status":"active","ruleset":"2014","logical_source_id":"phb_2014_it","page":59,"role":"visual_catalog"}
+    cleric = base("Chierico","class",{},[active])
+    warlock = base("Warlock","class",{},[{**active,"page":113}])
+    knowledge = {**base("Dominio Della Conoscenza","subclass",{},[active]),"id":"ref_a42517131288c8edbb4becdb5598d483","parent_class":"Chierico"}
+    def legacy(rid, n, p, sub, page):
+        ref = {"filename":"731764731-D-D-Manual-Del-Jugador-5e.pdf","sha256":"22987ea29717120c7b3ec4650017faa9fb0c0e9e7542be1357eda6b780ae71ad","source_role":"owner_PHB2014_original_Spanish_crosscheck","source_text_scope":"heading_only","physical_page_start":page,"physical_page_end":page}
+        return {**base(n,"class_feature",{"livello":1},[ref]),"id":rid,"parent_class":p,"parent_subclass":sub,"level":1}
+    tempest = legacy("ref_1bcc2c540f5d175c3d59acf47e0763db","Incantesimi del Dominio della Tempesta","Chierico","Dominio Della Tempesta",122)
+    fey = legacy("ref_b3b13b6011aacec55bc8bdb2168a14cd","Lista Ampliata degli Incantesimi del Signore Fatato","Warlock","Il Signore Fatato",102)
+    result = class_play_catalog([cleric,warlock,knowledge,tempest,fey],"2014")["spellAccess"]
+    assert len(result) == 30
+    assert len([r for r in result if r['mode']=='prepared']) == 20
+    assert len([r for r in result if r['mode']=='expanded']) == 10
+    assert next(r for r in result if r['name']=='Onda Distruttiva')['classLevel'] == 9
+    assert next(r for r in result if r['name']=='Identificare')['classLevel'] == 1
+    assert next(r for r in result if r['name']=='Sembrare')['classLevel'] == 9
+    assert class_play_catalog([tempest,fey],"2014")["spellAccess"] == []
+    assert class_play_catalog([{**knowledge,'id':'wrong'}],"2014")["spellAccess"] == []
+
+
+def test_advance_feat_whitelist_matches_frontend_and_preserves_source_gate():
+    import json
+    import re
+    from pathlib import Path
+    from class_play_catalog import ADVANCE_FEAT_NAMES
+
+    frontend = Path(__file__).resolve().parents[2] / "frontend/src/lib/abilityAdvance.js"
+    supported = json.loads(re.search(r"const supportedFeats\s*=\s*(\{[^\n]+?\});", frontend.read_text()).group(1))
+    assert ADVANCE_FEAT_NAMES == set(supported)
+    names = ["Rudimenti da Artefice", "Fortuna Generosa", "Fiamme di Flegesto", "Pelle di Drago", "Furia Orchesca", "Scomparire", "Teletrasporto Fatato"]
+    records = [base(name, "feat", {}) for name in names]
+    records += [{**base("Artificer Initiate", "feat", {}), "review_status": "needs_review"},
+                {**base("Dragon Hide", "feat", {}), "source_refs": []}]
+    assert {row["name"] for row in class_play_catalog(records, "2014")["feats"]} == set(names)
+    assert not class_play_catalog(records, "2024")["feats"]
+
+
+def test_artificer_spell_tables_available_to_non_artificer_feat_selection(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import Response
+    from routers import library
+
+    calls = []
+    ref = [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_section_verified", "physical_page_start": 13}]
+    table = base("Trucchetti (Livello 0)", "other", {"classe": "Artefice", "tipo_contenuto": "spell_list"}, ref)
+    spell = base("Guida", "spell", {"livello": 0})
+    async def read(user_id, **kwargs):
+        calls.append((user_id, kwargs))
+        if kwargs["reference_types"] == {"other"} and "trucchetti livello 0" in kwargs["normalized_names"]:
+            return [table]
+        if kwargs["reference_types"] == {"spell"}:
+            return [spell]
+        return []
+
+    monkeypatch.setattr(library, "private_reference_records", read)
+    response = Response()
+    result = asyncio.run(library.read_only_class_play_catalog(response, edition="2014", demo=False, artificer=False, user=SimpleNamespace(user_id="owner-test"), db=None))
+    assert all(owner == "owner-test" for owner, _ in calls)
+    assert any("artificer" in r["classes"] for r in result["baseSpellAccess"] if r["name"] == "Guida")
+    assert not any(args["reference_types"] == {"class_feature", "other"} for _, args in calls)
+    assert response.headers["Cache-Control"] == "private, no-store"
+
+
+def test_rune_carver_spell_cards_do_not_expand_class_lists(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import Response
+    from routers import library
+    feat = base("Forgiarune", "feat", {})
+    spell = base("Globo Cromatico", "spell", {"livello": 1, "tempo_lancio": "1 azione", "durata": "Istantanea"})
+    other = base("Incantesimo sconosciuto", "spell", {"livello": 1, "tempo_lancio": "1 azione", "durata": "Istantanea"})
+
+    async def read(user_id, **kwargs):
+        assert user_id == "owner-test"
+        if kwargs["reference_types"] == {"feat", "class_feature"}:
+            return [feat]
+        if kwargs["reference_types"] == {"spell"}:
+            return [spell, other]
+        return []
+
+    monkeypatch.setattr(library, "private_reference_records", read)
+    result = asyncio.run(library.read_only_class_play_catalog(Response(), edition="2014", demo=False, artificer=False, user=SimpleNamespace(user_id="owner-test"), db=None))
+    assert [r["name"] for r in result["runeCarverSpells"]] == ["Globo Cromatico"]
+    assert not any(r["name"] == "Globo Cromatico" for r in result["baseSpellAccess"])
+    assert not any(r["name"] == "Incantesimo sconosciuto" for r in result["runeCarverSpells"])
+
+
+def test_tabletop_combat_feats_and_verified_game_weapon_flags():
+    feats = [base("Maestria dei Veleni", "feat", {}), base("Pistolero", "feat", {})]
+    refs = [{"logical_source_id": "dmg_2014_it", "source_role": "owner_original_pdf_visual_verified", "physical_sha256": "d22dc45050343159e447ce8bfc02035d536094ee3f29e12593bc76471e369719", "physical_page_start": 268, "physical_page_end": 268}]
+    game_weapon = {**base("Moschetto", "weapon", {"categoria_arma": "guerra_distanza", "proprieta": "Munizioni, Ricarica", "tipo_danno": "perforanti"}, refs), "id": "ref_ed16b486cce75fcfbc531c872cab97ad"}
+    unrelated = {**game_weapon, "id": "unrelated", "name": "Altra arma", "source_refs": base("x", "weapon", {})["source_refs"]}
+    cat = class_play_catalog([*feats, game_weapon, unrelated], "2014")
+    assert {r["name"] for r in cat["feats"]} == {"Maestria dei Veleni", "Pistolero"}
+    found = {r["id"]: r for r in cat["weapons"]}
+    assert found[game_weapon["id"]]["firearm"] and found[game_weapon["id"]]["loading"]
+    assert found[game_weapon["id"]]["damageType"] == "perforante"
+    assert "firearm" not in found[unrelated["id"]]
+
+
+def test_independent_spell_feat_grants_do_not_require_rune_carver(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import Response
+    from routers import library
+
+    feats = [base("Cartomante", "feat", {}), base("Iniziato di Strixhaven", "feat", {})]
+    spells = [base("Prestidigitazione", "spell", {"livello": 0, "tempo_lancio": "1 azione", "durata": "1 ora"})]
+    calls = []
+
+    async def read(user_id, **kwargs):
+        assert user_id == "owner-test"
+        calls.append(kwargs)
+        return feats if kwargs.get("reference_types") == {"feat", "class_feature"} else spells if kwargs.get("reference_types") == {"spell"} else []
+
+    monkeypatch.setattr(library, "private_reference_records", read)
+    result = asyncio.run(library.read_only_class_play_catalog(Response(), edition="2014", user=SimpleNamespace(user_id="owner-test"), db=None))
+    assert {r["name"] for r in result["remainingMagicSpells"]} == {"Prestidigitazione"}
+    assert "strixhavenFeatSpells" in result
+    assert "runeCarverSpells" not in result and "strixhavenMascots" not in result
+    assert not any(c.get("reference_types") == {"monster"} for c in calls)
+
+
+def test_phb_owner_full_spell_index_matches_srd_positive_subset_and_same_name_tiers():
+    from phb_2014_class_spell_lists import PHB_CLASS_SPELL_LISTS
+    from srd_2014_spell_classes import SRD_SPELL_CLASSES
+    from reference_library import normalize_reference_name as norm
+    counts = {"bard":120,"cleric":106,"druid":110,"wizard":215,"paladin":45,"ranger":46,"sorcerer":129,"warlock":74}
+    entries = {(norm(name), tier, cls) for cls, tiers in PHB_CLASS_SPELL_LISTS.items() for tier, names in tiers.items() for name in names}
+    assert len(entries) == 845
+    assert len({(n, tier) for n, tier, _ in entries}) == 361
+    assert {cls:sum(len(v) for v in tiers.values()) for cls,tiers in PHB_CLASS_SPELL_LISTS.items()} == counts
+    assert {(name,tier,cls) for (name,tier),classes in SRD_SPELL_CLASSES.items() for cls in classes} <= entries
+    assert ("evoca celestiale",7,"cleric") in entries
+    assert ("evoca celestiale",5,"cleric") not in entries
+    assert ("evoca folletto",6,"druid") in entries
+    assert ("evoca folletto",3,"druid") not in entries
+
+
+def test_source_gated_phb_and_missing_tasha_optional_tables_exact_class_and_level():
+    from class_play_catalog import base_spell_access, optional_spell_membership, _REVIEWED_TASHA_OPTIONAL_LISTS, _TASHA_OPTIONAL_SOURCE_SHA
+    source = {"logical_source_id":"phb_2014_it","ruleset":"2014","source_status":"active","page":85,"source_title":"Manuale del Giocatore"}
+    def cls(name):
+        return {"id":"class-"+name,"name":name,"reference_type":"class","review_status":"verified","source_refs":[source],"attributes":{}}
+    def spell(name,tier,classes=()):
+        return {"id":name+str(tier),"name":name,"reference_type":"spell","review_status":"verified","source_refs":[source],
+                "attributes":{"livello":tier,"classi":list(classes),"tempo_lancio":"1 azione","durata":"Istantanea"}}
+    anchor_id="ref_da74ddabf2914a6e9091e69e33c4c3dd"
+    title,parent,_,unlock,first,last,_ = _REVIEWED_TASHA_OPTIONAL_LISTS[anchor_id]
+    anchor={"id":anchor_id,"name":title,"parent_class":parent,"level":str(unlock),"reference_type":"class_feature","review_status":"verified","attributes":{"classe":parent,"tipo_contenuto":"class_feature_spell_list"},"source_refs":[{"logical_source_id":"tce_2020_it","physical_sha256":_TASHA_OPTIONAL_SOURCE_SHA,"physical_page_start":first,"physical_page_end":last,"source_role":"original_pdf_full_page_visual_verified"}]}
+    classes=[cls(n) for n in ("Bardo","Chierico","Druido","Paladino")]
+    spells=[spell("Amicizia",0),spell("Aura di Vitalità",3,("Chierico","Druido")),spell("Aura di Purezza",4),spell("Preghiera di Guarigione",2),spell("Evoca Celestiale",7),spell("Evoca Celestiale",5)]
+    out=base_spell_access(spells,"2014",optional_tables=[anchor],class_records=classes)
+    by={(r["name"],r["spellLevel"]):r for r in out}
+    assert by["Amicizia",0]["classes"] == ["bard"]
+    assert by["Aura di Vitalità",3]["classes"] == ["paladin"]
+    assert by["Aura di Vitalità",3]["optionalClasses"] == ["cleric","druid"]
+    assert by["Aura di Purezza",4]["classes"] == ["paladin"]
+    assert by["Aura di Purezza",4]["optionalClasses"] == ["cleric"]
+    assert by["Preghiera di Guarigione",2]["classes"] == ["cleric"]
+    assert by["Preghiera di Guarigione",2]["optionalClasses"] == ["paladin"]
+    assert by["Evoca Celestiale",7]["classes"] == ["cleric"]
+    assert "optionalClasses" not in by["Evoca Celestiale",7]
+    assert by["Evoca Celestiale",5]["classes"] == []
+    assert by["Evoca Celestiale",5]["optionalClasses"] == ["cleric","paladin"]
+    assert by["Evoca Celestiale",5]["optionalIndexed"] is True
+    assert not optional_spell_membership([anchor],"2014").get(("aura di vitalita",3))
+    assert not optional_spell_membership([{**anchor,"review_status":"needs_review"}],"2014",classes)
+    assert not optional_spell_membership([anchor],"2024",classes)
+    wrong=[{**classes[0],"source_refs":[{**source,"source_text_scope":"heading_only"}]}]
+    assert not base_spell_access([spell("Amicizia",0)],"2014",class_records=wrong)
+
+
+def test_list_coverage_never_claims_missing_or_incomplete_spell_mechanics():
+    from class_play_catalog import class_spell_list_coverage, base_spell_access
+    source={"logical_source_id":"phb_2014_it","ruleset":"2014","source_status":"active","page":54,"source_title":"Manuale del Giocatore"}
+    klass={"id":"b","name":"Bardo","reference_type":"class","review_status":"verified","source_refs":[source],"attributes":{}}
+    spell={"id":"a","name":"Amicizia","reference_type":"spell","review_status":"verified","source_refs":[source],"attributes":{"livello":0}}
+    access=base_spell_access([spell],"2014",class_records=[klass])
+    result=class_spell_list_coverage([klass],[],access,[spell],"2014")[0]
+    assert result["expected"]==120 and result["available"]==0 and not result["complete"]
+    assert {"name":"Amicizia","spellLevel":0,"reason":"mechanics"} in result["missing"]
+    result=class_spell_list_coverage([klass],[],access,[{**spell,"attributes":{"livello":0,"tempo_lancio":"1 azione","durata":"1 minuto"}}],"2014")[0]
+    assert result["available"]==1 and not result["complete"]
+
+
+def test_exact_great_old_one_phb_table_alias_resolves_existing_canonical_spell_only():
+    from class_play_catalog import _spell_access
+    source = {"title": "Manuale del Giocatore", "page": 117, "edition": "2014"}
+    row = {**base("Lista Ampliata degli Incantesimi", "class_feature", {"incantesimi_ampliati_per_livello": {"2": ["Individuazione dei Pensieri", "Forza Fantasmagorica"]}}), "id": "ref_403911b5e4a37fb61f9b15aae74f3c3e", "parent_class": "Warlock", "parent_subclass": "Il Grande Antico"}
+    access = _spell_access(row, source)
+    assert [(x["name"], x["classLevel"], x["spellLevel"], x["mode"]) for x in access] == [("Individuazione dei Pensieri", 3, 2, "expanded"), ("Allucinazione di Forza", 3, 2, "expanded")]
+    for wrong, src in (({**row, "id": "wrong"}, source), ({**row, "parent_subclass": "Il Signore Fatato"}, source), (row, {**source, "page": 118})):
+        assert _spell_access(wrong, src)[1]["name"] == "Forza Fantasmagorica"

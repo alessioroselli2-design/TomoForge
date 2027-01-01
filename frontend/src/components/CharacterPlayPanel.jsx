@@ -1,3 +1,33 @@
+import RogueBlindsensePanel from "./RogueBlindsensePanel";
+import {aspectMoonKnown} from "@/lib/warlockSenses";
+import RuneCarverPanel from "@/components/RuneCarverPanel";
+import WildBarbarianPanel from "@/components/WildBarbarianPanel";
+import EmptyBodyMonkPanel from "./EmptyBodyMonkPanel";
+import OptionalStylesPanel from "./OptionalStylesPanel";
+import RangerBasePanel from "./RangerBasePanel";
+import {dedicatedWeaponChoices,monkOption} from "@/lib/optionalMonk";
+import OptionalMonkPanel from "./OptionalMonkPanel";
+import OptionalRangerPanel from "./OptionalRangerPanel";
+import DeftExplorerPanel from "./DeftExplorerPanel";
+import SvirfneblinPanel from "@/components/SvirfneblinPanel";
+import CrownPanel from "@/components/CrownPanel";
+import OathbreakerPanel from "@/components/OathbreakerPanel";
+import LongDeathPanel from "@/components/LongDeathPanel";
+import BattleragerPanel from "@/components/BattleragerPanel";
+import PurpleDragonPanel from "@/components/PurpleDragonPanel";
+import {reconcileBattleragerTemp} from "@/lib/battlerager";
+import ChronurgyPanel from "@/components/ChronurgyPanel";
+import GravityPanel from "@/components/GravityPanel";
+import EchoKnightPanel from "@/components/EchoKnightPanel";
+import {scribesContext,scribesScrollOptions,scribesQuillAvailable} from "@/lib/scribesRules";
+import ScribesPanel from "@/components/ScribesPanel";
+import {wizardFormulaEligible,wizardFormulaToggle,wizardFormulaOptions} from "@/lib/versatileCantripRules";
+import SpiritsBardPanel from "./SpiritsBardPanel";
+import {reconcileSpiritTempPatch} from "@/lib/spiritsBard";
+import LunarSorceryPanel from "./LunarSorceryPanel";
+import TashaPaladinOathPanel from "./TashaPaladinOathPanel";
+import AscendantDragonMonkPanel from "./AscendantDragonMonkPanel";
+import MercyMonkPanel from "./MercyMonkPanel";
 import ElementalMonkPanel from "./ElementalMonkPanel";
 import AstralMonkPanel from "./AstralMonkPanel";
 import TotemBarbarianPanel from "./TotemBarbarianPanel";
@@ -38,6 +68,7 @@ import PaladinOathPanel from "@/components/PaladinOathPanel";
 import GrappleMountPanel from "@/components/GrappleMountPanel";
 import SpellTrainingFeatsPanel from "@/components/SpellTrainingFeatsPanel";
 import RacialTalentsPanel from "@/components/RacialTalentsPanel";
+import {fadeAwayAvailable,fadeAway,fadeAwayInvisible,endFadeAway} from "@/lib/fadeAwayRules";
 import DamageTalentsPanel from "@/components/DamageTalentsPanel";
 import ChefPanel from "@/components/ChefPanel";
 import MentalFeatsPanel from "@/components/MentalFeatsPanel";
@@ -132,7 +163,7 @@ function Counter({label,used,total,onChange,disabled}){
 }
 export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commitChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
  const navigate=useNavigate(),location=useLocation();
- const onChange=delta=>commitChange(reconcileRangerCompanionPatch(attributes,reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,delta))));
+ const onChange=delta=>commitChange(reconcileSpiritTempPatch(attributes,reconcileRangerCompanionPatch(attributes,reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,reconcileBattleragerTemp(attributes,delta))))));
  const [amount,setAmount]=React.useState("1");
  const [damageOpen,setDamageOpen]=React.useState(false);
  const [tab,setTab]=React.useState("combat");
@@ -141,11 +172,17 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
  const [recovery,setRecovery]=React.useState("manuale");
  const [dreamRestLocation,setDreamRestLocation]=React.useState(""),[dreamRestPlane,setDreamRestPlane]=React.useState("");
  const [confirmRest,setConfirmRest]=React.useState(null),[recoverDice,setRecoverDice]=React.useState({}),[foodAndWater,setFoodAndWater]=React.useState(false);
+ const [monkDedicated,setMonkDedicated]=React.useState({weaponId:"",touched:false});
+ const [wizardFormula,setWizardFormula]=React.useState({cantripFrom:"",cantripTo:"",consulted:false});
+ const [scribeScroll,setScribeScroll]=React.useState({spellId:"",paper:false,quillUsed:false,bookDistance:""});
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes),polymorph=activePolymorph(attributes);
  const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs):[];
  const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"),contexts.some(c=>c.id==="druid"&&c.sub==="circolo del pastore"&&c.level>=6),needsBeastCompanionCatalog(attributes,sourceRefs));
  const catalog=demo?demoCatalog:catalogState.data;
+ const dedicatedChoices=confirmRest?dedicatedWeaponChoices(attributes,catalog,sourceRefs):[];
+ const formulaOptions=confirmRest==="lungo"?wizardFormulaOptions(attributes,catalog,sourceRefs):{from:[],to:[]};
+ const scrollOptions=confirmRest==="lungo"?scribesScrollOptions(attributes,catalog,sourceRefs):[];
  let managedShape=false;
  if(starryEligibility(attributes,sourceRefs).ok){try{sharedWildShape(attributes);managedShape=true;}catch{}}
  const automaticIntervention=interventionCleric(attributes,sourceRefs);
@@ -179,6 +216,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <Button type="button" data-testid="play-damage" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount,{sourceRefs}));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
    <Button type="button" data-testid="play-heal" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount,{sourceRefs}))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
+  {fadeAwayAvailable(attributes,sourceRefs)&&<Button type="button" data-testid="fade-away-reaction" className="w-full" disabled={controlsDisabled} onClick={()=>apply(a=>fadeAway(a,sourceRefs))}>SCOMPARIRE · REAZIONE</Button>}
+  {fadeAwayInvisible(attributes,sourceRefs)&&<div data-testid="fade-away-active" className="border border-gold-deep/40 p-2 text-sm"><p>Invisibile fino alla fine del prossimo turno. Gli attacchi, danni inflitti e TS imposti terminano l’effetto.</p><Button type="button" variant="outline" disabled={controlsDisabled} onClick={()=>apply(a=>endFadeAway(a))}>TERMINA DOPO UN DANNO O TS REGISTRATO AL TAVOLO</Button></div>}
   {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} catalog={catalog} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}
   <details className="text-xs text-muted-foreground">
    <summary className="cursor-pointer">Regola PF attuali e temporanei</summary>
@@ -201,6 +240,8 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
   <TurnActionsPanel compact showAttack={tab==="combat"} catalog={catalog} dynamic={dynamic} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   <div id="play-section-combat" hidden={tab!=="combat"} className="space-y-3">
    <ProtectionPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <EmptyBodyMonkPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <OptionalStylesPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShieldMasterPanel attrs={attributes} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    {catalogState.status==="error"&&<Button type="button" variant="outline" onClick={catalogState.retry}>RIPROVA CARICAMENTO REGOLE</Button>}
    <CommandUndeadPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
@@ -218,10 +259,14 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <KenseiPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <OpenHandPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WhispersPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   <BardInspirationPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <SpiritsBardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <ChronurgyPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <GravityPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <ScribesPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <BardInspirationPanel catalog={catalog} attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <SwordsBardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <HunterPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
-   <ScoutRoguePanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <ScoutRoguePanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <MonsterSlayerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <HorizonWalkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <GloomStalkerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
@@ -231,23 +276,40 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <StormBarbarianPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BeastBarbarianPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BerserkerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <CrownPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <OathbreakerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <PaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <TashaPaladinOathPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ConquestPaladinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <SamuraiTrainingPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <CavalierPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
-   <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <SvirfneblinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <LongDeathPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <BattleragerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <PurpleDragonPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <EchoKnightPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <RuneKnightPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <ArcaneArcherPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <SorcererOriginsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ShadowSorceryPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <LunarSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TashaSorceryPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ElementalMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <AscendantDragonMonkPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
+   <MercyMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <AstralMonkPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <TotemBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <GiantBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <RangerCompanionsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <FeySpiritPanel attrs={attributes} disabled={controlsDisabled} onChange={onChange}/>
+   <OptionalMonkPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <RogueBlindsensePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <RangerBasePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <WildBarbarianPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <OptionalRangerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <DeftExplorerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <TashaRangerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <SporeDruidPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <WildfireDruidPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
@@ -273,7 +335,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <RacialTalentsPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <GrappleMountPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <MentalFeatsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
-   <SpellTrainingFeatsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+   <SpellTrainingFeatsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/><RuneCarverPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
    <ChefPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <BladesingerPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <ShapechangerActivation attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
@@ -320,9 +382,10 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
   </details>
   <section className="border-t border-border pt-4 space-y-3">
    <h3 className="font-heading text-xl text-gold">Riposi</h3>
-   <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setConfirmRest("breve");}}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setDreamRestLocation("");setDreamRestPlane("");setConfirmRest("lungo");}}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
+   <div className="flex flex-wrap gap-2"><Button type="button" data-testid="play-short-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setWizardFormula({cantripFrom:"",cantripTo:"",consulted:false});setScribeScroll({spellId:"",paper:false,quillUsed:false,bookDistance:""});setConfirmRest("breve");}}><Sun className="w-4 h-4 mr-2"/> RIPOSO BREVE</Button><Button type="button" data-testid="play-long-rest" variant="outline" disabled={controlsDisabled} onClick={()=>{setRecoverDice({});setWizardFormula({cantripFrom:"",cantripTo:"",consulted:false});setScribeScroll({spellId:"",paper:false,quillUsed:false,bookDistance:""});setDreamRestLocation("");setDreamRestPlane("");setConfirmRest("lungo");}}><Moon className="w-4 h-4 mr-2"/> RIPOSO LUNGO</Button></div>
+   {wizardFormulaEligible(attributes,sourceRefs)&&<label className="block text-sm"><input type="checkbox" checked={attributes.formule_trucchetti_gioco===true} disabled={controlsDisabled||!!confirmRest} onChange={e=>apply(a=>wizardFormulaToggle(a,e.target.checked,sourceRefs))}/> Formule dei Trucchetti · Tasha (privilegio opzionale concordato per la campagna)</label>}
    <HitDicePanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Dopo il riposo puoi spendere i Dadi Vita: TomoForge calcola la cura."}</p>{confirmRest==="lungo"&&Number(attributes.indebolimento??attributes.livello_indebolimento??0)>0&&<label className="block"><input type="checkbox" checked={foodAndWater} onChange={e=>setFoodAndWater(e.target.checked)}/> Ho mangiato e bevuto (recupera un livello di indebolimento)</label>}{confirmRest==="lungo"&&recoveryPlan.needsChoice&&<div className="space-y-1"><p className="text-sm text-gold">Scegli {recoveryPlan.budget} Dadi Vita da recuperare</p>{recoveryPlan.pools.map(p=><label key={p.id} className="block text-sm">{p.name} d{p.die} · {p.used} spesi<input className={field} type="number" inputMode="numeric" min="0" max={p.used} value={recoverDice[p.id]??"0"} onChange={e=>setRecoverDice(old=>({...old,[p.id]:e.target.value}))}/></label>)}</div>}{confirmRest==="lungo"&&dreamDruid(attributes,sourceRefs)?.level>=14&&<div className="space-y-2"><label className="block text-xs">Luogo del riposo lungo (per Viandante dei Sogni)<input className={field} maxLength="100" value={dreamRestLocation} onChange={e=>setDreamRestLocation(e.target.value)}/></label><label className="block text-xs">Piano di esistenza<input className={field} maxLength="100" value={dreamRestPlane} onChange={e=>setDreamRestPlane(e.target.value)}/></label></div>}{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{try{const pool=managedShape?sharedWildShape(attributes):null;const unified=pool?.merged?adjustWildShape(attributes):{};const patch=restGame({...attributes,...unified},confirmRest,sourceRefs,{hitDiceRecovery:recoverDice,dreamRestLocation,dreamRestPlane,foodAndWater});onChange({...unified,...patch});setConfirmRest(null);setFoodAndWater(false);setDreamRestLocation("");setDreamRestPlane("");}catch(e){toast.error(e.message);}}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
+   {confirmRest&&<div className="border border-gold-deep/40 p-3 space-y-2"><p className="text-sm">{confirmRest==="lungo"?"Ripristina PF massimi, azzera PF temporanei e recupera le risorse e gli slot configurati per i riposi.":"Recupera soltanto slot e risorse configurati per il riposo breve. Dopo il riposo puoi spendere i Dadi Vita: TomoForge calcola la cura."}</p>{confirmRest==="lungo"&&aspectMoonKnown(attributes,sourceRefs)&&<p className="text-sm text-gold" data-testid="aspect-moon-rest">Aspetto della Luna: puoi completare il riposo lungo con 8 ore di attività leggera senza dormire.</p>}{confirmRest==="lungo"&&Number(attributes.indebolimento??attributes.livello_indebolimento??0)>0&&<label className="block"><input type="checkbox" checked={foodAndWater} onChange={e=>setFoodAndWater(e.target.checked)}/> Ho mangiato e bevuto (recupera un livello di indebolimento)</label>}{confirmRest==="lungo"&&recoveryPlan.needsChoice&&<div className="space-y-1"><p className="text-sm text-gold">Scegli {recoveryPlan.budget} Dadi Vita da recuperare</p>{recoveryPlan.pools.map(p=><label key={p.id} className="block text-sm">{p.name} d{p.die} · {p.used} spesi<input className={field} type="number" inputMode="numeric" min="0" max={p.used} value={recoverDice[p.id]??"0"} onChange={e=>setRecoverDice(old=>({...old,[p.id]:e.target.value}))}/></label>)}</div>}{confirmRest==="lungo"&&dreamDruid(attributes,sourceRefs)?.level>=14&&<div className="space-y-2"><label className="block text-xs">Luogo del riposo lungo (per Viandante dei Sogni)<input className={field} maxLength="100" value={dreamRestLocation} onChange={e=>setDreamRestLocation(e.target.value)}/></label><label className="block text-xs">Piano di esistenza<input className={field} maxLength="100" value={dreamRestPlane} onChange={e=>setDreamRestPlane(e.target.value)}/></label></div>}{monkOption(attributes,"dedicated",sourceRefs)&&<div className="space-y-2 border p-2" data-testid="monk-dedicated-rest"><h4 className="font-heading text-gold">Arma Personalizzata</h4><label className="block">Arma da monaco<select className={field} value={monkDedicated.weaponId} onChange={e=>setMonkDedicated({weaponId:e.target.value,touched:false})}><option value="">Mantieni la scelta precedente</option>{dedicatedChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>{monkDedicated.weaponId&&<label className="block"><input type="checkbox" checked={monkDedicated.touched} onChange={e=>setMonkDedicated(old=>({...old,touched:e.target.checked}))}/> Ho toccato l’arma al termine del riposo</label>}</div>}{confirmRest==="lungo"&&attributes.formule_trucchetti_gioco===true&&wizardFormulaEligible(attributes,sourceRefs)&&<div className="space-y-2 border p-2" data-testid="wizard-cantrip-formula"><h4 className="font-heading text-gold">Formule dei Trucchetti</h4><p className="text-xs">Puoi sostituire un solo trucchetto appreso come Mago dopo aver consultato il libro. Lascia vuoto per mantenere quelli attuali.</p><label className="block">Trucchetto da sostituire<select className={field} value={wizardFormula.cantripFrom} onChange={e=>setWizardFormula(old=>({...old,cantripFrom:e.target.value,cantripTo:e.target.value?old.cantripTo:"",consulted:e.target.value?old.consulted:false}))}><option value="">Nessuna sostituzione</option>{formulaOptions.from.map(r=><option key={r.index} value={r.index}>{r.name}</option>)}</select></label>{wizardFormula.cantripFrom!==""&&<><label className="block">Nuovo trucchetto da Mago<select className={field} value={wizardFormula.cantripTo} onChange={e=>setWizardFormula(old=>({...old,cantripTo:e.target.value}))}><option value="">Scegli</option>{formulaOptions.to.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label className="block"><input type="checkbox" checked={wizardFormula.consulted} onChange={e=>setWizardFormula(old=>({...old,consulted:e.target.checked}))}/> Ho consultato il mio libro degli incantesimi dopo il riposo</label></>}{!formulaOptions.from.length&&<p className="text-xs">Nessun trucchetto appreso da Mago con origine verificata.</p>}</div>}{confirmRest==="lungo"&&scribesContext(attributes,sourceRefs)?.level>=10&&<div className="space-y-2 border p-2" data-testid="scribe-scroll-rest"><h4 className="font-heading text-gold">Scrivano Arcano</h4><p className="text-xs">Al termine del riposo puoi creare una pergamena personale di un incantesimo del libro di 1° o 2° livello con tempo di 1 azione. Verrà lanciato a un livello superiore; la pergamena precedente svanisce comunque.</p>{scribesQuillAvailable(attributes,sourceRefs)?<><label className="block">Incantesimo da trascrivere<select className={field} value={scribeScroll.spellId} onChange={e=>setScribeScroll(old=>({...old,spellId:e.target.value}))}><option value="">Non creare pergamena</option>{scrollOptions.map(r=><option key={r.id} value={r.id}>{r.name} · livello {r.effectiveLevel}</option>)}</select></label>{scribeScroll.spellId&&<><label className="block"><input type="checkbox" checked={scribeScroll.paper} onChange={e=>setScribeScroll(old=>({...old,paper:e.target.checked}))}/> Ho carta o pergamena vuota</label><label className="block"><input type="checkbox" checked={scribeScroll.quillUsed} onChange={e=>setScribeScroll(old=>({...old,quillUsed:e.target.checked}))}/> Uso il Calamo Incantato</label><label className="block">Distanza del libro (m)<input type="number" min="0" max="1.5" step="any" className={field} value={scribeScroll.bookDistance} onChange={e=>setScribeScroll(old=>({...old,bookDistance:e.target.value}))}/></label></>}</>:<p className="text-xs">Prima crea il Calamo Incantato per trascrivere la pergamena.</p>}</div>}{attributes.trasformazione_attiva?.transformation==="starry"&&<p className="text-sm text-gold">Il riposo termina la Forma Siderale.</p>}<div className="flex gap-2"><Button type="button" disabled={controlsDisabled} onClick={()=>{try{const pool=managedShape?sharedWildShape(attributes):null;const unified=pool?.merged?adjustWildShape(attributes):{};const patch=restGame({...attributes,...unified},confirmRest,sourceRefs,{hitDiceRecovery:recoverDice,dreamRestLocation,dreamRestPlane,foodAndWater,wizardFormula,scribeScroll,monkDedicated,catalog});onChange({...unified,...patch});setConfirmRest(null);setMonkDedicated({weaponId:"",touched:false});setFoodAndWater(false);setDreamRestLocation("");setDreamRestPlane("");}catch(e){toast.error(e.message);}}} className="bg-gold text-obsidian">CONFERMA RIPOSO</Button><Button type="button" variant="outline" onClick={()=>setConfirmRest(null)}>ANNULLA</Button></div></div>}
    <p className="text-xs text-muted-foreground">I Dadi Vita e i recuperi collegati ai privilegi vengono calcolati in base alla classe. Le eventuali risorse manuali restano separate.</p>
   </section>
   </div>

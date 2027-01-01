@@ -75,3 +75,11 @@ test("Healer, Linguist and repeatable Elemental Adept are source-gated; language
  expect(choose({...caster,...e},"freddo").talenti.map(r=>r.elemento)).toEqual(["fuoco","freddo"]);
  expect(()=>choose({...caster,...e},"fuoco")).toThrow();
 });
+
+test('Primal Champion applies only at real barbarian class level 20, raises both scores and retroactive HP exactly once',()=>{
+ const raw={classe:'Barbaro',sottoclasse:'Cammino del Berserker',livello:19,regolamento:'2014',for:20,des:14,cos:20,int:10,sag:12,car:10,punti_ferita:220,pf_attuali:200};
+ const base={livello:20,punti_ferita:'232',pf_attuali:'212'};
+ const p=abilityAdvancePatch(raw,base,{name:'Barbaro',level:20,edition:'2014'});expect(p).toMatchObject({for:'24',cos:'24',punti_ferita:'272',pf_attuali:'252',campione_primordiale_gioco:{version:1,fromLevel:19,for:20,cos:20}});
+ const earlier=abilityAdvancePatch({...raw,livello:18},{livello:19,punti_ferita:'232',pf_attuali:'212'},{name:'Barbaro',level:19,edition:'2014',choice:{mode:'scores',first:'int',second:'int'}});expect(earlier).not.toHaveProperty('campione_primordiale_gioco');
+ const old={...raw,...p,livello:20};expect(abilityAdvancePatch(old,{livello:20,punti_ferita:'272',pf_attuali:'252'},{name:'Barbaro',level:20,edition:'2014'})).not.toHaveProperty('campione_primordiale_gioco');
+});

@@ -1,4 +1,4 @@
-import {grantBardInspiration,useBardInspiration,inspirationState,inspirationInfo,elapseBardInspiration,valorMagicPending} from "./bardInspiration";
+import {magicInspirationToggle,magicInspirationOptions,grantBardInspiration,useBardInspiration,inspirationState,inspirationInfo,elapseBardInspiration,valorMagicPending} from "./bardInspiration";
 import {classContext,applyClassFeature} from "./classFeatures";
 import {nextRound,activateSpell,spellCastBlock} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
@@ -49,4 +49,43 @@ test("Multiclass ambiguous known spell requires actual caster selection, wizard 
  expect(spellCastBlock(b,spell,{catalog})).toMatch(/classe effettiva/);
  expect(activateSpell(b,spell,{id:"wiz",catalog,valorCaster:"wizard"}).turno_gioco.valorMagic).toBeUndefined();
  expect(activateSpell(b,spell,{id:"bard",catalog,valorCaster:"bard"}).turno_gioco.valorMagic).toEqual({name:"Luce"});
+});
+const magicSpell=(id,name,level,attributes={})=>({id,name,attributes:{livello:level,tempo_lancio:"1 azione",durata:"Istantanea",...attributes}});
+const fire=magicSpell("fire","Palla di Fuoco",3,{infligge_danno:true,danno_dadi_verificati:{mode:"save"}}),heal=magicSpell("heal","Cura Ferite",1),periodic=magicSpell("moon","Bagliore Lunare",2,{infligge_danno:true,durata:"1 minuto",danno_periodico_verificato:{count:2}});
+const magicCatalog={...catalog,baseSpells:[spell,fire,heal,periodic]};
+test("optional Magic Inspiration uses exactly one received die on a reviewed direct spell's real target, not a bard action",()=>{
+ const opt={...a,...magicInspirationToggle(a,true)},b={...opt,...grantBardInspiration(opt,grant)};
+ expect(inspirationState(b).grants[0]).toMatchObject({magic:true,combat:true});
+ expect(magicInspirationOptions(magicCatalog,"spell-damage").map(r=>r.id)).toEqual(["fire"]);
+ expect(magicInspirationOptions(magicCatalog,"spell-heal").map(r=>r.id)).toEqual(["heal"]);
+ const use={target:"A",kind:"spell-damage",roll:6,baseTotal:22,spellTarget:"Orco",spellId:"fire",catalog:magicCatalog};
+ const result=useBardInspiration(b,use);
+ expect(result.ispirazione_bardica_gioco.last).toMatchObject({spell:"Palla di Fuoco",spellTarget:"Orco",total:28,kind:"spell-damage"});
+ expect(Object.keys(result)).toEqual(["ispirazione_bardica_gioco"]);expect(inspirationState({...b,...result}).grants).toEqual([]);
+ expect(inspirationInfo({...b,...result}).pool.available).toBe(3);
+ expect(()=>useBardInspiration({...b,...result},use)).toThrow();
+ expect(()=>useBardInspiration(granted(),use)).toThrow();
+ for(const wrong of [{spellId:"moon"},{spellId:"heal"},{spellId:"light"},{spellTarget:""},{baseTotal:0},{roll:11},{catalog:{...magicCatalog,edition:"2024"}}])expect(()=>useBardInspiration(b,{...use,...wrong})).toThrow();
+ const h=useBardInspiration(b,{...use,kind:"spell-heal",spellId:"heal",spellTarget:"Alleato",baseTotal:8});
+ expect(h.ispirazione_bardica_gioco.last).toMatchObject({spell:"Cura Ferite",total:14,spellTarget:"Alleato"});
+ expect(()=>magicInspirationToggle({...a,livello:1},true)).toThrow();
+ const multiclass={...a,livello:5,livelli_classi:[{classe:"Bardo",livello:1},{classe:"Mago",livello:4}]};
+ expect(()=>magicInspirationToggle(multiclass,true)).toThrow();
+ // A toggle never fabricates a magic die retroactively.
+ const oldGrant={...granted(),...magicInspirationToggle(a,true)};expect(()=>useBardInspiration(oldGrant,use)).toThrow();
+});
+test("conflicting duplicate reviewed spell mechanics do not grant eligibility",()=>{
+ const conflicting={...magicCatalog,subclassSpells:[{...fire,attributes:{...fire.attributes,infligge_danno:false}}]};
+ expect(magicInspirationOptions(conflicting,"spell-damage")).toEqual([]);
+});
+
+test("Bardic die and Font of Inspiration use class level, including minimum one use and correct rest",()=>{
+ for(const [level,die,recovery] of [[1,6,"lungo"],[4,6,"lungo"],[5,8,"breve"],[9,8,"breve"],[10,10,"breve"],[14,10,"breve"],[15,12,"breve"]]){
+  const sub=level>=3?"Collegio del Valore":"",b={...a,sottoclasse:sub,livello:20,car:16,livelli_classi:[{classe:"Bardo",livello:level,sottoclasse:sub},{classe:"Guerriero",livello:20-level,sottoclasse:20-level>=3?"Campione":""}]};
+  const info=inspirationInfo(b);expect(info.die).toBe(die);expect(info.pool.total).toBe(3);expect(info.feature.recovery).toBe(recovery);
+  const c={...b,...grantBardInspiration(b,grant)};expect(inspirationInfo(c).pool.available).toBe(2);
+  expect(inspirationInfo({...c,...restGame(c,"breve")}).pool.available).toBe(recovery==="breve"?3:2);
+  expect(inspirationInfo({...c,...restGame(c,"lungo")}).pool.available).toBe(3);
+ }
+ expect(inspirationInfo({...a,livello:1,sottoclasse:"",car:8}).pool.total).toBe(1);
 });

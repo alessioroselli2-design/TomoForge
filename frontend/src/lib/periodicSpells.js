@@ -1,3 +1,4 @@
+import {endFadeAway} from "./fadeAwayRules";
 import {hexCurseMatches} from "./hexblade";
 import {resolveGrimHarvest} from "./necromancyRules";
 import {spellClassCandidates,classIncapacitated} from "./classFeatures";
@@ -86,7 +87,7 @@ export function resolvePeriodicDamage(a,effectId,input={},catalog,refs=[]){
  if(previous.length>=100)throw Error("Troppi eventi persistenti nel round.");
  const card={...profile.mechanics,attributes:{...profile.mechanics.attributes,danno_dadi_verificati:profile,tipi_danno:[provenance.damageType]}};
  if(input.radiantSoul&&provenance.radiantSoulUsed)throw Error("Anima Radiosa già utilizzata per questo incantesimo.");
- const result=resolveSpellDamage(a,card,provenance.slotLevel,{radiantSoul:input.radiantSoul,radiantTarget:target,damageOutcome:input.damageOutcome,damageRolls:input.damageRolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs,hexTarget:hexCurseMatches(a,target,refs)?target:""});
+ const result=resolveSpellDamage(a,card,provenance.slotLevel,{radiantSoul:input.radiantSoul,radiantTarget:target,damageOutcome:input.damageOutcome,damageRolls:input.damageRolls,flamesRerolls:input.flamesRerolls,elementalTargetDefense:input.elementalTargetDefense,sourceRefs:refs,hexTarget:hexCurseMatches(a,target,refs)?target:""});
  const event={effect:effectId,name:row.name,trigger,target,owner,total:result.total,type:provenance.damageType,outcome:result.outcome};
  let patch=trigger==="ram"?consumeTurnAction(a,"bonus"):{turno_gioco:{...turn}};
  patch.turno_gioco={...patch.turno_gioco,periodicDamage:[...previous,event]};
@@ -96,6 +97,7 @@ export function resolvePeriodicDamage(a,effectId,input={},catalog,refs=[]){
   if(!surge||surge.available<1||provenance.caster!=="wizard"||result.total<=0||powerSurgeTurnUsed(a,!own,owner))throw Error("Impulso di Potere non utilizzabile per questo evento.");
   Object.assign(patch,powerSurgeSpellPatch({...a,...patch},{feature:surge.feature,spend:true,outside:!own,owner,target,damage:surge.damage},p.card));
  }
+ if(result.total>0||profile.mode==="save"||profile.save)Object.assign(patch,endFadeAway({...a,...patch}));
  const harvest=resolveGrimHarvest({...a,...patch},p.card,provenance.slotLevel,{harvest:input.harvest?{...input.harvest,target}:null,damage:result.total,catalog,sourceRefs:refs,outside:!own,turnOwner:own?"":owner});
  if(harvest)Object.assign(patch,harvest.patch);
  return {...event,patch,harvest:harvest?{amount:harvest.amount,healed:harvest.healed,reason:harvest.reason}:null,shapechanger:Boolean(profile.shapechanger&&input.shapechanger===true),save:profile.save??null};

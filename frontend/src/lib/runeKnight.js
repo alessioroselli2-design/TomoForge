@@ -12,7 +12,7 @@ export const runeOptions={cloud:{label:"Nube",level:3},fire:{label:"Fuoco",level
 export function runeKnight(a,refs=[]){return gameClassContexts(a,refs).find(c=>c.id==="fighter"&&c.edition==="2014"&&c.level>=3&&["cavaliere runico","rune knight"].includes(c.sub))??null;}
 export function runeState(a){
  const s=a.rune_gioco;if(s==null)return empty();
- if(s.version!==1||!Array.isArray(s.learned)||s.learned.length>5||s.learned.some(k=>!Object.hasOwn(runeOptions,k))||new Set(s.learned).size!==s.learned.length||!Array.isArray(s.inscribed)||s.inscribed.length>5||s.inscribed.some(r=>!s.learned.includes(r.key)||!text(r.item))||new Set(s.inscribed.map(r=>norm(r.item))).size!==s.inscribed.length||!s.used||Object.entries(s.used).some(([k,v])=>!Object.hasOwn(runeOptions,k)||int(v,0,2)===null)||!s.active||Object.entries(s.active).some(([k,v])=>!["frost","hill","storm"].includes(k)||int(v,1,k==="frost"?100:10)===null)||s.giant!==null&&(int(s.giant.rounds,1,10)===null||typeof s.giant.room!=="boolean")||int(s.giantUses,0,6)===null||int(s.shieldUses,0,6)===null||!Array.isArray(s.effects)||s.effects.length>100||s.effects.some(r=>!text(r.target)||!["fire","stone"].includes(r.key)||int(r.rounds,1,10)===null)||s.growth!==null&&int(s.growth,3,12)===null)throw Error("Registro Cavaliere Runico non riconosciuto.");
+ if(s.version!==1||!Array.isArray(s.learned)||s.learned.length>5||s.learned.some(k=>!Object.hasOwn(runeOptions,k))||new Set(s.learned).size!==s.learned.length||!Array.isArray(s.inscribed)||s.inscribed.length>5||s.inscribed.some(r=>!s.learned.includes(r.key)&&!(Array.isArray(s.retired)&&s.retired.includes(r.key))||!text(r.item))||s.retired!==undefined&&(!Array.isArray(s.retired)||s.retired.length>5||new Set(s.retired).size!==s.retired.length||s.retired.some(k=>!Object.hasOwn(runeOptions,k)||s.learned.includes(k)||!s.inscribed.some(r=>r.key===k)))||new Set(s.inscribed.map(r=>norm(r.item))).size!==s.inscribed.length||!s.used||Object.entries(s.used).some(([k,v])=>!Object.hasOwn(runeOptions,k)||int(v,0,2)===null)||!s.active||Object.entries(s.active).some(([k,v])=>!["frost","hill","storm"].includes(k)||int(v,1,k==="frost"?100:10)===null)||s.giant!==null&&(int(s.giant.rounds,1,10)===null||typeof s.giant.room!=="boolean")||int(s.giantUses,0,6)===null||int(s.shieldUses,0,6)===null||!Array.isArray(s.effects)||s.effects.length>100||s.effects.some(r=>!text(r.target)||!["fire","stone"].includes(r.key)||int(r.rounds,1,10)===null)||s.growth!==null&&int(s.growth,3,12)===null||s.growthUnit!==undefined&&!["cm","in"].includes(s.growthUnit))throw Error("Registro Cavaliere Runico non riconosciuto.");
  return s;
 }
 export function runeInfo(a,refs=[]){
@@ -26,6 +26,24 @@ export function runeItems(a){
 export function learnRune(a,key,refs=[]){
  const p=runeInfo(a,refs),s=runeState(a);if(!p||!Object.hasOwn(runeOptions,key)||p.level<runeOptions[key].level||s.learned.includes(key)||s.learned.length>=p.known)throw Error("Runa non disponibile o limite delle rune conosciute raggiunto.");
  return {rune_gioco:{...s,learned:[...s.learned,key]}};
+}
+// Only a gained Fighter level grants a replacement; levelling another
+// class does not. Existing inscriptions last to the next long rest.
+export function runeReplacementGrant(before,after,refs=[]){
+ const old=runeKnight(before,refs),next=runeKnight(after,refs);
+ return old&&next?.level===old.level+1?{runa_sostituzione_livello:next.level}:{};
+}
+export function runeReplacementOptions(a,refs=[]){
+ const c=runeKnight(a,refs),s=runeState(a);
+ if(!c||a.runa_sostituzione_livello!==c.level||!s.learned.length)return null;
+ const eligible=Object.keys(runeOptions).filter(k=>runeOptions[k].level<=c.level&&!s.learned.includes(k));
+ return eligible.length?{from:s.learned,to:eligible}:null;
+}
+export function replaceRune(a,{from,to}={},refs=[]){
+ const p=runeReplacementOptions(a,refs),s=runeState(a);
+ if(!p?.from.includes(from)||!p.to.includes(to))throw Error("Sostituzione di una runa non disponibile: occorre un nuovo livello da Cavaliere Runico e una scelta consentita.");
+ const learned=s.learned.map(k=>k===from?to:k),retired=s.inscribed.map(r=>r.key).filter(k=>!learned.includes(k));
+ return {runa_sostituzione_livello:null,rune_gioco:{...s,learned,retired}};
 }
 export function inscribeRunes(a,{items}={},refs=[]){
  const p=runeInfo(a,refs),s=runeState(a),owned=runeItems(a);
@@ -54,15 +72,15 @@ export function giantMight(a,{room}={},refs=[]){
  const p=runeInfo(a,refs),s=runeState(a);if(!p?.giantAvailable||!able(a)||typeof room!=="boolean"||actionBlock(a,"bonus")||s.giant)throw Error("Potenza del Gigante: azione bonus e utilizzi disponibili, spazio effettivo.");
  return {...consumeTurnAction(a,"bonus"),rune_gioco:{...s,giant:{rounds:10,room},giantUses:s.giantUses+1}};
 }
-export function giantDamageCandidates(a,refs=[]){return runeGiantActive(a,refs)&&!turnState(a).runeGiantDamage?attackLedger(a).map((r,index)=>({...r,index})).filter(r=>["hit","critical"].includes(r.outcome)&&r.targetCreature!==false&&!r.foregone&&!(r.channel==="reaction"&&r.reactionOutside)):[];}
+export function giantDamageCandidates(a,refs=[]){return runeGiantActive(a,refs)&&!turnState(a).runeGiantDamage?attackLedger(a).map((r,index)=>({...r,index})).filter(r=>["hit","critical"].includes(r.outcome)&&r.targetCreature!==false&&!r.foregone&&!r.sunBolt&&!r.bladesongCantrip&&(r.meleeWeapon||r.rangedWeapon||["colpo senz’armi","colpo senz armi"].includes(norm(r.weapon)))&&!(r.channel==="reaction"&&r.reactionOutside)):[];}
 export function giantDamage(a,{index,rolls}={},refs=[]){
  const p=runeInfo(a,refs),r=giantDamageCandidates(a,refs).find(r=>r.index===int(index,0,99)),n=r?.outcome==="critical"?2:1;
  if(!p||!r||!Array.isArray(rolls)||rolls.length!==n||rolls.some(v=>int(v,1,p.die)===null))throw Error("Potenza del Gigante: colpo effettivo nel tuo turno, dadi extra una volta.");
  return {turno_gioco:{...turnState(a),runeGiantDamage:{index:r.index,damage:rolls.reduce((sum,v)=>sum+Number(v),0),dice:n,sides:p.die}}};
 }
 export function giantStature(a,{rolls}={},refs=[]){
- const p=runeInfo(a,refs),s=runeState(a);if(!(p?.level>=10)||s.growth!==null||!Array.isArray(rolls)||rolls.length!==3||rolls.some(v=>int(v,1,4)===null))throw Error("Statura Gigantesca: una volta dal livello 10, 3d4 pollici effettivi.");
- return {rune_gioco:{...s,growth:rolls.reduce((n,v)=>n+Number(v),0)}};
+ const p=runeInfo(a,refs),s=runeState(a);if(!(p?.level>=10)||s.growth!==null||!Array.isArray(rolls)||rolls.length!==3||rolls.some(v=>int(v,1,4)===null))throw Error("Statura Torreggiante: una volta dal livello 10, 3d4 centimetri secondo il manuale italiano.");
+ return {rune_gioco:{...s,growth:rolls.reduce((n,v)=>n+Number(v),0),growthUnit:"cm"}};
 }
 export function cloudRune(a,{attacker,original,target,distance,originalDistance,visible,hit,natural,attackBonus,ac}={},refs=[]){
  const d=int(natural,1,20),bonus=int(attackBonus,-30,99),armor=int(ac,1,99);
@@ -109,5 +127,5 @@ export function runicShield(a,{target,distance,visible,other,hit,newRoll,modifie
 export function elapseRunes(a,rounds,rest=""){
  if(a.rune_gioco==null)return {};
  const s=runeState(a),active=Object.fromEntries(Object.entries(s.active).filter(([,v])=>v>rounds).map(([k,v])=>[k,v-rounds]));
- return {rune_gioco:{...s,active,giant:s.giant&&s.giant.rounds>rounds?{...s.giant,rounds:s.giant.rounds-rounds}:null,effects:s.effects.filter(r=>r.rounds>rounds).map(r=>({...r,rounds:r.rounds-rounds})),...(rest?{used:{}}:{}),...(rest==="lungo"?{inscribed:[],giantUses:0,shieldUses:0}:{})}};
+ return {rune_gioco:{...s,active,giant:s.giant&&s.giant.rounds>rounds?{...s.giant,rounds:s.giant.rounds-rounds}:null,effects:s.effects.filter(r=>r.rounds>rounds).map(r=>({...r,rounds:r.rounds-rounds})),...(rest?{used:{}}:{}),...(rest==="lungo"?{inscribed:[],retired:[],giantUses:0,shieldUses:0}:{})}};
 }

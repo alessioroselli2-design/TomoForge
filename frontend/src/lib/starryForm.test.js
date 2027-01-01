@@ -113,16 +113,16 @@ test("Cosmic Omen derives parity, uses one reaction and total proficiency, and r
  expect(cosmicOmenAvailable({...a,livello:5},[],catalog)).toBe(false);
  expect(cosmicOmenAvailable(a,[],null)).toBe(false);
  expect(cosmicOmenPool(a).total).toBe(4);
- expect(()=>applyCosmicOmen(a,{roll:3,event:"check",target:"self"},[],catalog)).toThrow(/presagio/i);
+ expect(()=>applyCosmicOmen(a,{roll:3,event:"check",target:"self",beforeRoll:true},[],catalog)).toThrow(/presagio/i);
  a={...a,...rollCosmicOmen(a,5,[],catalog)};
  expect(cosmicOmenState(a)).toEqual({roll:5,direction:-1});
  expect(()=>rollCosmicOmen(a,2,[],catalog)).toThrow(/determinato/);
- expect(()=>applyCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:10},[],catalog)).toThrow(/9 m/);
- const used=applyCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:9},[],catalog);
+ expect(()=>applyCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:10,beforeRoll:true,name:"Creatura dimostrativa"},[],catalog)).toThrow(/9 m/);
+ const used=applyCosmicOmen(a,{roll:4,event:"attack",target:"visible",distance:9,beforeRoll:true,name:"Creatura dimostrativa"},[],catalog);
  expect(used.modifier).toBe(-4);
  a={...a,...used.patch};
  expect(cosmicOmenPool(a).available).toBe(3);
- expect(()=>applyCosmicOmen(a,{roll:2,event:"save",target:"self"},[],catalog)).toThrow(/Reazione/);
+ expect(()=>applyCosmicOmen(a,{roll:2,event:"save",target:"self",beforeRoll:true},[],catalog)).toThrow(/Reazione/);
  const short={...a,...restGame(a,"breve")};
  expect(cosmicOmenState(short).direction).toBe(-1);
  expect(cosmicOmenPool(short).available).toBe(3);
@@ -130,7 +130,7 @@ test("Cosmic Omen derives parity, uses one reaction and total proficiency, and r
  expect(cosmicOmenState(long)).toBeNull();
  expect(cosmicOmenPool(long).available).toBe(4);
  const favorable={...long,...rollCosmicOmen(long,2,[],catalog)};
- expect(applyCosmicOmen(favorable,{roll:6,event:"save",target:"self"},[],catalog).modifier).toBe(6);
+ expect(applyCosmicOmen(favorable,{roll:6,event:"save",target:"self",beforeRoll:true},[],catalog).modifier).toBe(6);
 });
 test("Full of Stars applies physical resistance only during active form from druid level 14",()=>{
  const base={...druid,livello:14,effetti_attivi:[]};
@@ -159,4 +159,93 @@ test("Chalice is triggered by a slot-funded healing cast and adds healing withou
  expect(starryChalicePlan(activate({...druid,livello:10},"chalice"),spellCard,1).dice).toBe(2);
  expect(starryChalicePlan(a,spellCard,1,{slot:"free",specialCast:true})).toBeNull();
  expect(starryChalicePlan(activate(),"chalice",1)).toBeNull();
+});
+
+test('Arciere resolves initial and later attacks without double-spending the transformation bonus action',()=>{
+ const {starryArcherPlan,resolveStarryArcherAttack}=require('./starryForm');
+ const a=activate(druid),input={target:'Orco',distance:18,ac:17,first:12,mode:'normal',cover:'none',rolls:[5]};
+ expect(starryArcherPlan(a,input)).toMatchObject({initial:true,bonus:7,total:19,outcome:'hit',dice:1});
+ const p=resolveStarryArcherAttack(a,input),b={...a,...p};expect(p.turno_gioco).toMatchObject({bonus:true,lastStarryArcher:{target:'Orco',damage:9,initial:true,outcome:'hit'}});expect(p.turno_gioco.starryInitialArcher).toBeUndefined();
+ expect(p).not.toHaveProperty('risorse_gioco');expect(p).not.toHaveProperty('slot_incantesimi');expect(()=>resolveStarryArcherAttack(b,input)).toThrow(/bonus/);
+ const later={...b,...nextRound(b)};expect(resolveStarryArcherAttack(later,input).turno_gioco.lastStarryArcher.initial).toBe(false);
+ expect(()=>resolveStarryArcherAttack({...a,...require('./turnActions').consumeTurnAction(a,'action')},input)).toThrow(/bonus/);
+});
+test('Arciere uses druid class-level scaling, total proficiency and Wisdom, including actual critical dice, cover and range',()=>{
+ const {starryArcherPlan,resolveStarryArcherAttack}=require('./starryForm');
+ const a=activate({...druid,livello:13,livelli_classi:[{classe:'Druido',livello:10,sottoclasse:'Circolo delle Stelle'},{classe:'Ladro',livello:3,sottoclasse:''}]}),input={target:'Orco',distance:12,ac:20,first:20,cover:'three-quarters',rolls:[1,2,3,4]};
+ expect(starryArcherPlan(a,input)).toMatchObject({bonus:9,armor:25,dice:4,outcome:'critical'});
+ expect(resolveStarryArcherAttack(a,input).turno_gioco.lastStarryArcher.damage).toBe(14);
+ expect(()=>resolveStarryArcherAttack(a,{...input,rolls:[1,2]})).toThrow(/4d8/);
+ expect(()=>resolveStarryArcherAttack(a,{...input,distance:19})).toThrow(/18 m/);expect(()=>resolveStarryArcherAttack(a,{...input,cover:'full'})).toThrow(/copertura totale/);
+ const sniper={...a,talenti:['Cecchino Magico']};expect(starryArcherPlan(sniper,{...input,first:11})).toMatchObject({armor:20,outcome:'hit',dice:2});
+ expect(()=>starryArcherPlan(sniper,{...input,distance:20})).toThrow(/18 m/);
+ expect(resolveStarryArcherAttack(a,{...input,first:1,rolls:[]}).turno_gioco.lastStarryArcher).toMatchObject({outcome:'miss',damage:0});
+});
+
+test('Stars Ranger can mark from the actual initial Archer hit without a second bonus action',()=>{
+ const {setRangerOption,favoredFoeActive}=require('./optionalRanger');const {resolveStarryArcherAttack}=require('./starryForm');
+ let a=activate({...druid,livello:12,livelli_classi:[{classe:'Druido',livello:6,sottoclasse:'Circolo delle Stelle'},{classe:'Ranger',livello:6,sottoclasse:''}]});a={...a,...setRangerOption(a,'foe',true)};
+ const p=resolveStarryArcherAttack(a,{target:'Orco',distance:12,ac:12,first:12,rolls:[5],favoredFoe:{mark:true,dealt:9,rolls:[4]}}),b={...a,...p};expect(p.turno_gioco.lastStarryArcher.initial).toBe(true);expect(p.turno_gioco.lastFavoredFoe.extra).toBe(4);expect(favoredFoeActive(b).rangerFoeTarget).toBe('Orco');expect(p.turno_gioco.bonus).toBe(true);
+});
+
+test("Arciere gains advantage only against the named stunned target and cancels independent disadvantage",()=>{
+ const {starryArcherPlan,resolveStarryArcherAttack}=require('./starryForm');
+ const a0=activate({...druid,livello:7,livelli_classi:[{classe:"Druido",livello:2,sottoclasse:"Circolo delle Stelle"},{classe:"Monaco",livello:5,sottoclasse:""}]});
+ const a={...a0,turno_gioco:{...a0.turno_gioco,monkStuns:[{target:"Orco",expiresRound:2}]}};
+ const input={target:"Orco",distance:18,ac:16,first:2,second:12,mode:"normal",cover:"none",rolls:[5]};
+ expect(starryArcherPlan(a,input)).toMatchObject({natural:12,mode:"advantage",outcome:"hit"});
+ expect(resolveStarryArcherAttack(a,input).turno_gioco.lastStarryArcher).toMatchObject({natural:12,monkStunnedTarget:"Orco"});
+ expect(starryArcherPlan(a,{...input,mode:"disadvantage",second:""})).toMatchObject({natural:2,mode:"normal",outcome:"miss"});
+ expect(starryArcherPlan(a,{...input,target:"Goblin",second:""})).toMatchObject({natural:2,mode:"normal"});
+});
+
+test("Arciere exhaustion at level three selects the lower die and cancels stunned advantage on the actual named creature",()=>{
+ const {starryArcherPlan,resolveStarryArcherAttack}=require('./starryForm');
+ const a0=activate({...druid,livello:7,livelli_classi:[{classe:"Druido",livello:2,sottoclasse:"Circolo delle Stelle"},{classe:"Monaco",livello:5,sottoclasse:""}],indebolimento:"3"});
+ const a={...a0,turno_gioco:{...a0.turno_gioco,monkStuns:[{target:"Orco",expiresRound:2}]}};
+ const input={target:"Goblin",distance:18,ac:16,first:12,second:2,mode:"normal",cover:"none",rolls:[]};
+ expect(starryArcherPlan(a,input)).toMatchObject({natural:2,mode:"disadvantage",outcome:"miss",exhaustionDisadvantage:true});
+ expect(resolveStarryArcherAttack(a,input).turno_gioco.lastStarryArcher).toMatchObject({natural:2,roll:"disadvantage",exhaustionDisadvantage:true});
+ expect(starryArcherPlan(a,{...input,target:"Orco",second:""})).toMatchObject({natural:12,mode:"normal",outcome:"hit"});
+});
+test("Cosmic Omen applies before the actual roll, persists the named creature and shared reaction, no retroactive modifier",()=>{
+ const catalog={edition:"2014",subclasses:[{name:"Circolo delle Stelle",parent:"Druido",source:{edition:"2014"}}]};
+ const a={...druid,livello:6,regolamento:"2014",effetti_attivi:[]},b={...a,...rollCosmicOmen(a,4,[],catalog)},input={event:"save",target:"visible",name:"Alleato",distance:9,roll:3,beforeRoll:true};
+ expect(()=>applyCosmicOmen(b,{...input,beforeRoll:false},[],catalog)).toThrow(/prima/);
+ expect(()=>applyCosmicOmen(b,{...input,name:""},[],catalog)).toThrow(/creatura/);
+ const result=applyCosmicOmen(b,input,[],catalog);
+ expect(result.modifier).toBe(3);expect(result.patch.presagio_cosmico_gioco.last).toMatchObject({name:"Alleato",distance:9,event:"save",die:3,modifier:3,beforeRoll:true});expect(result.patch.turno_gioco.reaction).toBe(true);
+ const c={...b,...result.patch};expect(cosmicOmenPool(c).available).toBe(2);expect(cosmicOmenState({...c,...restGame(c,"lungo")})).toBeNull();
+});
+test("self Cosmic Omen automatically modifies the matching actual sheet check exactly once or records a table outcome",()=>{
+ const catalog={edition:"2014",subclasses:[{name:"Circolo delle Stelle",parent:"Druido",source:{edition:"2014"}}]};
+ const {resolveCheck}=require("./checkRules"),{recordCosmicOmenTableResult}=require("./starryForm");
+ const a={...druid,livello:6,regolamento:"2014",effetti_attivi:[],for:12,des:14,cos:14,int:12,car:10,sag:18};
+ const b={...a,...rollCosmicOmen(a,4,[],catalog)},c={...b,...applyCosmicOmen(b,{event:"check",target:"self",roll:3,beforeRoll:true},[],catalog).patch};
+ expect(resolveCheck(c,{kind:"save",ability:"sag",roll:7}).parts.some(p=>p.label==="Presagio Cosmico")).toBe(false);
+ const check=resolveCheck(c,{kind:"ability",ability:"sag",roll:7});expect(check.total).toBe(14);expect(check.parts).toContainEqual({label:"Presagio Cosmico",value:3});
+ const d={...c,...check.patch};expect(d.presagio_cosmico_gioco.last.applied).toEqual({via:"sheet",total:14});expect(resolveCheck(d,{kind:"ability",ability:"sag",roll:7}).total).toBe(11);
+ const table={...c,...recordCosmicOmenTableResult(c,11)};expect(table.presagio_cosmico_gioco.last.applied).toEqual({via:"table",before:11,total:14});expect(()=>recordCosmicOmenTableResult(table,11)).toThrow();expect(resolveCheck(table,{kind:"ability",ability:"sag",roll:7}).total).toBe(11);
+ const next={...c,...nextRound(c)};expect(resolveCheck(next,{kind:"ability",ability:"sag",roll:7}).total).toBe(11);
+ const short={...c,...restGame(c,"breve")};expect(short.presagio_cosmico_gioco.last.expired).toBe(true);expect(resolveCheck(short,{kind:"ability",ability:"sag",roll:7}).total).toBe(11);
+});
+test("self Cosmic Omen automatically modifies the real initial Archer attack, preserving natural 1 and shared reaction",()=>{
+ const catalog={edition:"2014",subclasses:[{name:"Circolo delle Stelle",parent:"Druido",source:{edition:"2014"}}]};
+ const {starryArcherPlan,resolveStarryArcherAttack}=require("./starryForm");
+ const a={...druid,livello:6,regolamento:"2014",effetti_attivi:[]},form=activate(a,"archer"),b={...form,...rollCosmicOmen(form,4,[],catalog)},c={...b,...applyCosmicOmen(b,{event:"attack",target:"self",roll:3,beforeRoll:true},[],catalog).patch};
+ const input={target:"Guardia",distance:12,ac:17,first:8,mode:"normal",rolls:[5]};
+ expect(starryArcherPlan(c,input)).toMatchObject({total:18,outcome:"hit",omenModifier:3});
+ expect(starryArcherPlan(c,{...input,first:1})).toMatchObject({outcome:"miss",omenModifier:3});
+ const p=resolveStarryArcherAttack(c,input),d={...c,...p};expect(p.presagio_cosmico_gioco.last.applied).toEqual({via:"sheet",total:18});expect(p.turno_gioco).toMatchObject({reaction:true,bonus:true,lastStarryArcher:{damage:9,omenModifier:3}});
+ expect(cosmicOmenPool(d).available).toBe(2);
+ expect(()=>resolveStarryArcherAttack(d,input)).toThrow();
+});
+
+test('Ranger 18 / Stars Druid 2 Archer ignores only lack of sight, not nearby visible enemies, or other disadvantage',()=>{
+ const {sandboxMultiCharacter}=require('./classSandbox'),{resolveStarryArcherAttack,activateStarryForm}=require('./starryForm');
+ const a=sandboxMultiCharacter([{classe:'Ranger',livello:18},{classe:'Druido',livello:2,sottoclasse:'Circolo delle Stelle'}]);
+ const b={...a,...activateStarryForm(a,'archer')},base={target:'Creatura invisibile',distance:9,ac:17,first:12,unseenTarget:true,rolls:[5]};
+ const p=resolveStarryArcherAttack(b,base);expect(p.turno_gioco.lastStarryArcher).toMatchObject({unseenTarget:true,feralUnseen:true,roll:'normal',outcome:'hit'});
+ const q=resolveStarryArcherAttack(b,{...base,adjacentThreat:true,second:2,rolls:[]});expect(q.turno_gioco.lastStarryArcher).toMatchObject({feralUnseen:true,adjacentThreat:true,closeRangeAdapted:false,roll:'disadvantage',outcome:'miss'});
+ const adapt=resolveStarryArcherAttack({...b,talenti:['Esperto di Balestre']},{...base,adjacentThreat:true});expect(adapt.turno_gioco.lastStarryArcher).toMatchObject({closeRangeAdapted:true,roll:'normal',outcome:'hit'});
 });

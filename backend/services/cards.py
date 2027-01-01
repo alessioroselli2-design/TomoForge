@@ -1,5 +1,6 @@
 import copy
 import logging
+import re
 import uuid
 from typing import Any, Literal, Optional
 
@@ -146,6 +147,64 @@ def character_default_fields(record: dict) -> tuple[tuple[str, Any], ...]:
     if reference_type == "subclass":
         return (("abilita_sottoclasse", source.get("caratteristiche") or source.get("privilegi")),)
     return ()
+
+
+def _verified_race_movement_base(attributes, completed, records, field_sources):
+    """Mark only an actually missing, exact verified 2014 racial speed as
+    base. A pre-existing character speed may already include class/feat
+    adjustments and must never be silently reinterpreted."""
+    from class_play_catalog import _source
+    from reference_library import normalize_reference_name
+    if not _is_empty_card_value(attributes.get("velocita")) or "2024" in str(attributes.get("regolamento") or ""):
+        return False
+
+    def speed_key(value):
+        if not isinstance(value, (str, int, float)):
+            return None
+        raw = str(value).strip()
+        first = re.split(r"[,;]\s*(?=[a-zA-Zà-ù])", raw, maxsplit=1)[0].strip()
+        match = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(?:metri|m)?", first, flags=re.IGNORECASE)
+        if not match or not 0 <= float(match.group(1).replace(",", ".")) <= 1000:
+            return None
+        tail = raw[len(first):].strip()
+        tail = re.sub(r"\bmetri\b", "m", tail.casefold())
+        tail = re.sub(r"(\d),(\d)", r"\1.\2", tail)
+        return float(match.group(1).replace(",", ".")), re.sub(r"\s+", "", tail)
+
+    race = normalize_reference_name(str(attributes.get("razza") or ""))
+    subrace = normalize_reference_name(str(attributes.get("sottorazza") or ""))
+    def named(record):
+        return normalize_reference_name(str(record.get("name") or ""))
+    candidates = []
+    for record in records:
+        if record.get("reference_type") not in {"race", "subrace"} or not _source(record, "2014"):
+            continue
+        name = named(record)
+        if not name or name not in {race, subrace}:
+            continue
+        speed = (record.get("attributes") or {}).get("velocita")
+        key = speed_key(speed)
+        if key is not None:
+            priority = 2 if name == subrace and record.get("reference_type") == "subrace" else 1
+            candidates.append((priority, record, speed, key))
+    # A named subrace might change the walking speed. Its exact record must
+    # resolve that value before applying it, rather than choosing a generic
+    # parent even when that parent has a trusted speed.
+    if subrace:
+        candidates = [row for row in candidates if row[0] == 2]
+        if not candidates:
+            return True
+    if not candidates:
+        return False
+    best = [row for row in candidates if row[0] == max(x[0] for x in candidates)]
+    if any(row[3] != best[0][3] for row in best):
+        return True  # do not fall back to an arbitrary conflicting speed
+    _, record, speed, _ = best[0]
+    completed["velocita"] = copy.deepcopy(speed)
+    completed["velocita_base_gioco"] = {"version": 1, "origin": "race", "reference_id": record["id"]}
+    for field in ("velocita", "velocita_base_gioco"):
+        field_sources[field] = reference_rule_source(record)
+    return True
 
 
 def character_manual_defaults(records: list[dict], attributes: dict) -> dict:
@@ -410,6 +469,7 @@ async def _multiclass_manual_completion(card, user_id, *, db=None):
             completed[field] = copy.deepcopy(value)
             if record:
                 field_sources[field] = reference_rule_source(record)
+    resolved_speed = _verified_race_movement_base(attributes, completed, verified, field_sources)
     primary, first_classes, first_subs = context_sources[0]
     if first_classes:
         saves = [(r.get("attributes") or {}).get("tiri_salvezza") for r in first_classes]
@@ -422,7 +482,8 @@ async def _multiclass_manual_completion(card, user_id, *, db=None):
         if record.get("reference_type") in ("race", "subrace") and normalize_reference_name(str(record.get("name") or "")) in race_names:
             add_source(record)
             for field, value in character_default_fields(record):
-                fill(field, value, record)
+                if field != "velocita" or not resolved_speed:
+                    fill(field, value, record)
     if first_subs:
         record = first_subs[0]
         summary = str(record.get("description") or "").strip()
@@ -559,8 +620,11 @@ async def manual_completion_preview_for_card(card: dict, user_id: str, *, db=Non
     features = eligible_subclass_features(list(feature_candidates.values()), attributes)
     completed = copy.deepcopy(attributes)
     field_sources: dict[str, dict] = {}
+    resolved_speed = _verified_race_movement_base(attributes, completed, records, field_sources)
     for record in records:
         for field, value in character_default_fields(record):
+            if field == "velocita" and resolved_speed:
+                continue
             if _is_empty_card_value(completed.get(field)) and not _is_empty_card_value(value):
                 completed[field] = copy.deepcopy(value)
                 field_sources[field] = reference_rule_source(record)

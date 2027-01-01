@@ -1,0 +1,72 @@
+import {abilityAdvancePatch} from "./abilityAdvance";
+import {terrainMovementCost,standUpCost,jumpPlan} from "./movementRules";
+import {actorHear,actorState,readLips,alertSurpriseImmune} from './socialFeats';
+import {checkRollMode,resolveCheck,passiveSkillCheck} from './checkRules';
+import {actionBlock,turnState,advanceTurn} from './turnActions';
+import {applyClassFeature,featureBlock,classFeatures} from './classFeatures';
+import {movementRestriction} from './classMovementSpeed';
+import {resolveDamageEvent} from './advancedClassRules';
+const base={classe:'Ladro',sottoclasse:'Furfante',livello:5,regolamento:'2014',for:14,des:16,cos:14,int:14,sag:16,car:16,punti_ferita:40,pf_attuali:40,competenze:['Inganno'],linguaggi:['Comune','Silvano'],velocita:'9 m'};
+const actor={...base,talenti:['Attore']},observant={...base,talenti:['Osservatore']},alert={...base,talenti:['Allerta']};
+const p=(a,kind,skill,extra={})=>resolveCheck(a,{kind,skill,roll:12,second:16,...extra});
+test('actor grants advantage solely when impersonating a person, records at least a minute of listening and contests actual insight',()=>{
+ expect(checkRollMode(actor,{kind:'skill',skill:'Inganno'}).mode).toBe('normal');
+ expect(checkRollMode(actor,{kind:'skill',skill:'Inganno',actorImpersonation:true}).mode).toBe('advantage');
+ expect(checkRollMode(actor,{kind:'skill',skill:'Intrattenere',actorImpersonation:true}).mode).toBe('advantage');
+ expect(checkRollMode(actor,{kind:'skill',skill:'Atletica',actorImpersonation:true}).mode).toBe('normal');
+ expect(()=>actorHear(actor,{name:'Persona fittizia',kind:'person',seconds:59})).toThrow();
+ const a={...actor,...actorHear(actor,{name:'Persona fittizia',kind:'person',seconds:60})};
+ expect(actorState(a).voices).toHaveLength(1);
+ expect(()=>actorHear(a,{name:'Persona fittizia',kind:'person',seconds:120})).toThrow();
+ const r=p(a,'skill','Inganno',{actorMimic:{voice:'Persona fittizia',listener:'Ascoltatore',insight:25}});
+ expect(r.rollRule.mode).toBe('advantage');expect(r.total).toBe(22);expect(r.patch.attore_gioco.last).toMatchObject({detected:true,deception:22});
+ expect(p(a,'skill','Inganno',{actorMimic:{voice:'Persona fittizia',listener:'Ascoltatore',insight:22}}).patch.attore_gioco.last.tie).toBe(true);
+ expect(()=>p(a,'skill','Inganno',{actorMimic:{voice:'Altra persona',listener:'Ascoltatore',insight:7}})).toThrow();
+});
+test('observant +5 applies to both passive checks, read lips only for visible mouth and known speech',()=>{
+ expect(passiveSkillCheck(observant,'Percezione').total-passiveSkillCheck(base,'Percezione').total).toBe(5);
+ expect(passiveSkillCheck(observant,'Indagare').total-passiveSkillCheck(base,'Indagare').total).toBe(5);
+ const i={speaker:'Persona fittizia',language:'Comune',visibleMouth:true,speaking:true};
+ expect(readLips(observant,i).osservatore_gioco.last).toMatchObject({understood:true,language:'Comune'});
+ expect(()=>readLips(observant,{...i,language:'Abissale'})).toThrow();
+ expect(()=>readLips(observant,{...i,visibleMouth:false})).toThrow();
+ expect(()=>readLips(base,i)).toThrow();
+});
+test('alert initiative, surprise prevention while conscious, and actual other sources of advantage remain valid',()=>{
+ expect(alertSurpriseImmune(alert)).toBe(true);expect(alertSurpriseImmune({...alert,pf_attuali:0})).toBe(false);
+ const a={...alert,...p(alert,'initiative','',{thiefSurprised:true}).patch};
+ expect(turnState(a).surprised).toBeUndefined();expect(actionBlock(a,'action')).toBe('');
+ expect(p(alert,'initiative','').total-p(base,'initiative','').total).toBe(5);
+ expect(()=>resolveDamageEvent(alert,{amount:5,kind:'unseen-hit',incomingAttackMode:'advantage'})).toThrow(/Allerta/);
+ expect(resolveDamageEvent(alert,{amount:5,kind:'unseen-hit',incomingAttackMode:'advantage',incomingOtherAdvantage:true}).damage).toBe(5);
+ expect(resolveDamageEvent(alert,{amount:5,kind:'visible-hit',incomingAttackMode:'advantage'}).damage).toBe(5);
+ const b={...base,...p(base,'initiative','',{thiefSurprised:true}).patch};
+ expect(turnState(b).surprised).toBe(true);expect(actionBlock(b,'action')).toMatch(/Sorpreso/);expect(actionBlock(b,'reaction')).toMatch(/Sorpreso/);expect(movementRestriction(b).factor).toBe(0);
+ expect(actionBlock({...b,...advanceTurn(b)},'reaction')).toBe('');
+});
+test('Feral Instinct allows only initial Rage to remove surprise at Barbarian level 7',()=>{
+ const barb={...base,classe:'Barbaro',sottoclasse:'Cammino del Berserker',livello:7};
+ const b={...barb,...p(barb,'initiative','',{thiefSurprised:true}).patch};
+ expect(actionBlock(b,'action')).toMatch(/Sorpreso/);
+ const rage=classFeatures(b).find(f=>f.id==='rage');expect(featureBlock(b,rage)).toBe('');
+ const c={...b,...applyClassFeature(b,'rage')};expect(turnState(c).surprised).toBeUndefined();expect(turnState(c).bonus).toBe(true);expect(actionBlock(c,'action')).toBe('');
+ const low={...b,livello:6};expect(featureBlock(low,classFeatures(low).find(f=>f.id==='rage'))).toMatch(/Sorpreso/);
+});
+
+test('exact verified feat advancement and all Athlete movement effects',()=>{
+ const source={edition:'2014',title:'Fixture'},catalog={edition:'2014',feats:[{id:'actor',name:'Attore',source},{id:'observant',name:'Osservatore',source},{id:'alert',name:'Allerta',source},{id:'athlete',name:'Atleta',source},{id:'resilient',name:'Resiliente',source},{id:'durable',name:'Tenace',source}]};
+ const advance=(feat,ability)=>abilityAdvancePatch(base,{livello:6,punti_ferita:'45',pf_attuali:'45'},{name:'Ladro',level:4,catalog,choice:{mode:'feat',feat,ability}});
+ expect(advance('actor').car).toBe('17');
+ expect(advance('observant','sag').sag).toBe('17');
+ expect(advance('alert').iniziativa).toBe('+8');
+ const athlete={...base,...advance('athlete','for')};
+ expect(athlete.for).toBe('15');
+ expect(terrainMovementCost(athlete,{terrain:'normal',distance:3,climbing:true}).cost).toBe(3);
+ expect(standUpCost(athlete,9)).toBe(1.5);
+ expect(jumpPlan(athlete,{kind:'long',runUp:1.5,remaining:9}).running).toBe(true);
+ expect(jumpPlan(athlete,{kind:'high',runUp:1.5,remaining:9}).running).toBe(true);
+ const resilient={...base,...advance('resilient','sag')};
+ expect(resilient.sag).toBe('17');
+ expect(resolveCheck(resilient,{kind:'save',ability:'sag',roll:10}).parts).toContainEqual({label:'Competenza',value:3});
+ const d=advance('durable');expect(d.cos).toBe('15');
+});

@@ -1,3 +1,13 @@
+import {gunnerKnown,poisonerKnown} from "./tableCombatFeats";
+import {planarFlareEffects} from "./planarFeats";
+import {preciseStrikeAvailable} from "./solamniaFeats";
+import {giantCloudInvisible} from "./giantFeatRules";
+import {skulkerAvailable} from "./skulkerRules";
+import {exhaustionAttackDisadvantage} from "./exhaustionRules";
+import {monkStunAdvantage} from "./monkStunRules";
+import {unseenTargetDisadvantage} from "./rangerBaseRules";
+import {echoInfo} from "./echoKnight";
+import {gloryCounter} from "./tashaPaladinOaths";
 import {tidesAvailable,wildPoisoned,wildInvisible} from "./wildSorcery";
 import {specialty} from "./artificerSpecialties";
 import {cavalier,holdLine} from "./cavalier";
@@ -22,6 +32,8 @@ import {equipmentState} from "./characterEquipment";
 import {ownedWeapons,isWeaponMelee,isWeaponRanged} from "./classPlayCatalog";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
+import {orcFuryReactionAvailable} from "./orcishFury";
+import {fadeAwayInvisible} from "./fadeAwayRules";
 import {classIncapacitated} from "./classFeatures";
 const has=(a,id)=>gameRuleset(a)==="2014"&&hasAdvanceFeat(a,id);
 const name=w=>norm(w?.name).replace(/[’']/g," ");
@@ -37,6 +49,7 @@ export function weaponProficient(a,w,refs=[]){
  if(kenseiWeapon(a,w,refs))return true;
  const n=name(w),category=w.category||"",simple=category.startsWith("semplice_"),martial=category.startsWith("guerra_");
  const tokens=list(a.competenze_armi).map(v=>norm(typeof v==="string"?v:v?.nome??v?.name).replace(/[’']/g," "));
+ if(w.firearm)return gunnerKnown(a,refs)||tokens.some(t=>t===n||["armi da fuoco","tutte le armi","tutte"].includes(t));
  if(tokens.some(t=>t===n||t==="tutte le armi"||t==="tutte"||simple&&/armi semplici/.test(t)||martial&&/\b(?:da guerra|marziali)\b/.test(t)))return true;
  const contexts=gameClassContexts(a,refs),first=contexts[0]?.id;
  if(martial&&specialty(a,"smith",refs))return true;
@@ -64,7 +77,19 @@ function heldWeapons(a,context,catalog){
   }),...(blade?[{slot:blade.pactSlot,w:blade}]:[])];
  }catch{return [];}
 }
-export function usesCombatFeats(a){return ["great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker","charger","mage-slayer"].some(k=>has(a,k));}
+// Loading applies to all verified weapons with the property, not merely
+// firearms. Crossbow Expert and Gunner affect their own weapons only;
+// Repeating Shot must be the actual uniquely bound, attuned item in hand.
+export function weaponLoadingApplies(a,w,refs=[]){
+ if(!w)return false;
+ // Preserve the existing firearm restriction for other editions.
+ if(w.source?.edition!=="2014"||gameRuleset(a,refs)!=="2014")return Boolean(w.firearm&&w.loading&&!gunnerKnown(a,refs));
+ if(!(w.loading===true||/\b(?:ricarica|loading)\b/i.test(w.properties??"")))return false;
+ const n=name(w);if(w.firearm&&gunnerKnown(a,refs)||has(a,"crossbow-expert")&&(/\bbalestra\b/.test(n)||/\bcrossbow\b/.test(n))&&weaponProficient(a,w,refs))return false;
+ try{const held=Object.entries(equipmentState(a)).filter(([s,r])=>["main","off"].includes(s)&&r.type==="weapon").map(([slot,r])=>({...r,slot})),matches=held.filter(r=>norm(r.name)===norm(w.name));if(matches.length===1){const infusion=equippedInfusion(a,matches[0],held);if(infusion?.key==="colpo ripetuto"&&(!infusion.attune||infusion.attuned===true))return false;}}catch{}
+ return true;
+}
+export function usesCombatFeats(a){return ["poisoner","gunner","great-weapon-master","sharpshooter","polearm-master","crossbow-expert","sentinel","savage-attacker","charger","mage-slayer","orcish-fury","fade-away","dragon-hide"].some(k=>has(a,k));}
 export function powerAttackOptions(a,w,mode){
  if(!weaponProficient(a,w))return [];
  return [...(has(a,"great-weapon-master")&&mode==="melee"&&isWeaponMelee(w)&&w.heavy?["great-weapon-master"]:[]),...(has(a,"sharpshooter")&&mode==="ranged"&&isWeaponRanged(w)?["sharpshooter"]:[])];
@@ -72,6 +97,9 @@ export function powerAttackOptions(a,w,mode){
 export function combatFeatReactionOptions(a,context,catalog){
  const held=heldWeapons(a,context,catalog).map(r=>r.w);
  const opts=[{key:"leave",label:"Un nemico visibile esce dalla portata"}];
+ if(echoInfo(a)?.state.echoes.length&&!echoInfo(a).state.avatar)opts.push({key:"echo-leave",label:"Eco · creatura visibile si allontana di almeno 1,5 m"});
+ if(orcFuryReactionAvailable(a))opts.push({key:"orc-fury-reaction",label:"Furia Orchesca · reazione dopo Resistenza Implacabile",weaponRequired:true});
+ if(gloryCounter(a))opts.push({key:"glory-counter",label:"Difesa Gloriosa · contrattacco già pagato",weaponRequired:true});
  if(cavalier(a)?.level>=10)opts.push({key:"cavalier-move",label:"Mantenere la Posizione · creatura si muove di almeno 1,5 m entro portata",weaponRequired:true});
  if(soulVengeanceAvailable(a))opts.push({key:"soul-vengeance",label:"Anima di Vendetta · bersaglio del voto effettua un attacco",weaponRequired:true});
  if(retaliationAvailable(a))opts.push({key:"retaliation",label:"Ritorsione · creatura entro 1,5 m ti ha danneggiato"});
@@ -91,13 +119,14 @@ export function combatFeatReactionOptions(a,context,catalog){
 export function combatFeatBonusOptions(a,context,catalog,entries,turn){
  if(turn.bonus)return [];
  const weapons=ownedWeapons(a,catalog,context),held=heldWeapons(a,context,catalog).map(r=>r.w),opts=[];
- if(has(a,"great-weapon-master")&&entries.some(r=>r.mode==="melee"&&r.meleeWeapon&&!(r.channel==="reaction"&&r.reactionOutside)&&(r.outcome==="critical"||r.targetDropped===true))){
+ if(has(a,"great-weapon-master")&&entries.some(r=>r.mode==="melee"&&r.meleeWeapon&&!(r.channel==="reaction"&&r.reactionOutside)&&(r.outcome==="critical"||r.targetDropped===true&&r.targetCreature!==false))){
   const ids=weapons.filter(isWeaponMelee).map(w=>w.id);
   if(ids.length)opts.push({key:"great-weapon-master",label:"Maestro d’Armi Possenti",weaponIds:ids,mode:"melee"});
  }
  if(chargerAvailable(a))opts.push({key:"charger",label:"Carica",mode:"melee"});
  const actionEntries=entries.filter(r=>!r.channel||r.channel==="action");
  if(!turn.attackAction||!actionEntries.length)return opts;
+ const doubleBlade=weapons.filter(w=>w.doubleBlade&&w.twoHanded&&actionEntries.some(r=>norm(r.weapon)===norm(w.name)&&r.mode==="melee"));if(doubleBlade.length)opts.push({key:"double-blade",label:"Scimitarra a due lame · attacco bonus",weaponIds:doubleBlade.map(w=>w.id),mode:"melee"});
  if(has(a,"polearm-master")){
   // At least one Attack action used only a single eligible polearm.
   const groups=new Map();
@@ -118,7 +147,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const mode=input.mode,power=input.powerAttack??"",range=input.rangeBand??"normal",cover=input.cover??"none";
  if(power&&!powerAttackOptions(a,w,mode).includes(power))throw Error("Attacco potente non consentito con questa arma o competenza.");
  if(!["normal","long"].includes(range)||!["none","half","three-quarters","full"].includes(cover)||range==="long"&&mode!=="ranged")throw Error("Distanza o copertura non valida.");
- if(cover==="full")throw Error("Il bersaglio ha copertura totale.");
+ if(cover==="full"||input.unseenTarget===true&&input.blindCover===true)throw Error("Il bersaglio ha copertura totale.");
  if(input.adjacentThreat!==undefined&&typeof input.adjacentThreat!=="boolean")throw Error("Circostanza del tiro non valida.");
  const versatile=norm(w?.properties).includes("versatile");
  if(input.grip!==undefined&&!["one","two"].includes(input.grip))throw Error("Impugnatura non valida.");
@@ -126,8 +155,17 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const oneHanded=Boolean(w&&!w.twoHanded&&(!versatile||input.grip==="one"));
  const sharpshooter=has(a,"sharpshooter")&&mode==="ranged"&&Boolean(w),crossbow=has(a,"crossbow-expert");
  if(input.tides===true&&!tidesAvailable(a))throw Error("Onde di Caos non disponibile.");
- const advantage=externalRoll==="advantage"||extraAdvantage||input.tides===true||wildInvisible(a)&&input.shadowSeen!==true,disadvantage=externalRoll==="disadvantage"||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow;
+ const stun=Boolean(input.monkStunnedTarget&&input.targetCreature!==false&&monkStunAdvantage(a,input.monkStunnedTarget));
+ if(input.monkStunnedTarget&&!stun)throw Error("Scegli una creatura effettivamente stordita.");
+ const exhausted=exhaustionAttackDisadvantage(a,input.sourceRefs);
+ const advantage=stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
  const notes=[];
+ if(gunnerKnown(a)&&mode==="ranged"&&input.adjacentThreat)notes.push("Pistolero: nessuno svantaggio dalla vicinanza");
+ if(gunnerKnown(a)&&w?.firearm&&w.loading)notes.push("Pistolero: proprietà Ricarica ignorata");
+ if(poisonerKnown(a)&&norm(w?.damageType)==="veleno")notes.push("Maestria dei Veleni: resistenza ignorata, non immunità.");
+ if(stun)notes.push("Bersaglio stordito");
+ if(planarFlareEffects(a).attackAdvantage)notes.push("Furia del Bagliore Caotico");
+ if(exhausted)notes.push("Indebolimento: svantaggio al tiro per colpire");
  if(power)notes.push("−5 al tiro per colpire"+(outcome!=="miss"?" · +10 danni":""));
  if(sharpshooter&&range==="long")notes.push("Tiratore Scelto: nessuno svantaggio da gittata lunga");
  if(sharpshooter&&cover!=="none")notes.push("Tiratore Scelto: copertura ignorata");
@@ -135,12 +173,13 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  if(crossbow&&w&&name(w).startsWith("balestra")&&weaponProficient(a,w))notes.push("Ricarica ignorata");
  const targetDropped=input.targetDropped===true;
  if(targetDropped&&outcome==="miss")throw Error("Un attacco mancato non può ridurre il bersaglio a 0 PF.");
+ if(targetDropped&&input.targetCreature===false)throw Error("Il bersaglio ridotto a 0 PF deve essere una creatura, non un oggetto.");
  const baseRoll=advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal";
  if(input.clockBalance===true&&baseRoll==="normal")throw Error("Ripristino dell’Equilibrio richiede vantaggio o svantaggio.");
- const facts={oneHanded,roll:input.clockBalance===true?"normal":baseRoll,...(input.clockBalance===true?{balanceOriginal:baseRoll}:{}),...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
+ const facts={oneHanded,...(exhausted?{exhaustionDisadvantage:true}:{}),...(stun?{monkStunnedTarget:input.monkStunnedTarget}:{}),roll:input.clockBalance===true?"normal":baseRoll,...(input.clockBalance===true?{balanceOriginal:baseRoll}:{}),...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
  return facts;
 }
-export function sentinelStops(a,trigger,outcome){return holdLine(a,trigger,outcome)||has(a,"sentinel")&&["leave","enter","disengage"].includes(trigger)&&outcome!=="miss";}
+export function sentinelStops(a,trigger,outcome){return holdLine(a,trigger,outcome)||has(a,"sentinel")&&["leave","enter","disengage","echo-leave"].includes(trigger)&&outcome!=="miss";}
 
 export function shieldMasterBonus(a,dynamic){
  if(!has(a,"shield-master")||classIncapacitated(a)||dynamic?.status!=="ready")return null;

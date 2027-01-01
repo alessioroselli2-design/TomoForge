@@ -1,3 +1,5 @@
+import {hasFightingStyle} from "./fightingStyles";
+import {automaticStunnedSave,knownStunnedHitTarget,monkStunAdvantage} from "./monkStunRules";
 import {resetThiefReflex} from "./thiefRules";
 import {resetAngelBattle} from "./paladinOathRules";
 import {martialTalent,martialTalentKey,martialAdeptKnown,updateMartialTalent} from "./martialTalentRules";
@@ -43,26 +45,54 @@ export function battleMasterInfo(a,catalog,refs=[]){
  const c=battleMasterContext(a,refs),contexts=gameClassContexts(a,refs);
  if(catalog?.edition!=="2014")return null;
  const verified=c&&(catalog.subclasses||[]).find(s=>s.source?.edition==="2014"&&canonicalClassName(s.parent)===canonicalClassName(c.name)&&["maestro di battaglia","battle master"].includes(norm(s.name))&&s.progression?.some(r=>r.level===3&&norm(r.label).includes("superiorit")));
- const features=classFeatures(a,refs),classFeature=verified?features.find(r=>r.id==="superiority"):null,hasAdept=Boolean(martialTalent(a,"martial-adept")&&(catalog.feats||[]).some(r=>r.source?.edition==="2014"&&martialTalentKey(r.name)==="martial-adept")),featFeature=hasAdept?features.find(r=>r.id==="superiority-adept"):null;
- if(!classFeature&&!featFeature)return null;
+ const features=classFeatures(a,refs),classFeature=verified?features.find(r=>r.id==="superiority"):null,hasAdept=Boolean(martialTalent(a,"martial-adept")&&(catalog.feats||[]).some(r=>r.source?.edition==="2014"&&martialTalentKey(r.name)==="martial-adept")),featFeature=hasAdept?features.find(r=>r.id==="superiority-adept"):null,hasTechnique=hasFightingStyle(a,"superior-technique",refs),techniqueFeature=hasTechnique?features.find(r=>r.id==="superiority-technique"):null;
+ if(!classFeature&&!featFeature&&!techniqueFeature)return null;
  const classLimit=classFeature?(c.level>=15?9:c.level>=10?7:c.level>=7?5:3):0,classDie=classFeature?(c.level>=18?12:c.level>=10?10:8):6;
  const choices=availableBattleManeuvers(catalog),state=classState(a),classKnown=classFeature?[...new Set(state.items["battle-maneuvers"]??[])].filter(id=>byId(id)).slice(0,classLimit):[],featKnown=hasAdept?martialAdeptKnown(a).filter(id=>choices.some(r=>r.id===id)&&!classKnown.includes(id)):[];
- const known=[...classKnown,...featKnown],classPool=classFeature?featurePool(a,classFeature):null,featPool=featFeature?featurePool(a,featFeature):null;
- // Class dice used first, then the independently tracked d6 from the feat.
- const preferred=state.items["battle-die-source"]?.[0],usingClass=Boolean(preferred==="feat"&&featPool?.available?false:classPool?.available||!featPool?.available&&classFeature),feature=usingClass?classFeature:featFeature,pool=usingClass?classPool:featPool,die=usingClass?classDie:6;
+ const techniqueKnown=hasTechnique?(state.items["battle-technique"]??[]).filter(id=>choices.some(r=>r.id===id)&&!classKnown.includes(id)&&!featKnown.includes(id)).slice(0,1):[];
+ const known=[...classKnown,...featKnown,...techniqueKnown],classPool=classFeature?featurePool(a,classFeature):null,featPool=featFeature?featurePool(a,featFeature):null,techniquePool=techniqueFeature?featurePool(a,techniqueFeature):null;
+ // Each source preserves its own die size and recovery. Default to class,
+ // then feat, then style; the player can choose any valid remaining source.
+ const pools=[{source:"class",feature:classFeature,pool:classPool,die:classDie},{source:"feat",feature:featFeature,pool:featPool,die:6},{source:"technique",feature:techniqueFeature,pool:techniquePool,die:6}].filter(p=>p.feature);
+ const preferred=state.items["battle-die-source"]?.[0],selected=pools.find(p=>p.source===preferred&&p.pool.available)||pools.find(p=>p.pool.available)||pools[0];
+ const {source,feature,pool,die}=selected;
  const replacementLevel=classFeature&&[7,10,15].includes(c.level)?String(c.level):null;
  const mayReplace=Boolean(replacementLevel&&classKnown.length>=classLimit-2&&!(state.items["battle-replacements"]??[]).includes(replacementLevel));
- return {context:c??contexts[0],isBattleMaster:Boolean(classFeature),feature,classFeature,featFeature,limit:classLimit+(hasAdept?2:0),classLimit,die,known,classKnown,featKnown,hasAdept,choices,pool,classPool,featPool,mayReplace,replacementLevel};
+ return {context:c??contexts[0],isBattleMaster:Boolean(classFeature),feature,classFeature,featFeature,limit:classLimit+(hasAdept?2:0)+(hasTechnique?1:0),classLimit,die,known,classKnown,featKnown,techniqueKnown,hasAdept,hasTechnique,choices,pool,classPool,featPool,techniquePool,pools,source,mayReplace,replacementLevel};
+}
+// Italian Tasha, verified inventory p.43: on a Fighter ASI the optional
+// Martial Versatility can replace ONE Fighting Style OR a Battle Master
+// maneuver. This is separate from the PHB 7/10/15 class maneuver changes.
+const fighterASI=[4,6,8,12,14,16,19];
+export function battleMartialVersatilityOptions(a,catalog,className,nextLevel,refs=[]){
+ const c=battleMasterContext(a,refs),level=Number(nextLevel),verified=catalog?.edition==="2014"&&(catalog.featureInventory??[]).some(r=>r.source?.edition==="2014"&&norm(r.source.title).includes("tasha")&&canonicalClassName(r.parent)==="guerriero"&&norm(r.name)==="versatilita marziale"&&Number(r.level)===4);
+ if(!c||!verified||c.name!==className||c.level+1!==level||!fighterASI.includes(level))return {from:[],to:[]};
+ const p=battleMasterInfo(a,catalog,refs),s=classState(a);if(!p?.isBattleMaster||(s.items["battle-asi-replacements"]??[]).some(r=>r.split(":")[0]===String(level)))return {from:[],to:[]};
+ const raw=s.items["battle-maneuvers"]??[];if(raw.length!==p.classKnown.length||new Set(raw).size!==raw.length||raw.some(id=>!p.choices.some(r=>r.id===id)))return {from:[],to:[]};
+ return {from:p.choices.filter(r=>p.classKnown.includes(r.id)),to:p.choices.filter(r=>!p.known.includes(r.id))};
+}
+export function battleMartialVersatilityPatch(a,catalog,className,nextLevel,choice={},refs=[]){
+ if(!choice.maneuverFrom&&!choice.maneuverTo)return {};
+ if(choice.styleFrom||choice.styleTo)throw Error("Versatilità Marziale: scegli una sola sostituzione, stile o manovra.");
+ const p=battleMartialVersatilityOptions(a,catalog,className,nextLevel,refs),from=p.from.find(r=>r.id===choice.maneuverFrom),to=p.to.find(r=>r.id===choice.maneuverTo);
+ if(!from||!to)throw Error("Versatilità Marziale: scegli una manovra del Maestro di Battaglia conosciuta e una nuova, al livello da Guerriero che concede un aumento di caratteristica.");
+ const s=classState(a),known=s.items["battle-maneuvers"].map(id=>id===from.id?to.id:id);
+ return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-maneuvers":known,"battle-asi-replacements":[...(s.items["battle-asi-replacements"]??[]),[nextLevel,from.id,to.id].join(":")]}}};
 }
 export function selectBattleDieSource(a,catalog,source,refs=[]){
- const info=battleMasterInfo(a,catalog,refs),pool=source==="class"?info?.classPool:source==="feat"?info?.featPool:null;
+ const info=battleMasterInfo(a,catalog,refs),pool=info?.pools?.find(p=>p.source===source)?.pool;
  if(!pool?.available)throw Error("Dado di superiorità scelto non disponibile.");
  const state=classState(a);return {privilegi_classe_gioco:{...state,items:{...state.items,"battle-die-source":[source]}}};
 }
 export function selectAdeptManeuvers(a,catalog,ids,refs=[]){
  const info=battleMasterInfo(a,catalog,refs);
- if(!info?.hasAdept||info.featKnown.length===2||!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2||ids.some(id=>!info.choices.some(r=>r.id===id)||info.classKnown.includes(id)))throw Error("Adepto Marziale: due manovre distinte, non già conosciute.");
+ if(!info?.hasAdept||info.featKnown.length===2||!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2||ids.some(id=>!info.choices.some(r=>r.id===id)||info.classKnown.includes(id)||info.techniqueKnown.includes(id)))throw Error("Adepto Marziale: due manovre distinte, non già conosciute.");
  return updateMartialTalent(a,"martial-adept",{manovre:ids});
+}
+export function selectTechniqueManeuver(a,catalog,id,refs=[]){
+ const info=battleMasterInfo(a,catalog,refs);
+ if(!info?.hasTechnique||info.techniqueKnown.length||!info.choices.some(r=>r.id===id)||info.known.includes(id))throw Error("Tecnica Superiore: scegli una manovra verificata, non già conosciuta.");
+ const s=classState(a);return {privilegi_classe_gioco:{...s,items:{...s.items,"battle-technique":[id]}}};
 }
 export function learnBattleManeuver(a,catalog,id,replacing="",refs=[]){
  const info=battleMasterInfo(a,catalog,refs),s=classState(a);
@@ -93,14 +123,24 @@ export function battleHitOptions(a,catalog,refs=[]){
  if(!known.length)return [];
  return attackLedger(a).map((r,index)=>({...r,index})).filter(r=>r.outcome!=="miss"&&!r.maneuver&&(r.meleeWeapon||r.rangedWeapon||r.weapon==="Colpo senz’armi")).map(r=>({...r,maneuvers:known.filter(m=>m.id!=="sweep"||r.mode==="melee")})).filter(r=>r.maneuvers.length);
 }
-export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,ally,pushMeters,secondTarget,secondDistance,secondFromFirst,secondOutcome,secondAC,originalTotal}={},refs=[],dynamic){
+export function battleStunnedSaveInfo(a,hit,maneuver){
+ if(!hit||hit.targetCreature===false||!["for","des"].includes(maneuver?.save))return null;
+ const knownTarget=knownStunnedHitTarget(hit),targets=(turnState(a).monkStuns??[]).map(r=>r.target);
+ if(!targets.length)return null;
+ return {knownTarget,targets:knownTarget?targets.filter(n=>norm(n)===norm(knownTarget)):targets,automatic:knownTarget&&monkStunAdvantage(a,knownTarget)?knownTarget:null};
+}
+export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,ally,pushMeters,secondTarget,secondDistance,secondFromFirst,secondOutcome,secondAC,originalTotal,stunnedTarget,stunLegendaryResistance=false}={},refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),hit=battleHitOptions(a,catalog,refs).find(r=>r.index===Number(index)),maneuver=hit?.maneuvers.find(r=>r.id===id);
  if(!info||!maneuver||index===""||index===null||index===undefined)throw Error("Registra prima un colpo idoneo e scegli una manovra conosciuta non ancora utilizzata per quell’attacco.");
  const count=id==="sweep"?1:hit.outcome==="critical"?2:1,rolledDamage=sumDice(dice,count,info.die),damage=id==="sweep"?0:rolledDamage;
  if(maneuver.size&&!sizes.includes(size))throw Error("Indica la taglia del bersaglio.");
  const canAffect=!maneuver.size||sizes.indexOf(size)<=3;
- let dc=null,failed=false,outcome="";
+ let dc=null,failed=false,outcome="",stunnedSave=null;
  if(maneuver.save&&canAffect){
+  const info=battleStunnedSaveInfo(a,hit,maneuver),target=info?.automatic||stunnedTarget;
+  if(stunnedTarget&&(!info?.targets.some(n=>norm(n)===norm(stunnedTarget))||info.knownTarget&&norm(info.knownTarget)!==norm(stunnedTarget)))throw Error("Scegli il bersaglio effettivamente colpito e ancora stordito.");
+  stunnedSave=automaticStunnedSave(a,target,maneuver.save,stunLegendaryResistance,refs);
+  if(stunnedSave)save=stunnedSave.outcome;
   if(!["success","failure"].includes(save))throw Error("Registra l’esito del tiro salvezza del bersaglio.");
   dc=battleManeuverDC(a,ability,dynamic);failed=save==="failure";
  }
@@ -129,7 +169,7 @@ export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,a
   }
   swept={target:name,damage:strikes?rolledDamage:0,hit:strikes,type:hit.weaponDamageType??""};
  }
- const row={id,name:maneuver.name,dice:dice.map(Number),damage,die:info.die,...(swept?{secondary:swept,outcome:swept.target+": "+(swept.hit?swept.damage+" danni "+swept.type:"non colpito")}:{}),...(dc!==null?{dc,save,saveAbility:maneuver.save}:{}),...(outcome?{outcome}:{}),...(maneuver.size&&!canAffect?{outcome:"Taglia troppo grande per l’effetto, danni aggiuntivi applicati"}:{})};
+ const row={id,name:maneuver.name,dice:dice.map(Number),damage,die:info.die,...(swept?{secondary:swept,outcome:swept.target+": "+(swept.hit?swept.damage+" danni "+swept.type:"non colpito")}:{}),...(dc!==null?{dc,save,saveAbility:maneuver.save}:{}),...(stunnedSave?{monkStunnedSave:stunnedSave}:{}),...(outcome?{outcome}:{}),...(maneuver.size&&!canAffect?{outcome:"Taglia troppo grande per l’effetto, danni aggiuntivi applicati"}:{})};
  return {...adjustClassPool(a,info.feature,1),turno_gioco:{...turnState(a),attacks:attackLedger(a).map((r,i)=>i===hit.index?{...r,maneuver:row}:r)}};
 }
 export function rallyAvailable(a,catalog,refs=[]){
@@ -197,7 +237,7 @@ export function battleFootworkAvailable(a,catalog,refs=[]){
  return battleManeuverAvailable(a,catalog,"evasive",refs)&&!turnState(a).battleFootwork;
 }
 export function battleFootworkBonus(a,refs=[]){
- if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept")||classIncapacitated(a))return 0;
+ if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept")&&!hasFightingStyle(a,"superior-technique",refs)||classIncapacitated(a))return 0;
  try{return turnState(a).battleFootwork?.bonus??0;}catch{return 0;}
 }
 export function startBattleFootwork(a,catalog,die,refs=[]){
@@ -228,12 +268,13 @@ export function beginBattleInitiative(a,catalog,refs=[]){
  const info=battleMasterInfo(a,catalog,refs);
  if(!info?.isBattleMaster||battleCombatActive(a))return {};
  const s=classState(a);
- return {...(info.context.level>=15&&(info.classPool?.available??0)+(info.featPool?.available??0)===0?adjustClassPool(a,info.classFeature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
+ return {...(info.context.level>=15&&(info.classPool?.available??0)+(info.featPool?.available??0)+(info.techniquePool?.available??0)===0?adjustClassPool(a,info.classFeature,-1):{}),privilegi_classe_gioco:{...s,items:{...s.items,"battle-combat":["active"]}}};
 }
 export function endBattleCombat(a){
  if(!battleCombatActive(a))return {};
  const s=classState(a),items={...s.items};delete items["battle-combat"];
- return {privilegi_classe_gioco:{...s,items},...resetAngelBattle(a),...resetThiefReflex(a)};
+ const turn={...turnState(a)};delete turn.surprised;
+ return {privilegi_classe_gioco:{...s,items},...resetAngelBattle(a),...resetThiefReflex(a),...(turnState(a).surprised?{turno_gioco:turn}:{})};
 }
 
 export const BATTLE_ENEMY_TRAITS=[["for","Forza"],["des","Destrezza"],["cos","Costituzione"],["ac","Classe Armatura"],["hp","PF attuali"],["level","Livelli totali"],["fighter","Livelli da guerriero"]];
@@ -256,7 +297,7 @@ export function battleCheckOptions(a,kind,skill,catalog,refs=[]){
 }
 
 export function battleSwitchBonus(a,refs=[]){
- if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept"))return 0;
+ if(!battleMasterContext(a,refs)&&!martialTalent(a,"martial-adept")&&!hasFightingStyle(a,"superior-technique",refs))return 0;
  return Math.max(0,...(turnState(a).battleSwitch??[]).filter(r=>r.recipient==="self").map(r=>r.bonus));
 }
 export function battleSwitch(a,catalog,{ally,distance,remaining,status,recipient,die}={},refs=[]){

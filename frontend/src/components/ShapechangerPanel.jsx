@@ -1,3 +1,5 @@
+import {exhaustionEffectiveHPMax} from "@/lib/exhaustionRules";
+import {gameVitals} from "@/lib/characterPlay";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
@@ -41,8 +43,8 @@ export default function ShapechangerPlay({attrs,refs,disabled,onChange}){
  try{if(rows.every(x=>x.roll&&x.target)){attackRollPreview=shapechangerAttack(attrs,{kind:attackKind,attacks:rows.map(x=>({...x,damageRolls:[]}))});attackResult=shapechangerAttack(attrs,{kind:attackKind,attacks:rows});}}catch(e){attackError=e.message;}
  const changeAttack=(i,p)=>setAttacks(old=>{const next=[...old];next[i]={...(next[i]??blankAttack()),...p};return next;});
  return <section className="space-y-3 border border-gold-deep/40 p-3" data-testid="shapechanger-play"><h3 className="font-heading text-gold text-xl">Metamorfosi · {r.name}</h3>
- <p className="text-sm text-gold">{row.remaining_rounds} round rimanenti · {r.origin==="wild-surge"?"impulso senza concentrazione":"concentrazione"}. Statistiche, azioni, competenze e equipaggiamento normali sostituiti dalla bestia.</p><FormStats record={r.form} hp={r.hp} attrs={r.form.scores}/>
- <p className="text-sm">PF temporanei: {attrs.pf_temporanei??0} · PF normali conservati: {attrs.pf_attuali??attrs.punti_ferita}/{attrs.punti_ferita}</p>
+ <p className="text-sm text-gold">{row.remaining_rounds} round rimanenti · {r.origin==="wild-surge"?"impulso senza concentrazione":"concentrazione"}. Statistiche, azioni, competenze e equipaggiamento normali sostituiti dalla bestia.</p><FormStats record={{...r.form,hp:exhaustionEffectiveHPMax(attrs,r.form.hp,true)}} hp={Math.min(r.hp,exhaustionEffectiveHPMax(attrs,r.form.hp,true))} attrs={r.form.scores}/>
+ <p className="text-sm">PF temporanei: {attrs.pf_temporanei??0} · PF normali conservati: {gameVitals(attrs).base?.current??attrs.pf_attuali??attrs.punti_ferita??"—"}/{gameVitals(attrs).base?.max??attrs.punti_ferita??"—"}</p>
  <label>Danno reale dopo eventuali resistenze/immunità della bestia oppure cura<input className={field} type="number" min="1" max="9999" value={amount} onChange={e=>setAmount(e.target.value)}/></label><div className="grid grid-cols-2 gap-2"><Button type="button" disabled={disabled||!amount} onClick={()=>run(()=>shapechangerVitals(attrs,"damage",Number(amount)),()=>setAmount(""))}>DANNI</Button><Button type="button" variant="outline" disabled={disabled||!amount} onClick={()=>run(()=>shapechangerVitals(attrs,"heal",Number(amount)),()=>setAmount(""))}>CURA</Button></div>
  {pending.length>0&&<div className="space-y-2 border border-gold-deep/40 p-2"><h4 className="text-gold">Concentrazione · TS Costituzione della bestia, CD {pending[0].dc}</h4><RollFields value={conc} onChange={p=>setConc(v=>({...v,...p}))}/>{concResult&&<p>{concResult.total} · {concResult.success?"Concentrazione mantenuta":"La metamorfosi termina"}</p>}<Button type="button" className="w-full" disabled={disabled||!concResult} onClick={()=>run(()=>shapechangerConcentration(attrs,conc),()=>setConc(blankRoll))}>REGISTRA TS</Button></div>}
  <p>Turno {turn.round} · Azione {turn.action?"usata":"libera"} · Reazione {turn.reaction?"usata":"libera"}</p>

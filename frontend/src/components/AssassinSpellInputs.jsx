@@ -1,10 +1,11 @@
+import {exhaustionAttackDisadvantage} from "@/lib/exhaustionRules";
 import React from "react";
 import {deathStrikeDC} from "@/lib/assassinRules";
 const field="w-full min-h-11 bg-input border border-border px-3 py-2 text-base";
 export default function AssassinSpellInputs({attrs,refs,plan,value,onChange,preview,error,disabled}){
  if(!plan)return null;
  const update=patch=>onChange({...value,...patch});
- const adv=Boolean(value&&["before","surprised"].includes(value.status)||value?.externalMode==="advantage"),dis=value?.externalMode==="disadvantage";
+ const adv=Boolean(value&&["before","surprised"].includes(value.status)||value?.externalMode==="advantage"),dis=exhaustionAttackDisadvantage(attrs,refs)||value?.externalMode==="disadvantage";
  const mode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
  const dc=preview?.assassinAttack.surprised&&preview.outcome!=="miss"?deathStrikeDC(attrs,refs):null;
  return <details className="space-y-2 border border-gold-deep/40 p-2 text-sm" open={Boolean(value)||undefined}>

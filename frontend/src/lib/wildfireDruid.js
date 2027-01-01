@@ -1,3 +1,4 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
@@ -84,7 +85,7 @@ export function wildfireBondEvent(a,card,slotLevel,options={}){
  if(!plan){if(origin==="spirit"||hasRoll||kind)throw Error("Legame Migliorato non disponibile per questo lancio.");return null;}
  if(!["self","spirit"].includes(origin)||origin==="spirit"&&!plan.originAllowed)throw Error("Lo spirito può essere origine solo per un incantesimo a gittata diversa da Incantatore.");
  if(!plan.fire&&!plan.healing){if(hasRoll||kind)throw Error("Il d8 di Legame Migliorato si applica al fuoco o a un tiro di guarigione verificato.");return origin==="spirit"?{kind:null,die:0,origin,position:plan.position}:null;}
- const chosen=kind||(!plan.fire?"heal":!plan.healing?"damage":""),die=int(options.wildfireBondDie,1,8);
+ const chosen=kind||(!plan.fire?"heal":!plan.healing?"damage":""),die=chosen==="heal"&&options.healTarget==="self"&&giftEverLiving(a,options.sourceRefs)?8:int(options.wildfireBondDie,1,8);
  if(die===null||!["heal","damage"].includes(chosen)||chosen==="damage"&&!plan.fire||chosen==="heal"&&!plan.healing)throw Error("Legame Migliorato: indica il d8 effettivo e il singolo tiro di danno da fuoco o guarigione.");
  return {kind:chosen,die,origin,position:plan.position};
 }
@@ -98,7 +99,7 @@ export function createCauterizingFlame(a,{creature,position,size,died,distance,f
 export function cauterizingFlame(a,{id,target,self=false,visible,entered,kind,rolls}={},refs=[]){
  const p=wildfireInfo(a,refs),s=p?.state,f=s?.flames.find(r=>r.id===int(id,1,999999));
  if(!p||p.level<10||!f||classIncapacitated(a)||activePolymorph(a)||p.pb===null||p.wis===null||s.flameUsed>=p.pb||actionBlock(a,"reaction")||!self&&!text(target)||visible!==true||entered!==true||!["heal","damage"].includes(kind)||typeof self!=="boolean")throw Error("Fiamme Cauterizzanti: creatura visibile che entra nella fiamma, reazione e un utilizzo.");
- const amount=Math.max(0,dice(rolls,2,10)+p.wis),reaction=consumeTurnAction(a,"reaction");
+ const amount=Math.max(0,(self&&kind==="heal"&&giftEverLiving(a,refs)?20:dice(rolls,2,10))+p.wis),reaction=consumeTurnAction(a,"reaction");
  let result={};if(self&&amount){if(kind==="heal")result=changeVitals({...a,...reaction},"heal",amount,{sourceRefs:refs});else result=resolveDamageEvent({...a,...reaction},{amount,kind:"other",type:"Fuoco",spellDamage:false},refs).patch;}
  const current=wildfireState({...a,...result});
  return reconcileWildfirePatch(a,{...reaction,...result,...patch({...current,flames:current.flames.filter(r=>r.id!==f.id),flameUsed:s.flameUsed+1,last:{kind:"flame",target:self?"Me stesso":target.trim(),operation:kind,amount}})});

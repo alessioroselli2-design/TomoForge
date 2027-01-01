@@ -30,3 +30,16 @@ test("Linguist cipher uses Intelligence score plus total proficiency; taught rea
  expect(resolveCipher(c,{name:"Barovia",reader:"Baron",total:18}).decoded).toBe(true);
  expect(resolveCipher(c,{name:"Barovia",reader:"Baron",magic:true}).decoded).toBe(true);
 });
+
+test("2014 Thief Fast Hands uses healer kit bonus once, retains ordinary action, and requires actual possession",()=>{
+ const {healerFastHands}=require("./healerFeat"),{consumeTurnAction}=require("./turnActions");
+ const base={...a,classe:"Ladro",sottoclasse:"Furfante",livello:7,livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:4,sottoclasse:"Campione"}],des:16,for:14};
+ const b={...base,...registerHealerKit(base,10)};
+ expect(healerFastHands(b)).toBe(true);
+ const p=applyHealer(b,{mode:"heal",target:"self",dice:5,channel:"bonus"});expect(p.turno_gioco.bonus).toBe(true);expect(p.turno_gioco.action).toBe(false);expect(p.furfante_gioco.lastObject.name).toBe("Borsa del Guaritore");expect(p.guaritore_gioco.charges).toBe(9);expect(p.pf_attuali).toBe("34");
+ const external={mode:"stabilize",target:"other",name:"Alleato",distance:1.5,dying:true,channel:"bonus"};
+ expect(()=>applyHealer({...b,...p},external)).toThrow();
+ expect(applyHealer({...b,...consumeTurnAction(b,"action")},external).guaritore_gioco.last.channel).toBe("bonus");
+ expect(()=>applyHealer(kit,external)).toThrow(/Mani Veloci/);
+ expect(()=>applyHealer({...b,equipaggiamento:[]},external)).toThrow(/borsa/);
+});

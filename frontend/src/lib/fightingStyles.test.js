@@ -66,3 +66,16 @@ test("Rage and Reckless Attack use own barbarian level and Strength melee attack
  expect(weaponAttackProfile(a,axe,input,cat,{status:"ready",rows:[{kind:"armor",armorCategory:"heavy"}]}).rageBonus).toBe(0);
  expect(recklessAdvantage({...a,...advanceTurn(a)},rapier,input,cat)).toBe(false);
 });
+
+test('Martial Versatility follows the actual advancing class ASI, preserves the origin but replaces one known style only',()=>{
+ const {martialVersatilityOptions,martialVersatilityPatch}=require('./fightingStyles');
+ const {multiclassLevelUpPatch}=require('./multiclassLevelUp');
+ let a={...base,cos:14,sag:16,car:16,...multiclassComposition([{classe:'Ranger',livello:3,sottoclasse:'Cacciatore'},{classe:'Paladino',livello:2}])};
+ a=learn(a,'ranger-2','archery');a=learn(a,'paladin-2','protection');
+ const p=martialVersatilityOptions(a,'Ranger',4);expect(p.from.map(r=>r.grant)).toEqual(['ranger-2','paladin-2']);expect(p.to.map(r=>r.id)).toEqual(['defense','dueling','twoWeapon','blind-fighting','thrown-weapon','druidic-warrior']);
+ expect(()=>martialVersatilityPatch(a,'Paladino',3,{styleFrom:'paladin-2',styleTo:'twoWeapon'})).toThrow();expect(()=>martialVersatilityPatch(a,'Ranger',4,{styleFrom:'paladin-2',styleTo:'archery'})).toThrow();
+ const advance=multiclassLevelUpPatch(a,{name:'Ranger',asi:{mode:'scores',first:'des',second:'des',styleFrom:'paladin-2',styleTo:'twoWeapon'}},{edition:'2014',classes:[],subclasses:[]});a={...a,...advance};
+ expect(fightingStyleSelections(a)).toEqual([{grant:'ranger-2',style:'archery'},{grant:'paladin-2',style:'twoWeapon'}]);expect(a.des).toBe('16');
+ expect(weaponAttackProfile(a,rapier,{mode:'melee',bonusFeature:'two-weapon',ability:'for'},cat).damageModifier).toBe(3);
+ expect(()=>martialVersatilityPatch(a,'Ranger',5,{styleFrom:'paladin-2',styleTo:'defense'})).toThrow();
+});

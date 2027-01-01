@@ -170,3 +170,24 @@ test("Empowered metamagic validates the actual rerolls and spends one point with
  expect(featurePool(done,classFeatures(done).find(f=>f.id==="sorcery")).available).toBe(4);
  expect(()=>activateSpell(a,{...reference},{...event,catalog:undefined})).toThrow();
 });
+
+test('returned missile physical attack uses actual range and d20, proficiency, same reaction and one Ki; martial arts damage optional',()=>{
+ const a={classe:'Monaco',livello:6,regolamento:'2014',for:12,des:16,cos:14,sag:16,punti_ferita:50,pf_attuali:50};
+ const detail={target:'Arciere',distance:7,ac:12,natural:17,second:8,externalMode:'normal',damageType:'Perforante',damageRolls:[5]};
+ const event={amount:12,kind:'ranged-weapon-hit',reaction:'deflect',deflectRoll:5,missileCatchable:true,returnMissile:true,returnInput:detail};
+ const r=resolveDamageEvent(a,event);
+ const next={...a,...r.patch};expect(r.damage).toBe(0);
+ expect(turnState(next)).toMatchObject({reaction:true,action:false,returnedMissile:{target:'Arciere',mode:'disadvantage',natural:8,total:14,outcome:'hit',die:6,damage:8}});
+ expect(()=>resolveDamageEvent(a,{...event,returnInput:{...detail,distance:19}})).toThrow(/18 m/);
+ expect(()=>resolveDamageEvent(a,{...event,returnInput:{...detail,second:''}})).toThrow(/secondo d20/);
+ expect(()=>resolveDamageEvent(a,{...event,returnInput:{...detail,damageRolls:[7]}})).toThrow(/dadi reali/);
+});
+
+test("returned missile gains advantage against the actual stunned target, cancelling long-range disadvantage",()=>{
+ const {returnedMissileFacts}=require("./returnedMissile");
+ const a={...multi(["Monaco",5],["Guerriero",2]),turno_gioco:{...turnState({}),monkStuns:[{target:"Orco",expiresRound:2}]}};
+ const i={target:"Orco",distance:6,ac:12,natural:2,second:13,externalMode:"normal",damageRolls:[5],damageType:"Perforante"};
+ expect(returnedMissileFacts(a,i,{edition:"2014",weapons:[]})).toMatchObject({natural:13,mode:"advantage",monkStunnedTarget:"Orco",damage:8});
+ expect(returnedMissileFacts(a,{...i,distance:7,second:"",damageRolls:[]},{edition:"2014",weapons:[]})).toMatchObject({natural:2,mode:"normal"});
+ expect(returnedMissileFacts(a,{...i,target:"Goblin",second:"",damageRolls:[]},{edition:"2014",weapons:[]})).toMatchObject({natural:2,mode:"normal"});
+});

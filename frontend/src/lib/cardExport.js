@@ -1,8 +1,12 @@
+import {sheetClassProgression} from "./sheetClassProgression";
+import {knownInvocations,invocationLabel} from "./warlockInvocations";
 import {zealotChoiceEntries} from "@/lib/zealotMechanics";
 import {trainingGroups} from "./proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
-import { multiclassContexts,mixedCasterValues } from "@/lib/classFeatures";
+import { multiclassContexts,mixedCasterValues,gameClassContexts,classFeatures,missingCastingSummary } from "@/lib/classFeatures";
+import { passiveClassRules } from "@/lib/advancedClassRules";
+import { normalizeRuleName } from "@/lib/transformationState";
 import { buildFrontBlueprint } from "@/lib/cardFrontBlueprint";
 import { getFrontStatIcon } from "@/lib/frontStatIcons";
 import { getClassPrimaryAbilityIcons } from "@/lib/classPrimaryAbilityIcons";
@@ -690,6 +694,27 @@ const sheetListItems = (value) => {
   return [];
 };
 
+// Print unlocked, locally verified grants in the existing privilege box. A
+// saved hand-entered privilege stays intact; the same named automatic grant
+// must not appear twice. Unrecognized or other-edition characters keep their
+// original manual data instead of inheriting 2014 mechanics.
+export function sheetPrivilegeItems(attrs={},sourceRefs=[],catalog=null){
+ const items=[...sheetListItems(attrs.privilegi?.length?attrs.privilegi:attrs.abilita_sottoclasse),...rangerExplorationEntries(attrs,sourceRefs),...zealotChoiceEntries(attrs,sourceRefs)];
+ const label=item=>typeof item==="string"?item.trim():item?.nome||item?.name||"";
+ const seen=new Set(items.map(item=>normalizeRuleName(label(item))).filter(Boolean));
+ const add=(name,aliases=[])=>{const key=normalizeRuleName(name);if(!key)return;const keys=[key,...aliases.map(normalizeRuleName)],duplicate=keys.some(x=>seen.has(x));for(const value of keys)seen.add(value);if(!duplicate)items.push(name);};
+ if(gameClassContexts(attrs,sourceRefs).some(c=>c.edition==="2014")){
+  // Resource state can be malformed in an old character; do not make the
+  // entire PDF unavailable because of one counter or optional passive state.
+  try{for(const feature of classFeatures(attrs,sourceRefs))add(feature.label,feature.aliases??[]);}catch{/* preserve manual grants */}
+  try{for(const passive of passiveClassRules(attrs,sourceRefs))add(passive.name);}catch{/* preserve manual grants */}
+  try{for(const invocation of knownInvocations(attrs,sourceRefs))add(invocationLabel(invocation));}catch{/* preserve manual grants */}
+  for(const row of sheetClassProgression(attrs,catalog,sourceRefs))add(row.name);
+ }
+ for(const talent of sheetListItems(attrs.talenti)){const name=label(talent);if(name&&!seen.has(normalizeRuleName(name)))add("Talento: "+name);}
+ return items;
+}
+
 const sheetTextLines = (items = []) => sheetListItems(items)
   .map((item) => typeof item === "string" ? item.trim() : item?.nome || item?.name || "")
   .filter(Boolean)
@@ -727,7 +752,7 @@ const drawSheetBoxLines = (ctx, x, y, width, height, label, lines, color = "#d4a
   });
 };
 
-const createCharacterSheetCanvas = async (card) => {
+const createCharacterSheetCanvas = async (card, catalog=null) => {
   if (document.fonts?.ready) await document.fonts.ready;
   const { width, height, scale } = CHARACTER_SHEET_CANVAS_SIZE;
   const canvas = document.createElement("canvas");
@@ -816,21 +841,32 @@ const createCharacterSheetCanvas = async (card) => {
     const lines=mixedCasting.flatMap(c=>wrapTextLines(ctx,`${c.name}: ${c.dc??"—"}`,138));
     drawSheetBoxLines(ctx,588,365,158,height,label,lines);
     identitySections.push({label,height,lines});
-  }else sheetBox(ctx, 588, 365, 158, 60, "CD incantesimi", sheetValue(attrs.cd_incantesimi));
+  }else sheetBox(ctx, 588, 365, 158, 60, "CD incantesimi", sheetValue(attrs.cd_incantesimi||missingCastingSummary(attrs,card.source_refs).cd_incantesimi));
 
+  // The approved stat boxes remain in place. The unused line below the
+  // left-hand boxes carries the projected speed without moving any artwork.
+  if(hasSheetValue(attrs.velocita)){
+    ctx.fillStyle="#765925";
+    ctx.font="600 12px 'Spectral', Georgia, serif";
+    const speedLines=wrapTextLines(ctx,"VELOCITÀ: "+sheetValue(attrs.velocita),338);
+    ctx.fillText(speedLines[0],48,439,338);
+    identitySections.push({label:"Velocità",height:45,lines:speedLines});
+  }
   const trainingHeight=118,trainingLabel="Competenze";
   ctx.font="600 16px 'Spectral', Georgia, serif";
   const trainingLines=trainingGroups(attrs).filter(r=>r.values.length).flatMap(r=>wrapTextLines(ctx,r.label+": "+r.values.join(" · "),318));
   drawSheetBoxLines(ctx,48,448,338,trainingHeight,trainingLabel,trainingLines.length?trainingLines:["—"]);
   identitySections.push({label:trainingLabel,height:trainingHeight,lines:trainingLines});
 
-  sheetBox(ctx, 408, 448, 338, 118, "Slot incantesimi", (attrs.slot_incantesimi || [])
-    .map((slot) => `L${slot?.livello || "?"}: ${Math.max(0, Number(slot?.totale || 0) - Number(slot?.usati || 0))}/${slot?.totale || 0}`)
-    .join(" · ") || "—");
+  const slotLabel="Slot incantesimi",slotHeight=118;
+  const slotValues=(Array.isArray(attrs.slot_incantesimi)?attrs.slot_incantesimi:[]).map(slot=>`L${slot?.livello||"?"}: ${Math.max(0,Number(slot?.totale||0)-Number(slot?.usati||0))}/${slot?.totale||0}${slot?.recupero==="breve"?" (Patto)":slot?.recupero==="manuale"?" (manuale)":slot?.origine==="tf:sorcery"?" (stregoneria)":""}`);
+  const slotLines=sheetListLines(ctx,slotValues,318);
+  drawSheetBoxLines(ctx,408,448,338,slotHeight,slotLabel,slotLines);
+  identitySections.push({label:slotLabel,height:slotHeight,lines:slotLines});
   const listSections = [
     {
       label: "Privilegi",
-      value: [...sheetListItems(attrs.privilegi?.length ? attrs.privilegi : attrs.abilita_sottoclasse), ...rangerExplorationEntries(attrs,card.source_refs),...zealotChoiceEntries(attrs,card.source_refs)],
+      value: sheetPrivilegeItems(attrs,card.source_refs,catalog),
       x: 48,
       y: 586,
       width: 338,
@@ -868,8 +904,11 @@ const createCharacterSheetCanvas = async (card) => {
   ctx.fillText("FONTI NORMATIVE COLLEGATE", 60, 928);
   ctx.fillStyle = "#34220e";
   ctx.font = "14px 'Spectral', Georgia, serif";
-  const sources = (card.source_refs || []).map((reference) => `${reference.filename || "Manuale"} · p. ${reference.page || "?"}`).join("  |  ") || "Nessuna fonte normativa collegata.";
-  drawWrappedText(ctx, sources, 60, 953, 674, 18, 4);
+  const sourceNames=[...(card.source_refs||[]).map(reference=>`${reference.filename||"Manuale"} · p. ${reference.page||"?"}`),...sheetClassProgression(attrs,catalog,card.source_refs).map(r=>`${r.source.title||"Manuale"} · p. ${r.source.page||"?"}`)];
+  const sources=[...new Map(sourceNames.map(v=>[normalizeRuleName(v),v])).values()].join("  |  ")||"Nessuna fonte normativa collegata.";
+  const sourceLines=wrapTextLines(ctx,sources,674);
+  sourceLines.slice(0,4).forEach((line,i)=>ctx.fillText(line,60,953+i*18,674));
+  identitySections.push({label:"Fonti normative",height:96,lines:sourceLines});
 
   ctx.fillStyle = "#765925";
   ctx.font = "italic 11px 'Spectral', Georgia, serif";
@@ -978,10 +1017,10 @@ const paginateSheetOverflow = (sections) => {
   return pages;
 };
 
-export async function renderCharacterSheetCanvases(card) {
+export async function renderCharacterSheetCanvases(card,catalog=null) {
   card=await resolveCharacterPresentation(card);
   if (document.fonts?.ready) await document.fonts.ready;
-  const { canvas, listSections } = await createCharacterSheetCanvas(card);
+  const { canvas, listSections } = await createCharacterSheetCanvas(card,catalog);
   const overflowSections = listSections.map((section) => {
     const maxLines = Math.max(1, Math.floor((section.height - 28) / 17));
     return { label: section.label, lines: section.lines.slice(maxLines) };
@@ -1000,8 +1039,8 @@ export async function renderCharacterSheetCanvas(card) {
   return canvas;
 }
 
-export async function addCharacterSheetPdfPages(pdf, card) {
-  const sheets = await renderCharacterSheetCanvases(card);
+export async function addCharacterSheetPdfPages(pdf, card, catalog=null) {
+  const sheets = await renderCharacterSheetCanvases(card,catalog);
   sheets.forEach((sheet, index) => {
     if (index) pdf.addPage();
     pdf.addImage(sheet.toDataURL("image/png"), "PNG", 0, 0, 210, 297);

@@ -1,3 +1,4 @@
+import {legacyBladesinger,scagBladesingerRace} from "./subclassEligibility";
 import {gameClassContexts,classState,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {equipmentState} from "./characterEquipment";
 import {consumeTurnAction,actionBlock} from "./turnActions";
@@ -5,12 +6,14 @@ import {activePolymorph} from "./shapechanger";
 import {activeWildForm} from "./wildShapeRules";
 import {gameSlots,changeSlot} from "./characterPlay";
 import {normalizeRuleName as norm} from "./transformationState";
+import {weaponProficient} from "./combatFeats";
 
 // Tasha 2020, pp. 53–54 of the reviewed Italian owner's edition.
-// This is the Tasha revision, not the original SCAG short-rest pool.
+// The SCAG 2015 original and the Tasha revision retain independent rules.
 export function bladesinger(a,refs=[]){
- return gameClassContexts(a,refs).find(c=>c.id==="wizard"&&c.edition==="2014"&&["canto della lama","bladesinging"].includes(c.sub)&&c.level>=2)??null;
+ return gameClassContexts(a,refs).find(c=>c.id==="wizard"&&c.edition==="2014"&&(["canto della lama","bladesinging"].includes(c.sub)||legacyBladesinger(c.sub)&&scagBladesingerRace(a))&&c.level>=2)??null;
 }
+export const bladesingerCantripAvailable=(a,refs=[])=>{const c=bladesinger(a,refs);return Boolean(c?.level>=6&&!legacyBladesinger(c.sub));};
 const armorFacts=(a,dynamic,catalog,active=null)=>{
  const slots=equipmentState(a);
  if(dynamic?.status==="ready"&&dynamic.rows?.some(r=>r.kind==="shield"||r.kind==="armor"&&["medium","heavy"].includes(r.armorCategory)))return "Armatura media/pesante o scudo impugnato.";
@@ -27,6 +30,12 @@ export function bladesongActive(a,refs=[],dynamic){
  try{return Boolean(bladesinger(a,refs)&&!classIncapacitated(a)&&!activePolymorph(a)&&!activeWildForm(a)&&classState(a).active.bladesong&&!armorFacts(a,dynamic,null,classState(a).active.bladesong));}
  catch{return false;}
 }
+export function bladesongEquipmentInfo(a,dynamic,catalog){
+ const slots=equipmentState(a),explicit=a.equipaggiamento_attivo!=null||dynamic?.enabled&&dynamic.status==="ready";
+ if(!explicit)return null;
+ if(armorFacts(a,dynamic,catalog))return null;
+ return {armor:slots.armor||dynamic?.rows?.some(r=>r.kind==="armor"&&r.armorCategory==="light"&&r.slot==="armor")?"light":"none",shield:false};
+}
 export function bladesongInfo(a,refs=[],dynamic,catalog){
  const c=bladesinger(a,refs);if(!c)return null;
  const feature=classFeatures(a,refs).find(r=>r.id==="bladesong"),pool=featurePool(a,feature);
@@ -34,10 +43,11 @@ export function bladesongInfo(a,refs=[],dynamic,catalog){
  if(!block&&(classIncapacitated(a)||activePolymorph(a)||activeWildForm(a)))block="Forma o condizione incompatibile.";
  if(!block&&actionBlock(a,"bonus"))block=actionBlock(a,"bonus");
  if(!block&&pool.available<1)block="Nessun utilizzo disponibile.";
- return {feature,pool,block,active:classState(a).active.bladesong??null};
+ return {feature,pool,block,equipment:bladesongEquipmentInfo(a,dynamic,catalog),active:classState(a).active.bladesong??null};
 }
 export function startBladesong(a,{armor,shield}={},refs=[],dynamic,catalog){
  const info=bladesongInfo(a,refs,dynamic,catalog);
+ if(info?.equipment){if(armor!==undefined&&armor!==info.equipment.armor||shield!==undefined&&shield!==info.equipment.shield)throw Error("Equipaggiamento effettivo non corrispondente alla scheda.");armor=info.equipment.armor;shield=info.equipment.shield;}
  if(!info||info.block||!["none","light"].includes(armor)||shield!==false)throw Error(info?.block||"Melodia della Lama richiede nessuna armatura o armatura leggera e nessuno scudo.");
  const s=classState(a),armorCardId=equipmentState(a).armor?.card_id;
  if(s.active.bladesong)throw Error("Melodia già attiva.");
@@ -66,7 +76,7 @@ export function songDefense(a,index,damage,refs=[],dynamic){
 export function bladesingerWeaponOptions(a,catalog,refs=[]){
  if(!bladesinger(a,refs)||catalog?.edition!=="2014")return [];
  const unique=new Set();
- return (catalog.weapons??[]).filter(w=>w.source?.edition==="2014"&&w.name&&w.category?.endsWith("_mischia")&&!w.twoHanded&&!unique.has(norm(w.name))&&unique.add(norm(w.name)));
+ return (catalog.weapons??[]).filter(w=>w.source?.edition==="2014"&&w.name&&w.category?.endsWith("_mischia")&&!w.twoHanded&&!weaponProficient(a,w,refs)&&!unique.has(norm(w.name))&&unique.add(norm(w.name)));
 }
 export function chooseBladesingerWeapon(a,id,catalog,refs=[]){
  if(a.addestramento_lama_arma)throw Error("Arma di Addestramento già scelta.");
