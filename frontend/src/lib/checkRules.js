@@ -1,3 +1,4 @@
+import {freedomSuppressesCondition} from "./freedomSpellRules";
 import {cosmicOmenCheckPending,recordCosmicOmenCheck} from "./starryForm";
 import {strokeLuckFeature} from "./strokeLuck";
 import {cunningHidePlan,cunningHidePatch} from "./rogueCunning";
@@ -146,7 +147,7 @@ export function flashAvailable(a,refs=[]){
 export function luckyAvailable(a,refs=[]){const f=classFeatures(a,refs).find(r=>r.id==="lucky");try{return Boolean(f&&!classIncapacitated(a)&&featurePool(a,f).available>0);}catch{return false;}}
 // Derive advantage sources from rules and actual table events, then select
 // the correct natural die. Opposite sources cancel; multiple sources do not stack.
-const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition").map(r=>r.name));
+const conditionNames=a=>names((Array.isArray(a.effetti_attivi)?a.effetti_attivi:[]).filter(r=>r.kind==="condition"&&!freedomSuppressesCondition(a,r)).map(r=>r.name));
 export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",impostorDetection=false,actorImpersonation=false,actorMimic=null,spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",magicalPlants=false,formSense="",borrowedSense=false,darknessOnly=false,darknessNonmagical=false,darknessDistance="",detectCreature=false,grappleEscape=false,passive=false,inquisitiveMovement=null,thiefMovement=null,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false}={},refs=[],dynamic){
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");

@@ -1,3 +1,4 @@
+import {freedomSuppressesCondition,speedReductionPlan,speedReductionRows} from "./freedomSpellRules";
 import {giftDepthsKnown} from "./warlockSenses";
 import {deftRoving} from "./deftExplorer";
 import {alterSelfAquatic} from "./alterSelfRules";
@@ -20,7 +21,7 @@ const round=x=>Math.round(x*100)/100;
 // exhaustion levels 2–4 halve, level 5 reduces to zero, level 6 is death.
 // Incapacitated alone does not set speed to zero. Do not mix 2024 exhaustion.
 const noMovement=new Set(["afferrato","trattenuto","paralizzato","stordito","pietrificato","privo di sensi"]);
-const movementConditionKey=v=>{const n=norm(v);return ({afferrata:"afferrato",grappled:"afferrato",trattenuta:"trattenuto",restrained:"trattenuto",paralizzata:"paralizzato",paralyzed:"paralizzato",stordita:"stordito",stunned:"stordito",pietrificata:"pietrificato",petrified:"pietrificato",incosciente:"privo di sensi","priva di sensi":"privo di sensi",unconscious:"privo di sensi"})[n]??n;};
+const movementConditionKey=v=>{const n=norm(v);return ({afferrata:"afferrato",grappled:"afferrato",trattenuta:"trattenuto",restrained:"trattenuto",intralciato:"trattenuto",intralciata:"trattenuto",paralizzata:"paralizzato",paralyzed:"paralizzato",stordita:"stordito",stunned:"stordito",pietrificata:"pietrificato",petrified:"pietrificato",incosciente:"privo di sensi","priva di sensi":"privo di sensi",unconscious:"privo di sensi"})[n]??n;};
 export function movementRestriction(a,refs=[]){
  try{
   if(turnState(a).surprised)return {factor:0,reason:"Sorpreso"};
@@ -29,8 +30,9 @@ export function movementRestriction(a,refs=[]){
   if(a?.suppliche_azioni_gioco?.tomb)return {factor:0,reason:"Tomba di Levistus"};
   const conditions=Array.isArray(a?.effetti_attivi)?a.effetti_attivi:[];
   const immune=new Set(wildDefenseTraits(a).conditions.map(movementConditionKey));
-  const blocked=conditions.find(r=>r?.kind==="condition"&&noMovement.has(movementConditionKey(r.name))&&!immune.has(movementConditionKey(r.name)));
+  const blocked=conditions.find(r=>r?.kind==="condition"&&!freedomSuppressesCondition(a,r)&&noMovement.has(movementConditionKey(r.name))&&!immune.has(movementConditionKey(r.name)));
   if(blocked)return {factor:0,reason:blocked.name};
+  if(speedReductionRows(a).some(r=>r.movement_reduction.kind==="factor"&&r.movement_reduction.value===0))return {factor:0,reason:"Riduzione velocità"};
   if(a?.tiri_salvezza_morte?.status==="dead")return {factor:0,reason:"Morte"};
   const n=exhaustionLevel2014(a,refs);
   if(n===null)return {factor:null,reason:"Indebolimento non verificabile"};
@@ -42,7 +44,7 @@ export function movementRestriction(a,refs=[]){
 export function applyMovementRestriction(a,speed,refs=[]){
  const {factor}=movementRestriction(a,refs);
  if(speed===null||speed===undefined||!Number.isFinite(speed)||factor===null)return null;
- return round(Math.max(0,speed)*factor);
+ return round(speedReductionPlan(a,Math.max(0,speed))*factor);
 }
 const pieces=v=>String(v??"").trim().split(/[,;]\s*(?=[a-zA-Zà-ù])/i);
 const walkingPart=v=>String(v??"").match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:metri|m)?\s*$/i);

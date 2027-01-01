@@ -1,3 +1,4 @@
+import {underwaterAttackFacts} from "./underwaterCombat";
 import {gunnerKnown,poisonerKnown} from "./tableCombatFeats";
 import {planarFlareEffects} from "./planarFeats";
 import {preciseStrikeAvailable} from "./solamniaFeats";
@@ -158,8 +159,12 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const stun=Boolean(input.monkStunnedTarget&&input.targetCreature!==false&&monkStunAdvantage(a,input.monkStunnedTarget));
  if(input.monkStunnedTarget&&!stun)throw Error("Scegli una creatura effettivamente stordita.");
  const exhausted=exhaustionAttackDisadvantage(a,input.sourceRefs);
- const advantage=stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
+ const aquatic=underwaterAttackFacts(a,w,input,input.sourceRefs);if(aquatic.autoMiss&&outcome!=="miss"&&outcome!=="")throw Error("In acqua, oltre la gittata normale, il tiro manca automaticamente.");
+ const advantage=stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=aquatic.disadvantage||exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
  const notes=[];
+ if(aquatic.freedom)notes.push("Libertà di Movimento: nessuna penalità subacquea");
+ if(aquatic.autoMiss)notes.push("Attacco subacqueo oltre gittata normale: mancato automatico");
+ else if(aquatic.disadvantage)notes.push("Combattimento subacqueo: svantaggio");
  if(gunnerKnown(a)&&mode==="ranged"&&input.adjacentThreat)notes.push("Pistolero: nessuno svantaggio dalla vicinanza");
  if(gunnerKnown(a)&&w?.firearm&&w.loading)notes.push("Pistolero: proprietà Ricarica ignorata");
  if(poisonerKnown(a)&&norm(w?.damageType)==="veleno")notes.push("Maestria dei Veleni: resistenza ignorata, non immunità.");

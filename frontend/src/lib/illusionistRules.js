@@ -66,7 +66,7 @@ export function malleableIllusion(a,id,input={},refs=[]){
  const c=illusionist(a,refs),rows=a.effetti_attivi??[],row=rows.find(r=>r.id===id),description=String(input.description??"").trim();
  if(!c||c.level<6||!validIllusionEffect(row)||!row.illusion_verified.malleable||classIncapacitated(a)||actionBlock(a,"action"))throw Error("Illusioni Duttili richiede un’illusione attiva verificata con durata iniziale di almeno un minuto e un’azione libera.");
  if(!description||description.length>200||input.visible!==true||input.parameters!==true)throw Error("Descrivi la modifica reale dell’illusione visibile, nei normali parametri dell’incantesimo.");
- return {...consumeTurnAction(a,"action"),effetti_attivi:rows.map(r=>r===row?{...r,illusion_verified:{...r.illusion_verified,lastChanged:description}}:r)};
+ return {...consumeTurnAction(a,"action"),effetti_attivi:rows.map(r=>r===row?{...r,illusion_verified:{...r.illusion_verified,lastChanged:description},...(r.visual_illusion?{visual_illusion:{...r.visual_illusion,description}}:{})}:r)};
 }
 export function illusorySelfAvailable(a,refs=[]){
  return Boolean(illusionist(a,refs)?.level>=10&&!illusionState(a).selfUsed&&!classIncapacitated(a)&&!actionBlock(a,"reaction"));

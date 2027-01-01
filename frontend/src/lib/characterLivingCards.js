@@ -1,3 +1,6 @@
+import {freedomCastProvenance,validFreedomEffect,freedomBlocksCondition,freedomConditionRelevant,freedomActive,isSpeedReduction,validSpeedReduction} from "./freedomSpellRules";
+import {invocationIllusionPlan,visualIllusionProvenance,validVisualIllusion} from "./visualIllusionRules";
+import {eyeStartPlan,surveyProvenance,validSurveyEffect} from "./surveySpellRules";
 import {deadSpeechPlan,speechCastProvenance,validSpeechEffect,recordDeadSpeechCast,elapseDeadSpeech,isBeastSpeechEffect} from "./speechSpellRules";
 import {concentrationStartBlock} from "./concentrationGuard";
 import {markVigorTemp,reconcileVigorTempPatch} from "./vigorTempHp";
@@ -298,7 +301,7 @@ export function activeEffects(attrs={}){
    ||(row.source_card_id!==undefined&&!validText(row.source_card_id,160))
    ||!["manual","rounds"].includes(row.mode)
    ||(row.mode==="manual"?row.remaining_rounds!==null:(!Number.isInteger(row.remaining_rounds)||row.remaining_rounds<1||row.remaining_rounds>(row.kind==="spell"?MAX_SPELL_ROUNDS:999)))
-   ||(row.companion_shared!==undefined&&!validSharedCompanionSpell(row))||(row.fey_summon!==undefined&&!validFeySummon(row))||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.support_die!==undefined&&!validSupportDieEffect(row))||(row.alter_self!==undefined&&!validAlterSelfEffect(row))||(row.travel_spell!==undefined&&!validTravelSpellEffect(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.conjuration_verified!==undefined&&!validConjurationEffect(row))||(row.illusion_verified!==undefined&&!validIllusionEffect(row))||(row.fathomlessEvard!==undefined&&(row.fathomlessEvard!==true||row.kind!=="spell"||!row.concentration||!/tentacoli neri di evard|evard.*black tentacles/i.test(row.name)))||(row.wildSurgePolymorph!==undefined&&(row.wildSurgePolymorph!==true||row.kind!=="spell"||row.name!=="Metamorfosi"||row.concentration||row.mode!=="rounds"||row.remaining_rounds>600))||(row.invocation_curse_target!==undefined&&(row.kind!=="spell"||typeof row.invocation_curse_target!=="string"||!row.invocation_curse_target.trim()||row.invocation_curse_target.length>100||!["sortilegio","scagliare maledizione"].includes(cleanRule(row.name))))||(row.invocation_grant!==undefined&&(row.kind!=="spell"||typeof row.invocation_grant!=="string"||!/^[-a-z]{3,48}$/.test(row.invocation_grant)))||(row.speech_dialogue!==undefined&&!validSpeechEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
+   ||(row.companion_shared!==undefined&&!validSharedCompanionSpell(row))||(row.fey_summon!==undefined&&!validFeySummon(row))||(row.death_ward!==undefined&&!validWardProvenance(row))||(row.support_die!==undefined&&!validSupportDieEffect(row))||(row.alter_self!==undefined&&!validAlterSelfEffect(row))||(row.travel_spell!==undefined&&!validTravelSpellEffect(row))||(row.periodic_spell!==undefined&&!validPeriodicProvenance(row))||(row.split_enchantment!==undefined&&!validSplitEffect(row))||(row.alter_memory!==undefined&&!validMemoryEffect(row))||(row.conjuration_verified!==undefined&&!validConjurationEffect(row))||(row.illusion_verified!==undefined&&!validIllusionEffect(row))||(row.fathomlessEvard!==undefined&&(row.fathomlessEvard!==true||row.kind!=="spell"||!row.concentration||!/tentacoli neri di evard|evard.*black tentacles/i.test(row.name)))||(row.wildSurgePolymorph!==undefined&&(row.wildSurgePolymorph!==true||row.kind!=="spell"||row.name!=="Metamorfosi"||row.concentration||row.mode!=="rounds"||row.remaining_rounds>600))||(row.invocation_curse_target!==undefined&&(row.kind!=="spell"||typeof row.invocation_curse_target!=="string"||!row.invocation_curse_target.trim()||row.invocation_curse_target.length>100||!["sortilegio","scagliare maledizione"].includes(cleanRule(row.name))))||(row.invocation_grant!==undefined&&(row.kind!=="spell"||typeof row.invocation_grant!=="string"||!/^[-a-z]{3,48}$/.test(row.invocation_grant)))||(row.arcane_survey!==undefined&&!validSurveyEffect(row))||(row.visual_illusion!==undefined&&!validVisualIllusion(row))||(row.freedom_movement!==undefined&&!validFreedomEffect(row))||(row.condition_origin!==undefined&&(row.kind!=="condition"||!freedomConditionRelevant(row.name)||!["magic","nonmagical","unknown"].includes(row.condition_origin)))||(row.movement_reduction!==undefined&&!validSpeedReduction(row))||(row.speech_dialogue!==undefined&&!validSpeechEffect(row))||(row.kind==="condition"&&row.concentration))throw Error("Effetti salvati non riconosciuti: non saranno modificati.");
   ids.add(row.id);
   if(row.concentration&&++concentrations>1)throw Error("Più concentrazioni salvate: controlla gli effetti.");
  }
@@ -700,7 +703,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  const rows=activeEffects(attrs);
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
  if(!card)return "";
- try{deadSpeechPlan(attrs,card,options);alterSelfCastPlan(attrs,card,options);resolvedPatronSpellVariant(attrs,card,cardSpellLevel(card),options);}catch(e){return e.message;}
+ try{deadSpeechPlan(attrs,card,options);eyeStartPlan(attrs,card,options);invocationIllusionPlan(attrs,card,options);alterSelfCastPlan(attrs,card,options);resolvedPatronSpellVariant(attrs,card,cardSpellLevel(card),options);}catch(e){return e.message;}
  if(scribesLostSpell(attrs,card,options.sourceRefs))return "Comunione con il Testo: questo incantesimo è perduto fino ai riposi lunghi richiesti.";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
  try{const spare=undyingSpareEvent(attrs,card,options);if(spare?.roll!==undefined&&String(spare.roll).trim()!=="")defyDeath(attrs,{roll:spare.roll,trigger:"spare",successful:true},options.sourceRefs);trickerySpellOrigin(attrs,options.trickeryOrigin,options.sourceRefs);redemptionSpellTargets(attrs,options,options.sourceRefs);const ambush=magicalAmbush(attrs,card,cardSpellLevel(card),options);if(ambush?.damageSave)options={...options,damageOutcome:ambush.success?"success":"failure"};}catch(e){return e.message;}
@@ -1063,6 +1066,9 @@ export function activateSpell(attrs,card,options={}){
  }else if(options.chaliceTarget||options.arcanaBreak)throw Error("Registra prima la guarigione dell’incantesimo.");
  if(rules.mode!=="instant"&&!svirf?.event?.success&&!(invPlan?.invocation.key==="vigor"&&!invPlan.tempReplace)){
   const row=makeEffect({id:options.id,kind:"spell",name:card.name,source_card_id:card.id,concentration:rules.concentration,mode:rules.mode,rounds:rules.rounds,note:[options.note,patronVariant,support?supportDieEffectNote(support):null,travel?travelEffectNote(travel):null,options.specialCast&&Boolean(options.freeFeature)&&racialMagicPlan(attrs,card,options)?.feature?.id===options.freeFeature?racialMagicPlan(attrs,card,options).row.label:null,svirf?svirf.event?("Magia Svirfneblin · "+svirf.event.target+" · "+(svirf.event.condition==="blind"?"accecato":"assordato")):("Magia Svirfneblin · su se stesso"+(svirf.p.spec.materialFree?" · nessuna componente materiale":"")):null,ritual?(scribeRitual?"Rituale · Libro Risvegliato":"Rituale"):null,meta.note,metaSave?metamagicSaveLabel(metaSave):null,scribeMind?"Origine: Mente Manifesta ("+scribeMind.distance+" m)":null,scribeDamage?"Libro Risvegliato: "+scribeDamage.from+" → "+scribeDamage.type:null,invPlan?"Supplica: "+invPlan.invocation.name:null,invPlan?.target?"Bersaglio: "+invPlan.target:null,invocationEffect(attrs,card,options.sourceRefs)].filter(Boolean).join(" · ").slice(0,300),duration_label:rules.duration});
+  const freedom=freedomCastProvenance(attrs,card,rules,options,invPlan?.invocation.key);if(freedom){row.freedom_movement=freedom;activeEffects({effetti_attivi:[row]});}
+  const visualIllusion=visualIllusionProvenance(attrs,card,rules,options);if(visualIllusion){row.visual_illusion=visualIllusion;activeEffects({effetti_attivi:[row]});}
+  const survey=surveyProvenance(attrs,card,rules,options);if(survey){row.arcane_survey=survey;activeEffects({effetti_attivi:[row]});}
   const dialogue=speechCastProvenance(attrs,card,rules,options);if(dialogue){row.speech_dialogue=dialogue;activeEffects({effetti_attivi:[row]});Object.assign(patch,recordDeadSpeechCast({...attrs,...patch},dialogue));}
   if(healingLevel>level)row.cast_level=healingLevel;
   if(metaSave){row.metamagic_save=metaSave;activeEffects({effetti_attivi:[row]});}
@@ -1083,7 +1089,7 @@ export function activateSpell(attrs,card,options={}){
   const memory=memoryProvenance(attrs,card,healingLevel,rules,options,split);if(memory){row.alter_memory=memory;activeEffects({effetti_attivi:[row]});}
   const ward=wardCastProvenance(card,options.catalog,options,rules);if(ward){row.death_ward=ward;activeEffects({effetti_attivi:[row]});}
   // A new concentration is allowed only after the player has ended the old one.
-  const activeRows=dialogue?.kind==="beast"?rows.filter(r=>!isBeastSpeechEffect(r)):["armor","leap","vigor"].includes(invPlan?.invocation.key)?rows.filter(r=>!isPersonalInvocationEffect(r,invPlan.invocation.key)):rows;
+  const activeRows=dialogue?.kind==="beast"?rows.filter(r=>!isBeastSpeechEffect(r)):visualIllusion?.kind==="mask"?rows.filter(r=>r.visual_illusion?.kind!=="mask"):["armor","leap","vigor"].includes(invPlan?.invocation.key)?rows.filter(r=>!isPersonalInvocationEffect(r,invPlan.invocation.key)):rows;
   patch.effetti_attivi=appendEffect(rules.concentration?activeRows.filter(r=>!r.concentration):activeRows,row);
   if(rules.concentration&&Array.isArray(attrs.prove_concentrazione))patch.prove_concentrazione=[];
  }
@@ -1129,7 +1135,19 @@ export function addCondition(attrs,options){
  const rows=activeEffects(attrs),rawCondition=cleanRule(options.name),conditionName=/^(malattia|disease):\s*\S/.test(rawCondition)?"malattia":/^(veleno|poison):\s*\S/.test(rawCondition)?"avvelenato":rawCondition;
  if((purityProtection(attrs,options.conditionSourceType)&&["affascinato","affascinata","spaventato","spaventata","posseduto","posseduta","charmed","frightened","possessed"].includes(cleanRule(options.name)))||natureWardCondition(attrs,options.name,options.conditionSourceType)||[...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(conditionName))throw Error("Il personaggio è immune a questa condizione.");
  if(aspectMoonKnown(attrs,options.sourceRefs)&&(["sonno","sleep","addormentato","addormentata","asleep"].includes(conditionName)||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(conditionName)&&options.conditionCause==="sleep"))throw Error("Aspetto della Luna: il personaggio non può essere costretto a dormire.");
+ if(freedomConditionRelevant(options.name)){
+  if(options.conditionOrigin!==undefined&&!["","magic","nonmagical","unknown"].includes(options.conditionOrigin))throw Error("Origine della condizione non valida.");
+  if(freedomActive(attrs)&&!["magic","nonmagical"].includes(options.conditionOrigin))throw Error("Libertà di Movimento: indica se la condizione è causata da magia o non magica.");
+  if(freedomBlocksCondition(attrs,options.name,options.conditionOrigin))throw Error("Libertà di Movimento impedisce questa condizione magica.");
+ }
  const row=makeEffect({...options,kind:"condition",concentration:false});
+ if(freedomConditionRelevant(options.name)&&["magic","nonmagical","unknown"].includes(options.conditionOrigin))row.condition_origin=options.conditionOrigin;
+ if(isSpeedReduction(options.name)){
+  const r=options.movementReduction;
+  if(!r||typeof r.value==="boolean"||String(r.value??"").trim()==="")throw Error("Indica la riduzione di velocità effettiva.");
+  row.movement_reduction={kind:r.kind,value:Number(r.value)};
+  if(!validSpeedReduction(row))throw Error("Indica origine e riduzione effettiva: metri positivi o moltiplicatore da 0 a meno di 1.");
+ }
  if(rows.some(r=>r.kind==="condition"&&normalize(r.name)===normalize(row.name)))throw Error("Questa condizione è già attiva.");
  // Incapacitation ends Starry Form without refunding the consumed use.
  const patch={effetti_attivi:appendEffect(isIncapacitating(row.name)?rows.filter(r=>!r.concentration):rows,row)};

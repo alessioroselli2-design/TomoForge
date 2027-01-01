@@ -1,3 +1,4 @@
+import {freedomActive,freedomSuppressesCondition} from "./freedomSpellRules";
 import {activeWildForm} from "./wildShapeRules";
 import {movementRestriction,movementDeclaredModes} from "./classMovementSpeed";
 import {activePolymorph} from "./shapechanger";
@@ -55,8 +56,8 @@ export function terrainMovementCost(a,{terrain,distance,climbing=false,swimming=
  const land=landStride(a,refs);
  if(phasing&&!ghostWalkActive(a,refs)&&!umbralActive(a,refs))throw Error("Attraversamento spettrale non disponibile.");
  const t=turnState(a),mobile=hasAdvanceFeat(a,"mobile")&&Boolean(t.dashAction||t.bonusDash||t.windDash);
- const free=(!phasing&&(terrain==="normal"||terrain==="nonmagical"&&land))||mobile;
- return {meters,cost:round(meters*((free?1:2)+(climbing&&!thief(a,refs)&&!deftRoving(a,refs)&&!hasAdvanceFeat(a,"athlete")?1:0)+(swimming&&!(swimSpeed>0)?1:0))),benefit:phasing?(umbralActive(a,refs)?"Forma Umbratile":"Cammino Fantasma"):climbing&&thief(a,refs)?"Lavoro al Secondo Piano":climbing&&deftRoving(a,refs)?"Girovago":terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&land?"Andatura sul Territorio":""};
+ const freedom=freedomActive(a),free=(!phasing&&(terrain==="normal"||terrain==="nonmagical"&&land||freedom))||mobile;
+ return {meters,cost:round(meters*((free?1:2)+(climbing&&!thief(a,refs)&&!deftRoving(a,refs)&&!hasAdvanceFeat(a,"athlete")?1:0)+(swimming&&!freedom&&!(swimSpeed>0)?1:0))),benefit:phasing?(umbralActive(a,refs)?"Forma Umbratile":"Cammino Fantasma"):climbing&&thief(a,refs)?"Lavoro al Secondo Piano":climbing&&deftRoving(a,refs)?"Girovago":freedom?"Libertà di Movimento":terrain==="normal"?"":mobile?"Mobilità":terrain==="nonmagical"&&land?"Andatura sul Territorio":""};
 }
 
 // PHB 2014, owner Italian edition p. 90, Movimento senza Armatura.
@@ -69,7 +70,7 @@ export function monkSurfaceLevel(a,refs=[]){
 }
 export function monkSurfaceAvailable(a,refs=[]){
  if(monkSurfaceLevel(a,refs)<9||gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||activeWildForm(a)||activePolymorph(a)||!(movementRestriction(a,refs).factor>0))return false;
- const locked=(a.effetti_attivi??[]).some(r=>r.kind==="condition"&&["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","prono","prona","prone"].includes(norm(r.name)));
+ const locked=(a.effetti_attivi??[]).some(r=>r.kind==="condition"&&!freedomSuppressesCondition(a,r)&&["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","prono","prona","prone"].includes(norm(r.name)));
  if(locked)return false;
  // In the 2014 text, the armor/shield condition qualifies the speed
  // bonus, not the separate level-9 surface ability. The 2024 text differs.

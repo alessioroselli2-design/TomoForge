@@ -1,3 +1,4 @@
+import {underwaterAttackFacts} from "./underwaterCombat";
 import {cosmicOmenAttackPending,recordCosmicOmenAttack} from "./starryForm";
 import {strokeLuckAttackPlan,validStrokeLuckAttack} from "./strokeLuck";
 import {pactFamiliarAttackResult} from "./pactFamiliarAttacks";
@@ -334,6 +335,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(!attackKinds.includes(input.mode)||!rollModes.includes(input.roll)||!outcomes.includes(input.outcome)||!targetKinds.includes(input.target)||typeof input.nearbyEnemy!=="boolean")throw Error("Dati dell’attacco incompleti.");
  if((weapon?.giantInfused||weapon?.wildBarbInfused)&&input.mode==="ranged"){const distance=Number(input.giantThrowDistance);if(String(input.giantThrowDistance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>18||input.rangeBand!==(distance>6?"long":"normal"))throw Error("Arma infusa: registra la distanza effettiva del lancio, entro 18 m.");}
  if(input.mode==="melee"&&weapon&&!isWeaponMelee(weapon)||input.mode==="ranged"&&(!weapon||!isWeaponRanged(weapon)&&!weapon.thrown))throw Error("Modalità di attacco non prevista per questa arma.");
+ const aquatic=underwaterAttackFacts(a,weapon,input,input.sourceRefs);if(aquatic.autoMiss&&(input.outcome!=="miss"||String(input.naturalRoll??"").trim()||input.portent||input.luckyRoll||input.favoredDice||input.duelistDice||input.tides||input.strokeLuck||input.legendHit||input.foeSlayer||input.focusedAim||input.psychicHoming||input.kenseiReroll||input.highSorceryBalance||input.conquestGuided||input.battleManeuver==="precision"||pendingOmen))throw Error("Attacco subacqueo oltre gittata normale: registra un mancato automatico senza effettuare un tiro.");
  const assassination=assassinAttackFacts(a,input.assassinAttack);
  if(assassination&&input.targetCreature===false)throw Error("Assassinare richiede una creatura.");
  if(input.portent&&(String(input.naturalRoll??"").trim()||(input.luckyRoll!==undefined&&input.luckyRoll!==""||input.luckyOpposing===true)||input.favoredDice!==undefined||input.duelistDice!==undefined||Boolean(input.portent.outside)!==(channel==="reaction"&&input.reactionOutside===true)))throw Error("Portento sostituisce il tiro prima dei d20 e deve corrispondere al turno dell’attacco.");

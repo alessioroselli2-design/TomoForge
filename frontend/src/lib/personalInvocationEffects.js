@@ -1,3 +1,5 @@
+import {validFreedomEffect} from "./freedomSpellRules";
+import {validVisualIllusion} from "./visualIllusionRules";
 // Independently verified 2014 self-only invocation spell clocks. Preserve
 // other spells and ordinary casts with the same name; these grant no slots.
 const names={armor:['armatura magica','mage armor'],leap:['salto','saltare','jump'],vigor:['vita falsata','false life']};
@@ -13,7 +15,7 @@ export function personalInvocationClockError(plan,rules,time){
 // A verified extended spell is also decremented using its stored duration.
 export function elapsePersonalInvocationEffects(rows,rounds){
  if(!Array.isArray(rows)||!Number.isInteger(rounds)||rounds<1)return null;
- const isClock=r=>isPersonalInvocationEffect(r)&&r.concentration===false&&r.mode==='rounds'&&Number.isInteger(r.remaining_rounds)&&r.remaining_rounds>0;
+ const isClock=r=>r.concentration===false&&r.mode==='rounds'&&Number.isInteger(r.remaining_rounds)&&r.remaining_rounds>0&&(isPersonalInvocationEffect(r)||validFreedomEffect(r)||r.visual_illusion?.kind==="mask"&&validVisualIllusion(r));
  if(!rows.some(isClock))return null;
  return rows.flatMap(r=>!isClock(r)?[r]:r.remaining_rounds>rounds?[{...r,remaining_rounds:r.remaining_rounds-rounds}]:[]);
 }
