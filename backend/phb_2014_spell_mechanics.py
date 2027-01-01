@@ -250,6 +250,18 @@ def phb_spell_mechanics(name_key, level):
     if name_key == "dardo incantato":
         # PHB 2014 p.228: simultaneous force darts, not attack rolls.
         facts["magic_missile_verified"] = {"base": 3, "up": 1, "sides": 4, "fixed": 1, "rangeMeters": 36, "simultaneous": True}
+    if name_key == "arma spirituale":
+        # PHB 2014 p.215: attack on cast and repeat on later bonus actions.
+        facts["persistent_melee_verified"] = {"kind": "spiritual-weapon", "count": 1, "sides": 8, "upEvery": 2,
+                                                 "rangeMeters": 18, "moveMeters": 6, "reachMeters": 1.5,
+                                                 "damageType": "forza", "repeatAction": "bonus", "abilityDamage": True,
+                                                 "healHalf": False, "concentration": False}
+    elif name_key == "tocco del vampiro":
+        # PHB 2014 pp.285–286: repeat melee hit and self-healing from actual damage.
+        facts["persistent_melee_verified"] = {"kind": "vampiric-touch", "count": 3, "sides": 6, "upEvery": 1,
+                                                 "rangeMeters": 0, "moveMeters": 0, "reachMeters": 1.5,
+                                                 "damageType": "necrotico", "repeatAction": "action", "abilityDamage": False,
+                                                 "healHalf": True, "concentration": True}
     if name_key == "interdizione alla morte":
         facts["death_ward_verified"] = True
     if types:

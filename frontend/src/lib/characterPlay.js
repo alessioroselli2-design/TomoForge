@@ -1,3 +1,4 @@
+import {validPersistentMeleeEffect} from "./persistentMeleeSpells";
 import {validAbsorbElementsEffect} from "./absorbElementsRules";
 import {validShieldSpellEffect} from "./shieldSpellRules";
 import {levitationLandingPatch} from "./levitationRules";
@@ -320,7 +321,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const speechRows=restSpeechEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(speechRows)patch.effetti_attivi=speechRows;
  const invocationRows=elapsePersonalInvocationEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(invocationRows)patch.effetti_attivi=invocationRows;
  Object.assign(patch,restConcentrationPatch(attrs,patch,restRounds));
- const shortEffects=patch.effetti_attivi??attrs.effetti_attivi;if(Array.isArray(shortEffects)&&shortEffects.some(r=>validAbsorbElementsEffect(r)||validShieldSpellEffect(r)))patch.effetti_attivi=shortEffects.filter(r=>!validAbsorbElementsEffect(r)&&!validShieldSpellEffect(r));
+ const shortEffects=patch.effetti_attivi??attrs.effetti_attivi;if(Array.isArray(shortEffects)&&shortEffects.some(r=>validAbsorbElementsEffect(r)||validShieldSpellEffect(r)||validPersistentMeleeEffect(r)))patch.effetti_attivi=shortEffects.filter(r=>!validAbsorbElementsEffect(r)&&!validShieldSpellEffect(r)&&!validPersistentMeleeEffect(r));
  return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch}),...levitationLandingPatch(attrs,patch)});
 }
 

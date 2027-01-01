@@ -1517,3 +1517,14 @@ def test_absorb_elements_original_xanathar_mechanics_and_class_lists_win_over_ra
         assert not base_spell_access([bad], "2014")
         assert not any("absorb_elements_verified" in r["attributes"] for r in subclass_spell_cards([bad], access, "2014"))
     assert not subclass_spell_cards([spell], access, "2024")
+
+
+def test_spiritual_weapon_and_vampiric_touch_canonical_repeat_profiles_are_not_generic_immediate_damage():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    spiritual = phb_spell_mechanics("arma spirituale", 2)
+    assert spiritual["persistent_melee_verified"] == {"kind": "spiritual-weapon", "count": 1, "sides": 8, "upEvery": 2, "rangeMeters": 18, "moveMeters": 6, "reachMeters": 1.5, "damageType": "forza", "repeatAction": "bonus", "abilityDamage": True, "healHalf": False, "concentration": False}
+    vamp = phb_spell_mechanics("tocco del vampiro", 3)
+    assert vamp["persistent_melee_verified"] == {"kind": "vampiric-touch", "count": 3, "sides": 6, "upEvery": 1, "rangeMeters": 0, "moveMeters": 0, "reachMeters": 1.5, "damageType": "necrotico", "repeatAction": "action", "abilityDamage": False, "healHalf": True, "concentration": True}
+    assert spiritual["attacco_incantesimo"] == vamp["attacco_incantesimo"] == "melee"
+    assert "danno_dadi_verificati" not in spiritual and "danno_dadi_verificati" not in vamp
+    assert phb_spell_mechanics("arma spirituale", 3) == {} and phb_spell_mechanics("tocco del vampiro", 2) == {}
