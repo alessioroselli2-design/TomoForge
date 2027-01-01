@@ -1,3 +1,4 @@
+import {heldMonster,heldMonsterCritical} from "./holdMonsterRules";
 import {cosmicOmenAttackPending} from "./starryForm";
 import {exhaustionAttackDisadvantage} from "./exhaustionRules";
 import {monkStunAdvantage} from "./monkStunRules";
@@ -28,13 +29,13 @@ export function sunState(a){const s=a.anima_solare_gioco;if(s==null)return {vers
 export function sunBoltFacts(a,{target,distance,roll,second="",externalMode="normal",adjacentThreat=false,cover="none",ac="",outcome="",damageRolls=[],lucky=null,unseenTarget=false,darknessOnly=false,darknessNonmagical=false,borrowedSight=false}={},refs=[],dynamic,preview=false){
  const dex=int(dynamic?.status==="ready"?dynamic.scores?.des??a.des:a.des,1,30),level=int(a.livello,1,20),first=int(roll,1,20),extra=int(second,1,20),die=sunDie(a,refs);
  if(!able(a,refs)||!text(target)||!meters(distance,9)||dex===null||level===null||first===null||!["normal","advantage","disadvantage"].includes(externalMode)||typeof adjacentThreat!=="boolean"||!["none","half","three-quarters"].includes(cover))throw Error("Dardo del Sole Radioso: creatura effettiva entro 9 m, tiro per colpire reale, non oltre copertura totale.");
- const advantage=monkStunAdvantage(a,target)||steadyAimPending(a,false,refs)||externalMode==="advantage"||scoutAmbushAdvantage(a,target,refs),disadvantage=exhaustionAttackDisadvantage(a,refs)||externalMode==="disadvantage"||adjacentThreat&&!(hasAdvanceFeat(a,"crossbow-expert")||gunnerKnown(a,refs))||unseenTargetDisadvantage(a,{unseenTarget,darknessOnly,darknessNonmagical,borrowedSight,darknessDistance:distance,cover},refs),mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
+ const advantage=monkStunAdvantage(a,target)||Boolean(target&&heldMonster(a,target))||steadyAimPending(a,false,refs)||externalMode==="advantage"||scoutAmbushAdvantage(a,target,refs),disadvantage=exhaustionAttackDisadvantage(a,refs)||externalMode==="disadvantage"||adjacentThreat&&!(hasAdvanceFeat(a,"crossbow-expert")||gunnerKnown(a,refs))||unseenTargetDisadvantage(a,{unseenTarget,darknessOnly,darknessNonmagical,borrowedSight,darknessDistance:distance,cover},refs),mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
  if(mode!=="normal"&&extra===null)throw Error("Registra entrambi i d20 effettivi.");
  let selected=mode==="advantage"?Math.max(first,extra):mode==="disadvantage"?Math.min(first,extra):first,luckyEvent=null;if(lucky){const f=classFeatures(a,refs).find(r=>r.id==="lucky");if(!f||featurePool(a,f).available<1)throw Error("Punto fortuna non disponibile.");const l=attackLuckyDice({first,second:extra,mode,lucky});selected=l.selected;luckyEvent=l.event;}const modifier=Math.floor((dex-10)/2),attackBonus=modifier+2+Math.floor((level-1)/4),baseAC=ac===""?null:int(ac,1,99),defense=baseAC===null?null:baseAC+(hasSpellSniper(a,refs)?0:cover==="half"?2:cover==="three-quarters"?5:0),omen=cosmicOmenAttackPending(a,refs),total=selected+attackBonus+(omen?.modifier??0);
  if(ac!==""&&baseAC===null)throw Error("CA non valida.");
  if(omen&&defense===null)throw Error("Presagio Cosmico: indica la CA reale della creatura per applicare il modificatore.");
- const result=selected===1?"miss":selected===20?"critical":defense!==null?(total>=defense?"hit":"miss"):outcome;
- if(!["miss","hit","critical"].includes(result)||selected<20&&result==="critical")throw Error("Indica la CA o l’esito reale del tiro.");
+ const result=heldMonsterCritical(a,target,distance,selected===1?"miss":selected===20?"critical":defense!==null?(total>=defense?"hit":"miss"):outcome);
+ if(!["miss","hit","critical"].includes(result)||selected<20&&result==="critical"&&!(heldMonster(a,target)&&Number(distance)<=1.5))throw Error("Indica la CA o l’esito reale del tiro.");
  const count=result==="miss"?0:result==="critical"?2:1,damage=count&&diceValid(damageRolls,count,die)?Math.max(0,damageRolls.reduce((n,v)=>n+Number(v),0)+modifier):count?null:0;
  if(damage===null&&!preview)throw Error("Registra "+count+"d"+die+" effettivi del Dardo.");
  return {target:target.trim(),distance:Number(distance),mode,selected,total,attackBonus,...(luckyEvent?{lucky:luckyEvent}:{}),...(omen?{omenModifier:omen.modifier,omenAC:defense}:{}),outcome:result,dice:count,die,damage,type:"radioso"};

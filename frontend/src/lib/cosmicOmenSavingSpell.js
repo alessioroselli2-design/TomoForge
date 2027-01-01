@@ -1,3 +1,4 @@
+import {heldMonster} from "./holdMonsterRules";
 import {cosmicOmenLast,recordCosmicOmenTableResult} from './starryForm';
 import {gameClassContexts,spellClassCandidates} from './classFeatures';
 import {turnState} from './turnActions';
@@ -16,7 +17,7 @@ export function cosmicOmenSavingSpellPlan(attrs,card,level,options={}){
  if(level>0&&v.bersagli_aumento_slot!==false)return null;
  const range=norm(v.gittata).match(/^(\d+(?:[.,]\d+)?)\s*(?:m|metri)(?:\s|$)/);
  if(!range||p.distance>Number(range[1].replace(',','.')))return null;
- if(['forza','strength','destrezza','dexterity'].includes(norm(v.tiro_salvezza))&&monkStunAdvantage(attrs,p.name))return null;
+ if(['forza','strength','destrezza','dexterity'].includes(norm(v.tiro_salvezza))&&(monkStunAdvantage(attrs,p.name)||Boolean(p.name&&heldMonster(attrs,p.name))))return null;
  const casters=spellClassCandidates(attrs,mechanics,level,options).filter(c=>Number.isInteger(c.dc)&&c.dc>0&&c.maxKnownLevel>=level);
  return casters.length?{name:p.name,modifier:p.modifier,casters}:null;
 }

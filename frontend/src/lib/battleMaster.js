@@ -1,3 +1,4 @@
+import {heldMonster,heldMonsterNames} from "./holdMonsterRules";
 import {hasFightingStyle} from "./fightingStyles";
 import {automaticStunnedSave,knownStunnedHitTarget,monkStunAdvantage} from "./monkStunRules";
 import {resetThiefReflex} from "./thiefRules";
@@ -125,9 +126,9 @@ export function battleHitOptions(a,catalog,refs=[]){
 }
 export function battleStunnedSaveInfo(a,hit,maneuver){
  if(!hit||hit.targetCreature===false||!["for","des"].includes(maneuver?.save))return null;
- const knownTarget=knownStunnedHitTarget(hit),targets=(turnState(a).monkStuns??[]).map(r=>r.target);
+ const knownTarget=knownStunnedHitTarget(hit),targets=[...new Set([...(turnState(a).monkStuns??[]).map(r=>r.target),...heldMonsterNames(a)])];
  if(!targets.length)return null;
- return {knownTarget,targets:knownTarget?targets.filter(n=>norm(n)===norm(knownTarget)):targets,automatic:knownTarget&&monkStunAdvantage(a,knownTarget)?knownTarget:null};
+ return {knownTarget,targets:knownTarget?targets.filter(n=>norm(n)===norm(knownTarget)):targets,automatic:knownTarget&&(monkStunAdvantage(a,knownTarget)||heldMonster(a,knownTarget))?knownTarget:null};
 }
 export function applyBattleHit(a,catalog,{index,id,dice,ability,save,size,item,ally,pushMeters,secondTarget,secondDistance,secondFromFirst,secondOutcome,secondAC,originalTotal,stunnedTarget,stunLegendaryResistance=false}={},refs=[],dynamic){
  const info=battleMasterInfo(a,catalog,refs),hit=battleHitOptions(a,catalog,refs).find(r=>r.index===Number(index)),maneuver=hit?.maneuvers.find(r=>r.id===id);

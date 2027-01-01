@@ -1,3 +1,4 @@
+import {levitationLandingPatch} from "./levitationRules";
 import {freedomSuppressesCondition} from "./freedomSpellRules";
 import {cosmicOmenCheckPending,recordCosmicOmenCheck} from "./starryForm";
 import {strokeLuckFeature} from "./strokeLuck";
@@ -420,7 +421,7 @@ export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll
  const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll,elixirDie,supportDieRoll},refs,dynamic);
  const success=result.total>=event.dc;
  const active=result.patch.effetti_attivi??a.effetti_attivi,concentrationEnded=!active.some(r=>r.id===event.effect);
- return {...result,dc:event.dc,success,concentrationEnded,patch:{...result.patch,prove_concentrazione:success&&!concentrationEnded?rows.slice(1):[],...(!success?{effetti_attivi:active.filter(r=>r.id!==event.effect)}:{})}};
+ const patch={...result.patch,prove_concentrazione:success&&!concentrationEnded?rows.slice(1):[],...(!success?{effetti_attivi:active.filter(r=>r.id!==event.effect)}:{})};return {...result,dc:event.dc,success,concentrationEnded,patch:{...patch,...levitationLandingPatch(a,patch)}};
 }
 
 

@@ -1,3 +1,4 @@
+import {heldWeaponTarget} from "./holdMonsterRules";
 import {underwaterAttackFacts} from "./underwaterCombat";
 import {gunnerKnown,poisonerKnown} from "./tableCombatFeats";
 import {planarFlareEffects} from "./planarFeats";
@@ -159,8 +160,9 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const stun=Boolean(input.monkStunnedTarget&&input.targetCreature!==false&&monkStunAdvantage(a,input.monkStunnedTarget));
  if(input.monkStunnedTarget&&!stun)throw Error("Scegli una creatura effettivamente stordita.");
  const exhausted=exhaustionAttackDisadvantage(a,input.sourceRefs);
+ const held=heldWeaponTarget(a,input);
  const aquatic=underwaterAttackFacts(a,w,input,input.sourceRefs);if(aquatic.autoMiss&&outcome!=="miss"&&outcome!=="")throw Error("In acqua, oltre la gittata normale, il tiro manca automaticamente.");
- const advantage=stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=aquatic.disadvantage||exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
+ const advantage=Boolean(held)||stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=aquatic.disadvantage||exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
  const notes=[];
  if(aquatic.freedom)notes.push("Libertà di Movimento: nessuna penalità subacquea");
  if(aquatic.autoMiss)notes.push("Attacco subacqueo oltre gittata normale: mancato automatico");
@@ -168,7 +170,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  if(gunnerKnown(a)&&mode==="ranged"&&input.adjacentThreat)notes.push("Pistolero: nessuno svantaggio dalla vicinanza");
  if(gunnerKnown(a)&&w?.firearm&&w.loading)notes.push("Pistolero: proprietà Ricarica ignorata");
  if(poisonerKnown(a)&&norm(w?.damageType)==="veleno")notes.push("Maestria dei Veleni: resistenza ignorata, non immunità.");
- if(stun)notes.push("Bersaglio stordito");
+ if(stun)notes.push("Bersaglio stordito");if(held)notes.push("Bersaglio paralizzato");
  if(planarFlareEffects(a).attackAdvantage)notes.push("Furia del Bagliore Caotico");
  if(exhausted)notes.push("Indebolimento: svantaggio al tiro per colpire");
  if(power)notes.push("−5 al tiro per colpire"+(outcome!=="miss"?" · +10 danni":""));
@@ -181,7 +183,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  if(targetDropped&&input.targetCreature===false)throw Error("Il bersaglio ridotto a 0 PF deve essere una creatura, non un oggetto.");
  const baseRoll=advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal";
  if(input.clockBalance===true&&baseRoll==="normal")throw Error("Ripristino dell’Equilibrio richiede vantaggio o svantaggio.");
- const facts={oneHanded,...(exhausted?{exhaustionDisadvantage:true}:{}),...(stun?{monkStunnedTarget:input.monkStunnedTarget}:{}),roll:input.clockBalance===true?"normal":baseRoll,...(input.clockBalance===true?{balanceOriginal:baseRoll}:{}),...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
+ const facts={oneHanded,...(held?{heldMonsterTarget:held.target,heldMonsterDistance:held.distance}:{}),...(exhausted?{exhaustionDisadvantage:true}:{}),...(stun?{monkStunnedTarget:input.monkStunnedTarget}:{}),roll:input.clockBalance===true?"normal":baseRoll,...(input.clockBalance===true?{balanceOriginal:baseRoll}:{}),...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
  return facts;
 }
 export function sentinelStops(a,trigger,outcome){return holdLine(a,trigger,outcome)||has(a,"sentinel")&&["leave","enter","disengage","echo-leave"].includes(trigger)&&outcome!=="miss";}

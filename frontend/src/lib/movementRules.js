@@ -1,3 +1,4 @@
+import {levitationActive} from "./levitationRules";
 import {freedomActive,freedomSuppressesCondition} from "./freedomSpellRules";
 import {activeWildForm} from "./wildShapeRules";
 import {movementRestriction,movementDeclaredModes} from "./classMovementSpeed";
@@ -26,6 +27,7 @@ const round=v=>Math.round(v*100)/100;
 // Distances are in the same 1.5 m/5 ft convention as the imported Italian
 // game material. Approach and remaining movement are table facts.
 export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
+ if(levitationActive(a))throw Error("Non puoi saltare durante la Levitazione.");
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["long","high"].includes(kind))throw Error("Salto non disponibile.");
  const restriction=movementRestriction(a,refs);if(restriction.factor===null)throw Error(restriction.reason);
  const strength=Number(liveCheckScore(a,"for",dynamic)),approach=decimal(runUp),budget=decimal(remaining);
@@ -48,9 +50,9 @@ export function standUpCost(a,speed,refs=[]){
 
 // D&D Basic Rules 2014 movement and Ranger's Land's Stride; Mobile
 // removes difficult-terrain movement cost on a turn in which Dash was used.
-export function terrainMovementCost(a,{terrain,distance,climbing=false,swimming=false,phasing=false}={},refs=[]){
+export function terrainMovementCost(a,{terrain,distance,climbing=false,swimming=false,phasing=false,levitationSurface=false}={},refs=[]){
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["normal","nonmagical","magical"].includes(terrain))throw Error("Terreno o movimento non disponibile.");
- const meters=decimal(distance);if(meters===null)throw Error("Indica la distanza effettiva.");if(meters>0){const restriction=movementRestriction(a,refs);if(restriction.factor===null)throw Error(restriction.reason);if(restriction.factor===0)throw Error(restriction.reason+": velocità 0.");}
+ const meters=decimal(distance);if(meters===null)throw Error("Indica la distanza effettiva.");if(meters>0&&levitationActive(a)&&!levitationSurface)throw Error("Levitazione: registra spostamenti verticali o su superficie fissa dal relativo effetto.");if(meters>0){const restriction=movementRestriction(a,refs);if(restriction.factor===null)throw Error(restriction.reason);if(restriction.factor===0)throw Error(restriction.reason+": velocità 0.");}
  if(swimming&&climbing||swimming&&phasing)throw Error("Scegli una sola modalità di movimento.");
  const swimSpeed=swimming?movementDeclaredModes(a,refs).swim:null;
  const land=landStride(a,refs);
@@ -69,7 +71,7 @@ export function monkSurfaceLevel(a,refs=[]){
  return gameClassContexts(a,refs).find(c=>c.id==="monk"&&c.edition==="2014")?.level??0;
 }
 export function monkSurfaceAvailable(a,refs=[]){
- if(monkSurfaceLevel(a,refs)<9||gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||activeWildForm(a)||activePolymorph(a)||!(movementRestriction(a,refs).factor>0))return false;
+ if(levitationActive(a)||monkSurfaceLevel(a,refs)<9||gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||activeWildForm(a)||activePolymorph(a)||!(movementRestriction(a,refs).factor>0))return false;
  const locked=(a.effetti_attivi??[]).some(r=>r.kind==="condition"&&!freedomSuppressesCondition(a,r)&&["afferrato","afferrata","grappled","trattenuto","trattenuta","restrained","prono","prona","prone"].includes(norm(r.name)));
  if(locked)return false;
  // In the 2014 text, the armor/shield condition qualifies the speed

@@ -1,3 +1,4 @@
+import {heldMonster} from "./holdMonsterRules";
 import {cosmicOmenLast,recordCosmicOmenTableResult} from "./starryForm";
 import {monkStunAdvantage} from "./monkStunRules";
 import {endFadeAway} from "./fadeAwayRules";
@@ -67,7 +68,7 @@ export function periodicOmenSavePlan(a,plan,target,refs=[]){
  if(plan?.profile?.mode!=="save"||!Number.isInteger(plan.provenance?.dc))return null;
  let omen,turn;try{omen=cosmicOmenLast(a);turn=turnState(a);}catch{return null;}
  if(!omen||omen.applied||omen.expired||omen.target!=="visible"||omen.event!=="save"||omen.round!==turn.round||!turn.reaction||!gameClassContexts(a,refs).some(c=>c.id==="druid"&&c.edition==="2014"&&c.level>=6&&c.sub==="circolo delle stelle"))return null;
- if(target&&norm(target)!==norm(omen.name)||plan.provenance.exempt.some(t=>norm(t)===norm(omen.name))||["forza","strength","destrezza","dexterity"].includes(norm(plan.profile.save))&&monkStunAdvantage(a,omen.name))return null;
+ if(target&&norm(target)!==norm(omen.name)||plan.provenance.exempt.some(t=>norm(t)===norm(omen.name))||["forza","strength","destrezza","dexterity"].includes(norm(plan.profile.save))&&(monkStunAdvantage(a,omen.name)||Boolean(omen.name&&heldMonster(a,omen.name))))return null;
  return {name:omen.name,modifier:omen.modifier,casters:[{id:plan.provenance.caster,dc:plan.provenance.dc}]};
 }
 export function resolvePeriodicOmenSave(a,plan,input={},refs=[]){

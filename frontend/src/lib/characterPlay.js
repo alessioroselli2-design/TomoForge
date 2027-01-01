@@ -1,3 +1,4 @@
+import {levitationLandingPatch} from "./levitationRules";
 import {elapseDeadSpeech,restSpeechEffects} from "./speechSpellRules";
 import {restConcentrationPatch} from "./concentrationGuard";
 import {clearVigorTemp,reconcileVigorTempPatch} from "./vigorTempHp";
@@ -197,7 +198,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   if(attrs.prese_gioco?.targets?.some(r=>r.pinned))patch.effetti_attivi=(attrs.effetti_attivi??[]).filter(r=>r.id!=="tf:grappler-pin"&&!r.concentration);
   const rows=attrs.effetti_attivi;
   if(Array.isArray(rows)&&rows.every(r=>r&&typeof r.concentration==="boolean"&&typeof r.id==="string")&&rows.some(r=>r.concentration)){patch.effetti_attivi=rows.filter(r=>!r.concentration&&(!attrs.prese_gioco?.targets?.some(x=>x.pinned)||r.id!=="tf:grappler-pin"));patch.prove_concentrazione=[];}
-  return {...patch,...syncEchoAvatar({...attrs,...patch})};
+  return {...patch,...syncEchoAvatar({...attrs,...patch}),...levitationLandingPatch(attrs,patch)};
  };
  if(kind==="damage"){
   const absorbed=Math.min(hp.temporary,n);
@@ -317,7 +318,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const speechRows=restSpeechEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(speechRows)patch.effetti_attivi=speechRows;
  const invocationRows=elapsePersonalInvocationEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(invocationRows)patch.effetti_attivi=invocationRows;
  Object.assign(patch,restConcentrationPatch(attrs,patch,restRounds));
- return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch})});
+ return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch}),...levitationLandingPatch(attrs,patch)});
 }
 
 

@@ -1,3 +1,4 @@
+import {heldMonster,heldMonsterCritical} from "./holdMonsterRules";
 import {feralSenses,unseenTargetDisadvantage} from "./rangerBaseRules";
 import {devilSightSees,ghostDarkvisionSees,borrowedSightSees,sensoryAttackUnavailable} from "./warlockSenses";
 import {cosmicOmenAttackPending,recordCosmicOmenAttack} from "./starryForm";
@@ -52,7 +53,7 @@ export function wildAttackRollMode(a,profile,input={},refs=[],traits={packTactic
  const long=Boolean(profile?.mode==="ranged"&&distance!==null&&distance>profile.range&&profile.longRange!==null&&distance<=profile.longRange),adjacent=Boolean(profile?.mode==="ranged"&&input.adjacentThreat===true);
  const assassinAdvantage=Boolean(assassin(a,refs)&&input.targetCreature===true&&["before","surprised"].includes(input.assassinStatus));
  const unseen=input.unseenTarget===true,feralUnseen=unseen&&input.targetCreature===true&&feralSenses(a,refs),sight={...input,darknessDistance:input.distance},specialSight=devilSightSees(a,sight,refs)?"devil":ghostDarkvisionSees(a,sight,refs)?"ghost":borrowedSightSees(a,sight,refs)?"borrowed":null;
- const steady=steadyAimPending(a,input.channel==="reaction",refs),veil=(natureVeilActive(a,refs)||fadeAwayInvisible(a,refs)||giantCloudInvisible(a,refs))&&input.seesInvisible!==true,advantage=Boolean(input.targetCreature===true&&monkStunAdvantage(a,input.targetName))||steady||external==="advantage"||reckless||pack||assassinAdvantage||veil,disadvantage=exhaustionAttackDisadvantage(a,refs)||external==="disadvantage"||long||adjacent||unseenTargetDisadvantage(a,sight,refs);
+ const steady=steadyAimPending(a,input.channel==="reaction",refs),veil=(natureVeilActive(a,refs)||fadeAwayInvisible(a,refs)||giantCloudInvisible(a,refs))&&input.seesInvisible!==true,advantage=Boolean(input.targetCreature===true&&(monkStunAdvantage(a,input.targetName)||input.targetName&&heldMonster(a,input.targetName)))||steady||external==="advantage"||reckless||pack||assassinAdvantage||veil,disadvantage=exhaustionAttackDisadvantage(a,refs)||external==="disadvantage"||long||adjacent||unseenTargetDisadvantage(a,sight,refs);
  return {mode:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",reckless,pack,long,adjacent,assassinAdvantage,steady,veil,unseen,feralUnseen,specialSight};
 }
 export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={packTactics:false}){
@@ -77,8 +78,8 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
  if(hasAC&&!integer(input.ac,1,99))throw Error("CA effettiva non valida.");
  if(omen&&(!hasAC||input.portent))throw Error("Presagio Cosmico: indica la CA effettiva; per un tiro sostituito da Portento registra il risultato al tavolo.");
  const actual=natural===1?"miss":natural>=crit?"critical":hasAC?total>=Number(input.ac)?"hit":"miss":input.outcome;
- const outcome=assassinateOutcome(assassination,actual);
- if(!["miss","hit","critical"].includes(actual)||actual==="critical"&&natural<crit&&!assassination?.surprised||input.outcome&&input.outcome!==actual&&input.outcome!==outcome)throw Error("Registra l’esito reale del tiro per colpire.");
+ const outcome=input.targetCreature===true?heldMonsterCritical(a,targetName,distance,assassinateOutcome(assassination,actual)):assassinateOutcome(assassination,actual);
+ if(!["miss","hit","critical"].includes(actual)||actual==="critical"&&natural<crit&&!assassination?.surprised&&!(input.targetCreature&&heldMonster(a,targetName)&&distance<=1.5)||input.outcome&&input.outcome!==actual&&input.outcome!==outcome)throw Error("Registra l’esito reale del tiro per colpire.");
  const barbarian=gameClassContexts(a,refs).find(c=>c.id==="barbarian"&&c.edition==="2014"),rage=Boolean(barbarian&&classState(a).active.rage);
  const rageBonus=rage&&profile.strengthBased?(barbarian.level>=16?4:barbarian.level>=9?3:2):0;
  const brutal=outcome==="critical"&&profile.weapon&&profile.mode==="melee"&&barbarian?.level>=9?(barbarian.level>=17?3:barbarian.level>=13?2:1):0;

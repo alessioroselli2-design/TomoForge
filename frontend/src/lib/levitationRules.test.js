@@ -1,0 +1,33 @@
+import {levitationActive,validLevitation} from "./levitationRules";
+import {levitationMove,walkingStatus,recordWalkingMovement} from "./walkingLedger";
+import {activateSpell,nextRound,endEffect,elapsedActivityPatch} from "./characterLivingCards";
+import {changeVitals,restGame} from "./characterPlay";
+import {resolveConcentrationSave} from "./checkRules";
+import {recordDashAction} from "./turnActions";
+import {jumpPlan} from "./movementRules";
+import {multiclassComposition} from "./classFeatures";
+const spell={id:"levitate",type:"spell",name:"Levitazione",attributes:{livello:2,scuola:"Trasmutazione",tempo_lancio:"1 azione",durata:"Concentrazione, fino a 10 minuti",concentrazione:"Sì",gittata:"18 m"}};
+const catalog={edition:"2014",baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:2,classes:["wizard","sorcerer"],coreIndexed:true}]};
+const base={...multiclassComposition([{classe:"Warlock",livello:9,sottoclasse:"L’Immondo"},{classe:"Guerriero",livello:2}]),livello:11,regolamento:"2014",car:18,for:14,des:14,cos:14,int:12,sag:12,punti_ferita:60,pf_attuali:60,velocita:"9 m",suppliche_conosciute:["ascendant-step"],slot_incantesimi:[{livello:5,totale:2,usati:0,recupero:"breve"}]};
+const m=(a,p)=>({...a,...p}),cast=(a,id="lift",p={weight:100,altitude:6,clearPath:true})=>activateSpell(a,spell,{catalog,id,invocation:true,invocationSelf:true,levitationStart:p});
+test("Ascendant Step real self lift, weight limit, 6m rise and concentration, no slot, repeated own turn movement",()=>{
+ expect(()=>cast(base,"bad",{weight:226,altitude:6,clearPath:true})).toThrow(/225/);
+ expect(()=>cast(base,"bad",{weight:100,altitude:6.1,clearPath:true})).toThrow(/6 m/);
+ let a=m(base,cast(base));expect(levitationActive(a)).toMatchObject({remaining_rounds:100,concentration:true,levitation:{altitude:6}});expect(a.slot_incantesimi).toEqual(base.slot_incantesimi);expect(walkingStatus(a).remaining).toBe(9);expect(a.turno_gioco.action).toBe(true);
+ expect(()=>levitationMove(a,{kind:"up",meters:6.1})).toThrow(/6 m/);
+ a=m(a,levitationMove(a,{kind:"up",meters:6}));expect(levitationActive(a).levitation.altitude).toBe(12);expect(walkingStatus(a).remaining).toBe(3);expect(a.turno_gioco.action).toBe(true);
+ expect(()=>levitationMove(a,{kind:"down",meters:0.1})).toThrow(/6 m/);
+ expect(()=>levitationMove(a,{kind:"horizontal",meters:1.5,surface:false})).toThrow(/superficie/);
+ a=m(a,levitationMove(a,{kind:"horizontal",meters:1.5,surface:true}));expect(walkingStatus(a).remaining).toBe(0);
+ expect(()=>recordWalkingMovement(a,{distance:1.5,terrain:"normal"})).toThrow(/Levitazione/);
+ expect(()=>jumpPlan(a,{kind:"long",runUp:3,remaining:9})).toThrow(/Levitazione/);
+ a=m(a,nextRound(a));expect(walkingStatus(a).remaining).toBe(9);expect(a.turno_gioco.levitationMovement).toBeUndefined();a=m(a,recordDashAction(a));expect(walkingStatus(a).remaining).toBe(18);expect(()=>levitationMove(a,{kind:"up",meters:6.1})).toThrow(/6 m/);
+ expect(validLevitation({...levitationActive(a),levitation:{...levitationActive(a).levitation,altitude:-1}})).toBe(false);
+});
+test("ending, expiry, rest or failed concentration all gently lower actual altitude without damage",()=>{
+ const a=m(base,cast(base));const end=endEffect(a,"lift");expect(end.levitazione_atterraggio_gioco).toEqual({version:1,height:6,gentle:true});expect(end).not.toHaveProperty("pf_attuali");
+ const expired=elapsedActivityPatch(a,100);expect(expired.levitazione_atterraggio_gioco.height).toBe(6);expect(expired.effetti_attivi).toEqual([]);
+ const rest=restGame(a,"breve");expect(rest.levitazione_atterraggio_gioco.height).toBe(6);expect(rest.effetti_attivi).toEqual([]);
+ const damaged=m(a,changeVitals(a,"damage",3));const failure=resolveConcentrationSave(damaged,{roll:1});expect(failure.success).toBe(false);expect(failure.patch.levitazione_atterraggio_gioco.height).toBe(6);
+ const later=m(a,end);const recast=m(later,nextRound(later));const b=m(recast,cast(recast,"again"));expect(b.levitazione_atterraggio_gioco).toBeNull();expect(b.slot_incantesimi).toEqual(base.slot_incantesimi);
+});

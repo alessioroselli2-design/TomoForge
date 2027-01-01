@@ -1,3 +1,4 @@
+import {heldMonster} from "./holdMonsterRules";
 import {spellClassCandidates} from './classFeatures';
 import {spellDamagePlan,resolveSpellDamage} from './spellDamageRules';
 import {reviewedSpellCandidates,verifiedSpellMechanics} from './verifiedSpellMechanics';
@@ -26,7 +27,7 @@ export function twinnedSaveDamagePlan(a,card,slotLevel,options={}){
 export function twinnedSaveResult(a,plan,caster,row){
  const name=String(row?.name??'').trim(),distance=Number(row?.distance),mode=row?.mode??'normal';
  if(!caster||!name||name.length>100||['io','self','me stesso','me stessa'].includes(label(name))||String(row?.distance??'').trim()===''||!Number.isFinite(distance)||distance<0||distance>plan.range||row?.creature!==true||!['normal','advantage','disadvantage'].includes(mode))return null;
- const auto=['str','dex'].includes(plan.save)&&monkStunAdvantage(a,name),legendary=row.legendary===true;
+ const auto=['str','dex'].includes(plan.save)&&(monkStunAdvantage(a,name)||Boolean(name&&heldMonster(a,name))),legendary=row.legendary===true;
  if(plan.hearing==='must-hear'&&row.canHear!==true)return null;
  if(plan.hearing==='deaf-success'&&row.deafened===true){if(legendary)return null;return {name,distance,mode:'deafened',total:null,natural:null,success:true,legendary:false};}
  if(auto)return {name,distance,mode:'automatic',total:null,natural:null,success:legendary,legendary};

@@ -1,3 +1,5 @@
+import {levitationActive,validLevitationMovement} from "./levitationRules";
+import {movementDeclaredModes} from "./classMovementSpeed";
 import {freedomActive,freedomEscapeTargets,isFreedomRestraint} from "./freedomSpellRules";
 import {turnState,turnDashBudget,gameRuleset} from './turnActions';
 import {currentWalkingSpeed} from './effectiveMovement';
@@ -12,7 +14,7 @@ const round=n=>Math.round(n*100)/100;
 const prone=a=>activeEffects(a).some(r=>r.kind==='condition'&&['prono','prona','prone'].includes(norm(r.name)));
 export function walkingStatus(a,refs=[],dynamic,catalog,knownSpeed){
  const t=turnState(a),speed=knownSpeed===undefined?currentWalkingSpeed(a,refs,dynamic,catalog):knownSpeed,dash=turnDashBudget(a,speed),record=t.walkingMovement??{distance:0,cost:0,segments:0};
- return {...record,prone:prone(a),speed,dashes:dash?.count??0,budget:dash?.budget??null,freedomSpent:t.freedomEscapeSpent??0,remaining:dash?round(Math.max(0,dash.budget-record.cost-(t.freedomEscapeSpent??0))):null};
+ return {...record,prone:prone(a),speed,dashes:dash?.count??0,budget:dash?.budget??null,freedomSpent:t.freedomEscapeSpent??0,levitationSpent:t.levitationMovement?.cost??0,remaining:dash?round(Math.max(0,dash.budget-record.cost-(t.freedomEscapeSpent??0)-(t.levitationMovement?.cost??0))):null};
 }
 // A jump cannot exceed the verified walking budget (including Dash and
 // segments already recorded). A smaller declared remainder accommodates
@@ -31,6 +33,7 @@ export function walkingJumpPlan(a,input={},refs=[],dynamic,catalog,knownSpeed){
  return {...jumpPlan(a,{...input,remaining},refs,dynamic),available:remaining,ledgerRemaining:ledger.remaining,declared};
 }
 export function recordWalkingMovement(a,{distance,terrain,phasing=false,otherSpent=0}={},refs=[],dynamic,catalog){
+ if(levitationActive(a))throw Error('Registra gli spostamenti di Levitazione dal relativo effetto.');
  if(gameRuleset(a,refs)!=='2014'||typeof phasing!=='boolean')throw Error('Movimento a piedi non disponibile.');
  const x=terrainMovementCost(a,{terrain,distance,phasing},refs),s=walkingStatus(a,refs,dynamic,catalog),other=Number(String(otherSpent).replace(',','.')),cost=round(x.cost+(s.prone?x.meters:0));
  if(!Number.isFinite(other)||other<0||other>5000||String(otherSpent??'').trim()===''||round(x.meters)<=0||s.remaining===null||cost+other>s.remaining+0.00001||s.segments>=100)throw Error('Indica lo spostamento reale e il costo del movimento già fatto fuori dal registro. Il costo supera il movimento a piedi rimasto o la velocità non è verificabile.');
@@ -48,4 +51,17 @@ export function freedomEscape(a,{id,nonmagical,otherSpent=0}={},refs=[],dynamic,
  const ledger=walkingStatus(free,refs,dynamic,catalog),other=Number(otherSpent);
  if(typeof otherSpent==="boolean"||String(otherSpent??"").trim()===""||!Number.isFinite(other)||other<0||other>5000||ledger.remaining===null||other+1.5>ledger.remaining)throw Error("Servono almeno 1,5 m di movimento disponibile.");
  return {...endOneShadows(a),...endRangerCamouflage(a),effetti_attivi:rows.filter(r=>r.id!==id),turno_gioco:{...turnState(a),freedomEscapeSpent:round((turnState(a).freedomEscapeSpent??0)+1.5+other)}};
+}
+
+// Moving oneself vertically uses movement, not an additional action. The
+// initial rise belongs to the spell cast and does not spend the move.
+export function levitationMove(a,{kind,meters,surface=false,terrain="normal",otherSpent=0}={},refs=[],dynamic,catalog){
+ const row=levitationActive(a),amount=Number(meters),other=Number(otherSpent),t=turnState(a),old=t.levitationMovement??{vertical:0,cost:0,segments:0};
+ if(!row||!["up","down","horizontal"].includes(kind)||typeof meters==="boolean"||String(meters??"").trim()===""||!Number.isFinite(amount)||amount<=0||amount>1000||typeof otherSpent==="boolean"||String(otherSpent??"").trim()===""||!Number.isFinite(other)||other<0||other>5000)throw Error("Registra un movimento effettivo in levitazione.");
+ const vertical=kind==="horizontal"?old.vertical:round(old.vertical+amount),altitude=round(row.levitation.altitude+(kind==="up"?amount:kind==="down"?-amount:0));
+ if(vertical>6||altitude<0||altitude>10000||kind==="horizontal"&&surface!==true)throw Error("Levitazione: massimo 6 m verticali per turno; spostamento orizzontale solo aggrappandosi a una superficie fissa.");
+ const cost=kind==="horizontal"?terrainMovementCost(a,{terrain,distance:amount,climbing:!(movementDeclaredModes(a,refs,dynamic,catalog).climb>0),levitationSurface:true},refs).cost:amount;
+ const available=walkingStatus(a,refs,dynamic,catalog).remaining;if(available===null||other+cost>available+0.00001)throw Error("Spostamento oltre il movimento disponibile.");
+ const next={vertical,cost:round(old.cost+cost+other),segments:old.segments+1};if(!validLevitationMovement(next))throw Error("Registro movimento in levitazione oltre i limiti.");
+ return {...endOneShadows(a),...endRangerCamouflage(a),effetti_attivi:activeEffects(a).map(r=>r.id===row.id?{...r,levitation:{...r.levitation,altitude,last:{kind,meters:amount,cost}}}:r),turno_gioco:{...t,levitationMovement:next}};
 }

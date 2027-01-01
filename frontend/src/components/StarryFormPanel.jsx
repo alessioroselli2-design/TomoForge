@@ -1,3 +1,4 @@
+import {heldMonster} from "@/lib/holdMonsterRules";
 import {incomingOmenPlan,resolveIncomingOmen} from "@/lib/cosmicOmenIncoming";
 import {feralSenses,unseenTargetDisadvantage} from "@/lib/rangerBaseRules";
 import WarlockSightInputs from "./WarlockSightInputs";
@@ -30,7 +31,7 @@ function StarryCalculator({attrs,form,dynamic,disabled,refs,onAttack,bonusBlock}
  const [rolls,setRolls]=React.useState(()=>Array(count).fill("")),[attackInput,setAttackInput]=React.useState({target:"",distance:"",ac:"",first:"",mode:"normal",second:"",extra:"",cover:"none"});
  let plan=null;try{if(form==="archer")plan=starryArcherPlan(attrs,attackInput,refs,dynamic);}catch{}
  let t={};try{t=turnState(attrs);}catch{}
- const veil=(natureVeilActive(attrs,refs)||(fadeAwayInvisible(attrs,refs)||giantCloudInvisible(attrs,refs)))&&attackInput.seesInvisible!==true,stunned=monkStunAdvantage(attrs,attackInput.target),adv=attackInput.mode==="advantage"||veil||stunned,exhausted=exhaustionAttackDisadvantage(attrs,refs),feral=feralSenses(attrs,refs),closeRangeAdapted=gunnerKnown(attrs,refs)||hasAdvanceFeat(attrs,"crossbow-expert"),dis=exhausted||attackInput.mode==="disadvantage"||unseenTargetDisadvantage(attrs,{...attackInput,darknessDistance:attackInput.distance,targetCreature:true},refs)||attackInput.adjacentThreat===true&&!closeRangeAdapted,effectiveMode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
+ const veil=(natureVeilActive(attrs,refs)||(fadeAwayInvisible(attrs,refs)||giantCloudInvisible(attrs,refs)))&&attackInput.seesInvisible!==true,stunned=monkStunAdvantage(attrs,attackInput.target)||Boolean(attackInput.target&&heldMonster(attrs,attackInput.target)),adv=attackInput.mode==="advantage"||veil||stunned,exhausted=exhaustionAttackDisadvantage(attrs,refs),feral=feralSenses(attrs,refs),closeRangeAdapted=gunnerKnown(attrs,refs)||hasAdvanceFeat(attrs,"crossbow-expert"),dis=exhausted||attackInput.mode==="disadvantage"||unseenTargetDisadvantage(attrs,{...attackInput,darknessDistance:attackInput.distance,targetCreature:true},refs)||attackInput.adjacentThreat===true&&!closeRangeAdapted,effectiveMode=adv&&dis?"normal":adv?"advantage":dis?"disadvantage":"normal";
  const initial=form==="archer"&&t.starryInitialArcher===true,actualCount=form==="archer"&&plan?plan.dice:count;
  const updateAttack=(k,v)=>setAttackInput(old=>({...old,[k]:v}));
  const luckyFeature=classFeatures(attrs,refs).find(r=>r.id==="lucky"),luckyRemaining=luckyFeature?featurePool(attrs,luckyFeature).available:0;
