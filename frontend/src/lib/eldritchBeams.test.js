@@ -3,7 +3,7 @@ import {activateSpell} from "./characterLivingCards";
 import {advanceTurn,turnState} from "./turnActions";
 import {classSlots} from "./classFeatures";
 import {elapseInvocationFeatures} from "./warlockInvocationFeatures";
-const source={edition:"2014"},card={id:"beam",type:"spell",name:"Deflagrazione Occulta",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",gittata:"36 m",scuola:"Invocazione",attacco_incantesimo:"ranged",tipi_danno:["forza"],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack",per:"beam"}}};
+const source={edition:"2014"},card={id:"beam",type:"spell",name:"Deflagrazione Occulta",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",gittata:"36 m",scuola:"Invocazione",attacco_incantesimo:"ranged",infligge_danno:true,tipi_danno:["forza"],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack",per:"beam"}}};
 const catalog={edition:"2014",baseSpells:[{...card,source}],baseSpellAccess:[{name:card.name,spellLevel:0,classes:["warlock"]}]};
 const attrs={classe:"Warlock",livello:11,regolamento:"2014",car:18,cos:14,punti_ferita:50,pf_attuali:50,trucchetti:["Deflagrazione Occulta"],suppliche_conosciute:["agonizing","repelling","spear","lance-lethargy","grasp-hadar" ]};
 const a={...attrs,slot_incantesimi:classSlots(attrs)};
@@ -72,4 +72,24 @@ test('actual Lucky die and Ranger Foe Slayer can change the same ray without spe
  let a={classe:'Ranger',livello:20,regolamento:'2014',for:14,des:16,cos:14,int:12,sag:18,car:18,punti_ferita:100,pf_attuali:85,talenti:[talent,'Fortunato'],incantesimi:[]};a={...a,...chooseRangerEnemy(a,{type:'undead'})};
  const opts={catalog:{...catalog,baseSpellAccess:[{...catalog.baseSpellAccess[0],coreIndexed:true}]},id:'lucky-foe'},inputs=[row('Ghoul',2,[5],{ac:18,lucky:{extra:4,choice:'extra'},foeSlayer:{mode:'attack',type:'undead'}}),row('B',8,[6]),row('C',1,[]),row('D',8,[4])];
  const p=activateSpell(a,card,{...opts,eldritchBeams:inputs}),b={...a,...p};expect(turnState(b).lastEldritchBeams[0]).toMatchObject({natural:4,attack:18,outcome:'hit',lucky:{extra:4},foeSlayer:{before:14,after:18}});expect(featurePool(b,classFeatures(b).find(f=>f.id==='lucky')).available).toBe(2);expect(turnState(b).lastEldritchBeams[1]).not.toHaveProperty('lucky');
+});
+test('Warlock Sorcerer shares actual Seeking and Empowered dice across Eldritch Blast, one action no slot',()=>{
+ const {multiclassComposition,classFeatures,featurePool}=require('./classFeatures');
+ const hero={...a,...multiclassComposition([{classe:'Warlock',livello:2},{classe:'Stregone',livello:3}]),car:18,suppliche_conosciute:['agonizing','repelling'],metamagia_conosciuta:['seeking','empowered'],trucchetti:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}],incantesimi:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}]};
+ const cat={...catalog,baseSpellAccess:[{...catalog.baseSpellAccess[0],coreIndexed:true}]};const options={catalog:cat,metamagic:'empowered',seeking:true};
+ expect(eldritchBeamPlan(hero,card,options)).toMatchObject({count:2,attack:7,agonizing:4,seeking:true,empowered:true});
+ const rows=[row('A',1,[1,8],{seeking:{reroll:20},empoweredRerolls:{0:9},push:3}),row('B',12,[4])];const result=resolveEldritchBeams(hero,card,{...options,eldritchBeams:rows});expect(result.results.map(r=>[r.outcome,r.force])).toEqual([['critical',21],['hit',8]]);expect(result.rerolled).toBe(1);expect(result.total).toBe(29);
+ const patch=activateSpell(hero,card,{...options,id:'meta-blast',eldritchBeams:rows}),next={...hero,...patch};expect(patch.slot_incantesimi).toBeUndefined();expect(turnState(next).action).toBe(true);expect(featurePool(next,classFeatures(next).find(f=>f.id==='sorcery')).available).toBe(0);expect(turnState(next).lastEldritchBeams[0]).toMatchObject({seeking:{original:1,selected:20},rerolled:1,push:3});
+ expect(()=>resolveEldritchBeams(hero,card,{...options,eldritchBeams:rows,seekingOriginal:1,seekingReroll:20})).toThrow();expect(()=>resolveEldritchBeams(hero,card,{...options,eldritchBeams:[{...rows[0],first:20},rows[1]]})).toThrow();
+ expect(()=>turnState({...next,turno_gioco:{...next.turno_gioco,lastEldritchBeams:[{...next.turno_gioco.lastEldritchBeams[0],seeking:{...result.seekingAttack,total:999}},next.turno_gioco.lastEldritchBeams[1]]}})).toThrow(/Metamagia/);
+});
+test('Metamagic enables real Eldritch Blast rays even without a beam invocation',()=>{
+ const {multiclassComposition}=require('./classFeatures');const hero={...a,...multiclassComposition([{classe:'Warlock',livello:2},{classe:'Stregone',livello:3}]),car:16,suppliche_conosciute:[],metamagia_conosciuta:['empowered','subtle'],trucchetti:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}],incantesimi:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}]};
+ const cat={...catalog,baseSpellAccess:[{...catalog.baseSpellAccess[0],coreIndexed:true}]};const options={catalog:cat,metamagic:'empowered'};expect(eldritchBeamPlan(hero,card,options)).toMatchObject({count:2,empowered:true,agonizing:0});
+ const rows=[row('A',12,[1],{empoweredRerolls:{0:7}}),row('B',20,[3,4],{empoweredRerolls:{1:6}})];expect(resolveEldritchBeams(hero,card,{...options,eldritchBeams:rows}).results.map(r=>r.force)).toEqual([7,9]);expect(()=>resolveEldritchBeams({...hero,car:10},card,{...options,eldritchBeams:rows})).toThrow(/Potenziato/);
+});
+
+test('verified ordinary Eldritch Blast also exposes independent real rays without any invocation or talent',()=>{
+ const hero={...a,suppliche_conosciute:[],incantesimi:[{nome:card.name,classe_incantatrice:'warlock',livello_incantesimo:0}]};const cat={...catalog,baseSpellAccess:[{...catalog.baseSpellAccess[0],coreIndexed:true}]};
+ expect(eldritchBeamPlan(hero,card,{catalog:cat})).toMatchObject({count:3,attack:8,agonizing:0});expect(resolveEldritchBeams(hero,card,{catalog:cat,eldritchBeams:[row('A',20,[1,2]),row('B',1,[]),row('C',12,[4])]}).results.map(r=>r.force)).toEqual([3,0,4]);
 });

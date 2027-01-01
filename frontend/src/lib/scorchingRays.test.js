@@ -42,3 +42,52 @@ test('Empowered rerolls are shared across rays, then Elemental Adept acts on new
  expect(()=>resolveScorchingRays({...b,car:10},card,2,{catalog,scorchingRays:rows,metamagic:'empowered'})).toThrow(/Potenziato/);
  expect(()=>resolveScorchingRays(b,card,2,{catalog,scorchingRays:rows})).toThrow(/Potenziato/);
 });
+
+test('attached Seeking cannot spend points on a disconnected attack while resolving multiple rays',()=>{
+ const b={...a,...multiclassComposition([{classe:'Stregone',livello:3},{classe:'Mago',livello:3}]),car:16,metamagia_conosciuta:['subtle','seeking']};
+ expect(()=>resolveScorchingRays(b,card,3,{catalog,scorchingRays:rays,metamagic:'subtle',seeking:true,seekingOriginal:1,seekingReroll:20,seekingAC:15})).toThrow(/Raggio Rovente/);
+});
+test('Mirato rerolls the actual missed ray, not another attack; one combined metamagic cost',()=>{
+ const {activateSpell}=require('./characterLivingCards'),{turnState}=require('./turnActions'),{classFeatures,featurePool}=require('./classFeatures');
+ const b={...a,...multiclassComposition([{classe:'Stregone',livello:3},{classe:'Mago',livello:3}]),car:16,metamagia_conosciuta:['subtle','seeking']};
+ const rows=[{...row('A',1,[1,2,3,4]),seeking:{reroll:20,replace:'first'}},row('B',1,[]),row('C',12,[2,3])];
+ const options={catalog,scorchingRays:rows,metamagic:'subtle',seeking:true};
+ const r=resolveScorchingRays(b,card,2,options);expect(r.results.map(v=>[v.outcome,v.fire])).toEqual([['critical',11],['miss',0],['hit',5]]);expect(r.seekingAttack).toMatchObject({original:1,reroll:20,selected:20,outcome:'critical'});
+ const p=activateSpell(b,card,{...options,id:'seeking-rays',slot:0}),next={...b,...p};expect(p.slot_incantesimi[0].usati).toBe(1);expect(featurePool(next,classFeatures(next).find(f=>f.id==='sorcery')).available).toBe(0);expect(turnState(next).lastScorchingRays[0].seeking.selected).toBe(20);
+ expect(()=>turnState({...next,turno_gioco:{...next.turno_gioco,lastScorchingRays:[{...next.turno_gioco.lastScorchingRays[0],seeking:{...r.seekingAttack,selected:19}},...next.turno_gioco.lastScorchingRays.slice(1)]}})).toThrow(/Mirato/);
+ expect(()=>resolveScorchingRays(b,card,2,{...options,scorchingRays:[{...rows[0],first:20},...rows.slice(1)]})).toThrow();
+ expect(()=>resolveScorchingRays(b,card,2,{...options,scorchingRays:[rows[0],{...rows[1],seeking:{reroll:1}},rows[2]]})).toThrow(/Mirato/);
+ expect(()=>resolveScorchingRays(b,card,2,{...options,scorchingRays:[{...rows[0],seeking:null},...rows.slice(1)]})).toThrow(/Mirato/);
+ expect(()=>resolveScorchingRays(b,card,2,{...options,seeking:false,scorchingRays:rows})).toThrow(/Mirato/);
+});
+test('Mirato respects an actual second d20 and forced disadvantage, including remaining miss',()=>{
+ const b={...a,...multiclassComposition([{classe:'Stregone',livello:3},{classe:'Mago',livello:3}]),car:16,metamagia_conosciuta:['subtle','seeking']};
+ const rows=[{...row('A',20,[2,3]),second:1,mode:'disadvantage',seeking:{replace:'second',reroll:10}},row('B',1,[]),row('C',12,[2,3])];
+ const options={catalog,scorchingRays:rows,metamagic:'seeking'};const r=resolveScorchingRays(b,card,2,options);expect(r.seekingAttack).toMatchObject({original:1,selected:10,mode:'disadvantage',replace:'second',outcome:'hit'});
+ const bad={...rows[0],rolls:[],seeking:{replace:'first',reroll:20}};expect(resolveScorchingRays(b,card,2,{...options,scorchingRays:[bad,...rows.slice(1)]}).seekingAttack.outcome).toBe('miss');
+});
+test('Tramutato changes every ray to verified cold, applies cold Adept only, spends once',()=>{
+ const {activateSpell}=require('./characterLivingCards'),{turnState}=require('./turnActions'),{classFeatures,featurePool}=require('./classFeatures');
+ const b={...a,...multiclassComposition([{classe:'Stregone',livello:3},{classe:'Mago',livello:3}]),car:16,metamagia_conosciuta:['transmuted','seeking'],talenti:[{nome:'Adepto Elementale',elemento:'freddo'}]};
+ const opts={catalog,metamagic:'transmuted',transmuteTo:'freddo',scorchingRays:rays};expect(scorchingRayPlan(b,card,3,opts)).toMatchObject({damageType:'freddo',adept:true,flames:false});
+ const result=resolveScorchingRays(b,card,3,opts);expect(result.results.map(r=>[r.damageType,r.fire])).toEqual([['freddo',11],['freddo',0],['freddo',0],['freddo',10]]);
+ const p=activateSpell(b,card,{...opts,id:'transmuted-rays',slot:1}),next={...b,...p};expect(p.slot_incantesimi[1].usati).toBe(1);expect(featurePool(next,classFeatures(next).find(f=>f.id==='sorcery')).available).toBe(2);expect(turnState(next).lastSpellDamage.damageType).toBe('freddo');expect(turnState(next).lastScorchingRays.every(r=>r.damageType==='freddo')).toBe(true);
+ expect(resolveScorchingRays({...b,talenti:a.talenti},card,3,opts).results[0].fire).toBe(5);expect(()=>resolveScorchingRays(b,card,3,{...opts,transmuteTo:'forza'})).toThrow();expect(()=>resolveScorchingRays(b,card,3,{...opts,transmuteTo:'fuoco'})).toThrow();expect(()=>resolveScorchingRays(b,card,3,{...opts,destructiveWrath:true})).toThrow();
+});
+test('Tramutato into poison honors Poisoner resistance only, not immunity or fire talent',()=>{
+ const b={...a,...multiclassComposition([{classe:'Stregone',livello:3},{classe:'Mago',livello:3}]),car:16,metamagia_conosciuta:['transmuted','seeking'],talenti:[...a.talenti,'Maestria dei Veleni']};
+ const opts={catalog,metamagic:'transmuted',transmuteTo:'veleno',scorchingRays:rays};expect(scorchingRayPlan(b,card,3,opts)).toMatchObject({damageType:'veleno',adept:false,poisonResistance:true,flames:false});expect(resolveScorchingRays(b,card,3,opts).results.map(r=>r.fire)).toEqual([10,0,0,10]);
+});
+test('Tempest transmuted lightning maximizes actual selected rays, spends channel per roll, and pushes only real damaged targets',()=>{
+ const {activateSpell}=require('./characterLivingCards'),{turnState}=require('./turnActions'),{classFeatures,featurePool}=require('./classFeatures'),{tempestLightningEvents,thunderboltStrike}=require('./tempestCleric');
+ const b={...a,...multiclassComposition([{classe:'Stregone',livello:3},{classe:'Mago',livello:3},{classe:'Chierico',livello:6,sottoclasse:'Dominio della Tempesta'}]),car:16,metamagia_conosciuta:['transmuted','seeking'],talenti:[]};
+ const rows=[{...row('A',20,[],'resistant'),destructive:true},row('B',1,[]),{...row('C',12,[],'immune'),destructive:true},row('D',12,[2,3],'vulnerable')];
+ const options={catalog,metamagic:'transmuted',transmuteTo:'fulmine',scorchingRays:rows};expect(scorchingRayPlan(b,card,3,options)).toMatchObject({damageType:'fulmine',destructiveAvailable:2});
+ const r=resolveScorchingRays(b,card,3,options);expect(r.destructiveCount).toBe(2);expect(r.results.map(v=>v.fire)).toEqual([12,0,0,10]);
+ const p=activateSpell(b,card,{...options,id:'tempest-rays',slot:1}),next={...b,...p};expect(p.slot_incantesimi[1].usati).toBe(1);expect(featurePool(next,classFeatures(next).find(f=>f.id==='channel')).available).toBe(0);expect(turnState(next).lastScorchingCastId).toBe('tempest-rays');
+ const events=tempestLightningEvents(next);expect(events.map(e=>[e.key,e.target,e.damage])).toEqual([['ray:tempest-rays:0','A',12],['ray:tempest-rays:3','D',10]]);
+ expect(()=>thunderboltStrike(next,{event:events[0].key,target:'B',size:'medium',push:3})).toThrow();const push=thunderboltStrike(next,{event:events[0].key,target:'A',size:'medium',push:3});expect(push.turno_gioco.thunderboltStrikes[0]).toMatchObject({target:'A',push:3});expect(()=>thunderboltStrike({...next,...push},{event:events[0].key,target:'A',size:'medium',push:3})).toThrow();
+ expect(()=>resolveScorchingRays(b,card,3,{...options,scorchingRays:[rows[0],{...rows[1],destructive:true},rows[2],rows[3]]})).toThrow(/Ira Distruttiva/);
+ expect(()=>resolveScorchingRays(b,card,3,{...options,scorchingRays:[{...rows[0],rolls:[1,2,3,4]},...rows.slice(1)]})).toThrow();
+ expect(()=>resolveScorchingRays(b,card,3,{...options,transmuteTo:'freddo'})).toThrow(/Ira Distruttiva/);
+});

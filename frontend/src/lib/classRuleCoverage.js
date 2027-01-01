@@ -1244,7 +1244,15 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
 // no usage or action loss on refusal, actual activation and short-rest recovery.
 // Levistus: actual reaction absorbs initial damage, then incapacitation, fire vulnerability,
 // zero effective movement, concentration loss, temporary HP expiry and short rest verified.
-const invocationLinked=new Set(["armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
+// Tasha physical p.76: Protector page capacity, consent and action; one shared
+// long-rest use, external event and actual self 0→1 PF (not instant death).
+// Xanathar physical p.60: underwater breathing and swim equal to walk,
+// verified Water Breathing targets/duration, free cast and long-rest recharge.
+// PHB physical p.119: real darkness range and personal sight, including
+// incoming attack consistency, dim light and other visibility constraints;
+// actual Gaze contact/maintenance/borrowed senses/expiry and One with Shadows
+// action in darkness or dim light, real movement/reaction ends invisibility.
+const invocationLinked=new Set(["devil","gaze-two-minds","one-shadows","gift-protectors","gift-depths","armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
 const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 165–166, 170: dedicated socialFeats/movementRules/multiclassLevelUp tests verify each personal effect; world facts remain actual input.

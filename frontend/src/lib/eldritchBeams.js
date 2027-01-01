@@ -15,7 +15,8 @@ import {knownInvocations,agonizingBeamBonus} from "./warlockInvocations";
 import {classSpellcasting,spellClassCandidates,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {hexCurseMatches,hexCurseBonus} from "./hexblade";
 import {genieWrath} from "./geniePatron";
-import {turnState} from "./turnActions";
+import {turnState,gameRuleset} from "./turnActions";
+import {reviewedSpellCandidates} from "./verifiedSpellMechanics";
 import {invocationFeatureState,oneShadowsActive} from "./warlockInvocationFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 const int=(v,min,max)=>String(v??"").trim()!==""&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
@@ -25,18 +26,19 @@ const beamKeys=["agonizing","repelling","spear","lance-lethargy","grasp-hadar"];
 export function invocationRangeCard(a,card,refs=[]){return beamName(card)&&knownInvocations(a,refs).includes("spear")?{...card,attributes:{...card.attributes,gittata:"90 m"}}:card;}
 export function eldritchBeamPlan(a,card,options={}){
  const p=card?.attributes?.danno_dadi_verificati;if(!beamName(card)||p?.per!=="beam"||p.count!==1||p.sides!==10||p.mode!=="attack")return null;
+ const empowered=options.metamagic==="empowered"||options.empowered===true,seeking=options.metamagic==="seeking"||options.seeking===true,verified=gameRuleset(a,options.sourceRefs)==="2014"&&reviewedSpellCandidates(card,options.catalog).length>0;
  const known=knownInvocations(a,options.sourceRefs),sniper=hasSpellSniper(a,options.sourceRefs);
  const feral=feralSenses(a,options.sourceRefs),senses=feral||devilSightKnown(a,options.sourceRefs)||ghostGazeActive(a,options.sourceRefs)||borrowedSensesActive(a,options.sourceRefs)||ownSenseBlocked(a,"sight",options.sourceRefs);
  const cosmicOmen=cosmicOmenAttackPending(a,options.sourceRefs)?.modifier??0;
  const luckyFeature=classFeatures(a,options.sourceRefs).find(f=>f.id==="lucky"),luckyAvailable=luckyFeature?featurePool(a,luckyFeature).available:0;
  const foeSlayer=foeSlayerInfo(a,options.sourceRefs,options.dynamic)?.canUse===true&&options.reactionOutside!==true;
- const strokeLuck=Boolean(strokeLuckFeature(a,options.sourceRefs)),gunner=gunnerKnown(a,options.sourceRefs),wildBarbBoost=wildBarbBolsterActive(a,options.sourceRefs),steady=steadyAimPending(a,false,options.sourceRefs),stunned=Boolean(turnState(a).monkStuns?.length),exhausted=exhaustionAttackDisadvantage(a,options.sourceRefs),useSpellCandidates=luckyAvailable>0||foeSlayer||cosmicOmen||strokeLuck||wildBarbBoost||sniper||steady||gunner||senses&&!known.some(k=>beamKeys.includes(k))||(stunned||exhausted)&&!known.some(k=>beamKeys.includes(k));
+ const strokeLuck=Boolean(strokeLuckFeature(a,options.sourceRefs)),gunner=gunnerKnown(a,options.sourceRefs),wildBarbBoost=wildBarbBolsterActive(a,options.sourceRefs),steady=steadyAimPending(a,false,options.sourceRefs),stunned=Boolean(turnState(a).monkStuns?.length),exhausted=exhaustionAttackDisadvantage(a,options.sourceRefs),useSpellCandidates=verified||empowered||seeking||luckyAvailable>0||foeSlayer||cosmicOmen||strokeLuck||wildBarbBoost||sniper||steady||gunner||senses&&!known.some(k=>beamKeys.includes(k))||(stunned||exhausted)&&!known.some(k=>beamKeys.includes(k));
  const casters=useSpellCandidates?spellClassCandidates(a,card,0,options).filter(c=>c.attack!==null):[];
- const caster=useSpellCandidates?(casters.length===1?casters[0]:null):classSpellcasting(a,options.sourceRefs).find(c=>c.id==="warlock"&&c.edition==="2014");
- if(!caster||caster.attack===null||!known.some(k=>beamKeys.includes(k))&&!wildBarbBoost&&!sniper&&!steady&&!stunned&&!exhausted&&!gunner&&!senses&&!strokeLuck&&!cosmicOmen&&!foeSlayer&&!luckyAvailable)return null;
+ const caster=useSpellCandidates?(options.beamCaster?casters.find(c=>c.id===options.beamCaster):casters.length===1?casters[0]:null):classSpellcasting(a,options.sourceRefs).find(c=>c.id==="warlock"&&c.edition==="2014");
+ if(!caster&&(!useSpellCandidates||!casters.length)||caster?.attack===null||!known.some(k=>beamKeys.includes(k))&&!wildBarbBoost&&!sniper&&!steady&&!stunned&&!exhausted&&!gunner&&!senses&&!strokeLuck&&!cosmicOmen&&!foeSlayer&&!luckyAvailable&&!empowered&&!seeking&&!verified)return null;
  const n=Number(a.livello),count=1+(n>=5?1:0)+(n>=11?1:0)+(n>=17?1:0);
  const distance=(known.includes("spear")?90:36)*(options.metamagic==="distant"?2:1)*(sniper?2:1);
- return {count,distance,sniper,steady,gunner,senses,feral,strokeLuck,cosmicOmen,foeSlayer,luckyAvailable,wildBarbBoost,stunned,exhausted,attack:caster.attack,agonizing:agonizingBeamBonus(a,card,options.sourceRefs),push:known.includes("repelling"),pull:known.includes("grasp-hadar")&&!options.reactionOutside,slow:known.includes("lance-lethargy")&&!options.reactionOutside,invisible:oneShadowsActive(a,options.sourceRefs)};
+ return {count,distance,casters,caster:caster?.id??null,empowered,seeking,sniper,steady,gunner,senses,feral,strokeLuck,cosmicOmen,foeSlayer,luckyAvailable,wildBarbBoost,stunned,exhausted,attack:caster?.attack??null,agonizing:agonizingBeamBonus(a,card,options.sourceRefs),push:known.includes("repelling"),pull:known.includes("grasp-hadar")&&!options.reactionOutside,slow:known.includes("lance-lethargy")&&!options.reactionOutside,invisible:oneShadowsActive(a,options.sourceRefs)};
 }
 const hexSpellTarget=(a,name)=>(a.effetti_attivi??[]).some(r=>r.kind==="spell"&&norm(r.name)==="sortilegio"&&norm(r.invocation_curse_target)===norm(name));
 export function eldritchBeamRollMode(a,plan,r,options={}){
@@ -63,27 +65,39 @@ export function eldritchBeamHint(a,plan,r,options={}){
  const count=outcome==="miss"?0:outcome==="critical"?2:1,hexCount=hexSpellTarget(a,name)?count:0;
  return {name,distance:d,natural,cursed,attack,outcome,rawOutcome,...(lucky?{lucky}:{}),...(foe?{foeSlayer:foe}:{}),...(omen?{omenModifier:omen}:{}),...(stroke?{strokeLuck:stroke.event}:{}),count,hexCount,...(r.unseenTarget===true?{unseenTarget:true,feralUnseen:Boolean(plan.feral),roll:effective}:{}),...(r.adjacentThreat?{adjacentThreat:true,gunnerIgnoredProximity:Boolean(plan.gunner),roll:effective}:{}),...(stunned?{monkStunnedTarget:name,roll:effective}:{}),...(plan.exhausted?{exhaustionDisadvantage:true,roll:effective}:{})};
 }
+// Preserve the original missed roll and substitute exactly one natural d20,
+// respecting the actual effective advantage/disadvantage and same target.
+export function seekingBeamHint(a,plan,r,options={}){
+ const original=eldritchBeamHint(a,plan,r,options);if(!original||!r.seeking)return original;
+ const mode=eldritchBeamRollMode(a,plan,r,options),replace=r.seeking.replace??"first",reroll=int(r.seeking.reroll,1,20);
+ if(!plan.seeking||typeof r.seeking!=="object"||Array.isArray(r.seeking)||original.outcome!=="miss"||r.lucky||r.foeSlayer||r.strokeLuck||reroll===null||!["first","second"].includes(replace)||mode==="normal"&&replace!=="first")return null;
+ const h=eldritchBeamHint(a,plan,{...r,[replace]:reroll},options);if(!h)return null;
+ return {...h,seeking:{first:Number(r.first),second:mode==="normal"?null:Number(r.second),mode,replace,original:original.natural,reroll,selected:h.natural,modifier:original.attack-original.natural,ac:Number(r.ac),total:h.attack,outcome:h.outcome}};
+}
 export function resolveEldritchBeams(a,card,options={}){
  const rows=options.eldritchBeams;if(!rows)return null;
  const plan=eldritchBeamPlan(a,card,options),t=turnState(a);
- if(!plan||!Array.isArray(rows)||rows.length!==plan.count||options.invocation||options.ritual||options.arcanum||options.specialCast||options.damageOutcome||options.spellAugment||options.luckySpell||options.favoredSpell||options.duelistSpell||options.portentSpell||options.assassinSpell||options.graveTouch||options.spiritGhost||options.spiritFocus||options.powerSurge||options.wildBombardment||options.empowered||["empowered","seeking","transmuted","twinned"].includes(options.metamagic))throw Error("Registra tutti i raggi effettivi separatamente, senza combinare un secondo calcolo o correzione del tiro.");
+ if(!plan||plan.attack===null||!Array.isArray(rows)||rows.length!==plan.count||options.invocation||options.ritual||options.arcanum||options.specialCast||options.damageOutcome||options.spellAugment||options.luckySpell||options.favoredSpell||options.duelistSpell||options.portentSpell||options.assassinSpell||options.graveTouch||options.spiritGhost||options.spiritFocus||options.powerSurge||options.wildBombardment||options.seekingOriginal||options.seekingReroll||options.seekingOther||["transmuted","twinned"].includes(options.metamagic))throw Error("Registra tutti i raggi effettivi separatamente, senza combinare un secondo calcolo o correzione del tiro.");
+ const seekingCount=rows.filter(r=>r?.seeking).length;if(seekingCount!==(plan.seeking?1:0))throw Error("Incantesimo Mirato: scegli un singolo raggio effettivamente mancato.");
  const luckyCount=rows.filter(r=>r?.lucky).length;if(luckyCount>(plan.luckyAvailable??0))throw Error("Fortunato: un punto per ogni raggio, senza superare gli utilizzi disponibili.");
  if(rows.filter(r=>r?.foeSlayer).length>1)throw Error("Sterminatore di Nemici può modificare soltanto un raggio nel tuo turno.");
  if(rows.filter(r=>r?.strokeLuck===true).length>1)throw Error("Colpo di Fortuna può trasformare un solo raggio mancato per utilizzo.");
  let pulled=t.eldritchPull===true,slowed=t.eldritchSlow===true,genie=t.genieWrath===true;
  const results=rows.map((r,beamIndex)=>{
-  const hint=eldritchBeamHint(a,plan,r,{...options,beamIndex});if(!hint)throw Error("Indica nome, distanza effettiva entro "+plan.distance+" m, d20, CA e modificatori verificabili per ogni raggio, incluso un eventuale secondo d20.");
+  const hint=seekingBeamHint(a,plan,r,{...options,beamIndex});if(!hint)throw Error("Indica nome, distanza effettiva entro "+plan.distance+" m, d20, CA e modificatori verificabili per ogni raggio, incluso un eventuale secondo d20.");
   const {name,distance:d,natural,cursed,attack,outcome}=hint;
   const hit=outcome!=="miss",count=hit?(outcome==="critical"?2:1):0,rolls=r.rolls??[],hexCount=hit&&hexSpellTarget(a,name)?count:0,hexRolls=r.hexRolls??[];
   if(!Array.isArray(rolls)||rolls.length!==count||rolls.some(d=>int(d,1,10)===null)||!Array.isArray(hexRolls)||hexRolls.length!==hexCount||hexRolls.some(d=>int(d,1,6)===null))throw Error("Registra i "+count+"d10 effettivi e "+hexCount+"d6 necrotici del raggio che colpisce.");
+  const rerolls=r.empoweredRerolls??{};if(typeof rerolls!=="object"||Array.isArray(rerolls))throw Error("Ritiri di Incantesimo Potenziato non validi.");const keys=Object.keys(rerolls).filter(k=>String(rerolls[k]??"").trim()!=="");if(keys.some(k=>!/^\d+$/.test(k)||String(Number(k))!==k||Number(k)>=rolls.length||int(rerolls[k],1,10)===null)||keys.length&&!plan.empowered)throw Error("Ritiri di Incantesimo Potenziato non validi.");const finalDice=rolls.map((v,i)=>keys.includes(String(i))?Number(rerolls[i]):Number(v));
   const push=r.push==null||r.push===""?0:Number(r.push);if(!Number.isFinite(push)||push<0||push>3||push>0&&(!hit||!plan.push))throw Error("Deflagrazione Respingente: spinta fino a 3 m soltanto su un raggio riuscito.");
   if(r.pull===true&&(!hit||!plan.pull||pulled||options.reactionOutside===true))throw Error("Stretta di Hadar: un solo raggio riuscito nel tuo turno.");
   if(r.slow===true&&(!hit||!plan.slow||slowed||options.reactionOutside===true))throw Error("Lancia della Letargia: un solo raggio riuscito nel tuo turno.");
   if(r.pull===true)pulled=true;if(r.slow===true)slowed=true;
-  const force=hit?Math.max(0,rolls.reduce((n,d)=>n+Number(d),0)+plan.agonizing+(cursed?hexCurseBonus(a,name,options.sourceRefs):0)+(hint.foeSlayer?.mode==="damage"?hint.foeSlayer.bonus:0)):0;
+  const force=hit?Math.max(0,finalDice.reduce((n,d)=>n+d,0)+plan.agonizing+(cursed?hexCurseBonus(a,name,options.sourceRefs):0)+(hint.foeSlayer?.mode==="damage"?hint.foeSlayer.bonus:0)):0;
   const wrath=!genie&&hit?genieWrath(a,{outcome,decline:r.genieDecline===true},options.sourceRefs):null;if(wrath)genie=true;
-  return {name,distance:d,natural,attack,outcome,...(hint.lucky?{lucky:hint.lucky}:{}),...(hint.foeSlayer?{foeSlayer:hint.foeSlayer}:{}),...(hint.omenModifier?{omenModifier:hint.omenModifier}:{}),...(hint.strokeLuck?{strokeLuck:hint.strokeLuck}:{}),force,...(hint.unseenTarget?{unseenTarget:true,feralUnseen:hint.feralUnseen,roll:hint.roll}:{}),...(hint.adjacentThreat?{adjacentThreat:true,gunnerIgnoredProximity:hint.gunnerIgnoredProximity,roll:hint.roll}:{}),...(hint.monkStunnedTarget?{monkStunnedTarget:hint.monkStunnedTarget,roll:hint.roll}:{}),...(hint.exhaustionDisadvantage?{exhaustionDisadvantage:true,roll:hint.roll}:{}),necrotic:hexRolls.reduce((n,d)=>n+Number(d),0),push,pull:r.pull===true?3:0,slow:r.slow===true?3:0,...(wrath?{genieWrath:wrath}:{})};
+  return {name,distance:d,natural,attack,outcome,...(hint.seeking?{seeking:hint.seeking,cursed}:{}),...(keys.length?{rerolled:keys.length}:{}),...(hint.lucky?{lucky:hint.lucky}:{}),...(hint.foeSlayer?{foeSlayer:hint.foeSlayer}:{}),...(hint.omenModifier?{omenModifier:hint.omenModifier}:{}),...(hint.strokeLuck?{strokeLuck:hint.strokeLuck}:{}),force,...(hint.unseenTarget?{unseenTarget:true,feralUnseen:hint.feralUnseen,roll:hint.roll}:{}),...(hint.adjacentThreat?{adjacentThreat:true,gunnerIgnoredProximity:hint.gunnerIgnoredProximity,roll:hint.roll}:{}),...(hint.monkStunnedTarget?{monkStunnedTarget:hint.monkStunnedTarget,roll:hint.roll}:{}),...(hint.exhaustionDisadvantage?{exhaustionDisadvantage:true,roll:hint.roll}:{}),necrotic:hexRolls.reduce((n,d)=>n+Number(d),0),push,pull:r.pull===true?3:0,slow:r.slow===true?3:0,...(wrath?{genieWrath:wrath}:{})};
  });
- return {results,pulled,slowed,genie,luckyCount,strokeLuck:results.some(r=>r.strokeLuck),foeSlayer:results.find(r=>r.foeSlayer)?.foeSlayer??null,slowTargets:results.filter(r=>r.slow).map(r=>r.name),total:results.reduce((n,r)=>n+r.force+r.necrotic+(r.genieWrath?.amount??0),0)};
+ const rerolled=results.reduce((n,r)=>n+(r.rerolled??0),0),cap=Math.max(1,Math.floor((Number(a.car)-10)/2));if(plan.empowered&&(!rerolled||!Number.isFinite(cap)||rerolled>cap))throw Error("Incantesimo Potenziato richiede da uno a "+cap+" dadi ritirati complessivamente.");
+ return {results,pulled,slowed,genie,luckyCount,rerolled,seekingAttack:results.find(r=>r.seeking)?.seeking??null,strokeLuck:results.some(r=>r.strokeLuck),foeSlayer:results.find(r=>r.foeSlayer)?.foeSlayer??null,slowTargets:results.filter(r=>r.slow).map(r=>r.name),total:results.reduce((n,r)=>n+r.force+r.necrotic+(r.genieWrath?.amount??0),0)};
 }
 export function recordEldritchBeams(a,result,refs=[]){if(!result)return {};const t=turnState(a),s=invocationFeatureState(a),slow=(s.beamSlow??[]).filter(r=>r.remaining>0),newSlow=result.slowTargets.map(name=>({name,remaining:2}));const resourcePatch={...(result.strokeLuck?strokeLuckAttackPatch(a,{outcome:"miss",withinRange:true},refs):{})};if(result.luckyCount){const after={...a,...resourcePatch},lucky=classFeatures(after,refs).find(f=>f.id==="lucky");if(!lucky||featurePool(after,lucky).available<result.luckyCount)throw Error("Punti fortuna esauriti.");Object.assign(resourcePatch,adjustClassPool(after,lucky,result.luckyCount));}return {...(result.results[0]?.omenModifier?recordCosmicOmenAttack(a,result.results[0].attack,refs):{}),...resourcePatch,turno_gioco:{...t,lastEldritchBeams:result.results,...(result.foeSlayer?{lastFoeSlayer:result.foeSlayer}:{}),eldritchPull:result.pulled,eldritchSlow:result.slowed,genieWrath:result.genie},...(newSlow.length?{suppliche_azioni_gioco:{...s,beamSlow:[...slow.filter(r=>!newSlow.some(x=>norm(x.name)===norm(r.name))),...newSlow]}}:{})};}

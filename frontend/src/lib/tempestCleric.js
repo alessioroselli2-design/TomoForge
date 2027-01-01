@@ -13,7 +13,11 @@ export function tempestLightningEvents(a,refs=[]){
  const c=tempestContext(a,refs);if(!(c?.level>=6))return [];
  const t=turnState(a),wrath=clericReactionState(a).last;
  const events=attackLedger(a).map((r,i)=>({...r,key:"weapon:"+i})).filter(r=>r.weaponDamageType==="fulmine"&&r.resolvedWeaponDamage>0&&r.outcome!=="miss"&&r.targetCreature!==false).map(r=>({key:r.key,label:r.weapon,damage:r.resolvedWeaponDamage}));
- if(t.lastSpellDamage?.damageType==="fulmine"&&t.lastSpellDamage.total>0)events.push({key:"spell:"+(t.lastSpellDamage.castId??t.lastSpellDamage.name),label:t.lastSpellDamage.name,damage:t.lastSpellDamage.total});
+ const rayCast=t.lastScorchingCastId&&t.lastSpellDamage?.castId===t.lastScorchingCastId&&Array.isArray(t.lastScorchingRays);
+ if(rayCast)for(const [i,r] of t.lastScorchingRays.entries()){
+  const damage=(r.damageType==="fulmine"?r.fire:0)+(r.genieWrath?.type==="fulmine"?(r.genieDamage??0):0);if(damage>0&&r.outcome!=="miss")events.push({key:"ray:"+t.lastScorchingCastId+":"+i,label:t.lastSpellDamage.name+" · raggio "+(i+1),damage,target:r.name});
+ }
+ else if(t.lastSpellDamage?.damageType==="fulmine"&&t.lastSpellDamage.total>0)events.push({key:"spell:"+(t.lastSpellDamage.castId??t.lastSpellDamage.name),label:t.lastSpellDamage.name,damage:t.lastSpellDamage.total});
  if(wrath?.kind==="wrath"&&wrath.round===t.round&&wrath.type==="fulmine"&&wrath.damage>0)events.push({key:"wrath:"+wrath.round,label:"Ira della Tempesta",damage:wrath.damage,target:wrath.target});
  return events;
 }

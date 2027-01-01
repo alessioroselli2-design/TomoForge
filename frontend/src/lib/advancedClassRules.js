@@ -1,4 +1,5 @@
 import {resolveScorchingRays} from "./scorchingRays";
+import {resolveEldritchBeams} from "./eldritchBeams";
 import {endPactObjectsOnDeath} from "./warlockPacts";
 import {devilSightKnown,devilSightSees,ghostGazeActive,ghostDarkvisionSees} from "./warlockSenses";
 import {alertKnown,alertUnseenAdvantage} from "./socialFeats";
@@ -386,10 +387,12 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
    note.push(id==="careful"?"Fino a "+charisma+" creature scelte superano il TS":"Una creatura scelta ha svantaggio al primo TS");
   }else if(id==="empowered"){
    if(!isDamage(fields))throw Error("Il danno non è indicato nei dati strutturati dell’incantesimo.");
-   if(fields.danno_dadi_verificati){const result=options.scorchingRays?resolveScorchingRays(a,card,options.slotLevel??level,options):resolveSpellDamage(a,card,options.slotLevel??level,options);note.push("Potenziato: "+result.rerolled+" dadi ritirati · "+result.total+" danni");}
+   if(fields.danno_dadi_verificati){const result=options.scorchingRays?resolveScorchingRays(a,card,options.slotLevel??level,options):options.eldritchBeams?resolveEldritchBeams(a,card,options):resolveSpellDamage(a,card,options.slotLevel??level,options);note.push("Potenziato: "+result.rerolled+" dadi ritirati · "+result.total+" danni");}
    else note.push("Ritira fino a "+charisma+" dadi di danno; usa i nuovi risultati");
   }else if(id==="seeking"){
    if(!["melee","ranged"].includes(fields.attacco_incantesimo))throw Error("Incantesimo Mirato richiede un tiro per colpire con incantesimo verificato.");
+   if(options.scorchingRays||options.eldritchBeams){const result=options.scorchingRays?resolveScorchingRays(a,card,options.slotLevel??level,options):resolveEldritchBeams(a,card,options);seekingAttack=result.seekingAttack;if(!seekingAttack)throw Error("Incantesimo Mirato: registra il raggio mancato e il nuovo d20.");note.push("Mirato sul raggio: d20 "+seekingAttack.selected+" · totale "+seekingAttack.total+" · "+({hit:"colpito",miss:"mancato",critical:"critico"}[seekingAttack.outcome]));}
+   else {
    const candidates=spellClassCandidates(a,card,level,options).filter(c=>c.maxKnownLevel>=level&&c.attack!==null);
    const caster=options.seekingClass?candidates.find(c=>c.id===options.seekingClass):candidates.length===1?candidates[0]:null;
    if(!caster)throw Error("Scegli la classe con cui hai lanciato l’incantesimo.");
@@ -403,6 +406,7 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
    if(ac!==null?hits(before):before===20||options.seekingOriginalOutcome!=="miss"&&before!==1)throw Error("Il tiro precedente deve aver mancato il bersaglio.");
    seekingAttack={original:before,reroll,selected:after,modifier:caster.attack,total:after+caster.attack,...(ac!==null?{outcome:hits(after)?after===20?"critical":"hit":"miss"}:{})};
    note.push("Mirato: d20 "+after+" · totale "+seekingAttack.total+(seekingAttack.outcome?" · "+({hit:"colpito",miss:"mancato",critical:"critico"}[seekingAttack.outcome]):""));
+   }
   }else if(id==="transmuted"){
    const types=Array.isArray(fields.tipi_danno)?[...new Set(fields.tipi_danno.map(norm))]:[];
    const eligible=types.filter(type=>transmutableDamageTypes.includes(type)),from=options.transmuteFrom||(eligible.length===1?eligible[0]:""),to=options.transmuteTo;
