@@ -1,5 +1,5 @@
 import {banePenalty} from "./baneSpellRules";
-import {selfShrouded} from "./shroudSpellRules";
+import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
 import {heldWeaponTarget} from "./holdMonsterRules";
 import {underwaterAttackFacts} from "./underwaterCombat";
 import {gunnerKnown,poisonerKnown} from "./tableCombatFeats";
@@ -203,7 +203,7 @@ export function shieldMasterShove(a,dynamic,{distance,sizeDifference,outcome}={}
  if(!shieldMasterShoveAvailable(a,dynamic))throw Error("La spinta richiede lo scudo impugnato, l’azione Attacco e un’azione bonus disponibile.");
  if(distance===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5||![-4,-3,-2,-1,0,1].includes(Number(sizeDifference))||sizeDifference===undefined||sizeDifference===null||sizeDifference===""||!["push","prone","failure"].includes(outcome))throw Error("La creatura deve trovarsi entro 1,5 m e non superare di più di una taglia il personaggio.");
  const patch=consumeTurnAction(a,"bonus");
- return {...patch,turno_gioco:{...patch.turno_gioco,shieldShove:outcome}};
+ return {...patch,...endSelfShroud(a),turno_gioco:{...patch.turno_gioco,shieldShove:outcome}};
 }
 export function defensiveDuelistAC(a,catalog,refs=[],dynamic){
  if(!has(a,"defensive-duelist")||!(Number(dynamic?.status==="ready"?dynamic.scores?.des??a.des:a.des)>=13)||classIncapacitated(a))return null;

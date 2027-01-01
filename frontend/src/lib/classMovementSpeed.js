@@ -1,3 +1,5 @@
+import {selfSlowed} from "./slowSpellRules";
+import {freedomActive} from "./freedomSpellRules";
 import {confusionMovementBlocked} from "./confusionRules";
 import {freedomSuppressesCondition,speedReductionPlan,speedReductionRows} from "./freedomSpellRules";
 import {giftDepthsKnown} from "./warlockSenses";
@@ -39,8 +41,8 @@ export function movementRestriction(a,refs=[]){
   const n=exhaustionLevel2014(a,refs);
   if(n===null)return {factor:null,reason:"Indebolimento non verificabile"};
   if(n>=5)return {factor:0,reason:"Indebolimento "+n};
-  if(n>=2)return {factor:0.5,reason:"Indebolimento "+n};
-  return {factor:1,reason:""};
+  const slow=selfSlowed(a)&&!freedomActive(a);if(n>=2)return {factor:slow?0.25:0.5,reason:"Indebolimento "+n+(slow?" · Lentezza":"")};
+  return {factor:slow?0.5:1,reason:slow?"Lentezza":""};
  }catch{return {factor:null,reason:"Stato di movimento non verificabile"};}
 }
 export function applyMovementRestriction(a,speed,refs=[]){

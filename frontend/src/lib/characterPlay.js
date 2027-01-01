@@ -284,7 +284,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
  const normalized=normalizeClassResources(attrs,sourceRefs);
  attrs={...attrs,...normalized};
- const patch={...normalized,...resetTurnAfterRest(attrs),...endFadeAway(attrs),...endBountifulLuck(attrs),...endFlegesto(attrs),...wizardFormulaRestPatch(attrs,rest,options.catalog,options.wizardFormula,sourceRefs),...dedicatedWeaponRest(attrs,rest,options.catalog,options.monkDedicated,sourceRefs)};
+ const patch={...normalized,...resetTurnAfterRest(attrs),...(attrs.lentezza_lancio_gioco?{lentezza_lancio_gioco:null}:{}),...endFadeAway(attrs),...endBountifulLuck(attrs),...endFlegesto(attrs),...wizardFormulaRestPatch(attrs,rest,options.catalog,options.wizardFormula,sourceRefs),...dedicatedWeaponRest(attrs,rest,options.catalog,options.monkDedicated,sourceRefs)};
  const hp=baseVitals(attrs);
  if(rest==="lungo"){
   Object.assign(patch,recoverHitDice(attrs,sourceRefs,options.hitDiceRecovery));

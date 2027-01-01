@@ -1,3 +1,6 @@
+import {slowActionBlock} from "./slowSpellRules";
+import {endSelfShroud} from "./shroudSpellRules";
+import {selfCurseActionBlock} from "./bestowCurseRules";
 import {confusionActionBlock} from "./confusionRules";
 import {validLevitationMovement} from "./levitationRules";
 import {validLuckyRay} from "./luckyRules";
@@ -119,6 +122,8 @@ export function actionBlock(attrs,kind,{spell=false,cantrip=false,spendsSlot=fal
  if(attrs.suppliche_azioni_gioco?.tomb)return "Tomba di Levistus: sei incapacitato fino al termine del turno successivo.";
  if(!kinds.includes(kind))return "Tempo di lancio non riconosciuto.";
  const confused=confusionActionBlock(attrs,kind,{confusionMelee});if(confused)return confused;
+ const slowed=slowActionBlock(attrs,kind);if(slowed)return slowed;
+ if(kind==="action"){const cursed=selfCurseActionBlock(attrs);if(cursed)return cursed;}
  const turn=turnState(attrs);
  if(turn.surprised&&!(surpriseRage===true&&kind==="bonus"&&!turn.bonus&&!turn.action&&!classIncapacitated(attrs)&&!turn.reaction&&gameClassContexts(attrs).some(c=>c.id==="barbarian"&&c.edition==="2014"&&c.level>=7)))return "Sorpreso: non puoi agire o reagire prima della fine del primo turno.";
  const death=attrs.tiri_salvezza_morte;
@@ -170,7 +175,7 @@ export function grantExtraAction(attrs,noMagic=false){
 
 export function recordAttackAction(attrs,unarmed=false){
  const patch=consumeTurnAction(attrs,"action");
- return {...patch,turno_gioco:{...patch.turno_gioco,attackAction:true,unarmedAttack:Boolean(unarmed)||Boolean(turnState(attrs).unarmedAttack)}};
+ return {...patch,...endSelfShroud(attrs),turno_gioco:{...patch.turno_gioco,attackAction:true,unarmedAttack:Boolean(unarmed)||Boolean(turnState(attrs).unarmedAttack)}};
 }
 
 export function recordDashAction(a){const old=turnState(a),patch=consumeTurnAction(a,"action"),dashCount=(old.dashCount??(old.dashAction?1:0))+1;return {...patch,turno_gioco:{...patch.turno_gioco,dashAction:true,dashCount}};}

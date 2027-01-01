@@ -1,3 +1,4 @@
+import {validSculptorEffect,sculptorSelfEnd} from "./sculptorPolymorph";
 import {requireFreeConcentration,concentrationStartBlock} from "./concentrationGuard";
 import {clearVigorTemp} from "./vigorTempHp";
 import {travelSelfBonuses} from "./travelSpellRules";
@@ -16,12 +17,12 @@ const empty=()=>({version:1,used:false,active:null,lastAttack:null});
 const patch=s=>({mutarforma_gioco:s});
 export function shapechangerState(a={}){
  const s=a.mutarforma_gioco;if(s==null)return empty();
- if(s.version!==1||typeof s.used!=="boolean"||s.active!==null&&(!validPolymorphForm(s.active?.form)||!validName(s.active.name)||s.active.name!==s.active.form.name||!Number.isInteger(s.active.hp)||s.active.hp<1||s.active.hp>s.active.form.hp||typeof s.active.id!=="string"||!s.active.id||s.active.id.length>160)||s.lastAttack!==null&&(!Array.isArray(s.lastAttack)||s.lastAttack.length>3||s.lastAttack.some(r=>!validName(r.target)||!validName(r.name)||!["miss","hit","critical"].includes(r.outcome)||!Number.isInteger(r.total)||r.damage!==null&&!Number.isInteger(r.damage))))throw Error("Registro Mutarforma non riconosciuto.");
+ if(s.version!==1||typeof s.used!=="boolean"||s.active!==null&&(!validPolymorphForm(s.active?.form,s.active?.origin==="sculptor-flesh"?s.active.maximumCR:1)||s.active?.origin==="sculptor-flesh"&&!int(s.active.maximumCR,1,20)||!validName(s.active.name)||s.active.name!==s.active.form.name||!Number.isInteger(s.active.hp)||s.active.hp<1||s.active.hp>s.active.form.hp||typeof s.active.id!=="string"||!s.active.id||s.active.id.length>160)||s.lastAttack!==null&&(!Array.isArray(s.lastAttack)||s.lastAttack.length>3||s.lastAttack.some(r=>!validName(r.target)||!validName(r.name)||!["miss","hit","critical"].includes(r.outcome)||!Number.isInteger(r.total)||r.damage!==null&&!Number.isInteger(r.damage))))throw Error("Registro Mutarforma non riconosciuto.");
  return s;
 }
 export function activePolymorph(a={}){
  const s=shapechangerState(a),r=s.active;
- return r&&(a.effetti_attivi??[]).some(e=>e.id===r.id&&e.kind==="spell"&&e.name==="Metamorfosi"&&(e.concentration===true&&r.origin!=="wild-surge"||r.origin==="wild-surge"&&e.concentration===false&&e.wildSurgePolymorph===true))?r:null;
+ return r&&(a.effetti_attivi??[]).some(e=>e.id===r.id&&e.kind==="spell"&&e.name==="Metamorfosi"&&(e.concentration===true&&r.origin!=="wild-surge"&&(r.origin!=="sculptor-flesh"||validSculptorEffect(e)&&e.sculptor.targets.some(t=>t.self))||r.origin==="wild-surge"&&e.concentration===false&&e.wildSurgePolymorph===true))?r:null;
 }
 export function shapechangerAvailable(a,refs=[]){
  return Boolean(!concentrationStartBlock(a)&&transmuter(a,refs)?.level>=10&&!shapechangerState(a).used&&!activePolymorph(a)&&!classIncapacitated(a)&&!classSpellBlock(a)&&!actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}));
@@ -59,12 +60,12 @@ export function shapechangerVitals(a,kind,n,options={}){
  const maximum=exhaustionEffectiveHPMax(a,r.form.hp,true),current=Math.min(maximum,r.hp);
  if(kind==="heal"||kind==="current"){
   const next=kind==="heal"?Math.min(maximum,current+n):Math.min(maximum,n);
-  return next>0?patch({...s,active:{...r,hp:next}}):endShapechanger(a);
+  return next>0?patch({...s,active:{...r,hp:next}}):r.origin==="sculptor-flesh"?loseSculptorSelf(a):endShapechanger(a);
  }
  if(kind!=="damage")throw Error("Operazione della forma non valida.");
  const temporary=gameNumber(a.pf_temporanei)??0,absorbed=Math.min(temporary,n),damage=n-absorbed,remaining=current-damage;
  const tempPatch={pf_temporanei:String(temporary-absorbed),...(temporary===absorbed?clearVigorTemp(a):{})};
- if(remaining<=0){const end=endShapechanger(a),working={...a,...end,...tempPatch};return {...end,...tempPatch,...(remaining<0?changeVitals(working,"damage",-remaining,{...options,skipConcentration:r.origin!=="wild-surge",skipArcaneWard:true}):{})};}
+ if(remaining<=0){const end=r.origin==="sculptor-flesh"?loseSculptorSelf(a):endShapechanger(a),working={...a,...end,...tempPatch},fall=remaining<0?changeVitals(working,"damage",-remaining,{...options,skipConcentration:r.origin!=="wild-surge",skipArcaneWard:true}):{},merged={...end,...tempPatch,...fall},next={...a,...merged},concentration=next.effetti_attivi?.find(e=>e.concentration);return {...merged,...(r.origin==="sculptor-flesh"&&concentration&&n&&!options.skipConcentration?{prove_concentrazione:[...pendingConcentration(next),{effect:concentration.id,dc:Math.max(10,Math.floor(n/2))}]}:{})};}
  return {...tempPatch,...patch({...s,active:{...r,hp:remaining}}),...(!options.skipConcentration&&n&&a.effetti_attivi?.some(e=>e.concentration)?{prove_concentrazione:[...pendingConcentration(a),{effect:a.effetti_attivi.find(e=>e.concentration).id,dc:Math.max(10,Math.floor(n/2))}]}:{})};
 }
 const abilities={for:"forza",des:"destrezza",cos:"costituzione",int:"intelligenza",sag:"saggezza",car:"carisma"};
@@ -116,3 +117,6 @@ export function shapechangerAttack(a,input={}){
  });
  return {results,patch:{...consumeTurnAction(a,kind==="opportunity"?"reaction":"action"),...patch({...shapechangerState(a),lastAttack:results})}};
 }
+
+export function activateSculptorForm(a,id,target){const s=shapechangerState(a);if(!target?.self||!validPolymorphForm(target.form,target.maximumCR)||activePolymorph(a)||!id)throw Error("Metamorfosi della supplica non valida.");return patch({...s,active:{id,name:target.form.name,form:{...target.form},hp:target.form.hp,origin:"sculptor-flesh",maximumCR:target.maximumCR},lastAttack:null});}
+function loseSculptorSelf(a){const s=shapechangerState(a),r=s.active,targets=r?.origin==="sculptor-flesh"?sculptorSelfEnd(a,r.id):null;return targets?{...targets,...patch({...s,active:null})}:endShapechanger(a);}

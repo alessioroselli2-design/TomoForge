@@ -1,3 +1,4 @@
+import {selfSlowed} from "./slowSpellRules";
 import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
 import {banePenalty} from "./baneSpellRules";
 import {attackLuckyDice,validLuckyRay} from "./luckyRules";
@@ -155,6 +156,7 @@ export function ballistaFacts(a,r,roll,refs=[],preview=false){
 }
 export function activateCannons(a,events,refs=[]){
  const p=cannonInfo(a,refs);if(!p||!able(a)||actionBlock(a,"bonus")||!Array.isArray(events)||!events.length||events.length>p.limit||new Set(events.map(r=>String(r.id))).size!==events.length)throw Error("Attivazione: azione bonus e cannoni distinti.");
+ if(selfSlowed(a)&&events.filter(e=>p.state.cannons.find(r=>r.id===Number(e.id))?.kind==="ballista").length>1)throw Error("Lentezza: un solo attacco per turno.");
  const results=[],attackPatch={};
  for(const e of events){
   const c=p.state.cannons.find(r=>r.id===int(e.id,1,999999)),move=e.move==null||e.move===""?0:Number(e.move);

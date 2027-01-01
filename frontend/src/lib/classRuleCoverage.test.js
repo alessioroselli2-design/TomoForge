@@ -12,9 +12,9 @@ test("coverage is conservative, includes all variants and does not treat an enab
 test("audited Savage Attacker is linked while other unreviewed selectable feats remain partial",()=>{const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"savage",name:"Aggressore Selvaggio",source},{id:"keen",name:"Mente Acuta",source},{id:"unknown-source",name:"Da verificare"}]});expect(r.feats.map(f=>f.status)).toEqual(["linked","partial"]);expect(r.sourceUnresolved).toHaveLength(1);expect(r.complete).toBe(false);});
 
 
-test("Robusto, Tenace and Resiliente have verified advancement while Fortunato remains partial",()=>{
+test("Robusto, Tenace, Resiliente and Fortunato have verified advancement and personal rule engines",()=>{
  const r=auditRuleCoverage2014({edition:"2014",classes:[],featInventory:[{id:"t",name:"Robusto",source},{id:"d",name:"Tenace",source},{id:"r",name:"Resiliente",source},{id:"l",name:"Fortunato",source}]});
- expect(r.feats.map(v=>v.status)).toEqual(["linked","linked","linked","partial"]);
+ expect(r.feats.map(v=>v.status)).toEqual(["linked","linked","linked","linked"]);
  expect(r.complete).toBe(false);
 });
 
@@ -154,9 +154,9 @@ test('reviewed PHB personal feats link only after dedicated effect coverage',()=
  expect(r.feats.map(x=>x.status)).toEqual(['linked','linked','linked','linked','linked','linked','partial']);
 });
 test('source-reviewed Talisman, Far Scribe, Investment and Ancient Secrets are linked',()=>{
- const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies','gift-ever-living','undying-servitude','beast-speech','whispers-grave','sight','visions-realms','master-myriad','mask','visions','tricksters-escape','chains-carceri','ascendant-step','dreadful-word','bewitching-whispers','minions-chaos','shroud-shadow','thief-fates'];
+ const keys=['protection-talisman','bond-talisman','rebuke-talisman','far-scribe','ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies','gift-ever-living','undying-servitude','beast-speech','whispers-grave','sight','visions-realms','master-myriad','mask','visions','tricksters-escape','chains-carceri','ascendant-step','dreadful-word','bewitching-whispers','minions-chaos','shroud-shadow','thief-fates','sign-ill-omen','mire-mind','sculptor-flesh'];
  const r=auditRuleCoverage2014({edition:'2014',classes:[],invocations:keys.map(key=>({id:key,key,name:key,source}))});
- expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||['ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies','gift-ever-living','undying-servitude','beast-speech','whispers-grave','sight','visions-realms','master-myriad','mask','visions','tricksters-escape','chains-carceri','ascendant-step','dreadful-word','bewitching-whispers','minions-chaos','shroud-shadow','thief-fates'].includes(k)?'linked':'partial']));
+ expect(r.invocations.map(x=>[x.key,x.status])).toEqual(keys.map((k,i)=>[k,i<4||['ancient-secrets','investment-chain','improved-pact-weapon','armor','leap','vigor','ghost-gaze','tomb-levistus','gift-protectors','gift-depths','devil','gaze-two-minds','one-shadows','cloak-flies','gift-ever-living','undying-servitude','beast-speech','whispers-grave','sight','visions-realms','master-myriad','mask','visions','tricksters-escape','chains-carceri','ascendant-step','dreadful-word','bewitching-whispers','minions-chaos','shroud-shadow','thief-fates','sign-ill-omen','mire-mind','sculptor-flesh'].includes(k)?'linked':'partial']));
  expect(r.complete).toBe(false);
 });
 
@@ -249,3 +249,19 @@ test('verified 2014 movement, armor and sense features are linked only at their 
  const tier=(level,label)=>({level,label,source});const c={edition:'2014',classes:[{name:'Monaco',source,progression:[tier(1,'Difesa Senza Armatura e Arti Marziali'),tier(2,'Movimento Senza Armatura'),tier(6,'Colpi Potenziati dal Ki'),tier(9,'Movimento Senza Armatura migliorato'),tier(10,'Purezza Del Corpo')]},{name:'Barbaro',source,progression:[tier(1,'Difesa Senza Armatura'),tier(5,'Movimento Veloce'),tier(7,'Balzo Istintivo')]},{name:'Esploratore',source,progression:[tier(18,'Sensi Ferini'),tier(20,'Sterminatore di Nemici')]}]};expect(auditRuleCoverage2014(c).profiles.flatMap(p=>p.issues)).toEqual([]);
  const wrong={...c,classes:[{name:'Esploratore',source,progression:[tier(17,'Sensi Ferini'),tier(19,'Sterminatore di Nemici')]}]};expect(auditRuleCoverage2014(wrong).profiles[0].issues).toEqual(expect.arrayContaining([expect.objectContaining({name:'Sensi Ferini',status:'partial'}),expect.objectContaining({name:'Sterminatore di Nemici',status:'partial'})]));
 });
+
+test('Healer, Linguist, Poisoner, Gunner, Fey Teleportation and Dragon Fear have verified linked mechanics',()=>{const names=['Guaritore','Linguista','Maestria dei Veleni','Pistolero','Teletrasporto Fatato','Paura Draconica'];const r=auditRuleCoverage2014({edition:'2014',featInventory:names.map((name,i)=>({name,id:'f'+i,source}))});expect(r.feats.map(x=>x.status)).toEqual(names.map(()=> 'linked'));expect(r.complete).toBe(false);});
+
+test('Warlock pact and Arcanum are linked only at documented class tiers with actual spell access',()=>{
+ const spell=tier=>({id:'s'+tier,type:'spell',name:'Incantesimo '+tier,source,attributes:{livello:tier,tempo_lancio:'1 azione',durata:'Istantanea'}});
+ const baseSpells=[0,1,6,7,8,9].map(spell);
+ const baseSpellAccess=baseSpells.map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:['warlock']}));
+ const progression=[{level:1,label:'Magia del Patto'},{level:3,label:'Dono del Patto; Patto della Catena; Patto della Lama; Patto del Tomo'},{level:11,label:'Arcanum Mistico 6° livello'},{level:13,label:'Arcanum Mistico 7° livello'},{level:15,label:'Arcanum Mistico 8° livello'},{level:17,label:'Arcanum Mistico 9° livello'},{level:20,label:'Maestro dell’Occulto'}];
+ const cat={edition:'2014',classes:[{name:'Warlock',source,progression}],baseSpells,baseSpellAccess};
+ expect(auditRuleCoverage2014(cat).profiles[0].issues).toEqual([]);
+ const bad={...cat,baseSpellAccess:baseSpellAccess.filter(x=>![0,6].includes(x.spellLevel)),classes:[{name:'Warlock',source,progression:[...progression,{level:16,label:'Arcanum Mistico 6° livello incorrectly matched'},{level:3,label:'Patto del Talismano'}]}]};
+ const issues=auditRuleCoverage2014(bad).profiles[0].issues;
+ expect(issues.map(x=>x.name)).toEqual(expect.arrayContaining(['Magia del Patto','Arcanum Mistico 6° livello','Patto del Talismano','Arcanum Mistico 6° livello incorrectly matched']));
+});
+
+test("Eldritch Adept has source-gated selections, prerequisites and replacement with all invocation engines reviewed",()=>{const r=auditRuleCoverage2014({edition:"2014",featInventory:[{id:"eldritch",name:"Adepto Occulto",source}]});expect(r.feats[0].status).toBe("linked");expect(r.complete).toBe(false);});

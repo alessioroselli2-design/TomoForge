@@ -1,3 +1,4 @@
+import {selfSlowed} from "./slowSpellRules";
 import {banePenalty} from "./baneSpellRules";
 import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
 import {heldMonster,heldMonsterCritical} from "./holdMonsterRules";
@@ -111,6 +112,7 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
 export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}={},refs=[]){
  const plan=wildAttackPlan(a,refs,wildCatalog,classCatalog);
  if(!plan||!plan.profiles.length||classIncapacitated(a))throw Error("Attacchi della forma non disponibili.");
+ if(selfSlowed(a)&&results?.length>1)throw Error("Lentezza: un solo attacco per turno.");
  if(!["attack","multiattack","opportunity"].includes(kind)||!Array.isArray(results)||!results.length)throw Error("Azione della forma non valida.");
  if(kind==="attack"&&results.length>plan.capacity||kind==="opportunity"&&results.length!==1||kind==="multiattack"&&(!plan.multiattack||results.length!==plan.multiattack.length||results.some((r,i)=>r.profileId!==plan.multiattack[i])))throw Error("Numero o sequenza degli attacchi non consentiti.");
  const reaction=kind==="opportunity",channel=reaction?"reaction":"action",before=turnState(a),patch=consumeTurnAction(a,channel),group=(before.attackActions??(before.attackAction?1:0))+(kind==="attack"?1:0);

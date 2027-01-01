@@ -1,3 +1,5 @@
+import {selfSlowed} from "./slowSpellRules";
+import {signCurseAbilityDisadvantage} from "./bestowCurseRules";
 import {banePenalty} from "./baneSpellRules";
 import {levitationLandingPatch} from "./levitationRules";
 import {freedomSuppressesCondition} from "./freedomSpellRules";
@@ -155,6 +157,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  let automaticFailure="";
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
+ if(signCurseAbilityDisadvantage(a,kind,kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability))disadvantage.push("Presagio di Sventura");
  const flare=planarFlareEffects(a,refs);if(kind!=="save"&&flare.checkDisadvantage)disadvantage.push("Furia del Bagliore Caotico");if(kind==="save"&&key==="sag"&&flare.wisdomSaveDisadvantage)disadvantage.push("Venti Urlanti");
  if(kind==="save"&&key==="cos"&&phantomTokenAdvantage(a,refs))advantage.push("Pegni dei Defunti");
  if(kind==="skill"&&norm(skill)==="arcano"&&scribesArcanaAdvantage(a,refs))advantage.push("Comunione con il Testo");
@@ -330,6 +333,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  if(kind==="save"){const aura=paladinAuraBonus(a,refs,dynamic);if(aura)parts.push({label:"Aura di Protezione",value:aura});}
  if(kind==="save"&&key==="cos"&&concentration&&bladesongBonus(a,refs,dynamic))parts.push({label:"Melodia della Lama",value:bladesongBonus(a,refs,dynamic)});
  if(kind!=="initiative"&&["for","cos"].includes(key)&&runeFrostBonus(a,refs))parts.push({label:"Runa del Gelo",value:2});
+ if(kind==="save"&&key==="des"&&selfSlowed(a))parts.push({label:"Lentezza",value:-2});
  if(kind==="save"&&key==="des"&&Math.max(twilightCover(a,refs),psiWarriorCover(a,refs),swarmCover(a,refs)))parts.push({label:twilightCover(a,refs)?"Sudario Crepuscolare":psiWarriorCover(a,refs)?"Baluardo della Forza":"Sciame Possente",value:2});
  if(kind!=="save"&&key==="car"&&otherworldlyBonus(a,refs))parts.push({label:"Fascino Ultraterreno",value:otherworldlyBonus(a,refs)});
  if(kind==="save"&&durableMagicBonus(a,refs))parts.push({label:"Magia Durevole",value:2});

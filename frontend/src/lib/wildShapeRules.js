@@ -54,8 +54,9 @@ export function activeWildForm(attrs={}){
 // Polymorph uses verified Beast stat blocks but not Druid level, movement
 // restrictions or retained class features. Only the limited Shapechanger
 // self-cast is enabled here.
-export function polymorphOptions(catalog){
+export function polymorphOptions(catalog,maxCR=1){
+ if(!Number.isFinite(maxCR)||maxCR<0||maxCR>30)throw Error("GS massimo non valido.");
  if(catalog?.edition!=="2014"||!Array.isArray(catalog.records))throw Error("Catalogo delle bestie 2014 non disponibile.");
- return catalog.records.filter(r=>validForm(r)&&!r.formKind&&r.cr<=1&&r.source?.edition==="2014");
+ return catalog.records.filter(r=>validForm(r)&&!r.formKind&&r.cr<=maxCR&&r.source?.edition==="2014");
 }
-export function validPolymorphForm(form){return Boolean(validForm(form)&&!form.formKind&&form.cr<=1&&form.source?.edition==="2014");}
+export function validPolymorphForm(form,maxCR=1){return Boolean(Number.isFinite(maxCR)&&maxCR>=0&&maxCR<=30&&validForm(form)&&!form.formKind&&form.cr<=maxCR&&form.source?.edition==="2014");}

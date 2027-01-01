@@ -18,16 +18,18 @@ test("verified known invocation grants its spell without an ordinary or pact slo
 test("one-per-long-rest invocation consumes only the real Pact slot, upcast correctly, and not an ordinary multiclass slot",()=>{
  const attrs={classe:"Mago",livello:9,sottoclasse:"",regolamento:"2014",livelli_classi:[{classe:"Mago",livello:4,sottoclasse:""},{classe:"Warlock",livello:5,sottoclasse:""}],int:16,car:18,cos:14,punti_ferita:50,pf_attuali:50,suppliche_conosciute:["mire-mind"]};
  const b={...attrs,slot_incantesimi:classSlots(attrs)};
- const slow={id:"slow",type:"spell",name:"Lentezza",attributes:{livello:3,tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 minuto"}};
- const p=activateSpell(b,slow,{id:"one",invocation:true});
+ const slow={id:"slow",type:"spell",name:"Lentezza",attributes:{livello:3,scuola:"Trasmutazione",tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 minuto",concentrazione:"Sì",gittata:"36 m",tiro_salvezza:"Saggezza"}};
+ const verified={edition:"2014",baseSpells:[slow],baseSpellAccess:[{name:slow.name,spellLevel:3,classes:["wizard","sorcerer"],coreIndexed:true}]};
+ const opts={catalog:verified,invocation:true,slowStart:{center:"Sala",centerDistance:3,clearPath:true,targets:[{name:"Creatura",total:8,self:false,inside:true,legendaryResistance:false}]}};
+ const p=activateSpell(b,slow,{...opts,id:"one"});
  expect(p.slot_incantesimi.filter(x=>x.origine!=="tf:pact")).toEqual(b.slot_incantesimi.filter(x=>x.origine!=="tf:pact"));
  expect(p.slot_incantesimi.find(x=>x.origine==="tf:pact").usati).toBe(1);
  expect(p.suppliche_gioco.used).toEqual(["mire-mind"]);expect(p.turno_gioco.slotSpell).toBe(true);
- expect(()=>activateSpell({...b,...p,...restGame({...b,...p},"breve")},slow,{id:"two",invocation:true})).toThrow(/riposo lungo/);
+ expect(()=>activateSpell({...b,...p,...restGame({...b,...p},"breve")},slow,{...opts,id:"two"})).toThrow(/riposo lungo/);
  const restored={...b,...p,...restGame({...b,...p},"lungo")};expect(restored.suppliche_gioco.used).toEqual([]);
- expect(activateSpell(restored,slow,{id:"three",invocation:true}).slot_incantesimi.find(x=>x.origine==="tf:pact").usati).toBe(1);
+ expect(activateSpell(restored,slow,{...opts,id:"three"}).slot_incantesimi.find(x=>x.origine==="tf:pact").usati).toBe(1);
  const higher={...b,slot_incantesimi:b.slot_incantesimi.map(x=>x.origine==="tf:pact"?{...x,usati:x.totale}:x)};
- expect(()=>activateSpell(higher,slow,{id:"none",invocation:true})).toThrow(/Magia del Patto/);
+ expect(()=>activateSpell(higher,slow,{...opts,id:"none"})).toThrow(/Magia del Patto/);
 });
 test("free once invocation, free at-will, and temporary HP with correct d4 share no slots",()=>{
  const high={...a,livello:7,suppliche_conosciute:["gift-depths","vigor"],slot_incantesimi:classSlots({...a,livello:7})};
