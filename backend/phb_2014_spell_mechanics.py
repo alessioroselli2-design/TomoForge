@@ -239,11 +239,17 @@ _PERIODIC_DICE = {
 
 
 def phb_spell_mechanics(name_key, level):
+    if name_key == "scudo" and level == 1:
+        # PHB 2014 p.275: actual reaction, +5 AC until next turn, immune to magic missile.
+        return {"shield_spell_verified": {"armorBonus": 5, "magicMissileImmunity": True, "duration": "next-turn"}}
     row = _ROWS.get(name_key)
     if row is None or row[0] != level:
         return {}
     _, types, saves, attack, single, upcast = row
     facts = {}
+    if name_key == "dardo incantato":
+        # PHB 2014 p.228: simultaneous force darts, not attack rolls.
+        facts["magic_missile_verified"] = {"base": 3, "up": 1, "sides": 4, "fixed": 1, "rangeMeters": 36, "simultaneous": True}
     if name_key == "interdizione alla morte":
         facts["death_ward_verified"] = True
     if types:

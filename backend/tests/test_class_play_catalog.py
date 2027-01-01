@@ -274,6 +274,21 @@ def test_damage_dice_profile_is_only_projected_for_simple_verified_rolls():
     assert "danno_dadi_verificati" not in phb_spell_mechanics("guardiani spirituali", 3)
 
 
+def test_magic_missile_verified_darts_are_not_attack_rolls_or_generic_damage():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    facts = phb_spell_mechanics("dardo incantato", 1)
+    assert facts["magic_missile_verified"] == {"base": 3, "up": 1, "sides": 4, "fixed": 1, "rangeMeters": 36, "simultaneous": True}
+    assert facts["tipi_danno"] == ["forza"] and facts["infligge_danno"] is True
+    assert "attacco_incantesimo" not in facts and "danno_dadi_verificati" not in facts
+    assert phb_spell_mechanics("dardo incantato", 2) == {}
+
+
+def test_shield_verified_reaction_profile_only_for_2014_level_one_spell():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    assert phb_spell_mechanics("scudo", 1)["shield_spell_verified"] == {"armorBonus": 5, "magicMissileImmunity": True, "duration": "next-turn"}
+    assert phb_spell_mechanics("scudo", 2) == {}
+
+
 def test_legacy_verified_manual_pages_can_be_linked_without_reclassifying_unverified_records():
     ref = {"logical_source_id": "vrgr_2021_it", "source_role": "original_owner_pdf_visual_check", "physical_page_start": 30}
     good = base("Esempio", "class_feature", {"classe_genitore": "Bardo"}, [ref])

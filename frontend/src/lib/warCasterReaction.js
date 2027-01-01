@@ -1,3 +1,4 @@
+import {verifiedMagicMissile} from "./magicMissileRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {knownMetamagic} from "./advancedClassRules";
 import {spellSniperInfo} from "./spellSniperRules";
@@ -41,7 +42,7 @@ export function warCasterSpellOption(a,card,options={},rawTime){
  // numerical range of at least 1.5 m. Spell Sniper also uses verified range.
  const sniper=spellSniperInfo(a,card,{...options,metamagic:distant?"distant":""});
  const range=sniper?.meters??(distant&&baseRange!==null&&baseRange>=1.5?(touch?9:baseRange*2):baseRange);
- const key=norm(mechanics?.name),profile=v.danno_dadi_verificati,multi=key==="deflagrazione occulta"&&level===0&&profile?.per==="beam"&&profile?.count===1&&profile?.sides===10&&profile?.mode==="attack"?"beam":key==="raggio rovente"&&level===2&&profile?.per==="ray"&&profile?.count===2&&profile?.sides===6&&profile?.mode==="attack"?"ray":null;
+ const key=norm(mechanics?.name),profile=v.danno_dadi_verificati,multi=key==="deflagrazione occulta"&&level===0&&profile?.per==="beam"&&profile?.count===1&&profile?.sides===10&&profile?.mode==="attack"?"beam":key==="raggio rovente"&&level===2&&profile?.per==="ray"&&profile?.count===2&&profile?.sides===6&&profile?.mode==="attack"?"ray":verifiedMagicMissile(card,catalog)?"missile":null;
  if(level===null||!multi&&Number(v.bersagli_massimi)!==1||range===null||range<=0||!Number.isInteger(slotLevel)||slotLevel<level||!multi&&slotLevel>level&&v.bersagli_aumento_slot!==false)return null;
  const reaches=warCasterReachOptions(a,catalog,refs);
  if(!reaches.length)return null;
@@ -59,12 +60,15 @@ export function warCasterReactionPlan(a,card,options={},rawTime){
  if(options.ritual||options.slot==="free"||options.specialCast||options.invocation||options.arcanum||options.bladesingerCantrip||options.cartomancerAce||options.orderLaw||options.graveSpare||options.pactFamiliarDelivery||options.wildCompanionDelivery||options.scribesMind||options.metamagic==="quickened"||options.metamagic==="twinned"||options.splitEnchantment||options.deathReaper||options.healTarget==="self"||options.healOther===true||options.orderVoice||options.entropicSpell)throw Error("Incantatore da Guerra: un singolo lancio ordinario sulla creatura che provoca la reazione; niente bersagli o tempi aggiuntivi.");
  if(!target||!p.reaches.includes(reach)||distance===null||distance<0||distance>reach||distance>p.range||v.hostile!==true||v.visible!==true||v.leavesReach!==true||v.ownMovement!==true||v.noTeleport!==true||typeof v.disengaged!=="boolean"||v.disengaged&&!hasAdvanceFeat(a,"sentinel")||typeof options.reactionOutside!=="boolean")throw Error("Indica la creatura ostile visibile che esce dalla portata usando il proprio movimento, azione o reazione, senza teletrasporto; Disimpegno solo con Sentinella.");
  const rays=p.multi==="beam"?options.eldritchBeams:p.multi==="ray"?options.scorchingRays:null;
- if(p.multi){if(!Array.isArray(rays)||!rays.length||rays.some(r=>!targetName(r?.name)||norm(r.name)!==norm(target)||!finite(r.distance)||Number(r.distance)!==distance||r.targetCreature===false||r.unseenTarget===true)||p.multi==="beam"&&options.scorchingRays||p.multi==="ray"&&options.eldritchBeams)throw Error("Incantatore da Guerra: registra tutti i raggi effettivi contro la stessa creatura che provoca la reazione, alla stessa distanza.");}
- else if(options.eldritchBeams||options.scorchingRays)throw Error("Profilo a raggi non verificato per Incantatore da Guerra.");
+ if(p.multi==="missile"){
+  const rows=options.magicMissiles?.targets;
+  if(!Array.isArray(rows)||rows.length!==1||norm(rows[0]?.name)!==norm(target)||!finite(rows[0].distance)||Number(rows[0].distance)!==distance||Number(rows[0].darts)!==Number(options.slotLevel??p.level)+2||options.eldritchBeams||options.scorchingRays)throw Error("Incantatore da Guerra: assegna tutti i dardi alla sola creatura che provoca la reazione.");
+ }else if(p.multi){if(!Array.isArray(rays)||!rays.length||rays.some(r=>!targetName(r?.name)||norm(r.name)!==norm(target)||!finite(r.distance)||Number(r.distance)!==distance||r.targetCreature===false||r.unseenTarget===true)||p.multi==="beam"&&options.scorchingRays||p.multi==="ray"&&options.eldritchBeams)throw Error("Incantatore da Guerra: registra tutti i raggi effettivi contro la stessa creatura che provoca la reazione, alla stessa distanza.");}
+ else if(options.eldritchBeams||options.scorchingRays||options.magicMissiles)throw Error("Profilo a raggi non verificato per Incantatore da Guerra.");
  const targets=[...outsideTargetFields.map(k=>options[k]?.target??options[k]?.name),options.mobileSpellTarget,options.invocationCurseTarget,options.scoutSpellTarget,options.powerSurgeTarget,options.undeadHitTarget,options.undyingHarmTarget,options.distantHealName,options.radiantTarget,options.hexTarget,options.memoryCharm?.target,options.memoryCharm?.targetName].filter(x=>typeof x==="string"&&x.trim());
  const groups=[options.sculptorStart?.targets,options.signCurse?.targets,options.shroudTargets,options.supportTargets,options.travelTargets,options.redemptionTargets].filter(Array.isArray);
  if(targets.some(t=>norm(t)!==norm(target))||groups.some(rows=>rows.some(r=>typeof r==="string"?norm(r)!==norm(target):r?.self===true||norm(r?.name??r?.target)!==norm(target)))||options.spellAugment?.targetCreature===false||options.spellAugment?.unseenTarget===true)throw Error("L’incantesimo deve bersagliare soltanto la creatura che provoca l’attacco di opportunità.");
  if(options.spellAugment?.distance!==undefined&&String(options.spellAugment.distance??"").trim()!==""&&(!finite(options.spellAugment.distance)||Number(options.spellAugment.distance)!==distance))throw Error("La distanza del tiro deve corrispondere alla distanza della creatura che provoca la reazione.");
  if(p.ranged&&distance<=1.5&&(typeof v.targetSeesYou!=="boolean"||typeof v.targetIncapacitated!=="boolean"))throw Error("Per l’attacco a distanza entro 1,5 m indica se la creatura ti vede e se è incapacitata.");
- return {target,reach,distance,disengaged:v.disengaged,outside:options.reactionOutside,adjacentThreat:p.ranged&&distance<=1.5&&v.targetSeesYou===true&&v.targetIncapacitated===false,spell:card.name,...(p.multi?{rays:rays.length}:{})};
+ return {target,reach,distance,disengaged:v.disengaged,outside:options.reactionOutside,adjacentThreat:p.ranged&&distance<=1.5&&v.targetSeesYou===true&&v.targetIncapacitated===false,spell:card.name,...(p.multi==="missile"?{darts:Number(options.magicMissiles.targets[0].darts)}:p.multi?{rays:rays.length}:{})};
 }

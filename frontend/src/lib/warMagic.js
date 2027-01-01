@@ -1,3 +1,4 @@
+import {shieldSpellAC} from "./shieldSpellRules";
 import {selfSlowed} from "./slowSpellRules";
 import {wildBarbArmor} from "./wildMagicBarbarian";
 import {invocationMageArmorBase,invocationMageArmorActive} from "./warlockInvocationFeatures";
@@ -52,7 +53,7 @@ export function durableMagicBonus(a,refs=[]){
 export function combatArmorClass(a,refs=[],dynamic){
  const raw=activeWildForm(a)?.form.ac??(dynamic?.enabled?(dynamic.status==="ready"?dynamic.ac??(!dynamic.hasActive?a.classe_armatura:null):null):a.classe_armatura);
  const original=Number(raw),ac=!invocationMageArmorActive(a)||activeWildForm(a)||equipmentState(a)?.armor?original:invocationMageArmorBase(a,original,dynamic);
- return Number.isInteger(ac)&&ac>0?ac+wildBarbArmor(a,refs)+spiritTravelerAC(a,refs)+astralAC(a,refs)+(wildSurgeActive(a,"shield",refs)?2:0)+elixirAC(a,refs)+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs)+bladesongBonus(a,refs,dynamic)+defensiveFlourishBonus(a,refs)+agileParryBonus(a,refs)+Math.max(twilightCover(a,refs),psiWarriorCover(a,refs),swarmCover(a,refs))-(selfSlowed(a)?2:0):null;
+ return Number.isInteger(ac)&&ac>0?ac+shieldSpellAC(a)+wildBarbArmor(a,refs)+spiritTravelerAC(a,refs)+astralAC(a,refs)+(wildSurgeActive(a,"shield",refs)?2:0)+elixirAC(a,refs)+battleFootworkBonus(a,refs)+battleSwitchBonus(a,refs)+durableMagicBonus(a,refs)+bladesongBonus(a,refs,dynamic)+defensiveFlourishBonus(a,refs)+agileParryBonus(a,refs)+Math.max(twilightCover(a,refs),psiWarriorCover(a,refs),swarmCover(a,refs))-(selfSlowed(a)?2:0):null;
 }
 export function arcaneDeflectionDefense(a,refs=[],dynamic){
  if(!arcaneDeflectionAvailable(a,refs))return null;
