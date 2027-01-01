@@ -319,6 +319,7 @@ test("Fortunato on verified spell attack spends one separate point and one spell
  expect(()=>activateSpell(a,card,{...event,catalog:{edition:"2014",baseSpells:[]}})).toThrow(/verificato/);
  expect(()=>activateSpell({...a,talenti:[]},card,event)).toThrow(/fortuna non disponibile/);
  expect(()=>activateSpell(a,card,{...event,luckyOther:""})).toThrow(/tutti i d20/);
+ const cancelled=activateSpell(a,card,{...event,luckyOpposing:true,luckyExtra:""});expect(cancelled.turno_gioco.lastLuckySpellAttack).toMatchObject({natural:2,total:9,outcome:"miss",opposingLuck:true});expect(cancelled.risorse_gioco[0].usati).toBe(1);expect(()=>activateSpell(a,card,{...event,luckyOpposing:true})).toThrow(/annullano/);
 });
 
 test("Divine Soul 1 can rescue a verified Wizard spell attack with shared pool and slot, without fabricating a critical",()=>{

@@ -91,3 +91,10 @@ test('Tempest transmuted lightning maximizes actual selected rays, spends channe
  expect(()=>resolveScorchingRays(b,card,3,{...options,scorchingRays:[{...rows[0],rolls:[1,2,3,4]},...rows.slice(1)]})).toThrow();
  expect(()=>resolveScorchingRays(b,card,3,{...options,transmuteTo:'freddo'})).toThrow(/Ira Distruttiva/);
 });
+
+test('opposing Lucky on a Scorching Ray cancels the extra die, leaving the true miss',()=>{
+ const {activateSpell}=require('./characterLivingCards'),{classFeatures,featurePool}=require('./classFeatures');const b={...a,talenti:[...a.talenti,'Fortunato']};const rows=[{...row('A',20,[]),mode:'disadvantage',second:1,lucky:{opposingLuck:true,extra:'',choice:'original'}},row('B',12,[2,3]),row('C',1,[])];const opts={catalog,scorchingRays:rows};const r=resolveScorchingRays(b,card,2,opts);expect(r.results[0]).toMatchObject({natural:1,outcome:'miss',fire:0,lucky:{opposingLuck:true,extra:null}});const p=activateSpell(b,card,{...opts,id:'cancel-scorch',slot:0});expect(featurePool({...b,...p},classFeatures(b).find(f=>f.id==='lucky')).available).toBe(2);
+});
+test('Crossbow Expert applies to ranged spell rays in close combat, not other disadvantage',()=>{
+ const b={...a,talenti:[...a.talenti,'Esperto di Balestre']},opts={catalog};expect(scorchingRayPlan(b,card,2,opts)).toMatchObject({gunner:true,closeRangeFeat:'Esperto di Balestre'});const rows=[{...row('A',12,[2,3]),adjacentThreat:true},row('B',1,[]),{...row('C',12,[]),adjacentThreat:true,mode:'disadvantage',second:1}];expect(resolveScorchingRays(b,card,2,{...opts,scorchingRays:rows}).results.map(r=>r.outcome)).toEqual(['hit','miss','miss']);
+});

@@ -37,3 +37,12 @@ test("Sun Shield real bonus light toggle and incoming melee hit response consume
  expect(()=>sunShieldReaction(b,{target:"A",meleeHit:false})).toThrow();const p=sunShieldReaction(b,{target:"A",meleeHit:true});expect(p.turno_gioco.reaction).toBe(true);expect(p.anima_solare_gioco.lastShield.damage).toBe(8);
  const c={...b,...nextRound(b)};expect(toggleSunShield(c).anima_solare_gioco.shield).toBe(false);
 });
+test('Sun Soul multiclass Lucky affects actual Radiant Bolt d20 and uses one point, no Ki or extra action',()=>{
+ const {multiclassComposition}=require('./classFeatures'),b={...a,...multiclassComposition([{classe:'Monaco',livello:3,sottoclasse:"Via dell'Anima Solare"},{classe:'Guerriero',livello:2}]),livello:5,talenti:['Fortunato']};
+ const c={...b,...recordSunBolt(b,sunSoul(b),catalog,{...bolt,roll:1,lucky:{extra:20,choice:'extra'},damageRolls:[2,3]})};expect(attackLedger(c)[0]).toMatchObject({naturalRoll:20,outcome:'critical',sunDamage:9,sunLucky:{extra:20},luckyUsed:true});expect(featurePool(c,classFeatures(c).find(f=>f.id==='lucky')).available).toBe(2);expect(ki(c)).toBe(3);
+ const later={...c,...nextRound(c)},d={...later,...recordSunBolt(later,sunSoul(later),catalog,{...bolt,roll:20,second:1,externalMode:'disadvantage',lucky:{opposingLuck:true,extra:'',choice:'original'},damageRolls:[]})};expect(attackLedger(d)[0]).toMatchObject({naturalRoll:1,outcome:'miss',sunLucky:{opposingLuck:true,extra:null}});expect(featurePool(d,classFeatures(d).find(f=>f.id==='lucky')).available).toBe(1);expect(ki(d)).toBe(3);
+ expect(sunBoltFacts({...b,talenti:['Pistolero']},{...bolt,adjacentThreat:true,damageRolls:[3]}).outcome).toBe('hit');
+});
+test('Radiant Bolt uses Warlock Devil Sight and Spell Sniper cover, not extra range',()=>{
+ const {multiclassComposition}=require('./classFeatures'),b={...a,...multiclassComposition([{classe:'Monaco',livello:3,sottoclasse:"Via dell'Anima Solare"},{classe:'Warlock',livello:2}]),livello:5,suppliche_conosciute:['devil'],talenti:['Cecchino Magico']};const row={...bolt,roll:12,ac:18,cover:'half',unseenTarget:true,darknessOnly:true,damageRolls:[3]};expect(sunBoltFacts(b,row)).toMatchObject({mode:'normal',outcome:'hit',total:19});expect(sunBoltFacts(b,{...row,darknessOnly:false,second:1,damageRolls:[]}).outcome).toBe('miss');expect(()=>sunBoltFacts(b,{...row,distance:10})).toThrow(/9 m/);
+});

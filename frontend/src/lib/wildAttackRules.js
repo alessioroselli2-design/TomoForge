@@ -1,4 +1,5 @@
-import {feralSenses} from "./rangerBaseRules";
+import {feralSenses,unseenTargetDisadvantage} from "./rangerBaseRules";
+import {devilSightSees,ghostDarkvisionSees,borrowedSightSees,sensoryAttackUnavailable} from "./warlockSenses";
 import {cosmicOmenAttackPending,recordCosmicOmenAttack} from "./starryForm";
 import {giantCloudInvisible,endGiantCloud} from "./giantFeatRules";
 import {fadeAwayInvisible,endFadeAway} from "./fadeAwayRules";
@@ -13,7 +14,8 @@ import {resolveDivineFury} from "./zealotMechanics";
 import {avoidMeleeRetaliation} from "./swashbuckler";
 import {sentinelStops} from "./combatFeats";
 import {activeWildForm,moonContext,validPrimalStrike,validWildTraits,wildLimits,wildOptions} from "./wildShapeRules";
-import {gameClassContexts,classIncapacitated,classState,sustainRage,halfOrc2014} from "./classFeatures";
+import {gameClassContexts,classIncapacitated,classState,sustainRage,halfOrc2014,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
+import {luckyDie} from "./luckyRules";
 import {attackLedger,ordinaryAttackCapacity} from "./combatActions";
 import {criticalThreshold} from "./advancedClassRules";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -49,9 +51,9 @@ export function wildAttackRollMode(a,profile,input={},refs=[],traits={packTactic
  const distance=distanceValue(input.distance),pack=Boolean(traits.packTactics&&input.packAlly===true&&input.targetCreature===true);
  const long=Boolean(profile?.mode==="ranged"&&distance!==null&&distance>profile.range&&profile.longRange!==null&&distance<=profile.longRange),adjacent=Boolean(profile?.mode==="ranged"&&input.adjacentThreat===true);
  const assassinAdvantage=Boolean(assassin(a,refs)&&input.targetCreature===true&&["before","surprised"].includes(input.assassinStatus));
- const unseen=input.unseenTarget===true,feralUnseen=unseen&&input.targetCreature===true&&feralSenses(a,refs);
- const steady=steadyAimPending(a,input.channel==="reaction",refs),veil=(natureVeilActive(a,refs)||fadeAwayInvisible(a,refs)||giantCloudInvisible(a,refs))&&input.seesInvisible!==true,advantage=Boolean(input.targetCreature===true&&monkStunAdvantage(a,input.targetName))||steady||external==="advantage"||reckless||pack||assassinAdvantage||veil,disadvantage=exhaustionAttackDisadvantage(a,refs)||external==="disadvantage"||long||adjacent||unseen&&!feralUnseen;
- return {mode:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",reckless,pack,long,adjacent,assassinAdvantage,steady,veil,unseen,feralUnseen};
+ const unseen=input.unseenTarget===true,feralUnseen=unseen&&input.targetCreature===true&&feralSenses(a,refs),sight={...input,darknessDistance:input.distance},specialSight=devilSightSees(a,sight,refs)?"devil":ghostDarkvisionSees(a,sight,refs)?"ghost":borrowedSightSees(a,sight,refs)?"borrowed":null;
+ const steady=steadyAimPending(a,input.channel==="reaction",refs),veil=(natureVeilActive(a,refs)||fadeAwayInvisible(a,refs)||giantCloudInvisible(a,refs))&&input.seesInvisible!==true,advantage=Boolean(input.targetCreature===true&&monkStunAdvantage(a,input.targetName))||steady||external==="advantage"||reckless||pack||assassinAdvantage||veil,disadvantage=exhaustionAttackDisadvantage(a,refs)||external==="disadvantage"||long||adjacent||unseenTargetDisadvantage(a,sight,refs);
+ return {mode:advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal",reckless,pack,long,adjacent,assassinAdvantage,steady,veil,unseen,feralUnseen,specialSight};
 }
 export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={packTactics:false}){
  if(!profileOk(profile))throw Error("Attacco della forma non verificato.");
@@ -63,12 +65,14 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
  if(distance===null||distance>(profile.mode==="ranged"?profile.longRange??profile.range:profile.range))throw Error("Bersaglio oltre la portata o gittata verificata.");
  if(input.packAlly===true&&(!traits.packTactics||input.targetCreature!==true))throw Error("Tattiche del branco richiede una creatura bersaglio e la capacità della forma.");
  if(input.unseenTarget!==undefined&&typeof input.unseenTarget!=="boolean")throw Error("Visibilità del bersaglio non riconosciuta.");
- if(input.channel==="reaction"&&input.unseenTarget===true)throw Error("Un attacco di opportunità richiede una creatura che puoi vedere; Sensi Ferini non concede vista.");
- const {mode:rollMode,reckless,pack,long,adjacent,unseen,feralUnseen}=wildAttackRollMode(a,profile,input,refs,traits);
+ const {mode:rollMode,reckless,pack,long,adjacent,unseen,feralUnseen,specialSight}=wildAttackRollMode(a,profile,input,refs,traits);
+ if(input.channel==="reaction"&&!specialSight&&(input.unseenTarget===true||sensoryAttackUnavailable(a,input,refs)))throw Error("Un attacco di opportunità richiede una creatura che puoi vedere; Sensi Ferini non concede vista.");
  if(input.portent&&(String(input.roll??"").trim()||String(input.second??"").trim()||Boolean(input.portent.outside)!==(input.channel==="reaction")))throw Error("Scegli Portento prima di tirare e indica il turno effettivo.");
  const replacement=input.portent?spendPortent(a,{...input.portent,self:true,kind:"attack"},refs):null;
  if(!["normal","advantage","disadvantage"].includes(rollMode)||!replacement&&(!integer(input.roll,1,20)||rollMode!=="normal"&&!integer(input.second,1,20)))throw Error("Registra i risultati dei d20 effettivi.");
- const first=Number(input.roll),second=Number(input.second),natural=replacement?replacement.value:rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,omen=(input.omenIndex??0)===0?cosmicOmenAttackPending(a,refs):null,total=natural+profile.attackBonus+(omen?.modifier??0),crit=profile.weapon?criticalThreshold(a,refs,profile.mode):20;
+ const first=Number(input.roll),second=rollMode==="normal"?null:Number(input.second);let natural=replacement?replacement.value:rollMode==="advantage"?Math.max(first,second):rollMode==="disadvantage"?Math.min(first,second):first,lucky=null;
+ if(input.lucky){const f=classFeatures(a,refs).find(r=>r.id==="lucky");if(!f||featurePool(a,f).available<1||replacement||typeof input.lucky!=="object")throw Error("Fortunato: punto disponibile e tiro reale, senza Portento.");const opposingLuck=input.lucky.opposingLuck===true,extra=opposingLuck?null:Number(input.lucky.extra),choice=opposingLuck?"original":input.lucky.choice??"extra";if(opposingLuck&&String(input.lucky.extra??"").trim()!=="")throw Error("I punti fortuna si annullano: non si tirano dadi aggiuntivi.");natural=luckyDie({first,second,extra,mode:rollMode,choice,opposingLuck});lucky={first,second,extra,mode:rollMode,choice,...(opposingLuck?{opposingLuck:true}:{})};}
+ const omen=(input.omenIndex??0)===0?cosmicOmenAttackPending(a,refs):null,total=natural+profile.attackBonus+(omen?.modifier??0),crit=profile.weapon?criticalThreshold(a,refs,profile.mode):20;
  const hasAC=String(input.ac??"").trim()!=="";
  if(hasAC&&!integer(input.ac,1,99))throw Error("CA effettiva non valida.");
  if(omen&&(!hasAC||input.portent))throw Error("Presagio Cosmico: indica la CA effettiva; per un tiro sostituito da Portento registra il risultato al tavolo.");
@@ -99,7 +103,7 @@ export function wildAttackRoll(a,profile,input={},refs=[],primal=false,traits={p
    else if(rolls.length){const total=Math.max(0,rolls.reduce((n,v)=>n+Number(v),0)+rider.fixed);rider.total=rider.save==="success"?Math.floor(total/2):total;}
   }
  }
- return {profile,replacement,assassination,...(omen?{omenModifier:omen.modifier,omenAC:Number(input.ac)}:{}),targetName,targetCreature:input.targetCreature,hostileTarget:input.hostileTarget,targetType:input.targetType??"other",natural,total,outcome,roll:rollMode,distance,pack,long,adjacent,unseen,feralUnseen,riderPlan,rider,diceCount,fixed,damage,rageBonus,brutal,savage,magicalAttack:primal&&profile.weapon,reckless,improved,improvedDamage:radiant.length?radiant.reduce((n,v)=>n+Number(v),0):null};
+ return {profile,replacement,assassination,...(lucky?{lucky}:{}),...(omen?{omenModifier:omen.modifier,omenAC:Number(input.ac)}:{}),targetName,targetCreature:input.targetCreature,hostileTarget:input.hostileTarget,targetType:input.targetType??"other",natural,total,outcome,roll:rollMode,distance,pack,long,adjacent,unseen,feralUnseen,specialSight,riderPlan,rider,diceCount,fixed,damage,rageBonus,brutal,savage,magicalAttack:primal&&profile.weapon,reckless,improved,improvedDamage:radiant.length?radiant.reduce((n,v)=>n+Number(v),0):null};
 }
 export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}={},refs=[]){
  const plan=wildAttackPlan(a,refs,wildCatalog,classCatalog);
@@ -116,19 +120,21 @@ export function recordWildAttackAction(a,{kind,results,wildCatalog,classCatalog}
   if(r.riderPlan&&(!r.rider||r.rider.kind==="poison"&&r.rider.total===undefined))throw Error("Registra il tiro salvezza aggiuntivo e gli eventuali dadi di veleno effettivi.");
   return {...r,deathStrike:deathStrikeEvent(a,r.assassination,r.outcome,input.deathStrike,refs)};
  });
+ const luckyCount=resolved.filter(r=>r.lucky).length,luckyFeature=classFeatures(a,refs).find(r=>r.id==="lucky");if(luckyCount&&(!luckyFeature||featurePool(a,luckyFeature).available<luckyCount))throw Error("Punti fortuna insufficienti per tutti gli attacchi della forma.");
  if(attackLedger(a).length+resolved.length>12)throw Error("Troppi attacchi del turno.");
  const entries=attackLedger(a),rows=[];let furyPatch={},foePatch={};
  for(const [i,r] of resolved.entries()){
  const fury=r.profile.weapon?resolveDivineFury({...a,...furyPatch},{...results[i],outcome:r.outcome,channel,reactionOutside:reaction,targetCreature:r.targetCreature},[...entries,...rows],refs):null;
  if(fury)Object.assign(furyPatch,fury.patch);
  const foe=favoredFoeHit({...a,...patch,...furyPatch,...foePatch},{input:{...results[i].favoredFoe,target:r.targetName},outcome:r.outcome,creature:r.targetCreature,outside:reaction,refs});if(foe)Object.assign(foePatch,foe.patch);
- rows.push({...(foe?{favoredFoe:foe.event}:{}),...(r.replacement?{portent:r.replacement.value}:{}),...(r.assassination?{assassinAttack:r.assassination}:{}),...(r.deathStrike?{deathStrike:r.deathStrike}:{}),...(r.omenModifier?{omenModifier:r.omenModifier,omenAC:r.omenAC,omenTarget:r.targetName}:{}),formAttack:true,formName:plan.form,formTarget:r.targetName,...(r.unseen?{formUnseen:true,feralUnseen:r.feralUnseen}:{}),weapon:r.profile.name,mode:r.profile.mode,weaponReach:r.profile.range,roll:r.roll,outcome:r.outcome,target:r.targetType,targetCreature:r.targetCreature,hostileTarget:r.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:r.profile.weapon&&r.profile.mode==="melee",monkWeapon:false,smite:false,channel:kind==="multiattack"?"multiattack":channel,...(kind==="attack"?{attackActionIndex:group}:{}),...(reaction?{reactionOutside:true,reactionTrigger:"leave"}:{}),naturalRoll:r.natural,attackTotal:r.total,attackTotalModifier:r.profile.attackBonus+(r.omenModifier??0),weaponDamageType:r.profile.damageType,magicalAttack:r.magicalAttack,damageFormula:r.outcome==="miss"?undefined:r.diceCount+"d"+r.profile.sides+(r.fixed? (r.fixed>0?"+":"")+r.fixed:""),...(r.damage!==null?{resolvedWeaponDamage:r.damage}:{}),...(r.rageBonus?{rageBonus:r.rageBonus}:{}),formManualRider:r.profile.manualRider,formDistance:r.distance,...(r.rider?{formRider:r.rider}:{}),
+ rows.push({...(r.lucky?{luckyUsed:true,formLucky:r.lucky,...(r.lucky.opposingLuck?{luckyOpposing:true}:{})}:{}),...(foe?{favoredFoe:foe.event}:{}),...(r.replacement?{portent:r.replacement.value}:{}),...(r.assassination?{assassinAttack:r.assassination}:{}),...(r.deathStrike?{deathStrike:r.deathStrike}:{}),...(r.omenModifier?{omenModifier:r.omenModifier,omenAC:r.omenAC,omenTarget:r.targetName}:{}),formAttack:true,formName:plan.form,formTarget:r.targetName,...(r.unseen?{formUnseen:true,feralUnseen:r.feralUnseen,...(r.specialSight?{formSight:r.specialSight}:{})}:{}),weapon:r.profile.name,mode:r.profile.mode,weaponReach:r.profile.range,roll:r.roll,outcome:r.outcome,target:r.targetType,targetCreature:r.targetCreature,hostileTarget:r.hostileTarget,nearbyEnemy:false,finesse:false,rangedWeapon:false,meleeWeapon:r.profile.weapon&&r.profile.mode==="melee",monkWeapon:false,smite:false,channel:kind==="multiattack"?"multiattack":channel,...(kind==="attack"?{attackActionIndex:group}:{}),...(reaction?{reactionOutside:true,reactionTrigger:"leave"}:{}),naturalRoll:r.natural,attackTotal:r.total,attackTotalModifier:r.profile.attackBonus+(r.omenModifier??0),weaponDamageType:r.profile.damageType,magicalAttack:r.magicalAttack,damageFormula:r.outcome==="miss"?undefined:r.diceCount+"d"+r.profile.sides+(r.fixed? (r.fixed>0?"+":"")+r.fixed:""),...(r.damage!==null?{resolvedWeaponDamage:r.damage}:{}),...(r.rageBonus?{rageBonus:r.rageBonus}:{}),formManualRider:r.profile.manualRider,formDistance:r.distance,...(r.rider?{formRider:r.rider}:{}),
  ...(fury?{divineFury:fury.row}:{}),...(r.improved?{formImprovedSmite:{dice:r.improved,...(r.improvedDamage!==null?{total:r.improvedDamage}:{})}}:{}),
  ...(r.targetCreature&&r.profile.mode==="melee"&&!reaction&&avoidMeleeRetaliation(a,refs)?{mobileTarget:r.targetName}:{}),
  ...(reaction&&sentinelStops(a,"leave",r.outcome)?{targetSpeedZero:true}:{}),
- ...((r.reckless||r.pack||r.long||r.adjacent||r.unseen)?{styleNotes:[...(r.reckless?["Attacco Irruento"]:[]),...(r.pack?["Tattiche del branco"]:[]),...(r.long?["Distanza lunga"]:[]),...(r.adjacent?["Minaccia ravvicinata"]:[]),...(r.unseen?[r.feralUnseen?"Sensi Ferini":"Bersaglio non visibile"]:[])]}:{})});
+ ...((r.reckless||r.pack||r.long||r.adjacent||r.unseen)?{styleNotes:[...(r.reckless?["Attacco Irruento"]:[]),...(r.pack?["Tattiche del branco"]:[]),...(r.long?["Distanza lunga"]:[]),...(r.adjacent?["Minaccia ravvicinata"]:[]),...(r.unseen?[r.specialSight==="devil"?"Vista del Diavolo":r.specialSight==="ghost"?"Sguardo Fantasma":r.specialSight==="borrowed"?"Sensi condivisi":r.feralUnseen?"Sensi Ferini":"Bersaglio non visibile"]:[])]}:{})});
  }
  Object.assign(patch,furyPatch,portentPatch,foePatch,endFadeAway(a),endGiantCloud(a));
+ if(luckyCount)Object.assign(patch,adjustClassPool({...a,...patch},luckyFeature,luckyCount));
  if(resolved[0]?.omenModifier)Object.assign(patch,recordCosmicOmenAttack(a,resolved[0].total,refs));
  patch.turno_gioco={...patch.turno_gioco,...(kind==="attack"?{attackAction:true,attackActions:group}:{}),attacks:[...attackLedger(a),...rows]};
  if(classState(a).active.rage&&resolved.some(r=>r.targetCreature&&r.hostileTarget))Object.assign(patch,sustainRage({...a,...patch}));

@@ -180,6 +180,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",ba
     // The returned missile is a monk-weapon attack made during the same
     // reaction; it must never charge another reaction or Attack action.
     const returned=returnInput?returnedMissileFacts(a,returnInput,catalog,refs,dynamic):{outcome:returnOutcome,range:6,longRange:18,proficiency:2+Math.floor((Number(a.livello)-1)/4)};
+    if(returned.lucky)spent={...spent,...adjustClassPool({...a,...spent},classFeatures(a,refs).find(f=>f.id==="lucky"),1)};
     turn.turno_gioco={...turn.turno_gioco,returnedMissile:returned};
     effects.push("Proiettile rilanciato · "+({miss:"mancato",hit:"colpito",critical:"critico"}[returned.outcome])+(returned.damage!=null?" · "+returned.damage+" danni "+returned.damageType.toLowerCase():""));
    }

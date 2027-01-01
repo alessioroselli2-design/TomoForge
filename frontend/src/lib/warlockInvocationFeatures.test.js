@@ -143,3 +143,20 @@ test('Gift of Protectors self is exclusively automatic, external and self share 
 test("Gaze continuation uses the existing real humanoid, no second touch or target re-entry, exact action and expiry",()=>{
  const {multiclassComposition}=require('./classFeatures'),{ownSenseBlocked,borrowedSensesActive}=require('./warlockSenses');let a={...base(['gaze-two-minds'],'tome',5),...multiclassComposition([{classe:'Warlock',livello:5},{classe:'Guerriero',livello:2}])};a={...a,...shareGaze(a,{target:'Alleato',willing:true,humanoid:true,touch:true})};expect(ownSenseBlocked(a,'sight')).toBe(true);expect(ownSenseBlocked(a,'hearing')).toBe(true);expect(()=>shareGaze(a,{continueGaze:true,samePlane:true})).toThrow();a={...a,...nextRound(a)};expect(a.suppliche_azioni_gioco.gaze.remaining).toBe(1);expect(()=>shareGaze(a,{continueGaze:true,samePlane:false})).toThrow();expect(()=>shareGaze(a,{continueGaze:true,samePlane:true,target:'Altro'})).toThrow();a={...a,...shareGaze(a,{continueGaze:true,samePlane:true})};expect(a.suppliche_azioni_gioco.gaze).toEqual({target:'Alleato',remaining:2});expect(turnState(a).action).toBe(true);a={...a,...nextRound(a)};expect(borrowedSensesActive(a)).toBe(true);a={...a,...nextRound(a)};expect(borrowedSensesActive(a)).toBe(false);expect(()=>shareGaze(a,{continueGaze:true,samePlane:true})).toThrow();
 });
+
+test("Cloak of Flies cannot duplicate a target by changing owner; poison defenses, actual extra turn and incapacity",()=>{
+ let a=base(["cloak-flies"]);a={...a,...cloakFlies(a,true)};
+ const input={target:"Goblin",distance:1.5,start:true,totalCover:false};
+ const d=cloakDamage(a,{...input,owner:"First",defense:"resistant"});let b={...a,...d};
+ expect(d.suppliche_azioni_gioco.last).toMatchObject({damage:2,raw:4,ordinal:1,defense:"resistant"});
+ expect(()=>cloakDamage(b,{...input,owner:"Different"})).toThrow(/una volta/);
+ expect(cloakDamage(a,{...input,extraTurn:true}).suppliche_azioni_gioco.last.ordinal).toBe(2);
+ expect(()=>cloakDamage(a,{...input,totalCover:true})).toThrow();
+ b={...b,...cloakDamage(b,{...input,extraTurn:true,defense:"immune"})};
+ expect(b.turno_gioco.cloakEvents.map(r=>r.damage)).toEqual([2,0]);
+ expect(()=>cloakDamage(b,{...input,extraTurn:true})).toThrow();
+ const c={...b,...cloakDamage(b,{...input,target:"Lupo",defense:"vulnerable"})};expect(c.suppliche_azioni_gioco.last.damage).toBe(8);
+ expect(c.turno_gioco.bonus).toBe(true);expect(c.turno_gioco.action).toBe(false);
+ const next={...c,...advanceTurn(c)};expect(cloakDamage(next,input).suppliche_azioni_gioco.last.damage).toBe(4);
+ const {classIncapacityPatch}=require("./classFeatures"),inc={...next,...classIncapacityPatch(next)};expect(inc.suppliche_azioni_gioco.cloak).toBe(false);expect(()=>cloakDamage(inc,input)).toThrow();
+});

@@ -463,3 +463,8 @@ test('Loading blocks a second crossbow shot in the same Attack action unless Cro
  const wizard={...combatant(["Esperto di Balestre"],"Balestra a Mano"),classe:'Mago',sottoclasse:'Cantore della Lama'};expect(weaponLoadingApplies(wizard,w)).toBe(true);
  const infusion={key:"colpo ripetuto",name:"Colpo Ripetuto",target:"main",item:"Balestra a Mano",attune:true,attuned:true};let c={...combatant([],"Balestra a Mano"),...multiclassComposition([{classe:"Guerriero",livello:5},{classe:"Artefice",livello:2}]),infusioni_artefice:{version:1,known:[infusion.key],active:[infusion],replacedAt:0}};expect(weaponLoadingApplies(c,w)).toBe(false);expect(attackLedger(shot(shot(c)))).toHaveLength(2);c={...c,infusioni_artefice:{...c.infusioni_artefice,active:[{...infusion,attuned:false}]}};expect(weaponLoadingApplies(c,w)).toBe(true);expect(()=>shot(shot(c))).toThrow(/Ricarica/);
 });
+
+test("Fortunato opposing point cancels additional dice on an actual weapon attack, keeps disadvantage and spends one",()=>{
+ const a={...sandboxCharacter("Ladro",5),talenti:["Fortunato"]};const p=hit(a,"Stocco",{roll:"disadvantage",naturalRoll:1,luckySecond:20,luckyRoll:"",luckyOpposing:true,outcome:"miss",nearbyEnemy:true});
+ expect(attackLedger(p)[0]).toMatchObject({naturalRoll:1,outcome:"miss",roll:"disadvantage",luckyUsed:true,luckyOpposing:true});expect(featurePool(p,classFeatures(p).find(f=>f.id==="lucky")).available).toBe(2);expect(()=>hit(a,"Stocco",{naturalRoll:1,luckyRoll:20,luckyOpposing:true})).toThrow(/annullano/);
+});

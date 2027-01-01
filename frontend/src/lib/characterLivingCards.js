@@ -14,6 +14,7 @@ import {pactBladeFocusInfo} from "./pactBladeFocus";
 import {aspectMoonKnown} from "./warlockSenses";
 import {devilSightKnown,ghostGazeActive,borrowedSensesActive,ownSenseBlocked} from "./warlockSenses";
 import {poisonerElapsed,gunnerKnown} from "./tableCombatFeats";
+import {hasAdvanceFeat} from "./abilityAdvance";
 import {aberrantSpellPlan,aberrantDie,aberrantDiePatch,cartomancerSpellPlan,cartomancerAce,cartomancerCast,cartomancerSpent,cartomancerElapsed} from "./remainingMagicFeats";
 import {strixhavenSpellPlan,strixhavenRitualGrant,registerStrixhavenMascot,strixhavenMascotState} from "./strixhavenFeats";
 import {highSorcerySpellPlan,highSorceryBalanceAvailable,highSorceryBalance} from "./highSorceryFeats";
@@ -543,10 +544,10 @@ export function spellAttackAugmentPlan(attrs,card,slotLevel,options={}){
  const sniper=spellSniperInfo(attrs,invocationRangeCard(attrs,verifiedSpellMechanics(card,options.catalog),options.sourceRefs),options);
  const steady=steadyAimPending(attrs,spellCastingTime(verifiedSpellMechanics(card,options.catalog)).kind==="reaction"&&options.reactionOutside===true,options.sourceRefs),stunned=Boolean(turnState(attrs).monkStuns?.length),exhausted=exhaustionAttackDisadvantage(attrs,options.sourceRefs);
  const senses=devilSightKnown(attrs,options.sourceRefs)||ghostGazeActive(attrs,options.sourceRefs)||borrowedSensesActive(attrs,options.sourceRefs)||ownSenseBlocked(attrs,"sight",options.sourceRefs);
- const planarChaos=planarKnown(attrs,"planar-chaotic",options.sourceRefs),sorceryBalance=highSorceryBalanceAvailable(attrs,options.sourceRefs),gunner=gunnerKnown(attrs,options.sourceRefs)&&verifiedSpellMechanics(card,options.catalog)?.attributes?.attacco_incantesimo==="ranged";
+ const planarChaos=planarKnown(attrs,"planar-chaotic",options.sourceRefs),sorceryBalance=highSorceryBalanceAvailable(attrs,options.sourceRefs),gunner=(gunnerKnown(attrs,options.sourceRefs)||hasAdvanceFeat(attrs,"crossbow-expert"))&&verifiedSpellMechanics(card,options.catalog)?.attributes?.attacco_incantesimo==="ranged";
  if(!wildBarbBoost&&!peace&&!guided&&!tides&&!balance&&!trance&&!invisible&&!bulwark&&!sniper&&!steady&&!foe&&!aim&&!feral&&!foeSlayer&&!blind&&!stunned&&!exhausted&&!planarChaos&&!sorceryBalance&&!gunner&&!senses&&!strokeLuck&&!cosmicOmen)return null;
  const plan=singleVerifiedSpellAttackPlan(attrs,card,slotLevel,options);
- return plan?{...plan,strokeLuck,cosmicOmen,wildBarbBoost,peace,guided,tides,balance,trance,invisible,bulwark,sniper,steady,foe,aim,feral,foeSlayer,blind,stunned,exhausted,planarChaos,sorceryBalance,gunner,senses,ranged:plan.mechanics.attributes?.attacco_incantesimo==="ranged"}:null;
+ return plan?{...plan,strokeLuck,cosmicOmen,wildBarbBoost,peace,guided,tides,balance,trance,invisible,bulwark,sniper,steady,foe,aim,feral,foeSlayer,blind,stunned,exhausted,planarChaos,sorceryBalance,gunner,closeRangeFeat:gunnerKnown(attrs,options.sourceRefs)?"Pistolero":hasAdvanceFeat(attrs,"crossbow-expert")?"Esperto di Balestre":null,senses,ranged:plan.mechanics.attributes?.attacco_incantesimo==="ranged"}:null;
 }
 export function spellAttackAugment(attrs,card,slotLevel,options={}){
  const v=options.spellAugment;if(!v)return null;
@@ -641,12 +642,12 @@ export function luckySpellAttack(attrs,card,options={}){
  if(options.metamagic==="seeking"||options.seeking===true)throw Error("Registra Fortunato e Incantesimo Mirato come tiri distinti.");
  const f=classFeatures(attrs,options.sourceRefs).find(r=>r.id==="lucky");
  if(!f||featurePool(attrs,f).available<1)throw Error("Punto fortuna non disponibile.");
- const natural=luckyDie({first:options.luckyOriginal,second:options.luckyOther,extra:options.luckyExtra,mode:exhaustionAttackMode(attrs,options.luckyMode??"normal",options.sourceRefs),choice:options.luckyChoice??"extra"});
+ const natural=luckyDie({first:options.luckyOriginal,second:options.luckyOther,extra:options.luckyExtra,mode:exhaustionAttackMode(attrs,options.luckyMode??"normal",options.sourceRefs),choice:options.luckyChoice??"extra",opposingLuck:options.luckyOpposing===true});
  const total=natural+caster.attack,raw=String(options.luckyAC??"").trim(),ac=raw?gameNumber(raw,99):null;
  if(raw&&(!ac||ac<1))throw Error("CA bersaglio non valida.");
  const outcome=natural===1?"miss":natural===20?"critical":ac!==null?total>=ac?"hit":"miss":null;
  if(options.damageOutcome&&outcome&&options.damageOutcome!==outcome)throw Error("L’esito dei danni deve corrispondere al tiro per colpire scelto con Fortunato.");
- return {name:String(card.name).slice(0,200),caster:caster.name,natural,total,outcome,feature:f};
+ return {name:String(card.name).slice(0,200),caster:caster.name,natural,total,outcome,...(options.luckyOpposing===true?{opposingLuck:true}:{}),feature:f};
 }
 export function favoredSpellAttack(attrs,card,options={}){
  const caster=verifiedSpellAttackCaster(attrs,card,options,options.favoredClass,"Prescelto dagli Dèi");

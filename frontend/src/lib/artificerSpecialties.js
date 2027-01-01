@@ -1,5 +1,20 @@
+import {attackLuckyDice,validLuckyRay} from "./luckyRules";
+import {unseenTargetDisadvantage} from "./rangerBaseRules";
+import {hasAdvanceFeat} from "./abilityAdvance";
+import {gunnerKnown} from "./tableCombatFeats";
+import {hasSpellSniper} from "./spellTrainingFeats";
+import {exhaustionAttackDisadvantage} from "./exhaustionRules";
+import {monkStunAdvantage} from "./monkStunRules";
+import {cosmicOmenAttackPending,recordCosmicOmenAttack} from "./starryForm";
+import {scoutAmbushAdvantage,scoutAmbushHit} from "./scoutRogue";
+import {endTranquility} from "./openHand";
+import {endShadowCloak} from "./shadowMonk";
+import {endTrickeryCloak} from "./trickeryCleric";
+import {endMistyEscape} from "./archfeyRules";
+import {endFadeAway} from "./fadeAwayRules";
+import {endGiantCloud} from "./giantFeatRules";
 import {giftEverLiving} from "./warlockInvocationFeatures";
-import {gameClassContexts,classState,classIncapacitated,spellClassCandidates} from "./classFeatures";
+import {gameClassContexts,classState,classIncapacitated,spellClassCandidates,classFeatures,featurePool,adjustClassPool,sustainRage} from "./classFeatures";
 import {gameSlots,changeSlot,changeVitals,gameVitals} from "./characterPlay";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
 import {actionBlock,consumeTurnAction} from "./turnActions";
@@ -100,7 +115,7 @@ export const cannonNames={flame:"Lanciafiamme",ballista:"Balista di Forza",prote
 const emptyCannon=()=>({version:1,usedFree:false,serial:0,cannons:[],firearm:null,last:[]});
 export function cannonState(a){
  const s=a.artigliere_gioco;if(s==null)return emptyCannon();
- if(s.version!==1||typeof s.usedFree!=="boolean"||int(s.serial,0,999999)===null||!Array.isArray(s.cannons)||s.cannons.length>2||s.cannons.some(r=>!r||int(r.id,1,s.serial)===null||!cannonKinds.includes(r.kind)||!["tiny","small"].includes(r.size)||typeof r.legs!=="boolean"||int(r.hp,1,100)===null||int(r.max,15,100)===null||r.hp>r.max||int(r.temporary??0,0,50)===null||int(r.remaining,1,600)===null)||new Set(s.cannons.map(r=>r.id)).size!==s.cannons.length||s.firearm!==null&&(!text(s.firearm.id)||!text(s.firearm.name))||!Array.isArray(s.last)||s.last.length>10)throw Error("Registro Artigliere non riconosciuto.");
+ if(s.version!==1||typeof s.usedFree!=="boolean"||int(s.serial,0,999999)===null||!Array.isArray(s.cannons)||s.cannons.length>2||s.cannons.some(r=>!r||int(r.id,1,s.serial)===null||!cannonKinds.includes(r.kind)||!["tiny","small"].includes(r.size)||typeof r.legs!=="boolean"||int(r.hp,1,100)===null||int(r.max,15,100)===null||r.hp>r.max||int(r.temporary??0,0,50)===null||int(r.remaining,1,600)===null)||new Set(s.cannons.map(r=>r.id)).size!==s.cannons.length||s.firearm!==null&&(!text(s.firearm.id)||!text(s.firearm.name))||!Array.isArray(s.last)||s.last.length>10||s.last.some(x=>x?.kind==="ballista"&&Array.isArray(x.targets)&&x.targets.some(r=>r?.lucky!==undefined&&!validLuckyRay(r))))throw Error("Registro Artigliere non riconosciuto.");
  return s;
 }
 export function cannonInfo(a,refs=[]){const c=specialty(a,"artillerist",refs);return c?{level:c.level,maxHP:5*c.level,limit:c.level>=15?2:1,dice:c.level>=9?3:2,dc:8+pb(a)+score(a),attack:pb(a)+score(a),hasTools:ownsTool(a,"wood")||ownsTool(a,"smith"),state:cannonState(a)}:null;}
@@ -111,10 +126,34 @@ export function createCannon(a,{kind,size,legs,mode,slot,space,distance:dist}={}
  return {...consumeTurnAction(a,"action"),...(mode==="slot"?slotSpend(a,slot):{}),artigliere_gioco:{...s,usedFree:s.usedFree||mode==="free",serial:id,cannons:[...s.cannons,{id,kind,size,legs,hp:p.maxHP,max:p.maxHP,temporary:0,remaining:600}]}};
 }
 function targetList(rows,max=20,allowEmpty=false){if(!Array.isArray(rows)||!allowEmpty&&!rows.length||rows.length>max||rows.some(r=>!r||!text(r.name))||new Set(rows.map(r=>key(r.name))).size!==rows.length)throw Error("Indica bersagli distinti.");return rows;}
-const saveDamage=(r,total,dc)=>{const die=int(r.save,1,20),bonus=int(r.mod,-30,30);if(die===null||bonus===null)throw Error("Registra il TS effettivo e il modificatore.");return die+bonus>=dc?Math.floor(total/2):total;};
+const cannonDefenses=["normal","resistant","immune","vulnerable"];
+const guardedDamage=(n,defense)=>defense==="immune"?0:defense==="resistant"?Math.floor(n/2):defense==="vulnerable"?n*2:n;
+function cannonSaveDamage(r,total,dc,type){
+ const cover=r.cover??"none",defense=r.defense??"normal";
+ if(!["none","half","three-quarters","full"].includes(cover)||!cannonDefenses.includes(defense))throw Error("Indica la copertura e la difesa effettiva.");
+ if(cover==="full")return {name:r.name,damage:0,raw:total,type,cover,defense,blocked:true};
+ const die=int(r.save,1,20),bonus=int(r.mod,-30,30);
+ if(die===null||bonus===null)throw Error("Registra il TS effettivo e il modificatore.");
+ const saveTotal=die+bonus+(cover==="half"?2:cover==="three-quarters"?5:0),success=saveTotal>=dc;
+ return {name:r.name,damage:guardedDamage(success?Math.floor(total/2):total,defense),raw:total,type,cover,defense,saveTotal,success};
+}
+// Force Ballista is a ranged spell attack originating from the cannon, not a spell cast.
+export function ballistaFacts(a,r,roll,refs=[],preview=false){
+ const p=cannonInfo(a,refs),first=int(r?.natural,1,20),second=int(r?.second,1,20),ac=int(r?.ac,1,99),cover=r?.cover??"none",external=r?.externalMode??"normal",defense=r?.defense??"normal",push=r?.push==null||r.push===""?0:Number(r.push);
+ if(!p||!r||!text(r.name)||!distance(r.distance,36)||first===null||ac===null||!["none","half","three-quarters"].includes(cover)||!["normal","advantage","disadvantage"].includes(external)||!cannonDefenses.includes(defense)||!distance(push,1.5)||push>0&&r.creature!==true||r.adjacentThreat!==undefined&&typeof r.adjacentThreat!=="boolean")throw Error("Balista: bersaglio entro 36 m, tiro e CA reali, niente copertura totale; spinta opzionale fino a 1,5 m solo su una creatura.");
+ const advantage=external==="advantage"||monkStunAdvantage(a,r.name)||scoutAmbushAdvantage(a,r.name,refs),disadvantage=external==="disadvantage"||exhaustionAttackDisadvantage(a,refs)||r.adjacentThreat===true&&!(hasAdvanceFeat(a,"crossbow-expert")||gunnerKnown(a,refs))||unseenTargetDisadvantage(a,{...r,targetCreature:r.creature===true},refs),mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
+ if(mode!=="normal"&&second===null)throw Error("Balista: registra entrambi i d20 effettivi.");
+ let natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,lucky=null;
+ if(r.lucky){const f=classFeatures(a,refs).find(x=>x.id==="lucky");if(!f||featurePool(a,f).available<1)throw Error("Punto fortuna non disponibile.");const l=attackLuckyDice({first,second,mode,lucky:r.lucky});natural=l.selected;lucky=l.event;}
+ const effectiveAC=ac+(hasSpellSniper(a,refs)?0:cover==="half"?2:cover==="three-quarters"?5:0),omen=cosmicOmenAttackPending(a,refs),attackTotal=natural+p.attack+(omen?.modifier??0),critical=natural===20,hit=critical||natural!==1&&attackTotal>=effectiveAC,count=hit?p.dice*(critical?2:1):0,raw=hit?int(roll,count,count*8):0;
+ if(raw===null&&!preview)throw Error("Registra il totale dei dadi di danno, raddoppiati sul critico.");
+ if(!hit&&push>0)throw Error("Non puoi spingere un bersaglio mancato.");
+ const damage=raw===null?null:guardedDamage(raw,defense);
+ return {name:r.name.trim(),damage,raw,type:"forza",hit,critical,push,mode,natural,attackTotal,effectiveAC,defense,count,...(lucky?{lucky}:{}),...(omen?{omenModifier:omen.modifier}:{})};
+}
 export function activateCannons(a,events,refs=[]){
  const p=cannonInfo(a,refs);if(!p||!able(a)||actionBlock(a,"bonus")||!Array.isArray(events)||!events.length||events.length>p.limit||new Set(events.map(r=>String(r.id))).size!==events.length)throw Error("Attivazione: azione bonus e cannoni distinti.");
- const results=[];
+ const results=[],attackPatch={};
  for(const e of events){
   const c=p.state.cannons.find(r=>r.id===int(e.id,1,999999)),move=e.move==null||e.move===""?0:Number(e.move);
   if(!c||!distance(e.distance,18)||!distance(move,4.5)||move>0&&!c.legs)throw Error("Cannone entro 18 m; movimento massimo 4,5 m con gambe.");
@@ -125,17 +164,18 @@ export function activateCannons(a,events,refs=[]){
    results.push({id:c.id,kind:c.kind,move,targets,temporary:Math.max(0,die+score(a))});
   }else if(c.kind==="flame"){
    const roll=int(e.roll,p.dice,p.dice*8);if(roll===null)throw Error("Lanciafiamme: totale dei dadi di danno.");
-   const targets=targetList(e.targets).map(r=>{if(!distance(r.distance,4.5)||r.inCone!==true)throw Error("Creatura nel cono di 4,5 m.");return {name:r.name,damage:saveDamage(r,roll,p.dc),type:"fuoco"};});
+   const targets=targetList(e.targets).map(r=>{if(!distance(r.distance,4.5)||r.inCone!==true)throw Error("Creatura nel cono di 4,5 m.");return cannonSaveDamage(r,roll,p.dc,"fuoco");});
    results.push({id:c.id,kind:c.kind,move,targets});
   }else{
-   const r=targetList(e.targets,1)[0],die=int(r.natural,1,20),ac=int(r.ac,1,60);
-   if(!distance(r.distance,36)||die===null||ac===null)throw Error("Balista: bersaglio entro 36 m, d20 e CA effettivi.");
-   const hit=die===20||die!==1&&die+p.attack>=ac,count=p.dice*(die===20?2:1),roll=hit?int(e.roll,count,count*8):0;
-   if(roll===null)throw Error("Registra il totale dei dadi di danno, raddoppiati sul critico.");
-   results.push({id:c.id,kind:c.kind,move,targets:[{name:r.name,damage:roll,type:"forza",hit,critical:die===20,push:hit&&r.creature===true?1.5:0}]});
+   const r=targetList(e.targets,1)[0],actor={...a,...attackPatch},fact=ballistaFacts(actor,r,e.roll,refs);
+   if(fact.lucky)Object.assign(attackPatch,adjustClassPool(actor,classFeatures(actor,refs).find(x=>x.id==="lucky"),1));
+   if(fact.omenModifier)Object.assign(attackPatch,recordCosmicOmenAttack(actor,fact.attackTotal,refs));
+   Object.assign(attackPatch,endTranquility(actor,refs),endShadowCloak(actor,refs),endTrickeryCloak(actor,refs),endMistyEscape(actor,refs),endFadeAway(actor),endGiantCloud(actor),scoutAmbushHit(actor,{target:fact.name,outcome:fact.critical?"critical":fact.hit?"hit":"miss",creature:r.creature===true},refs));
+   if(classState(actor).active.rage)Object.assign(attackPatch,sustainRage(actor));
+   results.push({id:c.id,kind:c.kind,move,targets:[fact]});
   }
  }
- const patch=consumeTurnAction(a,"bonus"),temporary=Math.max(0,...results.flatMap(r=>r.targets).filter(r=>r.self).map(r=>r.temporary??0));
+ const patch={...attackPatch,...consumeTurnAction({...a,...attackPatch},"bonus")},temporary=Math.max(0,...results.flatMap(r=>r.targets).filter(r=>r.self).map(r=>r.temporary??0));
  if(temporary>gameVitals(a).temporary)Object.assign(patch,changeVitals(a,"temporary",temporary));
  return {...patch,artigliere_gioco:{...p.state,last:results,cannons:p.state.cannons.map(c=>{const r=results.find(e=>e.id===c.id&&e.kind==="protector");return r?{...c,temporary:Math.max(c.temporary??0,r.temporary)}:c;})}};
 }
@@ -153,7 +193,7 @@ export function repairCannon(a,{id,roll,completed,touch,card,catalog}={},refs=[]
 export function explodeCannon(a,{id,distance:dist,roll,targets}={},refs=[]){
  const p=cannonInfo(a,refs),c=p?.state.cannons.find(r=>r.id===int(id,1,999999)),n=int(roll,3,24);
  if(!c||p.level<9||!able(a)||actionBlock(a,"action")||!distance(dist,18)||n===null)throw Error("Cannone Esplosivo: azione, entro 18 m e 3d8.");
- const result=targetList(targets,20,true).map(r=>{if(!distance(r.distance,6))throw Error("Bersaglio oltre 6 m dal cannone.");return {name:r.name,damage:saveDamage(r,n,p.dc),type:"forza"};});
+ const result=targetList(targets,20,true).map(r=>{if(!distance(r.distance,6))throw Error("Bersaglio oltre 6 m dal cannone.");return cannonSaveDamage(r,n,p.dc,"forza");});
  return {...consumeTurnAction(a,"action"),artigliere_gioco:{...p.state,cannons:p.state.cannons.filter(r=>r!==c),last:[{id:c.id,kind:"explosion",targets:result}]}};
 }
 const firearmKinds=["bacchetta","bastone","verga","wand","staff","rod"];

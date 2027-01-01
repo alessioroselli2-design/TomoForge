@@ -78,6 +78,7 @@ test('Pistolero ignores only proximity for verified game spell attacks, includin
  expect(spellAttackAugmentPlan(mage,spell,0,options)).toMatchObject({gunner:true,ranged:true});
  expect(spellAttackAugment(mage,spell,0,options).event).toMatchObject({natural:15,outcome:'hit',gunnerIgnoredProximity:true,roll:'normal'});
  expect(spellAttackAugment(mage,spell,0,{...options,spellAugment:{...options.spellAugment,mode:'disadvantage',second:2}}).event).toMatchObject({natural:2,outcome:'miss',roll:'disadvantage'});
+ const cross={...mage,talenti:['Esperto di Balestre']};expect(spellAttackAugmentPlan(cross,spell,0,options)).toMatchObject({gunner:true,closeRangeFeat:'Esperto di Balestre'});expect(spellAttackAugment(cross,spell,0,options).event).toMatchObject({natural:15,outcome:'hit',gunnerIgnoredProximity:true,roll:'normal'});expect(spellAttackAugment(cross,spell,0,{...options,spellAugment:{...options.spellAugment,mode:'disadvantage',second:2}}).event.outcome).toBe('miss');
  const beam={...spell,id:'fixture-beam',name:'Deflagrazione Occulta',attributes:{...spell.attributes,tipi_danno:['forza'],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:'attack',per:'beam'}}};
  const beamCat={edition:'2014',baseSpells:[beam],baseSpellAccess:[{name:beam.name,spellLevel:0,classes:['warlock'],coreIndexed:true}]};
  const warlock={...mage,classe:'Warlock',car:16,incantesimi:[{nome:beam.name,classe_incantatrice:'warlock',livello_incantesimo:0,card_id:beam.id}]};

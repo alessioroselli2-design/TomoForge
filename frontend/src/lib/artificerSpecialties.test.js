@@ -1,4 +1,4 @@
-import {alchemistState,brewElixir,consumeElixir,elixirInfo,elixirAC,elixirSpeed,elixirSelf,cannonState,createCannon,activateCannons,cannonDamage,explodeCannon,engraveFirearm,cannonCover,repairCannon,specialtyTrainingOptions,learnSpecialtyTool,specialtyTools} from "./artificerSpecialties";
+import {alchemistState,brewElixir,consumeElixir,elixirInfo,elixirAC,elixirSpeed,elixirSelf,cannonState,createCannon,activateCannons,ballistaFacts,cannonDamage,explodeCannon,engraveFirearm,cannonCover,repairCannon,specialtyTrainingOptions,learnSpecialtyTool,specialtyTools} from "./artificerSpecialties";
 import {classState,classContext} from "./classFeatures";
 import {nextRound,activateSpell,grantedFreeSpell,resolveSpellHealing} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
@@ -61,7 +61,7 @@ test("Artillerist creates at most two at class level 15, one free; one bonus act
  let b=make(art,"ballista");expect(cannonState(b).cannons[0]).toMatchObject({hp:75,remaining:600});b=round(b);
  expect(()=>make(b,"protector")).toThrow();b=make(b,"protector","slot");
  expect(b.slot_incantesimi[0].usati).toBe(1);expect(()=>make(round(b),"flame","slot")).toThrow();
- const p=activateCannons(b,[{id:1,distance:18,move:4.5,roll:30,targets:[{name:"Orco",distance:36,natural:20,ac:99-50,creature:true}]},{id:2,distance:18,roll:7,targets:[{name:"Me",self:true,distance:3,chosen:true}]}]);
+ const p=activateCannons(b,[{id:1,distance:18,move:4.5,roll:30,targets:[{name:"Orco",distance:36,natural:20,ac:99-50,creature:true,push:1.5}]},{id:2,distance:18,roll:7,targets:[{name:"Me",self:true,distance:3,chosen:true}]}]);
  expect(p.turno_gioco.bonus).toBe(true);expect(p.pf_temporanei).toBe("11");expect(p.artigliere_gioco.last[0].targets[0]).toMatchObject({critical:true,damage:30,push:1.5});
  expect(p.artigliere_gioco.cannons[1].temporary).toBe(11);expect(cannonCover(b,[{id:2,distance:3}])).toBe(2);
  expect(()=>activateCannons(merge(b,p),[{id:1,distance:1,roll:5,targets:[]}])).toThrow();
@@ -96,4 +96,38 @@ test("Multiclass uses individual artificer level; total level never unlocks leve
  expect(grantedFreeSpell(mixed,lesser,{catalog})).toBeNull();
  const b={...mixed,sottoclasse:"Artigliere",equipaggiamento:["Strumenti da Intagliatore"],livelli_classi:[{classe:"Artefice",livello:5,sottoclasse:"Artigliere"},{classe:"Guerriero",livello:10,sottoclasse:"Campione"}]};
  const p=make(b,"protector");expect(p.artigliere_gioco.cannons[0].hp).toBe(25);expect(()=>make(round(p),"flame","slot")).toThrow();
+});
+
+test("Force Ballista actual independent d20, known cover and force defense, optional push",()=>{
+ const base={name:"Orco",distance:36,natural:10,ac:18,creature:true};
+ expect(ballistaFacts(art,{...base,cover:"half"},12)).toMatchObject({hit:false,damage:0,push:0});
+ expect(ballistaFacts(art,{...base,natural:20,defense:"resistant",push:1},31)).toMatchObject({hit:true,critical:true,raw:31,damage:15,push:1});
+ expect(ballistaFacts(art,{...base,natural:20,defense:"immune",push:0},30)).toMatchObject({hit:true,damage:0,push:0});
+ expect(ballistaFacts(art,{...base,natural:20,defense:"vulnerable"},30).damage).toBe(60);
+ expect(()=>ballistaFacts(art,{...base,cover:"full"},0)).toThrow(/copertura/);
+ expect(()=>ballistaFacts(art,{...base,natural:1,push:1},0)).toThrow(/spingere/);
+ expect(()=>ballistaFacts(art,{...base,natural:20,creature:false,push:1},30)).toThrow();
+});
+test("Artillerist Warlock spell sniper, Devil Sight, Gunner and two cannons share Lucky pool; no cast or extra bonus",()=>{
+ const {multiclassComposition,classFeatures,featurePool,adjustClassPool}=require("./classFeatures");
+ let b={...art,...multiclassComposition([{classe:"Artefice",livello:15,sottoclasse:"Artigliere"},{classe:"Warlock",livello:2}]),livello:17,suppliche_conosciute:["devil"],talenti:["Fortunato","Pistolero","Cecchino Magico"]};
+ b=make(b,"ballista");b=round(b);b=make(b,"ballista","slot");b=round(b);
+ const r={name:"Orco",distance:30,natural:12,ac:20,creature:true,cover:"half",unseenTarget:true,darknessOnly:true,darknessDistance:30,adjacentThreat:true};
+ expect(ballistaFacts(b,r,12)).toMatchObject({mode:"normal",hit:true,effectiveAC:20});
+ expect(ballistaFacts(b,{...r,darknessOnly:false,second:1},0)).toMatchObject({mode:"disadvantage",hit:false});
+ const events=[{id:1,distance:12,roll:30,targets:[{...r,natural:1,lucky:{extra:20,choice:"extra"},defense:"resistant",push:.5}]},{id:2,distance:12,roll:0,targets:[{...r,natural:1,lucky:{opposingLuck:true}}]}];
+ const f=classFeatures(b).find(x=>x.id==="lucky"),p=activateCannons(b,events),after=merge(b,p);
+ expect(featurePool(after,f).used).toBe(2);expect(p.turno_gioco).toMatchObject({bonus:true,action:false});expect(p.slot_incantesimi).toBeUndefined();
+ expect(p.artigliere_gioco.last.map(x=>x.targets[0])).toMatchObject([{natural:20,damage:15,push:.5,lucky:{extra:20}},{natural:1,damage:0,push:0,lucky:{opposingLuck:true}}]);
+ expect(()=>activateCannons({...b,...adjustClassPool(b,f,2)},events)).toThrow(/Punto fortuna/);
+ expect(()=>activateCannons(after,events)).toThrow();
+ expect(cannonState(after).last).toEqual(p.artigliere_gioco.last);
+});
+test("Cannon cone and explosion use creature-specific saves, cover and actual damage defense",()=>{
+ let b=round(make(art,"flame"));
+ const targets=[{name:"A",distance:3,inCone:true,save:12,mod:2,cover:"half",defense:"resistant"},{name:"B",distance:3,inCone:true,cover:"full"},{name:"C",distance:3,inCone:true,save:3,mod:0,defense:"immune"},{name:"D",distance:3,inCone:true,save:3,mod:0,defense:"vulnerable"}];
+ const p=activateCannons(b,[{id:1,distance:5,roll:21,targets}]);
+ expect(p.artigliere_gioco.last[0].targets).toMatchObject([{saveTotal:16,success:false,damage:10},{blocked:true,damage:0},{damage:0},{damage:42}]);
+ const q=explodeCannon(b,{id:1,distance:5,roll:21,targets:targets.map(r=>({...r,cover:r.name==="A"?"three-quarters":r.cover}))});
+ expect(q.artigliere_gioco.last[0].targets).toMatchObject([{saveTotal:19,success:true,damage:5},{blocked:true,damage:0},{damage:0},{damage:42}]);
 });

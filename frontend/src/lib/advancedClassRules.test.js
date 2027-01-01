@@ -191,3 +191,12 @@ test("returned missile gains advantage against the actual stunned target, cancel
  expect(returnedMissileFacts(a,{...i,distance:7,second:"",damageRolls:[]},{edition:"2014",weapons:[]})).toMatchObject({natural:2,mode:"normal"});
  expect(returnedMissileFacts(a,{...i,target:"Goblin",second:"",damageRolls:[]},{edition:"2014",weapons:[]})).toMatchObject({natural:2,mode:"normal"});
 });
+test('returned missile Lucky spends shared point in addition to one Ki, not a second reaction',()=>{
+ const a={classe:'Monaco',livello:6,regolamento:'2014',for:12,des:16,cos:14,sag:16,punti_ferita:50,pf_attuali:50,talenti:['Fortunato']};
+ const detail={target:'Arciere',distance:7,ac:12,natural:17,second:1,externalMode:'normal',damageType:'Perforante',damageRolls:[3,4],lucky:{extra:20,choice:'extra'}};const event={amount:12,kind:'ranged-weapon-hit',reaction:'deflect',deflectRoll:5,missileCatchable:true,returnMissile:true,returnInput:detail};
+ const r=resolveDamageEvent(a,event),b={...a,...r.patch};expect(r.damage).toBe(0);expect(turnState(b)).toMatchObject({reaction:true,action:false,returnedMissile:{natural:20,outcome:'critical',damage:10,lucky:{extra:20}}});expect(featurePool(b,classFeatures(b).find(f=>f.id==='ki')).available).toBe(5);expect(featurePool(b,classFeatures(b).find(f=>f.id==='lucky')).available).toBe(2);
+ const cancelled=resolveDamageEvent(a,{...event,returnInput:{...detail,damageRolls:[],lucky:{opposingLuck:true,extra:'',choice:'original'}}}),c={...a,...cancelled.patch};expect(turnState(c).returnedMissile).toMatchObject({natural:1,outcome:'miss',lucky:{opposingLuck:true,extra:null}});expect(featurePool(c,classFeatures(c).find(f=>f.id==='lucky')).available).toBe(2);
+});
+test('returned missile actual Devil Sight avoids darkness-only penalty, Gunner avoids proximity only',()=>{
+ const {returnedMissileFacts}=require('./returnedMissile'),{multiclassComposition}=require('./classFeatures');const a={...multiclassComposition([{classe:'Monaco',livello:6},{classe:'Warlock',livello:2}]),regolamento:'2014',for:12,des:16,cos:14,punti_ferita:50,pf_attuali:50,suppliche_conosciute:['devil'],talenti:['Pistolero']};const v={target:'Orco',distance:6,ac:12,natural:12,hostileNearby:true,unseenTarget:true,darknessOnly:true,damageRolls:[]};expect(returnedMissileFacts(a,v,{edition:'2014',weapons:[]})).toMatchObject({mode:'normal',natural:12,outcome:'hit'});expect(returnedMissileFacts(a,{...v,darknessOnly:false,second:1},{edition:'2014',weapons:[]})).toMatchObject({mode:'disadvantage',natural:1,outcome:'miss'});
+});

@@ -1252,7 +1252,8 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
 // incoming attack consistency, dim light and other visibility constraints;
 // actual Gaze contact/maintenance/borrowed senses/expiry and One with Shadows
 // action in darkness or dim light, real movement/reaction ends invisibility.
-const invocationLinked=new Set(["devil","gaze-two-minds","one-shadows","gift-protectors","gift-depths","armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
+// Mantello di Mosche: action pool and incapacity, actual Charisma mode, poison defenses and per-creature turn ledger.
+const invocationLinked=new Set(["cloak-flies","devil","gaze-two-minds","one-shadows","gift-protectors","gift-depths","armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
 const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 165–166, 170: dedicated socialFeats/movementRules/multiclassLevelUp tests verify each personal effect; world facts remain actual input.
