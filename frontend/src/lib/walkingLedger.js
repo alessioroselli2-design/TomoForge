@@ -1,3 +1,4 @@
+import {compulsionSelfPending} from "./compulsionRules";
 import {levitationActive,validLevitationMovement} from "./levitationRules";
 import {movementDeclaredModes} from "./classMovementSpeed";
 import {freedomActive,freedomEscapeTargets,isFreedomRestraint} from "./freedomSpellRules";
@@ -14,7 +15,7 @@ const round=n=>Math.round(n*100)/100;
 const prone=a=>activeEffects(a).some(r=>r.kind==='condition'&&['prono','prona','prone'].includes(norm(r.name)));
 export function walkingStatus(a,refs=[],dynamic,catalog,knownSpeed){
  const t=turnState(a),speed=knownSpeed===undefined?currentWalkingSpeed(a,refs,dynamic,catalog):knownSpeed,dash=turnDashBudget(a,speed),record=t.walkingMovement??{distance:0,cost:0,segments:0};
- return {...record,prone:prone(a),speed,dashes:dash?.count??0,budget:dash?.budget??null,freedomSpent:t.freedomEscapeSpent??0,levitationSpent:t.levitationMovement?.cost??0,remaining:dash?round(Math.max(0,dash.budget-record.cost-(t.freedomEscapeSpent??0)-(t.levitationMovement?.cost??0))):null};
+ return {...record,prone:prone(a),speed,dashes:dash?.count??0,budget:dash?.budget??null,freedomSpent:t.freedomEscapeSpent??0,levitationSpent:t.levitationMovement?.cost??0,compulsionSpent:t.compulsionMovementSpent??0,confusionSpent:t.confusionMovementSpent??0,remaining:dash?round(Math.max(0,dash.budget-record.cost-(t.freedomEscapeSpent??0)-(t.levitationMovement?.cost??0)-(t.compulsionMovementSpent??0)-(t.confusionMovementSpent??0))):null};
 }
 // A jump cannot exceed the verified walking budget (including Dash and
 // segments already recorded). A smaller declared remainder accommodates
@@ -33,6 +34,7 @@ export function walkingJumpPlan(a,input={},refs=[],dynamic,catalog,knownSpeed){
  return {...jumpPlan(a,{...input,remaining},refs,dynamic),available:remaining,ledgerRemaining:ledger.remaining,declared};
 }
 export function recordWalkingMovement(a,{distance,terrain,phasing=false,otherSpent=0}={},refs=[],dynamic,catalog){
+ if(compulsionSelfPending(a))throw Error('Registra prima il movimento obbligatorio di Compulsione.');
  if(levitationActive(a))throw Error('Registra gli spostamenti di Levitazione dal relativo effetto.');
  if(gameRuleset(a,refs)!=='2014'||typeof phasing!=='boolean')throw Error('Movimento a piedi non disponibile.');
  const x=terrainMovementCost(a,{terrain,distance,phasing},refs),s=walkingStatus(a,refs,dynamic,catalog),other=Number(String(otherSpent).replace(',','.')),cost=round(x.cost+(s.prone?x.meters:0));

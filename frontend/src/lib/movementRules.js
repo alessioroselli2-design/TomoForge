@@ -1,3 +1,4 @@
+import {compulsionSelfPending} from "./compulsionRules";
 import {levitationActive} from "./levitationRules";
 import {freedomActive,freedomSuppressesCondition} from "./freedomSpellRules";
 import {activeWildForm} from "./wildShapeRules";
@@ -27,6 +28,7 @@ const round=v=>Math.round(v*100)/100;
 // Distances are in the same 1.5 m/5 ft convention as the imported Italian
 // game material. Approach and remaining movement are table facts.
 export function jumpPlan(a,{kind,runUp,remaining}={},refs=[],dynamic){
+ if(compulsionSelfPending(a))throw Error("Registra prima il movimento obbligatorio di Compulsione.");
  if(levitationActive(a))throw Error("Non puoi saltare durante la Levitazione.");
  if(gameRuleset(a,refs)!=="2014"||classIncapacitated(a)||!["long","high"].includes(kind))throw Error("Salto non disponibile.");
  const restriction=movementRestriction(a,refs);if(restriction.factor===null)throw Error(restriction.reason);

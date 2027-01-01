@@ -1,3 +1,4 @@
+import {banePenalty} from "./baneSpellRules";
 import {levitationLandingPatch} from "./levitationRules";
 import {freedomSuppressesCondition} from "./freedomSpellRules";
 import {cosmicOmenCheckPending,recordCosmicOmenCheck} from "./starryForm";
@@ -272,7 +273,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbDie="",supportDieRoll="",spiritCheckRoll="",roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,actorImpersonation=false,actorMimic=null,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",featureRerollDie="selected",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",borrowedSense=false,darknessOnly=false,darknessNonmagical=false,darknessDistance="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false,astralWisdom=false,rangerHide=null,skulkerHide=null,cunningHide=null},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbDie="",supportDieRoll="",baneDie="",spiritCheckRoll="",roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,actorImpersonation=false,actorMimic=null,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",featureRerollDie="selected",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",borrowedSense=false,darknessOnly=false,darknessNonmagical=false,darknessDistance="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false,astralWisdom=false,rangerHide=null,skulkerHide=null,cunningHide=null},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -356,6 +357,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
   selected=rollRule.mode==="advantage"?Math.max(d20,extra):Math.min(d20,extra);
  }
  if(luckyRoll!==""){if(!luckyAvailable(a,refs))throw Error("Punto fortuna o tiro aggiuntivo non disponibile.");selected=luckyDie({first:d20,second,extra:luckyRoll,mode:rollRule.mode,choice:luckyChoice??(keepOriginal?"original":"extra")});patch={...patch,...adjustClassPool({...a,...patch},classFeatures(a,refs).find(f=>f.id==="lucky"),1)};}
+ const bane=banePenalty(a,kind,baneDie);if(bane)parts.push({label:"Anatema",value:bane});
  const support=supportDieUse({...a,...patch},kind,supportDieRoll,refs);if(support){parts.push({label:support.label,value:support.value});Object.assign(patch,support.patch);}
  const reliable=kind!=="save"&&proficient&&classLevel(a,"rogue",refs)>=11;
  const dragon=readStarryState(a)?.variant==="dragon"&&(kind!=="save"&&["int","sag"].includes(key)||kind==="save"&&key==="cos"&&concentration);
@@ -415,10 +417,10 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  return {die,rolled:d20,selected,rollRule,portent:Boolean(replacement),total,parts,patch};
 }
 
-export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null,elixirDie="",supportDieRoll=""},refs=[],dynamic){
+export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null,elixirDie="",supportDieRoll="",baneDie=""},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
  const first=portent?roll:gameNumber(roll,20);if(!portent&&!first)throw Error("Indica il risultato del d20.");
- const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll,elixirDie,supportDieRoll},refs,dynamic);
+ const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll,elixirDie,supportDieRoll,baneDie},refs,dynamic);
  const success=result.total>=event.dc;
  const active=result.patch.effetti_attivi??a.effetti_attivi,concentrationEnded=!active.some(r=>r.id===event.effect);
  const patch={...result.patch,prove_concentrazione:success&&!concentrationEnded?rows.slice(1):[],...(!success?{effetti_attivi:active.filter(r=>r.id!==event.effect)}:{})};return {...result,dc:event.dc,success,concentrationEnded,patch:{...patch,...levitationLandingPatch(a,patch)}};

@@ -1,3 +1,5 @@
+import {selfBaned} from "@/lib/baneSpellRules";
+import {selfShrouded} from "@/lib/shroudSpellRules";
 import {heldMonster} from "@/lib/holdMonsterRules";
 import {exhaustionAttackDisadvantage} from "@/lib/exhaustionRules";
 import WarlockSightInputs from "./WarlockSightInputs";
@@ -31,6 +33,8 @@ export default function SunSoulPanel({attrs,refs,catalog,dynamic,disabled,onChan
  <label className="block">Creatura bersaglio<input className={field} maxLength="100" value={bolt.target} onChange={e=>set("target",e.target.value)}/></label>
  <label className="block">Distanza (m)<input type="number" min="0" max="9" className={field} value={bolt.distance} onChange={e=>set("distance",e.target.value)}/></label>
  {(monkStunAdvantage(attrs,bolt.target)||Boolean(bolt.target&&heldMonster(attrs,bolt.target)))&&<p className="text-gold">{bolt.target&&heldMonster(attrs,bolt.target)?"Bersaglio paralizzato: vantaggio automatico.":"Bersaglio stordito: vantaggio automatico."}</p>}{exhaustionAttackDisadvantage(attrs,refs)&&<p className="text-gold">Indebolimento: svantaggio automatico.</p>}<label className="block">Circostanze<select className={field} value={bolt.externalMode} onChange={e=>set("externalMode",e.target.value)}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label>
+ {selfBaned(attrs)&&<label>Anatema · d4 reale da sottrarre<input className={field} type="number" min="1" max="4" value={bolt.baneDie??""} onChange={e=>{set("baneDie",e.target.value);setRolls({});}}/></label>}
+ {selfShrouded(attrs)&&<label><input type="checkbox" checked={bolt.seesInvisible===true} onChange={e=>{setBolt(v=>({...v,seesInvisible:e.target.checked,second:""}));setRolls({});}}/> Il bersaglio mi vede nonostante l’invisibilità</label>}
  <label className="block"><input type="checkbox" checked={bolt.unseenTarget===true} onChange={e=>{setBolt(v=>({...v,unseenTarget:e.target.checked,second:""}));setRolls({});}}/> Non riesco a vedere il bersaglio</label><WarlockSightInputs attrs={attrs} refs={refs} value={{...bolt,darknessDistance:bolt.distance}} unseen={bolt.unseenTarget===true} useExistingDistance disabled={disabled} onChange={v=>{setBolt(old=>({...old,darknessOnly:v.darknessOnly,darknessNonmagical:v.darknessNonmagical,borrowedSight:v.borrowedSight,second:""}));setRolls({});}}/>
  <label className="block"><input type="checkbox" checked={bolt.adjacentThreat} onChange={e=>set("adjacentThreat",e.target.checked)}/> Ostile visibile non incapacitato entro 1,5 m da me</label>
  <label className="block">Copertura<select className={field} value={bolt.cover} onChange={e=>set("cover",e.target.value)}><option value="none">Nessuna</option><option value="half">Metà</option><option value="three-quarters">Tre quarti</option></select></label>

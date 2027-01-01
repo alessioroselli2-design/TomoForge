@@ -1,3 +1,5 @@
+import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
+import {banePenalty} from "./baneSpellRules";
 import {attackLuckyDice,validLuckyRay} from "./luckyRules";
 import {unseenTargetDisadvantage} from "./rangerBaseRules";
 import {hasAdvanceFeat} from "./abilityAdvance";
@@ -141,11 +143,11 @@ function cannonSaveDamage(r,total,dc,type){
 export function ballistaFacts(a,r,roll,refs=[],preview=false){
  const p=cannonInfo(a,refs),first=int(r?.natural,1,20),second=int(r?.second,1,20),ac=int(r?.ac,1,99),cover=r?.cover??"none",external=r?.externalMode??"normal",defense=r?.defense??"normal",push=r?.push==null||r.push===""?0:Number(r.push);
  if(!p||!r||!text(r.name)||!distance(r.distance,36)||first===null||ac===null||!["none","half","three-quarters"].includes(cover)||!["normal","advantage","disadvantage"].includes(external)||!cannonDefenses.includes(defense)||!distance(push,1.5)||push>0&&r.creature!==true||r.adjacentThreat!==undefined&&typeof r.adjacentThreat!=="boolean")throw Error("Balista: bersaglio entro 36 m, tiro e CA reali, niente copertura totale; spinta opzionale fino a 1,5 m solo su una creatura.");
- const advantage=external==="advantage"||monkStunAdvantage(a,r.name)||scoutAmbushAdvantage(a,r.name,refs),disadvantage=external==="disadvantage"||exhaustionAttackDisadvantage(a,refs)||r.adjacentThreat===true&&!(hasAdvanceFeat(a,"crossbow-expert")||gunnerKnown(a,refs))||unseenTargetDisadvantage(a,{...r,targetCreature:r.creature===true},refs),mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
+ const advantage=external==="advantage"||selfShrouded(a)&&r.seesInvisible!==true||monkStunAdvantage(a,r.name)||scoutAmbushAdvantage(a,r.name,refs),disadvantage=external==="disadvantage"||exhaustionAttackDisadvantage(a,refs)||r.adjacentThreat===true&&!(hasAdvanceFeat(a,"crossbow-expert")||gunnerKnown(a,refs))||unseenTargetDisadvantage(a,{...r,targetCreature:r.creature===true},refs),mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
  if(mode!=="normal"&&second===null)throw Error("Balista: registra entrambi i d20 effettivi.");
  let natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,lucky=null;
  if(r.lucky){const f=classFeatures(a,refs).find(x=>x.id==="lucky");if(!f||featurePool(a,f).available<1)throw Error("Punto fortuna non disponibile.");const l=attackLuckyDice({first,second,mode,lucky:r.lucky});natural=l.selected;lucky=l.event;}
- const effectiveAC=ac+(hasSpellSniper(a,refs)?0:cover==="half"?2:cover==="three-quarters"?5:0),omen=cosmicOmenAttackPending(a,refs),attackTotal=natural+p.attack+(omen?.modifier??0),critical=natural===20,hit=critical||natural!==1&&attackTotal>=effectiveAC,count=hit?p.dice*(critical?2:1):0,raw=hit?int(roll,count,count*8):0;
+ const effectiveAC=ac+(hasSpellSniper(a,refs)?0:cover==="half"?2:cover==="three-quarters"?5:0),omen=cosmicOmenAttackPending(a,refs),attackTotal=natural+p.attack+(omen?.modifier??0)+banePenalty(a,"attack",r.baneDie),critical=natural===20,hit=critical||natural!==1&&attackTotal>=effectiveAC,count=hit?p.dice*(critical?2:1):0,raw=hit?int(roll,count,count*8):0;
  if(raw===null&&!preview)throw Error("Registra il totale dei dadi di danno, raddoppiati sul critico.");
  if(!hit&&push>0)throw Error("Non puoi spingere un bersaglio mancato.");
  const damage=raw===null?null:guardedDamage(raw,defense);
@@ -170,7 +172,7 @@ export function activateCannons(a,events,refs=[]){
    const r=targetList(e.targets,1)[0],actor={...a,...attackPatch},fact=ballistaFacts(actor,r,e.roll,refs);
    if(fact.lucky)Object.assign(attackPatch,adjustClassPool(actor,classFeatures(actor,refs).find(x=>x.id==="lucky"),1));
    if(fact.omenModifier)Object.assign(attackPatch,recordCosmicOmenAttack(actor,fact.attackTotal,refs));
-   Object.assign(attackPatch,endTranquility(actor,refs),endShadowCloak(actor,refs),endTrickeryCloak(actor,refs),endMistyEscape(actor,refs),endFadeAway(actor),endGiantCloud(actor),scoutAmbushHit(actor,{target:fact.name,outcome:fact.critical?"critical":fact.hit?"hit":"miss",creature:r.creature===true},refs));
+   Object.assign(attackPatch,endTranquility(actor,refs),endShadowCloak(actor,refs),endTrickeryCloak(actor,refs),endMistyEscape(actor,refs),endFadeAway(actor),endGiantCloud(actor),endSelfShroud(actor),scoutAmbushHit(actor,{target:fact.name,outcome:fact.critical?"critical":fact.hit?"hit":"miss",creature:r.creature===true},refs));
    if(classState(actor).active.rage)Object.assign(attackPatch,sustainRage(actor));
    results.push({id:c.id,kind:c.kind,move,targets:[fact]});
   }

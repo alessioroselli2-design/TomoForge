@@ -1,3 +1,4 @@
+import {confusionMovementBlocked} from "./confusionRules";
 import {freedomSuppressesCondition,speedReductionPlan,speedReductionRows} from "./freedomSpellRules";
 import {giftDepthsKnown} from "./warlockSenses";
 import {deftRoving} from "./deftExplorer";
@@ -25,6 +26,7 @@ const movementConditionKey=v=>{const n=norm(v);return ({afferrata:"afferrato",gr
 export function movementRestriction(a,refs=[]){
  try{
   if(turnState(a).surprised)return {factor:0,reason:"Sorpreso"};
+  if(confusionMovementBlocked(a))return {factor:0,reason:"Confusione: comportamento obbligatorio"};
   if(turnState(a).steadyAim)return {factor:0,reason:"Mira Ferma"};
   // Levistus explicitly sets all speeds to zero, unlike mere incapacitation.
   if(a?.suppliche_azioni_gioco?.tomb)return {factor:0,reason:"Tomba di Levistus"};

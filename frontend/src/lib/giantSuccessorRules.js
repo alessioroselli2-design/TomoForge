@@ -1,3 +1,5 @@
+import {banePenalty} from "./baneSpellRules";
+import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
 import {normalizeRuleName as norm} from "./transformationState";
 import {giantStrikeChoice,endGiantCloud,giantCloudInvisible} from "./giantFeatRules";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -62,16 +64,16 @@ export function stoneDarkvision(a,base,refs=[]){
  if(!giantSuccessorKnown(a,"giant-stone",refs)||String(base??"").trim()===""||!Number.isFinite(Number(base))||Number(base)<0||Number(base)>300)throw Error("Indica la scurovisione effettiva già posseduta, senza questo talento.");
  return Number(base)+18;
 }
-export function giantStoneThrow(a,{target,distance,first,second,mode="normal",ac,rolls,saveTotal,seesInvisible=false}={},refs=[]){
+export function giantStoneThrow(a,{target,distance,first,second,mode="normal",ac,rolls,saveTotal,seesInvisible=false,baneDie=""}={},refs=[]){
  const p=available(a,"giant-stone","bonus",refs),d20=int(first,1,20),armor=int(ac,1,99);
  if(p.attack===null||p.dc===null||!text(target)||!dist(distance,18)||d20===null||armor===null||!["normal","advantage","disadvantage"].includes(mode))throw Error("Tiro di Pietra: bersaglio entro 18 m, CA e d20 effettivi.");
- const adv=mode==="advantage"||giantCloudInvisible(a,refs)&&!seesInvisible,dis=mode==="disadvantage"||exhaustionAttackDisadvantage(a,refs);
+ const adv=mode==="advantage"||(selfShrouded(a)||giantCloudInvisible(a,refs))&&!seesInvisible,dis=mode==="disadvantage"||exhaustionAttackDisadvantage(a,refs);
  const resolved=adv===dis?"normal":adv?"advantage":"disadvantage",other=resolved==="normal"?null:int(second,1,20);
  if(resolved!=="normal"&&other===null)throw Error("Indica entrambi i d20.");
- const natural=resolved==="advantage"?Math.max(d20,other):resolved==="disadvantage"?Math.min(d20,other):d20,total=natural+p.attack,outcome=natural===1?"miss":natural===20?"critical":total>=armor?"hit":"miss",count=outcome==="miss"?0:outcome==="critical"?2:1,save=count?int(saveTotal,-20,99):null;
+ const natural=resolved==="advantage"?Math.max(d20,other):resolved==="disadvantage"?Math.min(d20,other):d20,total=natural+p.attack+banePenalty(a,"attack",baneDie),outcome=natural===1?"miss":natural===20?"critical":total>=armor?"hit":"miss",count=outcome==="miss"?0:outcome==="critical"?2:1,save=count?int(saveTotal,-20,99):null;
  if(count&&(!Array.isArray(rolls)||rolls.length!==count||rolls.some(v=>int(v,1,10)===null)||save===null))throw Error("Tiro di Pietra: tutti i dadi d10 e il TS Forza effettivo.");
  const last={kind:"stone",target:target.trim(),natural,total,ac:armor,outcome,mode:resolved,damage:count?rolls.reduce((sum,v)=>sum+Number(v),0):0,type:"forza",save,dc:p.dc,prone:save!==null&&save<p.dc};
- return {...spend(a,p,"bonus"),...endGiantCloud(a),talenti_giganti_gioco:{...p.state,last}};
+ return {...spend(a,p,"bonus"),...endGiantCloud(a),...endSelfShroud(a),talenti_giganti_gioco:{...p.state,last}};
 }
 export function giantFireBurst(a,{targets,roll}={},refs=[]){
  const p=available(a,"giant-fire",null,refs),r=turnState(a).round,die=int(roll,1,8);

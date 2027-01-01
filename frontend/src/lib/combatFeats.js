@@ -1,3 +1,5 @@
+import {banePenalty} from "./baneSpellRules";
+import {selfShrouded} from "./shroudSpellRules";
 import {heldWeaponTarget} from "./holdMonsterRules";
 import {underwaterAttackFacts} from "./underwaterCombat";
 import {gunnerKnown,poisonerKnown} from "./tableCombatFeats";
@@ -162,7 +164,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const exhausted=exhaustionAttackDisadvantage(a,input.sourceRefs);
  const held=heldWeaponTarget(a,input);
  const aquatic=underwaterAttackFacts(a,w,input,input.sourceRefs);if(aquatic.autoMiss&&outcome!=="miss"&&outcome!=="")throw Error("In acqua, oltre la gittata normale, il tiro manca automaticamente.");
- const advantage=Boolean(held)||stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=aquatic.disadvantage||exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
+ const advantage=Boolean(held)||stun||planarFlareEffects(a).attackAdvantage||Boolean(input.solamniaPrecise&&preciseStrikeAvailable(a,{weapon:w,creature:input.targetCreature!==false,outside:input.channel==="reaction"&&input.reactionOutside===true}))||Boolean(input.skulkerHidden&&skulkerAvailable(a)&&w&&isWeaponRanged(w)&&input.mode==="ranged")||externalRoll==="advantage"||extraAdvantage||input.tides===true||(selfShrouded(a)||wildInvisible(a)||fadeAwayInvisible(a)||giantCloudInvisible(a))&&input.shadowSeen!==true,disadvantage=aquatic.disadvantage||exhausted||externalRoll==="disadvantage"||unseenTargetDisadvantage(a,input)||wildPoisoned(a)||range==="long"&&!sharpshooter||mode==="ranged"&&input.adjacentThreat===true&&!crossbow&&!gunnerKnown(a);
  const notes=[];
  if(aquatic.freedom)notes.push("Libertà di Movimento: nessuna penalità subacquea");
  if(aquatic.autoMiss)notes.push("Attacco subacqueo oltre gittata normale: mancato automatico");
@@ -184,6 +186,7 @@ export function combatFeatAttackFacts(a,w,input,outcome,externalRoll,extraAdvant
  const baseRoll=advantage&&disadvantage?"normal":advantage?"advantage":disadvantage?"disadvantage":"normal";
  if(input.clockBalance===true&&baseRoll==="normal")throw Error("Ripristino dell’Equilibrio richiede vantaggio o svantaggio.");
  const facts={oneHanded,...(held?{heldMonsterTarget:held.target,heldMonsterDistance:held.distance}:{}),...(exhausted?{exhaustionDisadvantage:true}:{}),...(stun?{monkStunnedTarget:input.monkStunnedTarget}:{}),roll:input.clockBalance===true?"normal":baseRoll,...(input.clockBalance===true?{balanceOriginal:baseRoll}:{}),...(targetDropped?{targetDropped:true}:{}),...(power?{powerAttack:power,attackModifier:-5,damageBonus:outcome==="miss"?0:10}:{}),...(cover!=="none"&&!sharpshooter?{coverBonus:cover==="half"?2:5}:{}),...(notes.length?{featNotes:notes}: {})};
+ const bane=banePenalty(a,"attack",input.baneDie,{preview:true});if(bane){facts.attackModifier=(facts.attackModifier??0)+bane;facts.featNotes=[...(facts.featNotes??[]),"Anatema: "+bane];}
  return facts;
 }
 export function sentinelStops(a,trigger,outcome){return holdLine(a,trigger,outcome)||has(a,"sentinel")&&["leave","enter","disengage","echo-leave"].includes(trigger)&&outcome!=="miss";}
