@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -50,11 +51,12 @@ export function activeDelirium(a,refs=[]){
  const s=archfeyState(a);return archfey(a,refs)?.level>=14&&s.delirium&&activeEffects(a).some(r=>r.id===DELIRIUM&&r.concentration)?s.delirium:null;
 }
 export function darkDelirium(a,{target,distance,visible,mode,save}={},refs=[]){
+ requireFreeConcentration(a);
  const s=archfeyState(a),info=archfeyInfo(a,"dark-delirium",refs),dc=archfeyDC(a,refs),n=int(save,-30,99);
  if(!able(a,refs)||!info?.pool.available||dc===null||actionBlock(a,"action")||!text(target)||!meters(distance,18)||visible!==true||!modes.includes(mode)||n===null)throw Error("Delirio Oscuro: azione, creatura visibile entro 18 m, TS Saggezza reale; scegli affascinare o spaventare.");
  const success=n>=dc,patch={...consumeTurnAction(a,"action"),...adjustClassPool(a,info.feature,1),signore_fatato_gioco:{...s,delirium:success?null:{target:target.trim(),mode},lastDelirium:{target:target.trim(),mode,save:n,dc,success}}};
  if(!success){
-  const rows=activeEffects(a).filter(r=>!r.concentration);if(rows.length>=50)throw Error("Massimo 50 effetti attivi.");
+  const rows=activeEffects(a);if(rows.length>=50)throw Error("Massimo 50 effetti attivi.");
   patch.effetti_attivi=[...rows,{id:DELIRIUM,kind:"spell",name:"Delirio Oscuro",concentration:true,mode:"rounds",remaining_rounds:10,note:target.trim()+" · illusione, "+(mode==="charm"?"affascinato":"spaventato"),duration_label:"Concentrazione, fino a 1 minuto"}];patch.prove_concentrazione=[];
  }
  return patch;

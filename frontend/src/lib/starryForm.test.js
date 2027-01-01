@@ -38,12 +38,12 @@ test("the shared round button advances spells and expires the form without chang
  expect(expired.trasformazione_attiva).toBeNull();
  expect(expired.effetti_attivi[0].concentration).toBe(true);
 });
-test("rest ends only this short-duration transformation and restores the shared resource according to recovery",()=>{
+test("rest ends the short-duration transformation, ages concentration and restores shared resources",()=>{
  const next=activate();
  const patch=restGame(next,"breve");
  expect(patch.trasformazione_attiva).toBeNull();
  expect(patch.risorse_gioco[0].usati).toBe(0);
- expect(patch).not.toHaveProperty("effetti_attivi");
+ expect(patch.effetti_attivi).toEqual([]);
  expect(restGame(next,"lungo").trasformazione_attiva).toBeNull();
 });
 test("incapacitating conditions end the form, ordinary conditions do not and activation is blocked while incapacitated",()=>{
@@ -185,7 +185,8 @@ test('Arciere uses druid class-level scaling, total proficiency and Wisdom, incl
 test('Stars Ranger can mark from the actual initial Archer hit without a second bonus action',()=>{
  const {setRangerOption,favoredFoeActive}=require('./optionalRanger');const {resolveStarryArcherAttack}=require('./starryForm');
  let a=activate({...druid,livello:12,livelli_classi:[{classe:'Druido',livello:6,sottoclasse:'Circolo delle Stelle'},{classe:'Ranger',livello:6,sottoclasse:''}]});a={...a,...setRangerOption(a,'foe',true)};
- const p=resolveStarryArcherAttack(a,{target:'Orco',distance:12,ac:12,first:12,rolls:[5],favoredFoe:{mark:true,dealt:9,rolls:[4]}}),b={...a,...p};expect(p.turno_gioco.lastStarryArcher.initial).toBe(true);expect(p.turno_gioco.lastFavoredFoe.extra).toBe(4);expect(favoredFoeActive(b).rangerFoeTarget).toBe('Orco');expect(p.turno_gioco.bonus).toBe(true);
+ const input={target:'Orco',distance:12,ac:12,first:12,rolls:[5],favoredFoe:{mark:true,dealt:9,rolls:[4]}};expect(()=>resolveStarryArcherAttack(a,input)).toThrow(/Concentrazione già occupata/);a={...a,...endEffect(a,spell.id)};
+ const p=resolveStarryArcherAttack(a,input),b={...a,...p};expect(p.turno_gioco.lastStarryArcher.initial).toBe(true);expect(p.turno_gioco.lastFavoredFoe.extra).toBe(4);expect(favoredFoeActive(b).rangerFoeTarget).toBe('Orco');expect(p.turno_gioco.bonus).toBe(true);
 });
 
 test("Arciere gains advantage only against the named stunned target and cancels independent disadvantage",()=>{

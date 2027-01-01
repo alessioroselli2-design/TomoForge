@@ -1,3 +1,5 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
+import {concentrationStartBlock,requireFreeConcentration} from "./concentrationGuard";
 import {artificerLevel,infusionState} from "./artificerInfusions";
 import {classState,classIncapacitated} from "./classFeatures";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
@@ -60,19 +62,21 @@ export function storedSpellInfo(a,catalog,refs=[]){
  const card=s.spell?storingSpellOptions(a,catalog,refs).find(r=>r.name===s.spell.name&&cardSpellLevel(r)===s.spell.level):null;
  return {state:s,card,available:s.total-s.uses,dc:8+2+Math.floor((Number(a.livello)-1)/4)+intMod(a),attack:2+Math.floor((Number(a.livello)-1)/4)+intMod(a)};
 }
+export function storedSpellConcentrationBlock(a,card,catalog,self=true){return self&&card&&spellDefaults(verifiedSpellMechanics(card,catalog)).concentration?concentrationStartBlock(a):"";}
 export function produceStoredSpell(a,{holder,self,held,healTarget,healRoll,damageOutcome,damageRoll,id}={},catalog,refs=[]){
  const p=storedSpellInfo(a,catalog,refs),s=p?.state,card=p?.card;
  if(!card||p.available<=0||!text(holder)||typeof self!=="boolean"||held!==true||self&&(!able(a)||actionBlock(a,"action")||!storingItems(a,catalog,refs).some(r=>r.id===s.item.id&&r.name===s.item.name)))throw Error("Oggetto custodito: creatura che impugna l’oggetto, cariche disponibili e sua azione.");
- const mechanics=verifiedSpellMechanics(card,catalog),rules=spellDefaults(mechanics),patch=self?consumeTurnAction(a,"action"):{},last={name:card.name,holder,concentration:rules.concentration,rounds:rules.rounds,dc:p.dc,attack:p.attack};
+ const mechanics=verifiedSpellMechanics(card,catalog),rules=spellDefaults(mechanics);if(self&&rules.concentration)requireFreeConcentration(a);
+ const patch=self?consumeTurnAction(a,"action"):{},last={name:card.name,holder,concentration:rules.concentration,rounds:rules.rounds,dc:p.dc,attack:p.attack};
  if(self&&rules.mode!=="instant"){
   if(!text(id))throw Error("ID effetto mancante.");
   const row={id,kind:"spell",name:card.name,source_card_id:card.id??undefined,note:"Effetto prodotto dall’oggetto custodito",duration_label:rules.duration,concentration:rules.concentration,mode:rules.mode,remaining_rounds:rules.mode==="rounds"?rules.rounds:null};
-  const rows=activeEffects(a).filter(r=>!rules.concentration||!r.concentration),next=[...rows,row];activeEffects({effetti_attivi:next});patch.effetti_attivi=next;if(rules.concentration)patch.prove_concentrazione=[];
+  const rows=activeEffects(a),next=[...rows,row];activeEffects({effetti_attivi:next});patch.effetti_attivi=next;if(rules.concentration)patch.prove_concentrazione=[];
  }
  if(healTarget&&key(card.name)==="cura ferite"){
-  const n=integer(healRoll,s.spell.level,s.spell.level*8);if(n===null||!text(healTarget))throw Error("Cura Ferite: totale dei dadi e bersaglio effettivi.");
+  const selfTarget=key(healTarget)==="me stesso",n=selfTarget&&giftEverLiving(a,refs)?s.spell.level*8:integer(healRoll,s.spell.level,s.spell.level*8);if(n===null||!text(healTarget))throw Error("Cura Ferite: totale dei dadi e bersaglio effettivi.");
   last.healing=Math.max(0,n+intMod(a));last.target=healTarget;
-  if(self&&key(healTarget)==="me stesso")Object.assign(patch,changeVitals(a,"heal",last.healing));
+  if(selfTarget)Object.assign(patch,changeVitals(a,"heal",last.healing));
  }
  const profile=mechanics?.attributes?.danno_dadi_verificati;
  if(damageOutcome){

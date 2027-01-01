@@ -38,6 +38,12 @@ test("Elemental Adept raises final rolled ones on chosen single-type spell and b
  expect(resolveSpellDamage(a,{...card,attributes:{...card.attributes,tipi_danno:["fuoco","freddo"]}},0,input).total).toBe(4);
 });
 
+test("Elemental Adept covers the extra Bombardment die but preserves its actual rolled value",()=>{
+ const a={classe:"Stregone",sottoclasse:"Magia Selvaggia",livello:18,regolamento:"2014",car:18,talenti:[{nome:"Adepto Elementale",elemento:"fuoco"}]};
+ const c={name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",tipi_danno:["fuoco"],danno_dadi_verificati:attack(1,10)}};const input={damageOutcome:"hit",damageRolls:[10,1,2,3],wildBombardment:{extra:1}};
+ expect(resolveSpellDamage(a,c,0,input)).toMatchObject({total:19,onesAdjusted:2,additionalAdeptDice:{bombardment:1},wildBombardment:{extra:2,state:{extra:1}}});
+ expect(resolveSpellDamage({...a,talenti:[]},c,0,input)).toMatchObject({total:17,wildBombardment:{extra:1}});
+});
 test("a named stunned target automatically fails a verified Strength or Dexterity spell save, except actual Legendary Resistance",()=>{
  const turn={version:1,round:2,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false,monkStuns:[{target:"Orco uno",expiresRound:2}]};
  const a={...actor,regolamento:"2014",turno_gioco:turn};

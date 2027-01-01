@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {clearVigorIfHigher} from "./vigorTempHp";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction,gameRuleset} from "./turnActions";
@@ -65,8 +66,9 @@ export function majestyCommand(a,{target,distance,visible,understands,undead,dir
  const turn=consumeTurnAction(a,"bonus",action);
  let patch={...turn,incanto_gioco:{...s,lastCommand:{target:target.trim(),command:command.trim(),dc,save:autoFail?null:n,success,autoFail}}};
  if(!active){
+  requireFreeConcentration(a);
   Object.assign(patch,adjustClassPool(a,info.feature,1));
-  const rows=activeEffects(a).filter(r=>!r.concentration);
+  const rows=activeEffects(a);
   if(rows.length>=50)throw Error("Massimo 50 effetti attivi.");
   patch.effetti_attivi=[...rows,{id:MAJESTY_EFFECT,kind:"spell",name:"Manto di Maestà",concentration:true,mode:"rounds",remaining_rounds:10,note:"Comando come azione bonus senza slot",duration_label:"Concentrazione, fino a 1 minuto"}];patch.prove_concentrazione=[];
  }

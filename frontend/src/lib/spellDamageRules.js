@@ -84,10 +84,11 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(!p.noDamage&&p.necrotic&&!p.necrotic.valid)throw Error("Distruzione Inevitabile: scegli la classe effettiva del lancio.");
  if(!p.noDamage&&p.clericPotent&&!p.clericPotent.valid)throw Error("Incantesimi Potenti: scegli la classe effettiva del trucchetto e verifica la Saggezza.");
  if(!p.noDamage&&p.empowered&&(!p.empowered.valid||p.empowered.needsCaster))throw Error("Invocazione Potente: indica la classe effettiva del lancio e verifica l’Intelligenza.");
- let specialtyBonus=0;
- if(input.spiritFocus?.kind==="damage"){if(p.noDamage||input.artificerFocus)throw Error("Focus Spirituale richiede un singolo tiro effettivo di danno da Bardo.");specialtyBonus=spiritFocusBonus(a,card,input,"damage");}
+ let specialtyBonus=0,spellFocusDie=false;
+ const adeptDie=v=>p.elementalAdept&&v===1?2:v;
+ if(input.spiritFocus?.kind==="damage"){if(p.noDamage||input.artificerFocus)throw Error("Focus Spirituale richiede un singolo tiro effettivo di danno da Bardo.");specialtyBonus=spiritFocusBonus(a,card,input,"damage");spellFocusDie=true;}
  if(input.artificerFocus==="alchemist"){if(!p.alchemical?.valid||p.noDamage||input.artificerFocusCaster&&input.artificerFocusCaster!=="artificer")throw Error("Sapiente Alchemico: scegli un singolo tiro di danno consentito con gli strumenti come focus e la classe Artefice.");specialtyBonus=p.alchemical.bonus;}
- if(input.artificerFocus==="firearm"){const die=Number(input.firearmRoll);if(p.firearm?.selected!=="artificer"||p.noDamage||!integer(die,1,8))throw Error("Arma da Fuoco Arcana: seleziona il focus inciso e il d8 effettivo del lancio da Artefice.");specialtyBonus=die;}
+ if(input.artificerFocus==="firearm"){const die=Number(input.firearmRoll);if(p.firearm?.selected!=="artificer"||p.noDamage||!integer(die,1,8))throw Error("Arma da Fuoco Arcana: seleziona il focus inciso e il d8 effettivo del lancio da Artefice.");specialtyBonus=die;spellFocusDie=true;}
  const empowered=input.metamagic==="empowered"||input.empowered===true,rolls=input.damageRolls??{},rerolls=input.damageRerolls??{};
  if(p.maximized&&(empowered||Object.values(rolls).some(v=>String(v??"").trim()!=="")||Object.values(rerolls).some(v=>String(v??"").trim()!=="")))throw Error("Usa i valori massimi: non tirare né ritirare questi dadi di danno.");
  const values=Array.from({length:p.count},(_,i)=>p.maximized?p.sides:rolls[i]);
@@ -102,14 +103,23 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  const final=afterEmpowered.map((v,i)=>fireKeys.includes(String(i))?Number(fire[i]):v),adjusted=final.map(v=>p.elementalAdept&&v===1?2:v);
  let bombardment=null;
  if(input.wildBombardment){if(/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true&&!String(input.wildBombardment.turnOwner??"").trim())throw Error("Indica la creatura nel cui turno avviene il danno.");if(p.noDamage||p.maximized)throw Error("Bombardamento Magico richiede un dado effettivamente tirato al massimo su un singolo calcolo.");bombardment=wildBombardment(a,{rolls:final,sides:p.sides,extra:input.wildBombardment.extra,turnOwner:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true?input.wildBombardment.turnOwner:"self"},input.sourceRefs);}
- const flameBonus=wildfireBondBonus(a,card,slotLevel,input,"damage");
+ const flameRaw=wildfireBondBonus(a,card,slotLevel,input,"damage"),bombardmentRaw=bombardment?.extra??0;
+ // Elemental Adept treats each 1 on a die rolled as part of this actual
+ // spell's damage roll as 2, including verified extra damage dice.
+ // Flat modifiers (e.g. INT from Alchemical Savant) are never dice.
+ const additionalAdjusted=!p.noDamage&&p.elementalAdept?{
+  ...(spellFocusDie&&specialtyBonus===1?{focus:1}:{}),
+  ...(flameRaw===1?{wildfire:1}:{}),
+  ...(bombardmentRaw===1?{bombardment:1}:{})
+ }:{};
+ const flameBonus=adeptDie(flameRaw),bombardmentBonus=adeptDie(bombardmentRaw),focusBonus=spellFocusDie?adeptDie(specialtyBonus):specialtyBonus;
  let foeSlayerDamage=0;
  if(input.spellAugment?.foeSlayer?.mode==="damage"){
   if(p.mode!=="attack"||p.perCount!==1||p.noDamage||input.splitEnchantment||input.eldritchBeams)throw Error("Sterminatore di Nemici: singolo tiro effettivo di danno da attacco.");
   const v=input.spellAugment;
   foeSlayerDamage=foeSlayerPlan(a,{...v.foeSlayer,target:v.target},{target:v.target,creature:v.targetCreature!==false,outcome:p.outcome,outside:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true},input.sourceRefs).bonus;
  }
- const sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+(bombardment?.extra??0)+flameBonus+foeSlayerDamage+p.fixed+p.agonizing+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0)+specialtyBonus+(p.dragonAffinity&&!p.dragonAffinity.decline?p.dragonAffinity.bonus:0);
+ const sum=p.noDamage?0:adjusted.reduce((n,v)=>n+v,0)+bombardmentBonus+flameBonus+foeSlayerDamage+p.fixed+p.agonizing+(p.empowered?.bonus??0)+(p.clericPotent?.bonus??0)+p.hexBonus+(input.radiantSoul===true?p.radiantSoul:0)+focusBonus+(p.dragonAffinity&&!p.dragonAffinity.decline?p.dragonAffinity.bonus:0);
  let total=Math.max(0,p.outcome==="success"&&p.saveSuccess==="half"?Math.floor(sum/2):sum);
  const defense=input.elementalTargetDefense??"";
  if(defense&&!["normal","resistant","immune","vulnerable"].includes(defense)||defense&&!p.elementalAdept&&!p.poisonResistance)throw Error("Difesa elementale non verificata per questo lancio.");
@@ -118,5 +128,5 @@ export function resolveSpellDamage(a,card,slotLevel,input={}){
  if(deathDefense&&(!p.necrotic||!["normal","resistant","immune","vulnerable"].includes(deathDefense)))throw Error("Difesa necrotica non verificata per questo lancio.");
  if(deathDefense==="immune")total=0;else if(deathDefense==="vulnerable")total*=2;else if(deathDefense==="resistant"&&!p.necrotic.ignore)total=Math.floor(total/2);
  const wrath=p.mode==="attack"?genieWrath(a,{outcome:p.outcome,outside:/reazione|reaction/.test(norm(card?.attributes?.tempo_lancio))&&input.reactionOutside===true,decline:input.genieWrathDecline===true},input.sourceRefs):null;
- return {total,...(p.stunnedSave?{monkStunnedSave:p.stunnedSave}:{}),...(foeSlayerDamage?{foeSlayerDamage}:{}),...(p.agonizing&&!p.noDamage?{agonizing:p.agonizing}:{}),...(flameBonus&&!p.noDamage?{wildfireBond:flameBonus}:{}),...(bombardment?{wildBombardment:{extra:bombardment.extra,state:bombardment.patch.magia_selvaggia_stregone_gioco.lastBombardment,turns:bombardment.patch.magia_selvaggia_stregone_gioco.bombardmentTurns}}:{}),...(p.graveTouch?{graveTouch:p.graveTouch}:{}),...(wrath?{genieWrath:wrath}:{}),...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,...(fireKeys.length?{flamesRerolled:fireKeys.length}:{}),outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.poisonResistance?{poisonResistance:true,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
+ return {total,...(p.stunnedSave?{monkStunnedSave:p.stunnedSave}:{}),...(foeSlayerDamage?{foeSlayerDamage}:{}),...(p.agonizing&&!p.noDamage?{agonizing:p.agonizing}:{}),...(flameBonus&&!p.noDamage?{wildfireBond:flameBonus}:{}),...(bombardment?{wildBombardment:{extra:bombardmentBonus,state:bombardment.patch.magia_selvaggia_stregone_gioco.lastBombardment,turns:bombardment.patch.magia_selvaggia_stregone_gioco.bombardmentTurns}}:{}),...(p.graveTouch?{graveTouch:p.graveTouch}:{}),...(wrath?{genieWrath:wrath}:{}),...(p.tempestMaximized?{destructiveWrath:true}:{}),...(p.corona?{corona:p.corona}:{}),damageType:p.damageType,count:p.count,sides:p.sides,original:values.map(Number),final,rerolled:keys.length,...(fireKeys.length?{flamesRerolled:fireKeys.length}:{}),outcome:p.outcome,per:p.per??null,half:p.outcome==="success"&&p.saveSuccess==="half",...(p.necrotic?{necroticResistanceIgnored:p.necrotic.ignore&&deathDefense==="resistant"}:{}),...(p.hexBonus?{hexBonus:p.hexBonus}:{}),...(p.poisonResistance?{poisonResistance:true,resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{}),...(p.elementalAdept?{elementalAdept:p.elementalAdept,adjusted,onesAdjusted:final.filter(v=>v===1).length+Object.keys(additionalAdjusted).length,...(Object.keys(additionalAdjusted).length?{additionalAdeptDice:additionalAdjusted}:{}),resistanceIgnored:defense==="resistant",targetDefense:defense||null}:{})};
 }

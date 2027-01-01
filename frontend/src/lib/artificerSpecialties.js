@@ -1,3 +1,4 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classState,classIncapacitated,spellClassCandidates} from "./classFeatures";
 import {gameSlots,changeSlot,changeVitals,gameVitals} from "./characterPlay";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
@@ -52,7 +53,7 @@ export function consumeElixir(a,{id,target,self=false,incapacitated=false,extern
  // A conscious other creature consumes its own action; the character may
  // administer to an incapacitated creature using their own action.
  if(!p||!e||!text(target)||typeof self!=="boolean"||self&&(!able(a)||externalDrink)||!self&&!externalDrink&&(!incapacitated||!able(a))||!externalDrink&&actionBlock(a,"action"))throw Error("Elisir: consuma un’azione per bere o somministrare a una creatura incapacitata; altrimenti azione del destinatario.");
- const mod=score(a),healing=e.kind==="healing"?int(healingRoll,2,8):0,temp=p.level>=9?int(tempRoll,2,12):0;
+ const mod=score(a),healing=e.kind==="healing"?(self&&giftEverLiving(a,refs)?8:int(healingRoll,2,8)):0,temp=p.level>=9?int(tempRoll,2,12):0;
  if(healing===null||temp===null||e.kind==="transformation"&&!["aquatic","appearance","weapons"].includes(transformation))throw Error("Registra dadi effettivi o la trasformazione consentita.");
  const amount=e.kind==="healing"?Math.max(0,healing+mod):0,temporary=p.level>=9?Math.max(0,temp+mod):0;
  const patch=externalDrink?{}:consumeTurnAction(a,"action");

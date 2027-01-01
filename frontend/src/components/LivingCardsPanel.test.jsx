@@ -36,7 +36,7 @@ test("opens collection only on demand, shows the original card and stages a cast
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
-test("a new concentration spell replaces the old one and spends only its own slot",async()=>{
+test("a new concentration spell is blocked until the old one is explicitly ended",async()=>{
  const existing={id:"old",kind:"spell",name:"Benedizione",duration_label:"1 minuto",concentration:true,mode:"rounds",remaining_rounds:5,note:""};
  const attrs={incantesimi:["Luce stellare"],slot_incantesimi:[{livello:1,totale:2,usati:0}],pf_attuali:"12",effetti_attivi:[existing]};
  const card={type:"spell",id:"a",name:"Luce stellare",attributes:{livello:"1",tempo_lancio:"1 azione",durata:"1 round",concentrazione:"Sì"}};
@@ -49,14 +49,18 @@ test("a new concentration spell replaces the old one and spends only its own slo
  try{
   await act(async()=>root.render(<Harness/>));
   await click("Carte viventi");await click("GRIMORIO");await click("Luce stellare");
+  expect(button("LANCIA INCANTESIMO").disabled).toBe(true);
+  expect(host.textContent).toContain("Prima termina la concentrazione su Benedizione");
+  expect(updates).not.toHaveBeenCalled();
+  await click("TERMINA CONCENTRAZIONE");
+  expect(updates.mock.calls[0][0].effetti_attivi).toEqual([]);expect(updates.mock.calls[0][0].slot_incantesimi).toBeUndefined();
   expect(button("LANCIA INCANTESIMO").disabled).toBe(false);
-  expect(host.textContent).toContain("termina automaticamente la concentrazione su Benedizione");
   await click("LANCIA INCANTESIMO");
-  expect(updates).toHaveBeenCalledTimes(1);
-  expect(updates.mock.calls[0][0].slot_incantesimi[0].usati).toBe(1);
-  expect(updates.mock.calls[0][0].turno_gioco.action).toBe(true);
-  expect(updates.mock.calls[0][0].effetti_attivi).toHaveLength(1);
-  expect(updates.mock.calls[0][0].effetti_attivi[0].name).toBe("Luce stellare");
+  expect(updates).toHaveBeenCalledTimes(2);
+  expect(updates.mock.calls[1][0].slot_incantesimi[0].usati).toBe(1);
+  expect(updates.mock.calls[1][0].turno_gioco.action).toBe(true);
+  expect(updates.mock.calls[1][0].effetti_attivi).toHaveLength(1);
+  expect(updates.mock.calls[1][0].effetti_attivi[0].name).toBe("Luce stellare");
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 

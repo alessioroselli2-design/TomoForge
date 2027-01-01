@@ -36,7 +36,7 @@ import {toast} from "sonner";
 import CombatAttackPanel from "@/components/CombatAttackPanel";
 import {actionBlock,turnState,consumeTurnAction,gameRuleset,recordDashAction,recordDisengageAction,turnDashBudget,turnDisengaged} from "@/lib/turnActions";
 import {classIncapacitated} from "@/lib/classFeatures";
-import {nextRound,spellCastBlock,activeEffects} from "@/lib/characterLivingCards";
+import {nextRound,spellCastBlock,activeEffects,endEffect} from "@/lib/characterLivingCards";
 
 // Choose a concrete action performed at the table, never an action-budget checkbox.
 const commonActions=["Scatto","Disimpegno","Schivata","Aiuto","Nascondersi","Cercare","Preparare","Usare un oggetto"];
@@ -89,6 +89,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
    {notice&&<p role="status" className="text-xs text-gold">{notice}</p>}
    <div className="flex items-center justify-between gap-2 border-t border-gold-deep/30 pt-2">
     <div className="min-w-0 text-xs sm:text-sm"><span className="text-gold">Concentrazione: </span>{concentration?concentration.name:"Libera"}</div>
+    {concentration&&<Button type="button" data-testid="turn-end-concentration" variant="outline" className="shrink-0 min-h-11 px-2 text-xs" disabled={disabled||Boolean(error)} onClick={()=>apply(a=>endEffect(a,concentration.id),"Concentrazione terminata")}>TERMINA CONCENTRAZIONE</Button>}
     <Button type="button" data-testid="turn-reaction" variant="outline" title="Registra una reazione effettuata al tavolo" aria-label="Registra reazione al tavolo" className="shrink-0 min-h-11 px-2 text-xs" disabled={reactionUnavailable} onClick={()=>apply(a=>consumeTurnAction(a,"reaction"),"Reazione registrata")}><Shield className="w-4 h-4 mr-1"/>{turn.reaction?"Reazione usata":"Reazione"}</Button>
    </div>
    <Button type="button" data-testid="turn-next-round" variant={compact?"default":"outline"} className={compact?"w-full min-h-11 bg-gold text-obsidian":"w-full"} disabled={disabled} onClick={()=>extraPending?document.querySelector('[data-testid="thief-panel"]')?.scrollIntoView?.({behavior:"smooth",block:"center"}):apply(a=>nextRound(a,sourceRefs,dynamic))}>{extraPending?"RIFLESSI DA FURFANTE · VAI AL PANNELLO":compact?"TERMINA TURNO":"AVANZA DI UN ROUND"}</Button>

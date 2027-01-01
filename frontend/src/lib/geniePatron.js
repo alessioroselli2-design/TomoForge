@@ -1,3 +1,4 @@
+import {concentrationStartBlock,requireFreeConcentration} from "./concentrationGuard";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
@@ -77,16 +78,18 @@ export function limitedWishOptions(a,catalog,refs=[]){
  const p=genieInfo(a,refs);if(!p||p.level<14||catalog?.edition!=="2014")return [];
  return (catalog.baseSpells??[]).filter(r=>{const l=cardSpellLevel(r);return l!==null&&l>=0&&l<=6&&spellCastingTime(r).kind==="action"&&spellDefaults(r).mode&&reviewedSpellCandidates(r,catalog).length&&catalog.baseSpellAccess?.some(row=>row.spellLevel===l&&norm(row.name)===norm(r.name)&&row.classes?.length);});
 }
+export function limitedWishConcentrationBlock(a,card,catalog){return card&&spellDefaults(verifiedSpellMechanics(card,catalog)).concentration?concentrationStartBlock(a):"";}
 export function limitedWish(a,{spell,die,id,healTarget,healRoll,damageOutcome,damageRoll}={},catalog,refs=[]){
  const p=genieInfo(a,refs),card=limitedWishOptions(a,catalog,refs).find(r=>r.name===spell),n=int(die,1,4);
  if(!p||p.state.wishWait>0||!able(a)||actionBlock(a,"action")||!card||n===null||!text(id))throw Error("Desiderio Limitato: azione, effetto di incantesimo verificato fino al 6° livello con lancio di un’azione, d4 riposi lunghi.");
- const mechanics=verifiedSpellMechanics(card,catalog),rules=spellDefaults(mechanics),patch=consumeTurnAction(a,"action"),last={name:card.name,level:cardSpellLevel(card),effect:rules.duration};
+ const mechanics=verifiedSpellMechanics(card,catalog),rules=spellDefaults(mechanics);if(rules.concentration)requireFreeConcentration(a);
+ const patch=consumeTurnAction(a,"action"),last={name:card.name,level:cardSpellLevel(card),effect:rules.duration};
  const name=norm(card.name),healingRules={"cura ferite":{dice:1,sides:8},"cura ferite di massa":{dice:3,sides:8},"guarigione":{fixed:70}};
  if(healTarget&&healingRules[name]){const r=healingRules[name],n=r.fixed??(norm(healTarget)==="me stesso"&&giftEverLiving(a,refs)?r.dice*r.sides:int(healRoll,r.dice,r.dice*r.sides));if(n===null||!text(healTarget)||!r.fixed&&cha(a)===null)throw Error("Indica la cura effettiva del Desiderio Limitato.");const amount=Math.max(0,n+(r.fixed?0:cha(a)));last.healing=amount;last.target=healTarget.trim();if(norm(healTarget)==="me stesso")Object.assign(patch,changeVitals(a,"heal",amount));}
  const profile=mechanics?.attributes?.danno_dadi_verificati;if(damageOutcome){if(!profile||profile.per||!["attack","save","direct"].includes(profile.mode)||!int(profile.count,1,40)||![4,6,8,10,12].includes(profile.sides)||int(profile.fixed,0,100)===null)throw Error("Profilo di danno verificato non disponibile.");const valid=profile.mode==="attack"?["hit","critical","miss"]:profile.mode==="save"?["success","failure"]:["damage"];if(!valid.includes(damageOutcome))throw Error("Esito non valido.");const none=damageOutcome==="miss"||damageOutcome==="success"&&profile.saveSuccess==="none",dice=profile.count*(damageOutcome==="critical"?2:1),n=none?0:int(damageRoll,dice,dice*profile.sides);if(n===null)throw Error("Inserisci il totale effettivo dei dadi.");const raw=none?0:n+profile.fixed;last.damage=damageOutcome==="success"&&profile.saveSuccess==="half"?Math.floor(raw/2):raw;last.outcome=damageOutcome;}
  if(rules.mode!=="instant"){
   const row={id,kind:"spell",name:card.name,concentration:rules.concentration,mode:rules.mode,remaining_rounds:rules.mode==="rounds"?rules.rounds:null,duration_label:rules.duration,note:"Effetto del Desiderio Limitato"};
-  const next=[...activeEffects(a).filter(r=>!rules.concentration||!r.concentration),row];activeEffects({effetti_attivi:next});patch.effetti_attivi=next;if(rules.concentration)patch.prove_concentrazione=[];
+  const next=[...activeEffects(a),row];activeEffects({effetti_attivi:next});patch.effetti_attivi=next;if(rules.concentration)patch.prove_concentrazione=[];
  }
  return {...patch,patrono_genio_gioco:{...p.state,wishWait:n,lastWish:last}};
 }

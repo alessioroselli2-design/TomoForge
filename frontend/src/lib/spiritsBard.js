@@ -140,7 +140,7 @@ export function spiritTaleConfer(a,input={},refs=[],dynamic){
   const results=rows.map(x=>{if(typeof x.self!=="boolean"||!x.self&&!text(x.name)||!meters(x.distance,9)||num===9&&x.visible!==true||num===10&&x.inArea!==true)throw Error("Creatura effettiva entro 9 m dal bersaglio del racconto, visibile o nel cono.");const v=save(x,dc);let amount=v.success?Math.floor(raw/2):raw;if(x.self){const result=applySelfDamage({...a,...p},amount,num===9?"tuono":"fuoco",refs,dynamic);p={...p,...result.patch};amount=result.damage;if(num===9&&!v.success)p={...p,...addSpiritCondition({...a,...p},"prono","tf:spirits-prono-"+r,null)};}return {name:x.self?"Te stesso":x.name.trim(),...v,damage:amount,condition:num===9&&!v.success?"prono":""};});
   event={...event,targets:results,type:num===9?"tuono":"fuoco",ability:num===9?"for":"des"};
  }else if(num===11){
-  const amount=Math.max(0,actualDie(rolls,2,die)+cha),cure=input.cure??"";
+  const amount=Math.max(0,(t.self&&giftEverLiving(a,refs)?2*die:actualDie(rolls,2,die))+cha),cure=input.cure??"";
   if(cure&&!spiritAngelCures.includes(cure))throw Error("Rimuovi una sola condizione ammessa.");
   if(t.self){p={...p,...changeVitals({...a,...p},"heal",amount,{sourceRefs:refs})};if(cure){const effects=activeEffects({...a,...p}),row=effects.find(x=>x.kind==="condition"&&selfCondition[cure].includes(norm(x.name)));if(!row)throw Error("La condizione scelta non è attiva.");p.effetti_attivi=effects.filter(x=>x.id!==row.id);}}
   event={...event,heal:amount,cure};

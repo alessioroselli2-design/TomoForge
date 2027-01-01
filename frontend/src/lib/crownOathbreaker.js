@@ -1,3 +1,4 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool,adjustClassPool} from "./classFeatures";
 import {subclassEligibilityError} from "./subclassEligibility";
 import {activePolymorph} from "./shapechanger";
@@ -36,9 +37,9 @@ export function breakCrownChallenge(a,{target,distance,forced}={},refs=[]){
  return cp({...p.state,challenges:p.state.challenges.filter(r=>key(r.target)!==key(target))});
 }
 export function turnTheTide(a,{targets,roll}={},refs=[]){
- const p=crownInfo(a,refs),die=int(roll,1,6);
+ const p=crownInfo(a,refs),maxSelf=giftEverLiving(a,refs)&&Array.isArray(targets)&&targets.some(r=>r?.self===true),onlySelf=maxSelf&&targets.every(r=>r?.self===true),die=onlySelf?6:int(roll,1,6);
  if(!p||die===null||!validTargets(targets)||targets.filter(r=>r.self===true).length>1||targets.some(r=>typeof r.self!=="boolean"||!r.self&&(dist(r.distance,9)===null||r.hears!==true)))throw Error("Sovvertire l’Andamento: d6 effettivo, creature scelte entro 9 m che possono sentire il Paladino.");
- const amount=Math.max(1,die+p.mod),hp=gameVitals(a),events=targets.map(r=>{const current=r.self?hp.current:int(r.current,0,9999),max=r.self?hp.max:int(r.max,1,9999);if(current===null||max===null||current<0||max<1||current>max||current>max/2)throw Error("Solo creature a metà dei PF massimi o meno.");return {target:r.self?"Te stesso":r.target.trim(),self:r.self,amount:Math.min(amount,max-current)};});
+ const amount=Math.max(1,die+p.mod),hp=gameVitals(a),events=targets.map(r=>{const current=r.self?hp.current:int(r.current,0,9999),max=r.self?hp.max:int(r.max,1,9999);if(current===null||max===null||current<0||max<1||current>max||current>max/2)throw Error("Solo creature a metà dei PF massimi o meno.");return {target:r.self?"Te stesso":r.target.trim(),self:r.self,amount:Math.min(r.self&&maxSelf?Math.max(1,6+p.mod):amount,max-current)};});
  const healing=events.find(r=>r.self)?.amount??0;return {...spend(a,p,"bonus"),...(healing?changeVitals(a,"heal",healing,{sourceRefs:refs}):{}),...cp({...p.state,lastTide:{die,amount,events}})};
 }
 export function divineAllegiance(a,{target,distance,other,damage}={},refs=[]){

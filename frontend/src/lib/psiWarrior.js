@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {currentWalkingSpeed} from "./effectiveMovement";
 import {gameClassContexts,classIncapacitated,classSpellBlock,classState} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -70,9 +71,10 @@ export function bulwarkOfForce(a,{targets}={},refs=[]){
 }
 export function psiWarriorCover(a,refs=[]){return psiWarrior(a,refs)?.level>=15&&able(a)&&psiWarriorState(a).cover?.targets.some(t=>t.self)?2:0;}
 export function telekineticMaster(a,catalog,refs=[]){
+ requireFreeConcentration(a);
  const p=psiWarriorInfo(a,refs),card=(catalog?.baseSpells??[]).find(r=>["telecinesi","telekinesis"].includes(norm(r.name))&&String(r.attributes?.livello)==="5"&&reviewedSpellCandidates(r,catalog).length);
  if(!(p?.level>=18)||!card||classSpellBlock(a)||classState(a).active.wild||actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}))throw Error("Maestro della Telecinesi: incantesimo verificato e azione disponibile.");
- const q=use(a,"master","action",refs),rows=activeEffects(a).filter(r=>!r.concentration),t=consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"});
+ const q=use(a,"master","action",refs),rows=activeEffects(a),t=consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"});
  return {...q,...t,effetti_attivi:[...rows,{id:"tf:psi-warrior-telekinesis",name:card.name,kind:"spell",concentration:true,mode:"rounds",remaining_rounds:100,note:"Maestro della Telecinesi · CD "+p.dc,duration_label:"10 minuti"}],prove_concentrazione:[]};
 }
 export function psiMasterPending(a,refs=[]){return Boolean(psiWarrior(a,refs)?.level>=18&&!turnState(a).bonus&&activeEffects(a).some(r=>r.id==="tf:psi-warrior-telekinesis"&&r.concentration));}

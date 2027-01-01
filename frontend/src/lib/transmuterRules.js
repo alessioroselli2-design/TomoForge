@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -64,6 +65,7 @@ export function validAlchemyEffect(row){
  return row?.kind==="feature"&&row.concentration===true&&row.name==="Alchimia Minore"&&p?.version===1&&validName(p.name)&&materials.includes(p.from)&&materials.includes(p.to)&&p.from!==p.to&&Array.isArray(p.segments)&&p.segments.length>0&&p.segments.length<=6&&p.segments.every(s=>Number.isFinite(s.volume)&&s.volume>0&&s.volume<=1&&Number.isInteger(s.remaining)&&s.remaining>=1&&s.remaining<=600)&&row.remaining_rounds===Math.max(...p.segments.map(s=>s.remaining));
 }
 export function minorAlchemy(a,input={},refs=[]){
+ requireFreeConcentration(a);
  const c=transmuter(a,refs),name=String(input.name??"").trim(),volume=Number(input.volume),id=String(input.id??"");
  if(!c||classIncapacitated(a)||!validName(name)||!id||id.length>160||!materials.includes(input.from)||!materials.includes(input.to)||input.from===input.to||!bounded(input.volume,9999)||volume<=0||input.wholly!==true||input.nonmagical!==true||input.completed!==true)throw Error("Registra un oggetto non magico, interamente di uno dei materiali ammessi (pietra non preziosa), il nuovo materiale e il tempo realmente completato.");
  const steps=Math.ceil(volume),elapsed=steps*100;

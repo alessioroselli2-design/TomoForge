@@ -82,6 +82,9 @@ test("Engraved focus and explicit spell class, real d8; proficiencies and substi
  const b=merge(art,{privilegi_classe_gioco:{...classState(art),long:true},strumenti:["Strumenti da Intagliatore"]});
  const c=merge(b,engraveFirearm(b,"inventory:1"));
  expect(resolveSpellDamage(c,fire,0,{catalog,damageOutcome:"hit",damageRolls:[5,5,5],artificerFocus:"firearm",firearmRoll:7}).total).toBe(22);
+ const adept={...c,talenti:[{nome:"Adepto Elementale",elemento:"fuoco"}]};
+ expect(resolveSpellDamage(adept,fire,0,{catalog,damageOutcome:"hit",damageRolls:[1,5,5],artificerFocus:"firearm",firearmRoll:1})).toMatchObject({total:14,onesAdjusted:2,additionalAdeptDice:{focus:1}});
+
  expect(()=>resolveSpellDamage(c,fire,0,{catalog,damageOutcome:"hit",damageRolls:[5,5,5],artificerFocus:"firearm",firearmRoll:9})).toThrow();
  expect(specialtyTrainingOptions(c)).toContain("Strumenti da Fabbro");const d=merge(c,learnSpecialtyTool(c,"Strumenti da Fabbro"));
  expect(specialtyTools(d)).toEqual(["Strumenti da Intagliatore","Strumenti da Fabbro"]);

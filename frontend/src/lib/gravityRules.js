@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {gameClassContexts,classIncapacitated,classSpellcasting} from "./classFeatures";
 import {turnState,consumeTurnAction,actionBlock} from "./turnActions";
 // Explorer's Guide to Wildemount, printed p.185. Shared concentration,
@@ -28,8 +29,9 @@ export function ownDensity(a,refs=[]){const row=gravityEffect(a,"density");retur
 export function densitySpeed(a,refs=[]){const mode=ownDensity(a,refs);return mode==="light"?3:mode==="heavy"?-3:0;}
 export function densityJump(a,refs=[]){return ownDensity(a,refs)==="light"?2:1;}
 function concentrate(a,row){
- const rows=a.effetti_attivi??[];if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean")||rows.filter(r=>!r.concentration).length>=50)throw Error("Registro degli effetti non valido o pieno.");
- return {effetti_attivi:[...rows.filter(r=>!r.concentration),row],prove_concentrazione:[]};
+ requireFreeConcentration(a);
+ const rows=a.effetti_attivi??[];if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.id!=="string"||typeof r.concentration!=="boolean")||rows.length>=50)throw Error("Registro degli effetti non valido o pieno.");
+ return {effetti_attivi:[...rows,row],prove_concentrazione:[]};
 }
 const effect=(id,name,g,note)=>({id,name,kind:"feature",concentration:true,mode:"rounds",remaining_rounds:10,note,duration_label:"1 minuto · concentrazione",gravityFeature:g});
 export function adjustDensity(a,{target,self,type,size,dist,visible,mode}={},refs=[]){

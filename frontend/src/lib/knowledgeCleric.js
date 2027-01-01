@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {clericDomain} from "./clericDomainRules";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction} from "./turnActions";
@@ -31,13 +32,15 @@ export function knowledgeSuggestionReference(catalog){
  return (catalog?.baseSpells||[]).find(c=>["suggestion","suggestione","suggerimento"].includes(norm(c.name))&&String(c.attributes?.livello)==="2"&&reviewedSpellCandidates(c,catalog).length&&["ammaliamento","enchantment"].includes(norm(verifiedSpellMechanics(c,catalog)?.attributes?.scuola)));
 }
 export function knowledgeSuggestion(a,{target,distance,hears,understands,immune,request,reasonable}={},catalog,refs=[]){
+ requireFreeConcentration(a);
  const s=knowledgeState(a),card=knowledgeSuggestionReference(catalog);
  if(!knowledgeContext(a,refs)||!s.read||!card||!able(a)||actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false})||norm(s.read.target)!==norm(target)||!dist(distance,9)||hears!==true||understands!==true||typeof immune!=="boolean"||!text(request,200)||reasonable!==true)throw Error("Lettura del Pensiero: Suggestione verificata, creatura letta entro 9 m che ti sente e comprende, richiesta ragionevole.");
  const p=consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false});
- const rows=activeEffects(a).filter(r=>!r.concentration),event={target:s.read.target,request:request.trim(),immune,saveFailure:!immune};
+ const rows=activeEffects(a),event={target:s.read.target,request:request.trim(),immune,saveFailure:!immune};
  return {...p,...(!immune?{effetti_attivi:[...rows,{id:"tf:knowledge-suggestion",kind:"spell",name:card.name,concentration:true,mode:"rounds",remaining_rounds:4800,note:s.read.target+": "+request.trim(),duration_label:"8 ore"}],prove_concentrazione:[]}:{effetti_attivi:rows,prove_concentrazione:[]}),conoscenza_gioco:{...s,read:null,lastSuggestion:event}};
 }
 export function visionsOfPast(a,{mode,subject,minutes,events,meditated}={},refs=[]){
+ requireFreeConcentration(a);
  const c=knowledgeContext(a,refs),s=knowledgeState(a),wis=int(a.sag,1,30),length=int(minutes,1,wis??0);
  if(!(c?.level>=17)||s.visionsUsed||!able(a)||wis===null||length===null||!["object","area"].includes(mode)||!text(subject)||meditated!==true||!Array.isArray(events)||events.length>length||events.some(t=>!text(t,300)))throw Error("Visioni del Passato: meditazione effettiva di massimo il punteggio SAG in minuti, una visione per minuto, recupero dopo un riposo.");
  const p=elapsedActivityPatch(a,length*10);

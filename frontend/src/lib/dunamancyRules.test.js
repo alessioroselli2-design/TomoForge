@@ -47,7 +47,7 @@ test("arcane bead spends actual slot/action but no concentration or spell effect
 test("density uses shared concentration, modifies actual strength check and jump, loss ends bonuses",()=>{
  let a=merge(grav,adjustDensity(grav,{self:true,type:"creature",size:"medium",mode:"light"}));expect(activeEffects(a)[0].gravityFeature.mode).toBe("light");
  expect(checkRollMode(a,{kind:"save",ability:"for"}).mode).toBe("disadvantage");expect(jumpPlan(a,{kind:"long",runUp:3,remaining:9}).theoretical).toBe(6);
- a=merge(a,nextRound(a));a=merge(a,activateSpell(a,detect,opt));expect(gravityEffect(a,"density")).toBeNull();expect(activeEffects(a).some(x=>x.concentration)).toBe(true);expect(checkRollMode(a,{kind:"save",ability:"for"}).mode).toBe("normal");
+ a=merge(a,nextRound(a));expect(()=>activateSpell(a,detect,opt)).toThrow(/Concentrazione già occupata/);a=merge(a,endEffect(a,"tf:gravity-density"));a=merge(a,activateSpell(a,detect,opt));expect(gravityEffect(a,"density")).toBeNull();expect(activeEffects(a).some(x=>x.concentration)).toBe(true);expect(checkRollMode(a,{kind:"save",ability:"for"}).mode).toBe("normal");
 });
 test("gravity well is tied to actual cast and target once, violent attraction consumes real reaction",()=>{
  let a=merge(grav,activateSpell(grav,detect,opt));expect(gravityState(a).lastCast.name).toBe(detect.name);

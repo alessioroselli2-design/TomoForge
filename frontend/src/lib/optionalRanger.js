@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated,classState} from './classFeatures';
 import {activeEffects} from './characterLivingCards';
 import {activePolymorph} from './shapechanger';
@@ -95,9 +96,10 @@ export function favoredFoeHit(a,{input,outcome,creature=true,outside=false,refs=
  if(!first&&rolls.length||rolls.length!==count||rolls.some(v=>integer(v,1,p.die)===null))throw Error('Avversario Prescelto: solo il primo colpo dannoso del tuo turno, dadi effettivi del livello Ranger.');
  let patch={};
  if(mark){
+  requireFreeConcentration(a);
   const f=classFeatures(a,refs).find(r=>r.id==='ranger-favored-foe');
   if(!f||!featurePool(a,f).available||classState(a).active.rage||activePolymorph(a)||classIncapacitated(a))throw Error('Non puoi contrassegnare: concentrazione o utilizzi non disponibili.');
-  const rows=activeEffects(a).filter(r=>!r.concentration);if(rows.length>=50)throw Error('Massimo 50 effetti attivi.');
+  const rows=activeEffects(a);if(rows.length>=50)throw Error('Massimo 50 effetti attivi.');
   const effect={id:ids.foe,kind:'feature',name:names.foe,concentration:true,mode:'rounds',remaining_rounds:10,note:'Creatura: '+target,duration_label:'Concentrazione, fino a 1 minuto',rangerFoeTarget:target};
   patch={...adjustClassPool(a,f,1),effetti_attivi:[...rows,effect],prove_concentrazione:[]};
  }

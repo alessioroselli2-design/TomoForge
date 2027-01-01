@@ -1,7 +1,7 @@
-import {rightTool,storeSpell,produceStoredSpell,storedSpellState,soulArtificeSave} from "./artificerBase";
+import {rightTool,storeSpell,produceStoredSpell,storedSpellConcentrationBlock,storedSpellState,soulArtificeSave} from "./artificerBase";
 import {classState} from "./classFeatures";
 import {restGame} from "./characterPlay";
-import {nextRound,activeEffects} from "./characterLivingCards";
+import {nextRound,activeEffects,endEffect} from "./characterLivingCards";
 import {resolveDamageEvent} from "./advancedClassRules";
 import {resolveCheck} from "./checkRules";
 const a={classe:"Artefice",livello:20,regolamento:"2014",int:18,for:12,des:12,cos:14,punti_ferita:100,pf_attuali:50,equipaggiamento:["Arnesi da Scasso","Mazza","Strumenti da Fabbro"],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
@@ -30,6 +30,16 @@ test("Spell storing item uses actual artificer list, a single stored spell after
  const e={...d,...storeSpell(d,{item:"inventory:1",spell:"Ragnatela"},catalog)};
  const effect=produceStoredSpell(e,{id:"web",holder:"Me",self:true,held:true},catalog);
  expect(activeEffects({...e,...effect})[0]).toMatchObject({name:"Ragnatela",concentration:true,remaining_rounds:600});
+});
+test("stored item preserves existing wearer concentration; a different holder has independent concentration",()=>{
+ let b={...rested,...storeSpell(rested,{item:"inventory:1",spell:"Ragnatela"},catalog)};
+ const old={id:"old",name:"Benedizione",kind:"spell",mode:"rounds",remaining_rounds:10,concentration:true,note:"",duration_label:"1 minuto"};b={...b,effetti_attivi:[old]};
+ const input={id:"web",holder:"Me",self:true,held:true};
+ expect(storedSpellConcentrationBlock(b,web,catalog,true)).toMatch(/Concentrazione già occupata/);
+ expect(()=>produceStoredSpell(b,input,catalog)).toThrow(/Concentrazione già occupata/);
+ expect(storedSpellState(b).uses).toBe(0);
+ const ally=produceStoredSpell(b,{...input,self:false,holder:"Alleato"},catalog);expect(ally.effetti_attivi).toBeUndefined();expect(ally.turno_gioco).toBeUndefined();expect(ally.incantesimo_custodito_gioco.uses).toBe(1);
+ b={...b,...ally,...endEffect(b,"old")};const patch=produceStoredSpell(b,input,catalog);expect(patch.effetti_attivi).toMatchObject([{name:"Ragnatela",concentration:true}]);expect(patch.incantesimo_custodito_gioco.uses).toBe(2);expect(patch.slot_incantesimi).toBeUndefined();
 });
 test("Soul of Artifice saving throws count distinct actual attunements and real reaction prevents nonmassive drop",()=>{
  const b={...a,effetti_equipaggiamento:{attuned:[{id:"1",name:"A"},{id:"2",name:"B"}]},infusioni_artefice:{version:1,known:["x","y"],active:[{key:"x",name:"X",target:"2",item:"B",attune:true,attuned:true},{key:"y",name:"Y",target:"3",item:"C",attune:true,attuned:true}],replacedAt:0}};

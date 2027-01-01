@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {exhaustionLevelPatch} from "./exhaustionRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
@@ -60,8 +61,9 @@ export function necroticHusk(a,{roll,wait,targets=[]}={},refs=[]){
  return {patch:{...consumeTurnAction(a,"reaction"),...exhaustionLevelPatch(a,exhaustion+1,refs),patrono_non_morto_gioco:{...p.state,huskWait:cooldown,last:{kind:"husk",damage:n+p.level,targets:targets.map(r=>r.name.trim()),exhaustion:exhaustion+1}}},lethalExhaustion:exhaustion===5,damage:n+p.level};
 }
 export function startProjection(a,refs=[]){
+ requireFreeConcentration(a);
  const p=undeadInfo(a,refs);if(!p||p.level<14||p.state.projectionUsed||!able(a)||actionBlock(a,"action"))throw Error("Proiezione dello Spirito: azione, una volta per riposo lungo.");
- const rows=[...activeEffects(a).filter(r=>!r.concentration),{id:projectionId,kind:"spell",name:"Proiezione dello Spirito",concentration:true,mode:"rounds",remaining_rounds:600,note:"Corpo inerte; corpo e spirito condividono PF.",duration_label:"Concentrazione, fino a 1 ora"}];
+ const rows=[...activeEffects(a),{id:projectionId,kind:"spell",name:"Proiezione dello Spirito",concentration:true,mode:"rounds",remaining_rounds:600,note:"Corpo inerte; corpo e spirito condividono PF.",duration_label:"Concentrazione, fino a 1 ora"}];
  activeEffects({effetti_attivi:rows});
  return {...consumeTurnAction(a,"action"),effetti_attivi:rows,prove_concentrazione:[],patrono_non_morto_gioco:{...p.state,projectionUsed:true,projectionPending:true,last:{kind:"projection"}}};
 }

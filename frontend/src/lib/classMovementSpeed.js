@@ -25,6 +25,8 @@ export function movementRestriction(a,refs=[]){
  try{
   if(turnState(a).surprised)return {factor:0,reason:"Sorpreso"};
   if(turnState(a).steadyAim)return {factor:0,reason:"Mira Ferma"};
+  // Levistus explicitly sets all speeds to zero, unlike mere incapacitation.
+  if(a?.suppliche_azioni_gioco?.tomb)return {factor:0,reason:"Tomba di Levistus"};
   const conditions=Array.isArray(a?.effetti_attivi)?a.effetti_attivi:[];
   const immune=new Set(wildDefenseTraits(a).conditions.map(movementConditionKey));
   const blocked=conditions.find(r=>r?.kind==="condition"&&noMovement.has(movementConditionKey(r.name))&&!immune.has(movementConditionKey(r.name)));

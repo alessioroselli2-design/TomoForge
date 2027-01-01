@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
@@ -45,8 +46,9 @@ export function dragonWings(a,{enable,adapted=false}={},refs=[]){
  return {...consumeTurnAction(a,"bonus"),discendenza_draconica_gioco:{...p.state,wings:enable}};
 }
 export function startDragonPresence(a,mode,refs=[]){
+ requireFreeConcentration(a);
  const p=dragonInfo(a,refs);if(!p||p.level<18||!able(a)||!["charm","fear"].includes(mode)||actionBlock(a,"action"))throw Error("Presenza Draconica: azione e 5 punti stregoneria, affascina o spaventa.");
- const rows=[...activeEffects(a).filter(r=>!r.concentration),{id:presenceId,kind:"spell",name:"Presenza Draconica",concentration:true,mode:"rounds",remaining_rounds:10,note:mode==="charm"?"Aura di fascino":"Aura di paura",duration_label:"Concentrazione, fino a 1 minuto"}];activeEffects({effetti_attivi:rows});
+ const rows=[...activeEffects(a),{id:presenceId,kind:"spell",name:"Presenza Draconica",concentration:true,mode:"rounds",remaining_rounds:10,note:mode==="charm"?"Aura di fascino":"Aura di paura",duration_label:"Concentrazione, fino a 1 minuto"}];activeEffects({effetti_attivi:rows});
  return {...consumeTurnAction(a,"action"),...spend(a,5,refs),effetti_attivi:rows,prove_concentrazione:[],discendenza_draconica_gioco:{...p.state,mode,targets:[]}};
 }
 export function dragonPresenceSave(a,{target,distance,hostile,started,save,modifier,advantage="normal",second,immune=false}={},refs=[]){

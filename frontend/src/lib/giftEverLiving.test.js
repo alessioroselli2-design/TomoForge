@@ -52,3 +52,39 @@ test('Undying healing options maximize actual healing, not the triggering death 
  const {defyDeath,indestructibleLife}=require('./undeadPatrons');const a=base([{classe:'Warlock',livello:14,sottoclasse:"L'Imperituro"},{classe:'Guerriero',livello:1}]);
  expect(defyDeath(a,{trigger:'save',successful:true}).pf_attuali).toBe('30');expect(()=>defyDeath(a,{trigger:'save',successful:false})).toThrow();expect(indestructibleLife(a,{}).pf_attuali).toBe('42');expect(()=>indestructibleLife(far(a),{})).toThrow();
 });
+test('Alchemist healing elixir maximizes only real self healing, never its temporary HP dice',()=>{
+ const {brewElixir,consumeElixir}=require('./artificerSpecialties'),{classState}=require('./classFeatures');
+ let a={...base([{classe:'Artefice',livello:9,sottoclasse:'Alchimista'},{classe:'Warlock',livello:3}]),int:18,equipaggiamento:['Strumenti da Alchimista','Fiala']};a={...a,privilegi_classe_gioco:{...classState(a),long:true}};
+ a={...a,...brewElixir(a,{mode:'free',die:1})};const p=consumeElixir(a,{id:1,target:'Me stesso',self:true,tempRoll:3});
+ expect(p.pf_attuali).toBe('32');expect(p.pf_temporanei).toBe('7');expect(p.alchimista_gioco.last).toMatchObject({amount:12,temporary:7});
+ expect(()=>consumeElixir(far(a),{id:1,target:'Me stesso',self:true,tempRoll:3})).toThrow();
+ const q=consumeElixir(a,{id:1,target:'Alleato',externalDrink:true,healingRoll:2,tempRoll:3});expect(q.pf_attuali).toBeUndefined();expect(q.alchimista_gioco.last.amount).toBe(6);
+});
+test('Crown shared d6 is maximized only for the Warlock/Paladin recipient, not allies',()=>{
+ const {turnTheTide}=require('./crownOathbreaker');const a=base([{classe:'Paladino',livello:3,sottoclasse:'Giuramento della Corona'},{classe:'Warlock',livello:3}]);
+ const self={target:'Me stesso',self:true},other={target:'Alleato',self:false,hears:true,distance:3,current:10,max:40};
+ const p=turnTheTide(a,{targets:[self,other],roll:2});expect(p.pf_attuali).toBe('29');expect(p.corona_gioco.lastTide.events.map(r=>r.amount)).toEqual([9,5]);
+ expect(turnTheTide(a,{targets:[self]}).pf_attuali).toBe('29');expect(()=>turnTheTide(a,{targets:[self,other]})).toThrow();expect(()=>turnTheTide(far(a),{targets:[self]})).toThrow();
+});
+test('Tale of the Angel maximizes 2 actual inspiration dice only for self',()=>{
+ const {chooseSpiritFocus,spiritTaleRoll,spiritTaleConfer}=require('./spiritsBard');const {nextRound}=require('./characterLivingCards');
+ let a=base([{classe:'Bardo',livello:14,sottoclasse:'Collegio degli Spiriti'},{classe:'Warlock',livello:3}]);a={...a,...chooseSpiritFocus(a,{focus:'candela',held:true})};a={...a,...spiritTaleRoll(a,{rolls:[5,5],choiceNumber:11})};a={...a,...nextRound(a)};
+ expect(spiritTaleConfer(a,{target:{self:true}}).pf_attuali).toBe('43');expect(()=>spiritTaleConfer(far(a),{target:{self:true}})).toThrow();
+ const p=spiritTaleConfer(a,{target:{self:false,name:'Alleato',distance:3,visible:true},rolls:[2,3]});expect(p.collegio_spiriti_gioco.last.heal).toBe(8);expect(p.pf_attuali).toBeUndefined();
+});
+test('Arcane Jolt heals self at maximum without doubling healing on a critical hit',()=>{
+ const {recordClassAttack}=require('./combatActions'),{gameClassContexts}=require('./classFeatures'),{arcaneJolt}=require('./artificerArmorSmith');
+ const sword={id:'s',name:'Spada lunga',category:'guerra_mischia',damageDice:'1d8',damageType:'tagliente',source:{edition:'2014'}},catalog={edition:'2014',classes:[{name:'Artefice',source:{edition:'2014'},progression:[]}],subclasses:[{name:'Fabbro da Battaglia',parent:'Artefice',source:{edition:'2014'},progression:[{level:5,label:'Attacco Extra'}]}],weapons:[sword]};
+ let a={...base([{classe:'Artefice',livello:9,sottoclasse:'Fabbro da Battaglia'},{classe:'Warlock',livello:3}]),int:18,equipaggiamento:[{nome:'Spada lunga',magico:true}]};
+ a={...a,...recordClassAttack(a,gameClassContexts(a)[0],catalog,{weaponId:'s',mode:'melee',roll:'normal',outcome:'hit',naturalRoll:20,target:'other',nearbyEnemy:false,ability:'int',smithTarget:'Orco'})};
+ const p=arcaneJolt(a,{source:'attack:0',effect:'heal',target:'Me stesso',self:true,distance:3,visible:true});expect(p.pf_attuali).toBe('32');expect(p.fabbro_battaglia_gioco.lastJolt).toMatchObject({amount:12,dice:2});
+ expect(()=>arcaneJolt(far(a),{source:'attack:0',effect:'heal',target:'Me stesso',self:true,distance:3,visible:true})).toThrow();
+ expect(arcaneJolt(a,{source:'attack:0',effect:'heal',target:'Alleato',self:false,distance:3,visible:true,roll:3}).fabbro_battaglia_gioco.lastJolt.amount).toBe(3);
+});
+test('Stored Cure Wounds maximizes self healing even when an independent ally uses the item',()=>{
+ const {storeSpell,produceStoredSpell}=require('./artificerBase'),{classState}=require('./classFeatures');
+ const c={type:'spell',id:'cure',name:'Cura Ferite',attributes:{livello:1,tempo_lancio:'1 azione',durata:'Istantanea',concentrazione:'No'}},catalog={edition:'2014',baseSpells:[c],baseSpellAccess:[{name:c.name,spellLevel:1,classes:['artificer']}]};
+ let a={...base([{classe:'Artefice',livello:11},{classe:'Warlock',livello:3}]),int:18,equipaggiamento:['Arnesi da Scasso']};a={...a,privilegi_classe_gioco:{...classState(a),long:true}};a={...a,...storeSpell(a,{item:'inventory:0',spell:c.name},catalog)};
+ const p=produceStoredSpell(a,{holder:'Alleato',self:false,held:true,healTarget:'Me stesso'},catalog);expect(p.pf_attuali).toBe('32');expect(p.turno_gioco).toBeUndefined();expect(p.incantesimo_custodito_gioco.uses).toBe(1);
+ expect(()=>produceStoredSpell(far(a),{holder:'Alleato',self:false,held:true,healTarget:'Me stesso'},catalog)).toThrow();
+});

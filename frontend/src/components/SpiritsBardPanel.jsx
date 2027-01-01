@@ -1,3 +1,4 @@
+import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import React from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
@@ -28,7 +29,7 @@ export default function SpiritsBardPanel({attrs,refs=[],catalog,dynamic,disabled
  const apply=(fn,reset)=>{try{onChange(fn());reset?.();}catch(e){toast.error(e.message);}};
  const update=v=>setForm(f=>({...f,...v})),changeTarget=(i,v)=>update({targets:form.targets.map((x,j)=>i===j?v:x),rolls:{}}),changeAlly=(i,v)=>update({allies:form.allies.map((x,j)=>i===j?v:x)});
  const hitNatural=natural(form.attack),attackReady=ready(form.attack)&&String(form.attack.ac).trim()!=="",attackHit=attackReady&&(hitNatural===20||hitNatural!==1&&hitNatural+(dc-8)>=Number(form.attack.ac)),saveFailed=ready(form.save)&&String(form.save.modifier).trim()!==""&&natural(form.save)+Number(form.save.modifier)<dc;
- const nDice=number===2&&attackHit?(hitNatural===20?4:2):number===3||number===6?1:number===7&&saveFailed?2:number===12&&saveFailed?3:number===9&&form.targets.length?3:number===10&&form.targets.length?4:number===11?2:0;
+ const nDice=number===2&&attackHit?(hitNatural===20?4:2):number===3||number===6?1:number===7&&saveFailed?2:number===12&&saveFailed?3:number===9&&form.targets.length?3:number===10&&form.targets.length?4:number===11&&!(form.target.self&&giftEverLiving(attrs,refs))?2:0;
  const options={...form,rolls:Array.from({length:nDice},(_,i)=>form.rolls[i])};
  const label=s.last?.kind==="confer"?spiritTaleNames[s.last.number]:s.last?.kind==="roll"?"Racconto memorizzato":s.last?.kind==="session"?"Seduta Spiritica":s.last?.kind==="ghost-hit"?"Fantasma":s.last?.kind==="retaliation"?"Vendicatore":"";
  return <section className="space-y-2 border border-gold-deep/40 p-3" data-testid="spirits-bard-panel"><h3 className="font-heading text-gold">Collegio degli Spiriti</h3><p>Ispirazione Bardica {p?.pool.available??0}/{p?.pool.total??0} · d{die} · CD {dc??"—"}. Sussurri Guida: Guida conosciuto senza contare nel limite, gittata 18 m nel lancio da Bardo.</p>
@@ -48,7 +49,7 @@ export default function SpiritsBardPanel({attrs,refs=[],catalog,dynamic,disabled
  {(number===7||number===12)&&<><p>TS {number===7?"Saggezza":"Intelligenza"} CD {dc}. Fallimento: danno psichico e {number===7?"incapacitato":"stordito"}.</p><RangerSaveFields value={form.save} onChange={v=>update({save:v,rolls:{}})}/></>}
  {number===8&&<p>Invisibile fino alla fine del prossimo turno oppure fino a un colpo riuscito; il colpo infligge danni necrotici e spaventa.</p>}
  {(number===9||number===10)&&<><p>{number===9?"Creature visibili entro 9 m dal bersaglio del racconto (TS Forza; metà se riesce, prono se fallisce).":"Creature nel cono di 9 m del bersaglio del racconto (TS Destrezza; metà se riesce)."} CD {dc}.</p>{form.targets.map((x,i)=><Target key={i} label={"Creatura interessata "+(i+1)} relative cone={number===10} value={x} onChange={v=>changeTarget(i,v)}><RangerSaveFields value={x} onChange={v=>changeTarget(i,v)}/><Button variant="outline" type="button" onClick={()=>update({targets:form.targets.filter((_,j)=>j!==i),rolls:{}})}>Rimuovi</Button></Target>)}<Button type="button" variant="outline" disabled={form.targets.length>=40} onClick={()=>update({targets:[...form.targets,{...freshTarget,...freshSave,inArea:false}],rolls:{}})}>Aggiungi creatura</Button></>}
- {number===11&&<><p>Cura 2d{tdie} + Carisma; termina una condizione ammessa.</p><label className="block">Condizione da rimuovere<select className={field} value={form.cure} onChange={e=>update({cure:e.target.value})}><option value="">Nessuna</option>{spiritAngelCures.map(k=><option key={k}>{k}</option>)}</select></label></>}
+ {number===11&&<><p>Cura 2d{tdie} + Carisma; termina una condizione ammessa.</p>{form.target.self&&giftEverLiving(attrs,refs)&&<p>Dono degli Imperituri: dadi di cura massimizzati.</p>}<label className="block">Condizione da rimuovere<select className={field} value={form.cure} onChange={e=>update({cure:e.target.value})}><option value="">Nessuna</option>{spiritAngelCures.map(k=><option key={k}>{k}</option>)}</select></label></>}
  {nDice>0&&<Dice count={nDice} die={tdie} value={form.rolls} onChange={v=>update({rolls:v})} label="Effetto"/>}
  <Button disabled={disabled} onClick={()=>apply(()=>spiritTaleConfer(attrs,options,refs,dynamic),()=>setForm(blank()))}>Conferisci racconto · azione</Button>
  </div>}

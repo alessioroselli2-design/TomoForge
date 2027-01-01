@@ -1240,7 +1240,11 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
 // actual Monk Step of the Wind and remaining movement verified without slot use.
 // Fiendish Vigor: actual d4 + 4, one-hour personal effect, source-separated
 // temporary HP on damage, replacement, recast and actual rests verified.
-const invocationLinked=new Set(["armor","leap","vigor","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
+// Ghostly Gaze: verified sight range/cover, explicit concentration gate,
+// no usage or action loss on refusal, actual activation and short-rest recovery.
+// Levistus: actual reaction absorbs initial damage, then incapacitation, fire vulnerability,
+// zero effective movement, concentration loss, temporary HP expiry and short rest verified.
+const invocationLinked=new Set(["armor","leap","vigor","ghost-gaze","tomb-levistus","eldritch-mind","beguiling-influence","agonizing","spear","lifedrinker","rune-eyes","witch-sight","voice-chain","aspect-moon","thirsting-blade","repelling","lance-lethargy","grasp-hadar","relentless-hex","maddening-hex","eldritch-smite","protection-talisman","bond-talisman","rebuke-talisman","far-scribe","improved-pact-weapon"]);
 const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 165–166, 170: dedicated socialFeats/movementRules/multiclassLevelUp tests verify each personal effect; world facts remain actual input.

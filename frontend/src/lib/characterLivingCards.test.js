@@ -18,7 +18,8 @@ test("cast consumes exactly one slot and creates active effect in the same patch
  expect(patch.effetti_attivi[0]).toMatchObject({name:"Benedizione",concentration:true,remaining_rounds:10,source_card_id:"card-Benedizione",note:"alleati"});
  expect(attrs.slot_incantesimi[0].usati).toBe(1);
  expect(patch.pf_attuali).toBeUndefined();
- expect(()=>activateSpell({...attrs,...patch},spell(),options)).toThrow(/Azione già utilizzata/);
+ expect(()=>activateSpell({...attrs,...patch},spell(),options)).toThrow(/Concentrazione già occupata/);
+ expect(()=>activateSpell({...attrs,...patch},spell("Scudo","1",{durata:"Istantanea",concentrazione:"No"}),{...options,id:"second",slot:"1"})).toThrow(/Azione già utilizzata/);
 });
 test("higher-level slot is accepted, lower-level slot is rejected",()=>{
  expect(activateSpell(attrs,spell(),{...options,slot:"1"}).slot_incantesimi[1].usati).toBe(1);
@@ -39,15 +40,18 @@ test("unlisted spells must be added once; exceptional casts remain separate",()=
  expect(knownSpell({incantesimi:[{reference_id:"ref"}]},{name:"Altro",reference_ids:["ref"]})).toBe(true);
  expect(knownSpell({incantesimi:[{nome:"Nuovo",preparato:false}]},spell("Nuovo"))).toBe(false);
 });
-test("a successful concentration spell replaces the previous concentration without ending unrelated effects",()=>{
+test("a new concentration is blocked until the player explicitly ends the old effect, preserves unrelated effects",()=>{
  const first=activateSpell(attrs,spell(),options);
  const condition=addCondition({...attrs,...first},{id:"condition",name:"Prono",mode:"manual",note:""});
  let current={...attrs,...first,...condition};
  current={...current,...nextRound(current)};
- const next=activateSpell(current,spell("Scudo","1"),{...options,id:"two",slot:"1"});
+ expect(()=>activateSpell(current,spell("Scudo","1"),{...options,id:"two",slot:"1"})).toThrow(/Concentrazione già occupata/);
+ const ended={...current,...endEffect(current,"one")};
+ expect(ended.slot_incantesimi).toEqual(current.slot_incantesimi);expect(ended.turno_gioco).toEqual(current.turno_gioco);
+ const next=activateSpell(ended,spell("Scudo","1"),{...options,id:"two",slot:"1"});
  expect(next.effetti_attivi.map(e=>e.id)).toEqual(["condition","two"]);
  expect(next.effetti_attivi.filter(e=>e.concentration)).toHaveLength(1);
- expect(()=>activateSpell(current,spell("Scudo","1"),{...options,id:"invalid",slot:"3"})).toThrow(/slot disponibile/);
+ expect(()=>activateSpell(ended,spell("Scudo","1"),{...options,id:"invalid",slot:"3"})).toThrow(/slot disponibile/);
  expect(current.effetti_attivi.find(r=>r.id==="one")).toBeTruthy();
  const ordinary=activateSpell(current,spell("Scudo","1",{durata:"Istantanea",concentrazione:"No"}),{...options,id:"ordinary",slot:"1"});
  expect(ordinary).not.toHaveProperty("effetti_attivi");
@@ -224,12 +228,13 @@ test("2014 rituals require reviewed metadata and an eligible source class, and d
  expect(ritualCastPlan(wizard,ritual,{catalog}).casters[0].id).toBe("wizard");
  expect(activateSpell(wizard,ritual,{catalog,ritual:true,completedLongCast:true,id:"wizard-ritual"}).effetti_attivi[0].name).toBe(ritual.name);
 });
-test("completed long casting consumes one slot, elapses timed effects and clears earlier concentration",()=>{
+test("completed long casting must start with free concentration, then consumes a slot and elapses timed effects",()=>{
  const card=spell("Scudo",1,{tempo_lancio:"1 minuto",durata:"Istantanea",concentrazione:"No"});
  const initial=activateSpell(attrs,spell(),options);
  const condition=addCondition({...attrs,...initial},{id:"short",name:"Prono",mode:"rounds",rounds:2,note:""});
  const a={...attrs,...initial,...condition,prove_concentrazione:[{effect:"one",dc:10}]};
- const patch=activateSpell(a,card,{completedLongCast:true,id:"done",slot:"1"});
+ expect(()=>activateSpell(a,card,{completedLongCast:true,id:"done",slot:"1"})).toThrow(/Concentrazione già occupata/);
+ const ended={...a,...endEffect(a,"one")};const patch=activateSpell(ended,card,{completedLongCast:true,id:"done",slot:"1"});
  expect(patch.slot_incantesimi[1].usati).toBe(1);
  expect(patch.effetti_attivi).toEqual([]);
  expect(patch.prove_concentrazione).toEqual([]);

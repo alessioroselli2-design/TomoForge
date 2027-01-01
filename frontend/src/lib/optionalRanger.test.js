@@ -30,9 +30,10 @@ test('Primal Awareness replaces the old class action, grants exact spells at Ran
  expect(rangerPrimalKnown(opt({...base,livello:17},'primal'),commune,{catalog})).toBe(true);
  expect(rangerPrimalKnown(a,{...animals,name:'Falso'},{catalog})).toBe(false);
 });
-test('Favored Foe marks after actual hit, switches concentration, first damaging hit per own turn only, doubles dice on critical',()=>{
+test('Favored Foe marks after actual hit, requires free concentration, first damaging hit per own turn only, doubles dice on critical',()=>{
  let a=opt(base,'foe');const previous={id:'old',name:'Benedizione',kind:'spell',concentration:true,mode:'rounds',remaining_rounds:10,note:'',duration_label:'1 minuto'};a={...a,effetti_attivi:[previous],prove_concentrazione:[{effect:'old',dc:10}]};
  expect(()=>hit(a,mark(),{outcome:'miss'})).toThrow(/colpo reale/);
+ expect(()=>hit(a,mark())).toThrow(/Concentrazione già occupata/);expect(pool(a,foe)).toBe(4);a=m(a,endEffect(a,'old'));
  a=hit(a,mark());expect(pool(a,foe)).toBe(3);expect(favoredFoeActive(a).rangerFoeTarget).toBe('Orco');expect(a.prove_concentrazione).toEqual([]);expect(attackLedger(a)[0].favoredFoe).toMatchObject({extra:4,die:6});expect(turnState(a).bonus).toBe(false);expect(turnState(a).reaction).toBe(false);expect(attackRemaining(a,classContext(a),catalog)).toBe(1);
  expect(()=>hit(a,{target:'Orco',dealt:4,rolls:[1]})).toThrow(/primo colpo/);
  a=hit(a,{target:'Orco',dealt:4});expect(attackLedger(a)[1].favoredFoe.extra).toBe(0);
@@ -43,7 +44,7 @@ test('Favored Foe marks after actual hit, switches concentration, first damaging
 });
 test('declining damage still marks the first opportunity; reaction outside own turn can only mark; zero damage preserves opportunity',()=>{
  let a=opt(base,'foe');a=hit(a,mark('Orco',0,[]));expect(turnState(a).favoredFoeSpent).toBeUndefined();a=hit(a,{target:'Orco',dealt:4,rolls:[]});expect(turnState(a).favoredFoeSpent).toBe(true);
- a=m(a,nextRound(a));expect(()=>favoredFoeHit(a,{input:mark('Altro',4,[3]),outcome:'hit',outside:true})).toThrow();const result=favoredFoeHit(a,{input:mark('Altro',4,[]),outcome:'hit',outside:true});a=m(a,result.patch);expect(turnState(a).favoredFoeSpent).toBeUndefined();a=hit(a,{target:'Altro',dealt:4,rolls:[5]});expect(attackLedger(a)[0].favoredFoe.extra).toBe(5);
+ a=m(a,nextRound(a));expect(()=>favoredFoeHit(a,{input:mark('Altro',4,[3]),outcome:'hit',outside:true})).toThrow();expect(()=>favoredFoeHit(a,{input:mark('Altro',4,[]),outcome:'hit',outside:true})).toThrow(/Concentrazione già occupata/);a=m(a,endEffect(a,'tf:ranger-favored-foe'));const result=favoredFoeHit(a,{input:mark('Altro',4,[]),outcome:'hit',outside:true});a=m(a,result.patch);expect(turnState(a).favoredFoeSpent).toBeUndefined();a=hit(a,{target:'Altro',dealt:4,rolls:[5]});expect(attackLedger(a)[0].favoredFoe.extra).toBe(5);
  const off=m(a,setRangerOption(a,'foe',false));expect(activeEffects(off)).toEqual([]);expect(pool(opt(off,'foe'),foe)).toBe(2);
  const rested=m(a,restGame(a,'breve'));expect(activeEffects(rested)).toEqual([]);expect(pool(rested,foe)).toBe(2);expect(pool(m(rested,restGame(rested,'lungo')),foe)).toBe(4);
  const old=chooseRangerEnemy(base,{type:'undead'});const x=m(base,old),check={kind:'skill',key:'sag',skill:'Sopravvivenza',rangerPurpose:'track',rangerEnemyType:'undead'};expect(rangerFavoredEnemy(x,check)).toBe(true);expect(rangerFavoredEnemy(opt(x,'foe'),check)).toBe(false);expect(()=>chooseRangerEnemy(opt(x,'foe'),{type:'beast'})).toThrow();

@@ -334,3 +334,20 @@ it('actually calculates Stars Druid weapon attack with precommitted Cosmic Omen 
   const button=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');expect(button.disabled).toBe(false);await act(async()=>button.click());expect(onChange).toHaveBeenCalledTimes(1);expect(onChange.mock.calls[0][0]).toMatchObject({presagio_cosmico_gioco:{last:{applied:{via:'sheet',total:17}}},turno_gioco:{attacks:[{outcome:'hit',omenModifier:3,omenAC:17,omenTarget:'Guardia'}]}});
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('opens real attack facts for an Artificer multiclass even without imported Extra Attack progression',async()=>{
+ const {multiclassComposition}=require('@/lib/classFeatures');
+ const attrs={...multiclassComposition([{classe:'Artefice',livello:9,sottoclasse:'Fabbro da Battaglia'},{classe:'Warlock',livello:3}]),regolamento:'2014',for:14,des:16,cos:14,int:18,car:16,punti_ferita:80,pf_attuali:50,equipaggiamento:[{nome:'Spada Lunga',magico:true}]};
+ const sword={name:'Spada Lunga',id:'s',source,category:'guerra_mischia',damageDice:'1d8',damageType:'tagliente'},cat={edition:'2014',classes:[{name:'Artefice',source,progression:[]}],subclasses:[{name:'Fabbro da Battaglia',parent:'Artefice',source,progression:[]}],weapons:[sword]};
+ const onChange=jest.fn(),container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ const byLabel=(prefix,tag)=>Array.from(container.querySelectorAll('label')).find(e=>e.textContent.startsWith(prefix))?.querySelector(tag);
+ const set=async(el,value)=>{expect(el).toBeTruthy();await act(async()=>{const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ try{await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={cat} onChange={onChange}/>));await act(async()=>container.querySelector('[data-testid="play-attack"]').click());expect(onChange).not.toHaveBeenCalled();await set(byLabel('Arma','select'),'s');await set(byLabel('Creatura colpita dall’arma magica','input'),'Orco');await set(byLabel('Esito del tiro','select'),'critical');const btn=Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO');expect(btn.disabled).toBe(false);await act(async()=>btn.click());expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({magicalAttack:true,smithTarget:'Orco',outcome:'critical'});}finally{await act(async()=>root.unmount());container.remove();}
+});
+
+it.each([['Chierico','Dominio della Morte',2],['Chierico','Dominio della Tempesta',6],['Warlock','Il Genio',1],['Warlock','Il Non Morto',1],['Warlock',"L’Imperituro",1],['Guerriero','Arciere Arcano',3],['Guerriero','Cavaliere Errante',3],['Guerriero','Cavaliere Runico',3],['Guerriero','Guerriero Psionico',3]])('keeps detailed attack registration for %s / %s at class level %i without unrelated prerequisites',async(classe,sottoclasse,livello)=>{
+ const attrs={classe,sottoclasse,livello,regolamento:'2014',for:16,des:16,cos:14,int:16,sag:16,car:16,punti_ferita:50,pf_attuali:50,equipaggiamento:['Mazza']};
+ const cat={edition:'2014',classes:[{name:classe,source,progression:[]}],subclasses:[{name:sottoclasse,parent:classe,source,progression:[]}],weapons:[{name:'Mazza',id:'m',source,category:'semplice_mischia',damageDice:'1d6',damageType:'contundente'}]};
+ const onChange=jest.fn(),container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ try{await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={cat} onChange={onChange}/>));await act(async()=>container.querySelector('[data-testid="play-attack"]').click());expect(onChange).not.toHaveBeenCalled();expect(Array.from(container.querySelectorAll('button')).find(b=>b.textContent==='REGISTRA ESITO')).toBeTruthy();}finally{await act(async()=>root.unmount());container.remove();}
+});

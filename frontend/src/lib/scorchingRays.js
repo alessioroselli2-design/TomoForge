@@ -1,0 +1,108 @@
+import {eldritchBeamHint,eldritchBeamRollMode,recordEldritchBeams} from "./eldritchBeams";
+import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
+import {spellClassCandidates,classFeatures,featurePool} from "./classFeatures";
+import {elementalAdeptLearned} from "./abilityAdvance";
+import {flegestoTalent} from "./flegestoRules";
+import {cosmicOmenAttackPending} from "./starryForm";
+import {foeSlayerInfo} from "./rangerFoeSlayer";
+import {strokeLuckFeature} from "./strokeLuck";
+import {feralSenses} from "./rangerBaseRules";
+import {devilSightKnown,ghostGazeActive,borrowedSensesActive,ownSenseBlocked} from "./warlockSenses";
+import {gunnerKnown} from "./tableCombatFeats";
+import {wildBarbBolsterActive} from "./wildMagicBarbarian";
+import {exhaustionAttackDisadvantage} from "./exhaustionRules";
+import {steadyAimPending} from "./steadyAim";
+import {hasSpellSniper} from "./spellTrainingFeats";
+import {hexCurseBonus} from "./hexblade";
+import {genieWrath,genieInfo} from "./geniePatron";
+import {oneShadowsActive} from "./warlockInvocationFeatures";
+import {gameRuleset,turnState} from "./turnActions";
+import {normalizeRuleName as norm} from "./transformationState";
+import {dragonAffinityPlan} from "./sorcererOrigins";
+import {evoker,reviewedEvocation} from "./evocationRules";
+import {wildfireBondEvent} from "./wildfireDruid";
+import {spiritFocusBonus} from "./spiritsBard";
+import {alchemicalBonus,firearmBonus} from "./artificerSpecialties";
+import {radiantSoulBonus} from "./celestialPatron";
+
+const integer=(v,min,max)=>String(v??"").trim()!==""&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max;
+const defenses=["normal","resistant","immune","vulnerable"];
+const namedRay=card=>["raggio rovente","scorching ray"].includes(norm(card?.name));
+const applyDefense=(amount,defense,ignore=false)=>defense==="immune"?0:defense==="vulnerable"?2*amount:defense==="resistant"&&!ignore?Math.floor(amount/2):amount;
+
+// The owner-verified 2014 profile is two d6 per ray, three rays at tier two,
+// plus one ray per higher slot. Each physical target and roll is a table fact.
+export function scorchingRayPlan(a,card,slotLevel,options={}){
+ const c=verifiedSpellMechanics(card,options.catalog),p=c?.attributes?.danno_dadi_verificati;
+ if(gameRuleset(a,options.sourceRefs)!=="2014"||!namedRay(c)||!reviewedSpellCandidates(card,options.catalog).length||Number(c.attributes.livello)!==2||p?.mode!=="attack"||p.per!=="ray"||p.count!==2||p.sides!==6||!integer(slotLevel,2,9)||!Array.isArray(c.attributes.tipi_danno)||c.attributes.tipi_danno.map(norm).join()!=="fuoco")return null;
+ const casters=spellClassCandidates(a,c,2,options).filter(c=>c.edition==="2014"&&c.maxKnownLevel>=2&&c.attack!==null);
+ const caster=options.rayCaster?casters.find(c=>c.id===options.rayCaster):casters.length===1?casters[0]:null;
+ if(!casters.length)return null;
+ const sniper=hasSpellSniper(a,options.sourceRefs),feral=feralSenses(a,options.sourceRefs),senses=feral||devilSightKnown(a,options.sourceRefs)||ghostGazeActive(a,options.sourceRefs)||borrowedSensesActive(a,options.sourceRefs)||ownSenseBlocked(a,"sight",options.sourceRefs);
+ const lucky=classFeatures(a,options.sourceRefs).find(f=>f.id==="lucky");
+ const f=genieInfo(a,options.sourceRefs);
+ return {ray:true,casters,caster:caster?.id??null,attack:caster?.attack??null,count:1+Number(slotLevel),slotLevel:Number(slotLevel),distance:36*(sniper?2:1)*(options.metamagic==="distant"?2:1),sniper,feral,senses,steady:steadyAimPending(a,false,options.sourceRefs),gunner:gunnerKnown(a,options.sourceRefs),strokeLuck:Boolean(strokeLuckFeature(a,options.sourceRefs)),cosmicOmen:cosmicOmenAttackPending(a,options.sourceRefs)?.modifier??0,foeSlayer:foeSlayerInfo(a,options.sourceRefs,options.dynamic)?.canUse===true,luckyAvailable:lucky?featurePool(a,lucky).available:0,wildBarbBoost:wildBarbBolsterActive(a,options.sourceRefs),stunned:Boolean(turnState(a).monkStuns?.length),exhausted:exhaustionAttackDisadvantage(a,options.sourceRefs),invisible:oneShadowsActive(a,options.sourceRefs),adept:elementalAdeptLearned(a).includes("fuoco"),flames:flegestoTalent(a,options.sourceRefs),empowered:options.metamagic==="empowered"||options.empowered===true,genieType:f?.damageType??null,push:false,pull:false,slow:false,agonizing:0};
+}
+export function scorchingRayHint(a,plan,r,options={}){
+ if(!plan?.caster||plan.attack===null)return null;
+ const h=eldritchBeamHint(a,plan,r,options);
+ return h?{...h,count:h.count*2}:null;
+}
+export {eldritchBeamRollMode as scorchingRayRollMode};
+
+export function resolveScorchingRays(a,card,slotLevel,options={}){
+ const rows=options.scorchingRays;if(!rows)return null;
+ const c=verifiedSpellMechanics(card,options.catalog),plan=scorchingRayPlan(a,card,slotLevel,options),t=turnState(a);
+ if(!plan?.caster||!Array.isArray(rows)||rows.length!==plan.count||options.invocation||options.ritual||options.arcanum||options.specialCast||options.damageOutcome||options.eldritchBeams||options.spellAugment||options.luckySpell||options.favoredSpell||options.duelistSpell||options.portentSpell||options.assassinSpell||options.entropicSpell||options.graveTouch||options.spiritGhost||options.powerSurge||options.wildBombardment||options.scribesDamage||options.overchannel||options.harvest||options.deathReaper||options.hexNatural||["seeking","transmuted","twinned"].includes(options.metamagic))throw Error("Raggio Rovente: scegli la classe e registra tutti i raggi separati, senza un secondo calcolo o modifica non compatibile.");
+ const luckyCount=rows.filter(r=>r?.lucky).length;
+ if(luckyCount>plan.luckyAvailable||rows.filter(r=>r?.foeSlayer).length>1||rows.filter(r=>r?.strokeLuck===true).length>1)throw Error("Una risorsa per ogni raggio, senza superare gli utilizzi effettivi.");
+ const hints=rows.map((r,i)=>{
+  const h=scorchingRayHint(a,plan,r,{...options,beamIndex:i});if(!h)throw Error("Indica bersaglio, distanza, CA, d20 e modificatori verificabili per tutti i raggi.");
+  if(!defenses.includes(r.defense??"normal")||!defenses.includes(r.hexDefense??"normal")||!defenses.includes(r.genieDefense??"normal"))throw Error("Difesa del bersaglio non riconosciuta.");
+  if(!Array.isArray(r.rolls??[])||(r.rolls??[]).length!==h.count||(r.rolls??[]).some(v=>!integer(v,1,6))||!Array.isArray(r.hexRolls??[])||(r.hexRolls??[]).length!==h.hexCount||(r.hexRolls??[]).some(v=>!integer(v,1,6)))throw Error("Registra "+h.count+"d6 fuoco e "+h.hexCount+"d6 necrotici per il raggio effettivo.");
+  return h;
+ });
+ const finalDice=rows.map((r,i)=>{
+  const raw=(r.rolls??[]).map(Number),emp=r.empoweredRerolls??{},flame=r.flamesRerolls??{};
+  const keys=obj=>{if(typeof obj!=="object"||Array.isArray(obj))throw Error("Registro ritiri non riconosciuto.");return Object.keys(obj).filter(k=>String(obj[k]??"").trim()!=="");};
+  const ekeys=keys(emp),fkeys=keys(flame),valid=(ks,obj)=>ks.every(k=>/^\d+$/.test(k)&&String(Number(k))===k&&Number(k)<raw.length&&integer(obj[k],1,6));
+  if(!valid(ekeys,emp)||ekeys.length&&!plan.empowered)throw Error("Ritiri di Incantesimo Potenziato non validi.");
+  const after=raw.map((v,j)=>ekeys.includes(String(j))?Number(emp[j]):v);
+  if(!valid(fkeys,flame)||fkeys.length&&(!plan.flames||fkeys.some(k=>after[Number(k)]!==1)))throw Error("Fiamme di Flegesto: ritira soltanto 1 effettivi da fuoco.");
+  return {values:after.map((v,j)=>fkeys.includes(String(j))?Number(flame[j]):v),rerolled:ekeys.length,flamesRerolled:fkeys.length};
+ });
+ const rerolled=finalDice.reduce((n,r)=>n+r.rerolled,0),cap=Math.max(1,Math.floor((Number(a.car)-10)/2));
+ if(plan.empowered&&(!rerolled||!Number.isFinite(cap)||rerolled>cap))throw Error("Incantesimo Potenziato richiede da uno a "+cap+" dadi ritirati complessivamente, anche su raggi diversi.");
+ const firstHit=hints.findIndex(h=>h.outcome!=="miss"),selected=options.rayBonusIndex==null||options.rayBonusIndex===""?firstHit:Number(options.rayBonusIndex);
+ if(selected===-1&&firstHit!==-1||selected!==-1&&(!integer(selected,0,hints.length-1)||hints[selected].outcome==="miss"))throw Error("Scegli un raggio riuscito per i bonus che si applicano una sola volta.");
+ const affinity=dragonAffinityPlan(a,c,"fuoco",options);
+ const evocation=evoker(a,options.sourceRefs)?.level>=10&&plan.caster==="wizard"&&reviewedEvocation(c,options.catalog)?Math.max(0,Math.floor((Number(a.int)-10)/2)):0;
+ const wildfire=wildfireBondEvent(a,card,slotLevel,options);
+ let extraFocus=0,flatFocus=0;
+ if(options.spiritFocus?.kind==="damage"){if(plan.caster!=="bard"||options.artificerFocus)throw Error("Il focus spirituale richiede il lancio da Bardo.");extraFocus=spiritFocusBonus(a,c,options,"damage");}
+ if(options.artificerFocus==="firearm"){const p=firearmBonus(a,c,2,options);if(plan.caster!=="artificer"||p?.selected!=="artificer"||!integer(options.firearmRoll,1,8))throw Error("Usa il focus inciso e il d8 effettivo da Artefice.");extraFocus=Number(options.firearmRoll);}
+ if(options.artificerFocus==="alchemist"){const p=alchemicalBonus(a,c,2,options);if(plan.caster!=="artificer"||!p?.valid)throw Error("Sapiente Alchemico richiede il lancio da Artefice.");flatFocus=p.bonus;}
+ const radiant=options.radiantSoul===true?radiantSoulBonus(a,"fuoco",options.sourceRefs,options.dynamic):0;
+ if(options.radiantSoul===true&&(radiant==null||selected<0||norm(hints[selected].name)!==norm(options.radiantTarget)))throw Error("Anima Radiosa: indica il bersaglio del raggio scelto.");
+ let genie=t.genieWrath===true;
+ const die=v=>plan.adept&&Number(v)===1?2:Number(v);
+ const results=hints.map((h,i)=>{
+  const r=rows[i],hit=h.outcome!=="miss",once=i===selected,rolls=finalDice[i].values,hexRolls=r.hexRolls??[];
+  const wrath=!genie&&hit?genieWrath(a,{outcome:h.outcome,decline:r.genieDecline===true},options.sourceRefs):null;
+  if(wrath)genie=true;
+  const rawFire=hit?rolls.reduce((n,v)=>n+die(v),0)+(h.cursed?hexCurseBonus(a,h.name,options.sourceRefs):0)+(h.foeSlayer?.mode==="damage"?h.foeSlayer.bonus:0)+(once?(affinity&&!affinity.decline?affinity.bonus:0)+evocation+flatFocus+die(extraFocus)+die(wildfire?.kind==="damage"?wildfire.die:0)+(radiant??0):0):0;
+  const fire=applyDefense(Math.max(0,rawFire),r.defense??"normal",plan.adept);
+  const necrotic=applyDefense(hexRolls.reduce((n,v)=>n+Number(v),0),r.hexDefense??"normal");
+  const genieDamage=wrath?applyDefense(wrath.amount,wrath.type==="fuoco"?(r.defense??"normal"):(r.genieDefense??"normal")):0;
+  return {...h,fire,necrotic,...(wrath?{genieWrath:wrath,genieDamage}:{}),rawFire,defense:r.defense??"normal",rerolled:finalDice[i].rerolled,flamesRerolled:finalDice[i].flamesRerolled,onesAdjusted:plan.adept?rolls.filter(v=>Number(v)===1).length+(once?Number(extraFocus===1)+Number(wildfire?.kind==="damage"&&wildfire.die===1):0):0};
+ });
+ return {results,genie,luckyCount,rerolled,strokeLuck:results.some(r=>r.strokeLuck),foeSlayer:results.find(r=>r.foeSlayer)?.foeSlayer??null,pulled:t.eldritchPull===true,slowed:t.eldritchSlow===true,slowTargets:[],wildfireBonus:selected>=0&&wildfire?.kind==="damage"?die(wildfire.die):0,total:results.reduce((n,r)=>n+r.fire+r.necrotic+(r.genieDamage??0),0)};
+}
+export function recordScorchingRays(a,result,refs=[]){
+ if(!result)return {};
+ // The shared attack resolver has already validated each resource, including
+ // a single Cosmic Omen/Foe Slayer/Stroke of Luck and one Lucky point per ray.
+ // Keep the result in its own ledger, without inventing warlock movement.
+ const rollPatch=recordEldritchBeams(a,result,refs),old=turnState(a),{lastEldritchBeams,...turn}=rollPatch.turno_gioco;
+ return {...rollPatch,turno_gioco:{...turn,...(old.lastEldritchBeams?{lastEldritchBeams:old.lastEldritchBeams}:{}),lastScorchingRays:result.results}};
+}

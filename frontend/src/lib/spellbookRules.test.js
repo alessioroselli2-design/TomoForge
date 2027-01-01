@@ -2,6 +2,7 @@ import {spellLearningChoices} from "./spellLearningRules";
 import {wizardBookPlan,wizardBookContains,addWizardBookSpell,unprepareSpell,preparationWindow,wizardCapstonePlan,selectWizardCapstone} from "./spellbookRules";
 import {prepareSpell,knownSpell,grantedFreeSpell,activateSpell,nextRound} from "./characterLivingCards";
 import {consumeTurnAction,advanceTurn} from "./turnActions";
+import {restGame} from "./characterPlay";
 import {classRestPatch} from "./classFeatures";
 const spell=(name,level=1,school="Invocazione")=>({name,id:"ref-"+name,type:"spell",referenceOnly:true,reference_ids:[name],attributes:{livello:level,scuola:school,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:false}});
 const first=Array.from({length:7},(_,i)=>spell("Incantesimo "+i)),high=Array.from({length:3},(_,i)=>spell("Secondo "+i,2)),copied=spell("Copia",2,"Abiurazione");
@@ -43,6 +44,20 @@ test("preparation changes are permitted at setup and following long rest, not mi
  a={...a,...classRestPatch(a,"lungo")};
  expect(preparationWindow(a)).toBe(true);
  expect(unprepareSpell(a,first[0],"wizard",options).incantesimi[0].preparato).toBe(false);
+});
+test("first-round short rest cannot reopen daily preparation for a prepared multiclass",()=>{
+ const shared=spell("Cura Ferite"),next=spell("Protezione");
+ const o={catalog:{edition:"2014",baseSpells:[shared,next],baseSpellAccess:[shared,next].map(c=>({name:c.name,spellLevel:1,classes:["cleric","druid"],coreIndexed:true}))}};
+ let a={classe:"Chierico",livello:3,regolamento:"2014",sag:16,punti_ferita:"24",pf_attuali:"24",livelli_classi:[{classe:"Chierico",livello:2},{classe:"Druido",livello:1}],incantesimi:[],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
+ a={...a,...prepareSpell(a,shared,{...o,learningClass:"cleric"})};a={...a,...prepareSpell(a,shared,{...o,learningClass:"druid"})};
+ const noTurn={...a,...restGame(a,"breve")};expect(preparationWindow(noTurn)).toBe(false);
+ a={...a,...consumeTurnAction(a,"action")};a={...a,...restGame(a,"breve")};
+ expect(preparationWindow(a)).toBe(false);
+ expect(()=>unprepareSpell(a,shared,"druid",o)).toThrow(/riposo lungo/);
+ expect(()=>prepareSpell(a,next,{...o,learningClass:"cleric"})).toThrow(/riposo lungo/);
+ a={...a,...restGame(a,"lungo")};expect(preparationWindow(a)).toBe(true);
+ a={...a,...unprepareSpell(a,shared,"druid",o)};a={...a,...prepareSpell(a,next,{...o,learningClass:"druid"})};
+ expect(a.incantesimi.map(r=>[r.nome,r.classe_incantatrice,r.preparato!==false])).toEqual([["Cura Ferite","cleric",true],["Cura Ferite","druid",false],["Protezione","druid",true]]);
 });
 test("specialist copy pricing follows verified school and level",()=>{
  const a={...wizard(3),sottoclasse:"Scuola di Abiurazione"};

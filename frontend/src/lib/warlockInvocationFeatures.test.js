@@ -2,10 +2,12 @@ import {setTalismanHolder,setTalismanWearer} from "./warlockPacts";
 import {beginOneShadows,endOneShadows,oneShadowsActive,shareGaze,cloakFlies,cloakDamage,ghostGaze,tombActive,changeInvocationPage,protectorReady,externalTalismanProtection,talismanBond,talismanRebuke,recordFamiliar,familiarDistance,giftEverLiving,familiarInvocationAction,invocationSmite,hexInvocation,invocationMageArmorBase} from "./warlockInvocationFeatures";
 import {classSlots,classFeatures,featurePool,classIncapacitated} from "./classFeatures";
 import {turnState,advanceTurn,consumeTurnAction} from "./turnActions";
-import {activateSpell} from "./characterLivingCards";
+import {activateSpell,nextRound} from "./characterLivingCards";
 import {changeVitals,restGame} from "./characterPlay";
 import {checkRollMode,resolveCheck} from "./checkRules";
 import {resolveDamageEvent} from "./advancedClassRules";
+import {currentWalkingSpeed} from "./effectiveMovement";
+import {movementRestriction,applyMovementRestriction,movementDeclaredModes} from "./classMovementSpeed";
 import {combatArmorClass} from "./warMagic";
 import {invocationReplacementGrant,replaceInvocation,invocationReplacementAvailable} from "./warlockInvocations";
 import {attackLedger,recordClassAttack} from "./combatActions";
@@ -28,10 +30,15 @@ test("cloak changes actual Charisma mode and poison does not repeat for a target
  expect(()=>ghostGaze({...a,...advanceTurn(a)})).toThrow();expect({...a,...restGame(a,"breve")}.suppliche_azioni_gioco.shortUsed).toEqual([]);
 });
 test("Levistus absorbs actual damage then fire vulnerability starts and remaining temporary HP expire",()=>{
- let a=base(["tomb-levistus"],"tome",5);const r=resolveDamageEvent(a,{amount:12,type:"Fuoco",reaction:"tomb-levistus"});
- a={...a,...r.patch};expect(a.pf_temporanei).toBe("38");expect(a.pf_attuali).toBe("50");expect(tombActive(a)).toBe(true);expect(classIncapacitated(a)).toBe(true);
+ let a={...base(["tomb-levistus"],"tome",5),velocita:"9 m, nuotare 3 m"};const r=resolveDamageEvent(a,{amount:12,type:"Fuoco",reaction:"tomb-levistus"});
+ a={...a,...r.patch};expect(a.pf_temporanei).toBe("38");expect(a.pf_attuali).toBe("50");expect(tombActive(a)).toBe(true);expect(classIncapacitated(a)).toBe(true);expect(currentWalkingSpeed(a)).toBe(0);expect(movementRestriction(a)).toMatchObject({factor:0,reason:"Tomba di Levistus"});expect(applyMovementRestriction(a,movementDeclaredModes(a).swim)).toBe(0);
  expect(()=>consumeTurnAction(a,"action")).toThrow(/Tomba/);const next=resolveDamageEvent(a,{amount:5,type:"Fuoco"});expect(next.damage).toBe(10);expect(next.patch.pf_temporanei).toBe("28");
- const safe={...a,...restGame(a,"breve")};expect(tombActive(safe)).toBe(false);expect(safe.pf_temporanei).toBe("0");
+ const first={...a,...nextRound(a)},second={...first,...nextRound(first)};expect(currentWalkingSpeed(first)).toBe(0);expect(tombActive(second)).toBe(false);expect(currentWalkingSpeed(second)).toBe(9);expect(second.pf_temporanei).toBe("0");
+ const safe={...a,...restGame(a,"breve")};expect(tombActive(safe)).toBe(false);expect(safe.pf_temporanei).toBe("0");expect(currentWalkingSpeed(safe)).toBe(9);
+});
+test("Levistus expiry does not remove another temporary HP source",()=>{
+ let a=base(["tomb-levistus"],"tome",5);a={...a,...resolveDamageEvent(a,{amount:12,type:"Fuoco",reaction:"tomb-levistus"}).patch};
+ a={...a,...changeVitals(a,"temporary",3)};expect(a.suppliche_azioni_gioco.tomb.temporary).toBe(false);a={...a,...nextRound(a)};a={...a,...nextRound(a)};expect(tombActive(a)).toBe(false);expect(a.pf_temporanei).toBe("3");
 });
 test("Tomo page binds sending to a real registered name and protects a self target once, not instant death",()=>{
  let a=base(["far-scribe","gift-protectors"]);

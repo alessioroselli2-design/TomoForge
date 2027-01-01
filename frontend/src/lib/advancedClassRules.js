@@ -1,3 +1,4 @@
+import {resolveScorchingRays} from "./scorchingRays";
 import {endPactObjectsOnDeath} from "./warlockPacts";
 import {devilSightKnown,devilSightSees,ghostGazeActive,ghostDarkvisionSees} from "./warlockSenses";
 import {alertKnown,alertUnseenAdvantage} from "./socialFeats";
@@ -385,7 +386,7 @@ export function metamagicSpellModifier(a,card,time,rules,level,options={}){
    note.push(id==="careful"?"Fino a "+charisma+" creature scelte superano il TS":"Una creatura scelta ha svantaggio al primo TS");
   }else if(id==="empowered"){
    if(!isDamage(fields))throw Error("Il danno non è indicato nei dati strutturati dell’incantesimo.");
-   if(fields.danno_dadi_verificati){const result=resolveSpellDamage(a,card,options.slotLevel??level,options);note.push("Potenziato: "+result.rerolled+" dadi ritirati · "+result.total+" danni");}
+   if(fields.danno_dadi_verificati){const result=options.scorchingRays?resolveScorchingRays(a,card,options.slotLevel??level,options):resolveSpellDamage(a,card,options.slotLevel??level,options);note.push("Potenziato: "+result.rerolled+" dadi ritirati · "+result.total+" danni");}
    else note.push("Ritira fino a "+charisma+" dadi di danno; usa i nuovi risultati");
   }else if(id==="seeking"){
    if(!["melee","ranged"].includes(fields.attacco_incantesimo))throw Error("Incantesimo Mirato richiede un tiro per colpire con incantesimo verificato.");

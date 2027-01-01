@@ -58,3 +58,10 @@ test("Blazing recovery sacrifices spirit on actual drop to 0, half max HP, once/
  const massive=resolveDamageEvent(summon(a),{amount:150,kind:"other",type:"Fuoco"});expect(massive.survivalOffer.options.some(r=>r.id==="wildfire-recovery")).toBe(false);
  expect(massive.patch.circolo_fiamma_gioco.spirit).toBeNull();
 });
+
+test("Elemental Adept raises the Wildfire Bond damage die and saves the effective bonus",()=>{
+ let b=round(summon({...a,incantesimi:[fire.name],talenti:[{nome:"Adepto Elementale",elemento:"fuoco"}]}));
+ const opts={catalog:c,id:"f-adept",slot:"1",damageOutcome:"failure",damageRolls:[1,3,3,3,3,3,3,3],wildfireBondDie:1,wildfireOrigin:"spirit"};
+ expect(resolveSpellDamage(b,fire,3,opts)).toMatchObject({total:25,onesAdjusted:2,wildfireBond:2,additionalAdeptDice:{wildfire:1}});
+ b=merge(b,activateSpell(b,fire,opts));expect(b.turno_gioco.lastSpellDamage.total).toBe(25);expect(wildfireInfo(b).state.last.bonus).toBe(2);
+});

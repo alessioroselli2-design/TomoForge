@@ -1,6 +1,6 @@
 import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
 import {minorConjuration,benignTransposition,endMinorConjuration,conjurationState,focusedConjuration} from "./conjurationRules";
-import {activateSpell,nextRound,elapsedActivityPatch} from "./characterLivingCards";
+import {activateSpell,nextRound,elapsedActivityPatch,endEffect} from "./characterLivingCards";
 import {restGame,changeVitals} from "./characterPlay";
 const spell={id:"fog",type:"spell",name:"Nube di Nebbia",attributes:{livello:1,scuola:"Evocazione",tempo_lancio:"1 azione",durata:"1 ora",concentrazione:"Sì",classi:"Mago,Druido"}};
 const other={...spell,id:"other",name:"Benedizione",attributes:{...spell.attributes,scuola:"Ammaliamento"}};
@@ -25,8 +25,8 @@ test("Benign Transposition share action, actual target eligibility, recharge onl
  expect(()=>benignTransposition(a,{...teleport,size:"large"})).toThrow(/Piccola o Media/);
  a=add(a,benignTransposition(a,teleport));expect(conjurationState(a).used).toBe(true);
  a=add(a,nextRound(a));a=add(a,activateSpell(a,other,{catalog,id:"other"}));expect(conjurationState(a).used).toBe(true);
- a=add(a,nextRound(a));a=add(a,activateSpell(a,spell,{catalog:{edition:"2014",baseSpells:[]},id:"unverified"}));expect(conjurationState(a).used).toBe(true);
- a=add(a,nextRound(a));a=add(a,activateSpell(a,spell,{catalog,id:"verified"}));expect(conjurationState(a).used).toBe(false);
+ a=add(a,nextRound(a));a=add(a,endEffect(a,"other"));a=add(a,activateSpell(a,spell,{catalog:{edition:"2014",baseSpells:[]},id:"unverified"}));expect(conjurationState(a).used).toBe(true);
+ a=add(a,nextRound(a));a=add(a,endEffect(a,"unverified"));a=add(a,activateSpell(a,spell,{catalog,id:"verified"}));expect(conjurationState(a).used).toBe(false);
  a=add(a,nextRound(a));a=add(a,benignTransposition(a,teleport));a=add(a,restGame(a,"breve"));expect(conjurationState(a).used).toBe(true);
  a=add(a,restGame(a,"lungo"));expect(conjurationState(a).used).toBe(false);
 });

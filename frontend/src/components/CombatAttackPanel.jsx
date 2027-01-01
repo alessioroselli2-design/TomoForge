@@ -47,8 +47,9 @@ import {sporeMeleeDice,symbioticActive} from "@/lib/sporeDruid";
 import {tidesAvailable,wildInvisible} from "@/lib/wildSorcery";
 import {tashaSorceryInfo,tranceActive,tranceDie} from "@/lib/tashaSorcery";
 import {graveTouchAvailable,undeadPatron,undyingPatron} from "@/lib/undeadPatrons";
-import {genieWrath,genieInfo} from "@/lib/geniePatron";
+import {genieWrath,genieInfo,geniePatron} from "@/lib/geniePatron";
 import {smithMagicWeapon} from "@/lib/artificerArmorSmith";
+import {specialty as artificerSpecialty} from "@/lib/artificerSpecialties";
 import {elixirSelf,elixirBoldness} from "@/lib/artificerSpecialties";
 import {cavalier,markAttackTargets,cavalierInfo} from "@/lib/cavalier";
 import {arcaneArcher,archerBow} from "@/lib/arcaneArcher";
@@ -57,6 +58,10 @@ import {trickeryInvisible,duplicateActive,duplicateAdvantage,trickeryState} from
 import PeaceDiePicker from "./PeaceDiePicker";
 import {peaceSelfRoll} from "@/lib/peaceCleric";
 import {clericStrikeAvailable} from "@/lib/clericDomainRules";
+import {deathContext} from "@/lib/deathCleric";
+import {tempestContext} from "@/lib/tempestCleric";
+import {runeKnight} from "@/lib/runeKnight";
+import {psiWarrior} from "@/lib/psiWarrior";
 import {soulknife,psiPool,psiDie,homingStrike,psychicVeilActive} from "@/lib/soulknifeRules";
 import {phantom} from "@/lib/phantomRules";
 import {tricksterDistracted,tricksterAdvantage} from "@/lib/arcaneTricksterRules";
@@ -218,11 +223,16 @@ export default function CombatAttackPanel({attributes,sourceRefs,catalog,dynamic
  const crit=Math.min(criticalThreshold(attributes,sourceRefs,mode),hexCurrent?19:20),champion=crit<20;
  let dual=false;try{dual=pairedWeapons(attributes,context,catalog).length===2||attackLedger(attributes).length>0||Boolean(turnState(attributes).bonusAttack);}catch{/* invalid saved equipment is reported by the equipment panel */}
  const rangerInfo=tashaRangerInfo(attributes,sourceRefs);
+ const artificerAttack=Boolean(artificerSpecialty(attributes,"smith",sourceRefs)||artificerSpecialty(attributes,"armorer",sourceRefs));
+ // A class rider that needs the actual hit ledger must not disappear merely
+ // because the character has not chosen a fighting style or the imported
+ // progression table lacks an Extra Attack row.
+ const subclassAttack=Boolean((deathContext(attributes,sourceRefs)?.level??0)>=2||(tempestContext(attributes,sourceRefs)?.level??0)>=6||geniePatron(attributes,sourceRefs)||undeadPatron(attributes,sourceRefs)||undyingPatron(attributes,sourceRefs)||arcaneArcher(attributes,sourceRefs)||cavalier(attributes,sourceRefs)||runeKnight(attributes,sourceRefs)||psiWarrior(attributes,sourceRefs));
  const pendingOmen=cosmicOmenAttackPending(attributes,sourceRefs);
  // Detailed facts are necessary only for conditional class privileges. For
  // other classes, Attack is one action (including any Extra Attacks at the
  // table); no invented hit, damage, weapon properties or eligibility.
- if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)&&!echoKnight(attributes,sourceRefs)&&!champion&&!clericStrike&&!blessedStrikesEnabled(attributes)&&!warPriest&&!samurai&&!dual&&!combatFeats&&!canLuck&&!canFavor&&!mobile&&!blade&&!styles.length&&!barbarian&&!battleMasterContext(attributes,sourceRefs)&&!divinerContext&&!bladesinger(attributes,sourceRefs)&&!hexblade(attributes,sourceRefs)&&!(fiendPatron(attributes,sourceRefs)?.level>=14)&&!(greatOldOne(attributes,sourceRefs)?.level>=6)&&!gloomStalker(attributes,sourceRefs)&&!shepherd(attributes,sourceRefs)&&!horizonWalker(attributes,sourceRefs)&&!monsterSlayer(attributes,sourceRefs)&&!hunterContext(attributes,sourceRefs)&&!swordsBard(attributes,sourceRefs)&&!valorBard(attributes,sourceRefs)&&!whispersBard(attributes,sourceRefs)&&!rangerInfo&&!rangerOption(attributes,"foe",sourceRefs)&&!natureVeilActive(attributes,sourceRefs)&&!(attackCapacity(attributes,context,catalog)>1)&&!rangerCompanionContext(attributes,sourceRefs)&&!spiritGhostActive(attributes,sourceRefs)&&!lunarInvisible(attributes,sourceRefs)&&!symbioticActive(attributes,sourceRefs)&&!sightFeature&&!pendingOmen){
+ if(context?.edition!=="2014"||!["rogue","paladin","monk"].includes(context.id)&&!echoKnight(attributes,sourceRefs)&&!champion&&!clericStrike&&!blessedStrikesEnabled(attributes)&&!warPriest&&!samurai&&!dual&&!combatFeats&&!canLuck&&!canFavor&&!mobile&&!blade&&!styles.length&&!barbarian&&!battleMasterContext(attributes,sourceRefs)&&!divinerContext&&!bladesinger(attributes,sourceRefs)&&!hexblade(attributes,sourceRefs)&&!(fiendPatron(attributes,sourceRefs)?.level>=14)&&!(greatOldOne(attributes,sourceRefs)?.level>=6)&&!gloomStalker(attributes,sourceRefs)&&!shepherd(attributes,sourceRefs)&&!horizonWalker(attributes,sourceRefs)&&!monsterSlayer(attributes,sourceRefs)&&!hunterContext(attributes,sourceRefs)&&!swordsBard(attributes,sourceRefs)&&!valorBard(attributes,sourceRefs)&&!whispersBard(attributes,sourceRefs)&&!rangerInfo&&!artificerAttack&&!subclassAttack&&!rangerOption(attributes,"foe",sourceRefs)&&!natureVeilActive(attributes,sourceRefs)&&!(attackCapacity(attributes,context,catalog)>1)&&!rangerCompanionContext(attributes,sourceRefs)&&!spiritGhostActive(attributes,sourceRefs)&&!lunarInvisible(attributes,sourceRefs)&&!symbioticActive(attributes,sourceRefs)&&!sightFeature&&!pendingOmen){
   let turn,block="";try{turn=turnState(attributes);block=actionBlock(attributes,"action");}catch(err){block=err.message;}
   const unavailable=disabled||classIncapacitated(attributes)||Boolean(block);
   const attack=()=>{if(unavailable)return;try{onChange({...recordAttackAction(attributes),...(classState(attributes).active.rage?sustainRage(attributes):{})});}catch(err){toast.error(err.message);}};

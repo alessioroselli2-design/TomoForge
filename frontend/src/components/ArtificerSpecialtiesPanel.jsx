@@ -1,3 +1,4 @@
+import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import ArtificerArmorSmithPanel from "./ArtificerArmorSmithPanel";
 import React from "react";
 import {Button} from "@/components/ui/button";
@@ -26,7 +27,7 @@ function Alchemist({attrs,refs,disabled,apply}){
  {p.state.elixirs.length>0&&<>{select("Elisir da consumare",drink.id,v=>setD("id",v),p.state.elixirs.map(e=>[e.id,elixirNames[e.kind]]))}
  {select("Chi beve",drink.self?"self":drink.externalDrink?"ally":"admin",v=>setDrink(s=>({...s,self:v==="self",externalDrink:v==="ally",incapacitated:v==="admin",target:v==="self"?"Me stesso":""})),[["self","Io · mia azione"],["ally","Alleato cosciente · sua azione"],["admin","Somministro a creatura incapacitata · mia azione"]])}
  {!drink.self&&textInput("Destinatario",drink.target,v=>setD("target",v))}
- {chosen?.kind==="healing"&&textInput("Totale dei 2d4",drink.healingRoll,v=>setD("healingRoll",v),"number")}
+ {chosen?.kind==="healing"&&(drink.self&&giftEverLiving(attrs,refs)?<p>Dono degli Imperituri: 2d4 di cura massimizzati.</p>:textInput("Totale dei 2d4",drink.healingRoll,v=>setD("healingRoll",v),"number"))}
  {p.level>=9&&textInput("Reagenti Ristorativi · totale 2d6",drink.tempRoll,v=>setD("tempRoll",v),"number")}
  {chosen?.kind==="transformation"&&select("Mutamento",drink.transformation,v=>setD("transformation",v),[["aquatic","Adattamento acquatico"],["appearance","Aspetto"],["weapons","Armi naturali"]])}
  {button("CONSUMA ELISIR",disabled||!chosen,()=>{if(apply(()=>consumeElixir(attrs,{...drink,target:drink.self?"Me stesso":drink.target},refs)))setDrink(s=>({...s,id:"",healingRoll:"",tempRoll:""}));})}</>}

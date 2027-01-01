@@ -1,3 +1,4 @@
+import {requireFreeConcentration} from "./concentrationGuard";
 import {clericDomain} from "./clericDomainRules";
 import {classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -26,9 +27,10 @@ export function tricksterBlessing(a,{target,willing,touch,other}={},refs=[]){
 }
 export function duplicateActive(a,refs=[]){return Boolean(trickeryContext(a,refs)?.level>=2&&activeEffects(a).some(r=>r.id==="tf:invoke-duplicity"&&r.concentration)&&trickeryState(a).duplicates.length);}
 export function invokeDuplicity(a,{positions}={},refs=[]){
+ requireFreeConcentration(a);
  const c=trickeryContext(a,refs),s=trickeryState(a),count=c?.level>=17?4:1;
  if(!(c?.level>=2)||!Array.isArray(positions)||positions.length<1||positions.length>count||new Set(positions.map(t=>norm(t.location))).size!==positions.length||positions.some(t=>!text(t.location)||!dist(t.distance,9)||t.visible!==true||t.unoccupied!==true))throw Error("Invocare Duplicato: fino a "+count+" spazi distinti visibili e liberi entro 9 m.");
- const p=channel(a,"action",refs),rows=activeEffects(a).filter(r=>!r.concentration);
+ const p=channel(a,"action",refs),rows=activeEffects(a);
  return {...p,effetti_attivi:[...rows,{id:"tf:invoke-duplicity",kind:"spell",name:"Invocare Duplicato",concentration:true,mode:"rounds",remaining_rounds:10,note:positions.length+" duplicati; concentrazione",duration_label:"1 minuto"}],prove_concentrazione:[],inganno_gioco:{...s,duplicates:positions.map(t=>({location:t.location.trim(),distance:Number(t.distance)}))}};
 }
 export function moveDuplicates(a,{positions}={},refs=[]){

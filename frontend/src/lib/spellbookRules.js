@@ -39,10 +39,15 @@ function identities(a,options){
  return [...result.values()];
 }
 export function preparationWindow(a){
- if(a.turno_gioco==null)return true;
- try{const t=turnState(a);
+ try{
+  // A short rest resets actions but never opens a new daily preparation
+  // window, even on round one or an older sheet without a turn ledger.
+  const state=classState(a);
+  if(state.short)return false;
+  if(a.turno_gioco==null)return true;
+  const t=turnState(a);
   if(t.action||t.bonus||t.reaction)return false;
-  return t.round===1||classState(a).long;
+  return t.round===1||state.long;
  }catch{return false;}
 }
 export function needsDailyPreparation(c,level){return Boolean(level>0&&preparedIds.has(c?.id));}

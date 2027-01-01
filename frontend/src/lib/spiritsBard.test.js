@@ -45,6 +45,8 @@ test("focus bonus applies once to a verified spell from the Bard class with an a
  const spell={id:"shatter",type:"spell",name:"Frantumare",attributes:{livello:2,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:["Bardo"],scuola:"Invocazione",casting_components_verified:{material:true,verbal:true,somatic:true,materialExempt:true},danno_dadi_verificati:{count:3,sides:8,up:1,fixed:0,mode:"save",saveSuccess:"half"},tipi_danno:["tuono"]}};
  const catalog={edition:"2014",baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:2,classes:["bard"]}]},b=focus(a),opts={catalog,damageOutcome:"failure",damageRolls:{0:3,1:4,2:5},spiritFocus:{caster:"bard",throughFocus:true,kind:"damage",roll:6}};
  const {resolveSpellDamage}=require("./spellDamageRules");expect(resolveSpellDamage(b,spell,2,opts).total).toBe(18);
+ const adept={...b,talenti:[{nome:"Adepto Elementale",elemento:"tuono"}]};expect(resolveSpellDamage(adept,spell,2,{...opts,damageRolls:{0:1,1:4,2:5},spiritFocus:{...opts.spiritFocus,roll:1}})).toMatchObject({total:13,onesAdjusted:2,additionalAdeptDice:{focus:1}});
+
  expect(()=>resolveSpellDamage(b,spell,2,{...opts,spiritFocus:{...opts.spiritFocus,roll:7}})).toThrow();
  expect(()=>resolveSpellDamage(b,spell,2,{...opts,spiritFocus:{...opts.spiritFocus,caster:"wizard"}})).toThrow();
 });

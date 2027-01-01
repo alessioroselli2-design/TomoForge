@@ -1,3 +1,4 @@
+import {giftEverLiving} from "./warlockInvocationFeatures";
 import {specialty} from "./artificerSpecialties";
 import {classState,classIncapacitated} from "./classFeatures";
 import {gameSlots,changeSlot,changeVitals,gameVitals} from "./characterPlay";
@@ -105,7 +106,7 @@ export function joltSources(a,refs=[]){
 export function arcaneJolt(a,{source,effect,target,distance,visible,roll,self=false}={},refs=[]){
  const p=smithInfo(a,refs),hit=joltSources(a,refs).find(r=>r.key===source),t=turnState(a);
  if(!p?.jolts||!hit||!["damage","heal"].includes(effect)||!text(target)||effect==="heal"&&(!dist(distance,9)||visible!==true)||effect==="damage"&&(self||norm(hit.target)!==norm(target)))throw Error("Folgore Arcana: colpo magico effettivo o difensore, una volta per turno; cura creatura/oggetto visibile entro 9 m dal bersaglio colpito.");
- const dice=p.joltDice*(effect==="damage"&&hit.critical?2:1),amount=int(roll,dice,dice*6);
+ const dice=p.joltDice*(effect==="damage"&&hit.critical?2:1),amount=effect==="heal"&&self&&giftEverLiving(a,refs)?dice*6:int(roll,dice,dice*6);
  if(amount===null)throw Error("Registra "+dice+"d6 effettivi.");
  const s=joltState(p.state,t),patch=self&&effect==="heal"?changeVitals(a,"heal",amount):{};
  return {...patch,fabbro_battaglia_gioco:{...s,jolts:s.jolts+1,used:[...s.used,hit.token],lastJolt:{source,kind:effect,target:target.trim(),amount,dice,type:effect==="damage"?"forza":""}}};

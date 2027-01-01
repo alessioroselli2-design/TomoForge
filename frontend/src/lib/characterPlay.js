@@ -1,3 +1,4 @@
+import {restConcentrationPatch} from "./concentrationGuard";
 import {clearVigorTemp,reconcileVigorTempPatch} from "./vigorTempHp";
 import {ageGoodberries} from "./goodberryRules";
 import {endPactObjectsOnDeath,elapsePactBlade} from "./warlockPacts";
@@ -312,6 +313,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  if(Array.isArray(patch.effetti_attivi??attrs.effetti_attivi)&&(patch.effetti_attivi??attrs.effetti_attivi).some(r=>r.gravityFeature)){patch.effetti_attivi=(patch.effetti_attivi??attrs.effetti_attivi).filter(r=>!r.gravityFeature);patch.prove_concentrazione=[];}
  Object.assign(patch,resetSongOfRest(attrs));
  const invocationRows=elapsePersonalInvocationEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(invocationRows)patch.effetti_attivi=invocationRows;
+ Object.assign(patch,restConcentrationPatch(attrs,patch,restRounds));
  return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch})});
 }
 

@@ -1,3 +1,4 @@
+import {requireFreeConcentration,concentrationStartBlock} from "./concentrationGuard";
 import {clearVigorTemp} from "./vigorTempHp";
 import {travelSelfBonuses} from "./travelSpellRules";
 import {exhaustionEffectiveHPMax} from "./exhaustionRules";
@@ -23,12 +24,13 @@ export function activePolymorph(a={}){
  return r&&(a.effetti_attivi??[]).some(e=>e.id===r.id&&e.kind==="spell"&&e.name==="Metamorfosi"&&(e.concentration===true&&r.origin!=="wild-surge"||r.origin==="wild-surge"&&e.concentration===false&&e.wildSurgePolymorph===true))?r:null;
 }
 export function shapechangerAvailable(a,refs=[]){
- return Boolean(transmuter(a,refs)?.level>=10&&!shapechangerState(a).used&&!activePolymorph(a)&&!classIncapacitated(a)&&!classSpellBlock(a)&&!actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}));
+ return Boolean(!concentrationStartBlock(a)&&transmuter(a,refs)?.level>=10&&!shapechangerState(a).used&&!activePolymorph(a)&&!classIncapacitated(a)&&!classSpellBlock(a)&&!actionBlock(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}));
 }
 export function activateShapechanger(a,card,beastCatalog,input={},options={}){
+ requireFreeConcentration(a);
  const s=shapechangerState(a),form=polymorphOptions(beastCatalog).find(r=>r.id===input.formId),id=String(input.id??"");
  if(!shapechangerAvailable(a,options.sourceRefs)||!transmuterPolymorphReference(card,options.catalog)||!form||!id||id.length>160)throw Error("Mutarforma richiede un Mago Trasmutatore di livello 10, un utilizzo, un’azione e una bestia verificata di GS ≤1.");
- const rows=activeEffects(a).filter(r=>!r.concentration);
+ const rows=activeEffects(a);
  if(rows.length>=50||rows.some(r=>r.id===id))throw Error("Registro effetti pieno.");
  const effect={id,kind:"spell",name:"Metamorfosi",source_card_id:card.id,concentration:true,mode:"rounds",remaining_rounds:600,note:"Mutarforma · "+form.name+" · nessuno slot",duration_label:"Concentrazione, fino a 1 ora"};
  return {...consumeTurnAction(a,"action",{spell:true,cantrip:false,spendsSlot:false,ruleset:"2014"}),...patch({...s,used:true,active:{id,name:form.name,form:{...form},hp:form.hp},lastAttack:null}),effetti_attivi:[...rows,effect],prove_concentrazione:[]};

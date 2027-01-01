@@ -2,7 +2,7 @@ import {racialMagicPlan,racialMagicCastPlan,racialMagicResources} from './racial
 import {racialFeatEligible} from './racialTalentRules';
 import {verifiedAdvanceFeats,abilityAdvancePatch} from './abilityAdvance';
 import {configureSpellTraining,trainingUnconfigured} from './spellTrainingFeats';
-import {knownSpell,grantedFreeSpell,activateSpell,nextRound,activeEffects,spellCastBlock,prepareSpell} from './characterLivingCards';
+import {knownSpell,grantedFreeSpell,activateSpell,nextRound,activeEffects,spellCastBlock,prepareSpell,endEffect} from './characterLivingCards';
 import {classFeatures,featurePool,spellClassCandidates,classSlots} from './classFeatures';
 import {restGame} from './characterPlay';
 const source={title:'Xanathar',edition:'2014',page:75},spell=(name,level,id,durata,concentrazione='No')=>({name,id:'reference:'+id,reference_ids:[id],type:'spell',referenceOnly:true,source,attributes:{livello:level,tempo_lancio:'1 azione',durata,concentrazione}});
@@ -36,7 +36,7 @@ test('wood elf independent cantrip and separate free spell pools, no slot or cla
 test('Drow detect magic at will, CHA, levitate and dispel independent, wrong race and forged free IDs blocked',()=>{
  expect(racialMagicPlan(dark,detect,opt)).toMatchObject({available:Infinity,ability:'car',dc:14});
  expect(racialMagicResources(dark).map(r=>r.id)).toEqual(['drow-levitate','drow-dispel-magic']);expect(spellClassCandidates(dark,levitate,2,{...opt,freeFeature:'drow-levitate'})[0]).toMatchObject({ability:'car',dc:14,id:'feat-drow-high-magic'});
- let b=merge(dark,activateSpell(dark,detect,{...opt,freeFeature:'drow-detect-magic'}));b=merge(b,nextRound(b));b=merge(b,activateSpell(b,detect,{...opt,id:'repeat',freeFeature:'drow-detect-magic'}));expect(racialMagicPlan(b,detect,opt).available).toBe(Infinity);
+ let b=merge(dark,activateSpell(dark,detect,{...opt,freeFeature:'drow-detect-magic'}));b=merge(b,nextRound(b));expect(()=>activateSpell(b,detect,{...opt,id:'repeat',freeFeature:'drow-detect-magic'})).toThrow(/Concentrazione già occupata/);b=merge(b,endEffect(b,'cast'));b=merge(b,activateSpell(b,detect,{...opt,id:'repeat',freeFeature:'drow-detect-magic'}));expect(racialMagicPlan(b,detect,opt).available).toBe(Infinity);
  expect(()=>racialMagicCastPlan(b,detect,{...opt,freeFeature:'drow-levitate'})).toThrow();expect(()=>racialMagicCastPlan(b,detect,{...opt,ritual:true,freeFeature:'drow-detect-magic'})).toThrow();
  expect(racialMagicPlan({...dark,razza:'Mezzelfo'},detect,opt)).toBeNull();
  const cast=activateSpell(dark,dispel,{...opt,freeFeature:'drow-dispel-magic',dispelResolution:{target:'Orco',targetType:'creature',spells:[{name:'Protezione',level:5,roll:11}]}});expect(cast.turno_gioco.lastDispel).toMatchObject({caster:'Alta Magia Drow',entries:[{total:15,dc:15,success:true}]});expect(pool(merge(dark,cast),'drow-dispel-magic')).toBe(0);expect(pool(merge(dark,cast),'drow-levitate')).toBe(1);

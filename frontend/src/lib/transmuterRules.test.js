@@ -1,6 +1,6 @@
 import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
 import {minorAlchemy,createTransmuterStone,passTransmuterStone,transmuterState,stoneSpeedBonus,stoneConSave,stoneResistance} from "./transmuterRules";
-import {activateSpell,nextRound,elapsedActivityPatch,activeEffects} from "./characterLivingCards";
+import {activateSpell,nextRound,elapsedActivityPatch,activeEffects,endEffect} from "./characterLivingCards";
 import {restGame,changeVitals} from "./characterPlay";
 import {resolveDamageEvent} from "./advancedClassRules";
 import {resolveCheck} from "./checkRules";
@@ -45,10 +45,11 @@ test("speed only when actual self-holder and unencumbered; holding no stone gran
  a=add(a,passTransmuterStone(a,{holder:"self",unencumbered:true}));expect(stoneSpeedBonus(a)).toBe(3);
  a=add(a,passTransmuterStone(a,{holder:"unheld"}));expect(stoneSpeedBonus(a)).toBe(0);
 });
-test("Multiclass actual transmutation from another class reprograms self-held stone; concentration slot replaces alchemy",()=>{
+test("Multiclass transmutation reprograms the stone after alchemy concentration is explicitly ended",()=>{
  let a={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Trasmutazione"},{classe:"Stregone",livello:5}]),incantesimi:[{nome:spell.name,classe_incantatrice:"sorcerer",livello_incantesimo:3}]};
  a=add(a,createTransmuterStone(a,stone));a=add(a,minorAlchemy(a,alchemy));
- a=add(a,activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}}));
+ expect(()=>activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}})).toThrow(/Concentrazione già occupata/);
+ a=add(a,endEffect(a,alchemy.id));a=add(a,activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}}));
  expect(stoneResistance(a)).toBe("acido");expect(activeEffects(a)).toMatchObject([{name:spell.name,concentration:true}]);
 });
 test("Master Transmuter Panacea restores actual self HP, removes classified curses/diseases/poisons, consumes stone once",()=>{

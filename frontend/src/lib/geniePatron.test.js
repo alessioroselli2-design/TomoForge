@@ -1,4 +1,4 @@
-import {chooseGenie,genieInfo,genieWrath,elementalGift,enterGenieVessel,exitGenieVessel,sanctuaryRest,genieVesselDamage,replaceGenieVessel,limitedWish} from "./geniePatron";
+import {chooseGenie,genieInfo,genieWrath,elementalGift,enterGenieVessel,exitGenieVessel,sanctuaryRest,genieVesselDamage,replaceGenieVessel,limitedWishConcentrationBlock,limitedWish} from "./geniePatron";
 import {nextRound,activateSpell,activeEffects} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
 import {spendHitDie} from "./hitDice";
@@ -37,4 +37,13 @@ test("Actual spell hit consumes turn Wrath separately from ordinary damage; limi
  const p=activateSpell(b,c,{id:"fire",catalog,damageOutcome:"hit",damageRolls:[5,5,5]});expect(p.turno_gioco.lastSpellDamage).toMatchObject({total:15,genieWrath:{amount:5,type:"tuono"}});
  b=round(merge(b,p));const q=limitedWish(b,{spell:wish.name,die:2,id:"wish"},catalog);expect(q.slot_incantesimi).toBeUndefined();expect(activeEffects(merge(b,q))[0]).toMatchObject({name:"Volare",concentration:true,remaining_rounds:100});
  b=merge(b,q);expect(genieInfo(b).state.wishWait).toBe(2);b=merge(b,restGame(b,"lungo"));expect(genieInfo(b).state.wishWait).toBe(1);
+});
+
+test("limited wish concentration refusal preserves the old effect and cooldown",()=>{
+ let b=merge(a,chooseGenie(a,{type:"djinni",shape:"ring"}));
+ b={...b,effetti_attivi:[{id:"old",name:"Benedizione",kind:"spell",mode:"rounds",remaining_rounds:10,concentration:true,note:"",duration_label:"1 minuto"}]};
+ const input={spell:wish.name,die:2,id:"wish"};
+ expect(limitedWishConcentrationBlock(b,wish,catalog)).toMatch(/Concentrazione già occupata/);
+ expect(()=>limitedWish(b,input,catalog)).toThrow(/Concentrazione già occupata/);expect(genieInfo(b).state.wishWait).toBe(0);
+ const q=limitedWish({...b,effetti_attivi:[]},input,catalog);expect(q.patrono_genio_gioco).toMatchObject({wishWait:2});expect(q.effetti_attivi).toMatchObject([{name:"Volare",concentration:true}]);expect(q.slot_incantesimi).toBeUndefined();
 });
