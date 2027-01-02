@@ -1,3 +1,5 @@
+import {activeWildForm} from "./wildShapeRules";
+import {druidComponentPlan} from "./beastSpellRules";
 import {equipmentState} from "./characterEquipment";
 import {hasAdvanceFeat} from "./abilityAdvance";
 import {gameRuleset} from "./turnActions";
@@ -15,6 +17,9 @@ export function somaticHandsPlan(a,card,options={}){
  if(gameRuleset(a,refs)!=="2014"||!card||options.specialCast||options.invocation||!reviewedSpellCandidates(card,catalog).length)return null;
  const mechanics=verifiedSpellMechanics(card,catalog),v=mechanics?.attributes?.casting_components_verified;
  if(v?.somatic!==true||v?.material!==false)return null;
+ // The beast spell gate owns casting eligibility in a verified Wild Shape.
+ // A previously held weapon/shield is not an ordinary two-hand blocker in that form.
+ if(activeWildForm(a)||druidComponentPlan(a,card,options))return null;
  const hands=equipmentState(a),blade=pactBlade(a,catalog,refs);
  const held={...hands,...(blade?{[blade.pactSlot]:{type:"weapon",name:blade.name,card_id:blade.pactBoundCardId??blade.id}}:{})};
  if(!held.main||!held.off)return null;

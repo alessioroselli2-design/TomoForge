@@ -46,9 +46,25 @@ test("attunement capacity follows artificer level; ring charges recover only at 
 
 test("magical tinkering consumes an action, enforces an INT limit, and rejects magic objects",()=>{
  const {tinkeringTargets,applyTinkering}=require("./artificerInfusions");
- const a={classe:"Artefice",livello:1,int:10,punti_ferita:10,pf_attuali:10,equipaggiamento:["Moneta","Anello",{nome:"Gemma",magico:true}]};
+ const a={classe:"Artefice",livello:1,int:10,punti_ferita:10,pf_attuali:10,equipaggiamento:["Moneta","Anello",{nome:"Gemma",magico:true},"Arnesi da Scasso"],equipaggiamento_attivo:{main:{card_id:"tools",name:"Arnesi da Scasso",type:"item"}}};
  const rows=tinkeringTargets(a);expect(rows.map(r=>r.name)).toEqual(["Moneta","Anello"]);
  const p=applyTinkering(a,rows[0].target,"light");
  expect(p.turno_gioco.action).toBe(true);expect(p.magia_minore_artefice[0].item).toBe("Moneta");
  expect(()=>applyTinkering({...a,...p},rows[1].target,"message")).toThrow();
+});
+
+test("Magical Tinkering uses actual held artisan tools and live INT, records chosen content, and replaces oldest only at effective capacity",()=>{
+ const {tinkeringLimit,tinkeringTargets,applyTinkering,endTinkering,tinkeringState}=require("./artificerInfusions");
+ const seed={classe:"Artefice",livello:2,regolamento:"2014",int:10,punti_ferita:20,pf_attuali:20,equipaggiamento:["Moneta","Anello","Pietra","Bottone","Arnesi da Scasso"],equipaggiamento_attivo:{main:{card_id:"tool",name:"Arnesi da Scasso",type:"item"}}};
+ const targets=tinkeringTargets(seed),message={message:"Torna al campo",seconds:3},dynamic={status:"ready",hasActive:true,scores:{int:16}};
+ expect(tinkeringLimit(seed,[],dynamic)).toBe(3);expect(tinkeringLimit(seed,[],{status:"loading",hasActive:true})).toBe(0);
+ expect(()=>applyTinkering({...seed,equipaggiamento_attivo:{}},targets[0].target,"light",[],dynamic)).toThrow(/Impugna/);
+ expect(()=>applyTinkering(seed,targets[0].target,"message",[],dynamic,{...message,seconds:7})).toThrow(/6 secondi/);
+ expect(()=>applyTinkering(seed,targets[0].target,"image",[],dynamic,{words:Array(26).fill("a").join(" ")})).toThrow(/25 parole/);
+ const legacy=[{...targets[0],item:targets[0].name,effect:"light"},{...targets[1],item:targets[1].name,effect:"sound"}].map(({target,item,effect})=>({target,item,effect}));
+ const a={...seed,magia_minore_artefice:legacy};expect(tinkeringState(a)).toHaveLength(2);
+ let b=merge(a,applyTinkering(a,targets[2].target,"message",[],dynamic,message));expect(tinkeringState(b)).toHaveLength(3);expect(tinkeringState(b)[2].detail).toEqual(message);expect(b.int).toBe(10);
+ const {nextRound}=require("./characterLivingCards");b=merge(b,nextRound(b));
+ b=merge(b,applyTinkering(b,targets[3].target,"image",[],dynamic,{words:"Piazza sicura",visual:"Un cerchio"}));expect(tinkeringState(b).map(r=>r.target)).toEqual(targets.slice(1).map(r=>r.target));expect(tinkeringState(b)[2].detail.words).toBe("Piazza sicura");
+ const moved=merge({...b,equipaggiamento:[]},nextRound(b));expect(()=>endTinkering(moved,targets[1].target)).toThrow(/toccare/);expect(endTinkering(moved,targets[1].target,{touch:true}).magia_minore_artefice).toHaveLength(2);
 });

@@ -1,3 +1,10 @@
+import {heldArtificerTool} from "./artificerTools";
+import {rightToolOptions,storedSpellInfo,storingSpellOptions,soulArtificeSave} from "./artificerBase";
+import {tinkeringDetail} from "./artificerInfusions";
+import {resolveCheck} from "./checkRules";
+import {druidComponentPlan} from "./beastSpellRules";
+import {druidNaturalAge} from "./worldPassiveRules";
+import {blessedStrikesChoose,blessedStrikesEnabled} from "./blessedStrikes";
 import {spellTrainingClassOptions} from "./spellTrainingFeats";
 import {rangerOption,rangerOptionalInfo,setRangerOption,rangerPrimalGrant,primalSpells} from "./optionalRanger";
 import {deftExplorerInfo,deftRoving,toggleDeftExplorer} from "./deftExplorer";
@@ -148,6 +155,65 @@ function reviewedOptionalAdvance(c,r,catalog){
 // 2014 Sorcerer class progression from the owner's p.107 table, p.109
 // Metamagic entry, and optional Tasha p.71 two additional possibilities.
 // Separate class and feat choices and pools; no total-level inflation.
+// Exact Cleric/Druid base tables and owner Tasha alternative. Personal
+// resources and spell origin/components are checked without a guessed
+// world event; aging is a calculation of the actual elapsed world time.
+// Tasha p.10 class table, printed p.11 Magical Tinkering, p.13 Right
+// Tool/expertise, p.14 Spell-Storing Item. Exact optional infusion records
+// have real equipment or independent-event regression coverage. Replica
+// table contents and world crafting/attunement privileges remain partial.
+function reviewedArtificerOperations(c,r,main,catalog){
+ if(c.id!=="artificer"||c.edition!=="2014"||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name)||main?.source?.edition!=="2014"||main.source.title!=="Calderone Omnicomprensivo di Tasha"||Number(main.source.page)!==10)return false;
+ const n=clean(r.label),level=Number(r.level),a={classe:c.name,sottoclasse:"",livello:level,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16,punti_ferita:"40",pf_attuali:"40"};
+ if(c.level<level)return false;
+ const tasha=page=>r.fromInventory&&r.source?.edition==="2014"&&r.source.title===main.source.title&&Number(r.source.page)===page;
+ const exact=()=>main.progression?.some(p=>p.level===level&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)===n));
+ if(n==="inventore magico"&&level===1&&exact()){
+  if(!r.fromInventory||r.source?.edition!=="2014"||r.source.title!=="Eberron: Rinascita dopo l’Ultima Guerra"||Number(r.source.page)!==55)return false;
+  const x={...a,equipaggiamento_attivo:{main:{card_id:"tool",type:"item",name:"Arnesi da Scasso"}}};
+  return heldArtificerTool(x)?.card_id==="tool"&&tinkeringLimit(a,[],{status:"ready",scores:{int:22}})===6&&tinkeringDetail("message",{message:"Prova",seconds:6})?.seconds===6;
+ }
+ if(n==="lo strumento piu adatto"&&level===3&&exact()&&tasha(13))return rightToolOptions(a,catalog).length>0;
+ if(n==="maestria negli strumenti"&&level===6&&exact()&&tasha(13)){
+  const tool=(catalog.tools??[]).find(x=>x.source?.edition==="2014"&&x.kind==="artisan");
+  if(!tool)return false;
+  try{return resolveCheck({...a,strumenti:[tool.name]},{kind:"tool",tool:tool.id,ability:"int",roll:10},[],undefined,catalog).parts.some(x=>x.label==="Maestria"&&x.value===6);}catch{return false;}
+ }
+ if(n==="oggetto che custodisce l incantesimo"&&level===11&&exact()&&tasha(14)){
+  try{const p=storedSpellInfo(a,catalog,[],{status:"ready",scores:{int:22}});return p?.dc===18&&p.attack===10&&storingSpellOptions(a,catalog).length>0;}catch{return false;}
+ }
+ // Exact original individual infusion source rows; no endorsement of a
+ // different Eberron variant or absent replica table count/content.
+ const spec={"arma migliorata":[2,21],"armatura della forza magica":[2,22],"colpo ripetuto":[2,22],"mente acuta":[2,23],"ritorno dell arma":[2,24],"servo omuncolo":[2,24],"anello ricarica incantesimi":[6,21],"arma splendente":[6,21],"armatura resistente":[6,22],"stivali del sentiero tortuoso":[6,24],"elmo della consapevolezza":[10,23],"armatura a propulsione arcana":[14,22]}[n];
+ if(!spec||level!==spec[0]||!tasha(spec[1]))return false;
+ const option=infusionOptions(a,catalog).find(v=>clean(v.name)===n&&Number(v.level)===level&&v.source?.edition==="2014"&&v.source.title===main.source.title&&Number(v.source.page)===spec[1]);
+ return Boolean(option&&!infusionOptions({...a,livello:level-1},catalog).some(v=>v.optionKey===option.optionKey));
+}
+function reviewedClericDruidCore(c,r,main,catalog){
+ if(!["cleric","druid"].includes(c.id)||c.edition!=="2014"||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name)||main?.source?.edition!=="2014"||main.source.title!=="Manuale del Giocatore"||Number(main.source.page)!==(c.id==="cleric"?56:64))return false;
+ const n=clean(r.label),level=Number(r.level),a={classe:c.name,livello:level,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16,punti_ferita:"40",pf_attuali:"40"};
+ if(c.level<level)return false;
+ if(c.id==="cleric"&&n==="colpi benedetti"){
+  if(!r.fromInventory||level!==8||r.source?.edition!=="2014"||r.source.title!=="Calderone Omnicomprensivo di Tasha"||Number(r.source.page)!==31)return false;
+  try{return blessedStrikesEnabled({...a,...blessedStrikesChoose({...a,sottoclasse:"Dominio della Vita"})});}catch{return false;}
+ }
+ const exact=main.progression?.some(p=>p.level===level&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)===n));
+ if(!exact)return false;
+ if(c.id==="cleric"&&n==="incanalare divinita"&&level===2){
+  const pool=l=>classFeatures({...a,livello:l}).find(f=>f.id==="channel");
+  return pool(2)?.total===1&&pool(6)?.total===2&&pool(18)?.total===3&&pool(2).recovery==="breve"&&!pool(1);
+ }
+ if(c.id!=="druid")return false;
+ if(n==="corpo senza tempo"&&level===18)return druidNaturalAge(a,{current:30,elapsed:100})?.after===40&&druidNaturalAge({...a,livello:17},{current:30,elapsed:100})===null;
+ if(n!=="incantesimi bestiali"&&n!=="arcidruido"||level!==(n==="arcidruido"?20:18))return false;
+ if(n==="arcidruido"&&(!r.fromInventory||r.source?.edition!=="2014"||r.source.title!==main.source.title||Number(r.source.page)!==67))return false;
+ const cards=catalog.baseSpells??[],simple=cards.find(card=>card.type==="spell"&&card.source?.edition==="2014"&&spellIdentityName(card.name)==="cura ferite"&&card.attributes?.casting_components_verified?.material===false&&card.attributes.casting_components_verified.somatic===true);
+ const material=cards.find(card=>card.type==="spell"&&card.source?.edition==="2014"&&spellIdentityName(card.name)==="bagliore lunare"&&card.attributes?.casting_components_verified?.material===true&&card.attributes.casting_components_verified.materialExempt===true);
+ if(!simple||!material)return false;
+ const high={...a,livello:20,incantesimi:[simple,material].map(card=>({nome:card.name,classe_incantatrice:"druid",livello_incantesimo:spellIdentityLevel(card.attributes.livello)}))};
+ const basePlan=druidComponentPlan(high,simple,{catalog}),matPlan=druidComponentPlan(high,material,{catalog});
+ return basePlan?.method==="archdruid"&&basePlan.somaticWaived&&matPlan?.materialWaived&&druidComponentPlan({...high,livello:18},simple,{catalog})===null&&(n!=="arcidruido"||classFeatures(high).find(f=>f.id==="wild-shape")?.total===Infinity);
+}
 function reviewedSorcererMetamagic(c,r,main,catalog){
  if(c.id!=="sorcerer"||c.edition!=="2014"||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name)||main?.source?.edition!=="2014"||main.source.title!=="Manuale del Giocatore"||Number(main.source.page)!==107)return false;
  const n=clean(r.label),level=Number(r.level),a={classe:c.name,livello:level,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16};
@@ -1404,7 +1470,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const newPassivePartial=c.edition==="2014"&&((c.id==="monk"&&Number(r.level)===15&&["corpo senza tempo","timeless body"].includes(n))||(c.id==="ranger"&&Number(r.level)===2&&["focus da incantatore (ranger)","focus da incantatore","spellcasting focus"].includes(n)));
    const partial=worldPassivePartial||newPassivePartial||versatileCantrips||starsDruidPartial||recoveredSubclassPartial||astralMonkPartial||elementalMonkPartial||totemBarbarianPartial||giantBarbarianPartial||rangerCompanionPartial||tashaRangerPartial||sporeDruidPartial||wildfireDruidPartial||wildSorcererPartial||tashaSorcererPartial||shadowSorcererPartial||divineSoulPartial||sorcererOriginPartial||undeadPatronPartial||fathomlessPartial||geniePartial||artificerBasePartial||artificerSpecialtyPartial||samuraiDeathPartial||cavalierPartial||psiWarriorPartial||runePartial||archerPartial||eldritchPartial||clericSharedPartial||soulknifePartial||phantomPartial||tricksterPartial||thiefPartial||mastermindPartial||inquisitivePartial||redemptionPartial||conquestPartial||oathPartial||berserkerPartial||wildBarbPartial||beastPartial||stormPartial||ancestralPartial||archfeyPartial||creationPartial||glamourPartial||eloquencePartial||sunPartial||drunkPartial||shadowMonkPartial||kenseiPartial||handPartial||whispersPartial||valorPartial||swordsPartial||hunterPartial||scoutPartial||slayerPartial||horizonPartial||landPartial||dreamsPartial||shepherdPartial||gloomPartial||celestialPartial||ancientPartial||fiendPartial||hexPartial||bladePartial||transmuterPartial||illusionPartial||conjurationPartial||enchantmentPartial||necromancyPartial||evocationPartial||divinationPartial||interventionPartial||assassinPartial||abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
-   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedSorcererMetamagic(c,r,main,catalog)||reviewedRangerOptions(c,r,catalog)||reviewedRangerExploration(c,r,main,catalog)||reviewedMonkOptions(c,r)||reviewedMonkCore(c,r,main,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
+   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedArtificerOperations(c,r,main,catalog)||reviewedClericDruidCore(c,r,main,catalog)||reviewedSorcererMetamagic(c,r,main,catalog)||reviewedRangerOptions(c,r,catalog)||reviewedRangerExploration(c,r,main,catalog)||reviewedMonkOptions(c,r)||reviewedMonkCore(c,r,main,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
   });
   return {...c,available:Boolean(main),subAvailable:Boolean(!c.sub||sub),entries};
  });

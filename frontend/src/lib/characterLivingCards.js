@@ -170,7 +170,7 @@ import {diviner,expertDivinationRecovery,restoreDivinationSlot} from "./divinati
 import {assassin,assassinAttackFacts,assassinateOutcome,deathStrikeEvent,deathStrikeMultiplier} from "./assassinRules";
 import {resolveDispelChecks,dispelSummary} from "./dispelChecks";
 import {abjurationCastPatch} from "./abjuration";
-import {beastSpellBlock} from "./beastSpellRules";
+import {beastSpellBlock,druidComponentPlan} from "./beastSpellRules";
 import {wildDefenseTraits} from "./wildShapeRules";
 import {masterDuelistAttack} from "./masterDuelist";
 import {wardCastProvenance,validWardProvenance} from "./deathWard";
@@ -773,7 +773,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(wildSurgeActive(attrs,"mute",options.sourceRefs)){
   const components=mechanics?.attributes?.casting_components_verified;
   const subtle=options.metamagic==="subtle"&&knownMetamagic(attrs,options.sourceRefs).includes("subtle")&&reviewedSpellCandidates(card,options.catalog).length>0;
-  if(!components||components.verbal&&!subtle)return "Impulso: non puoi parlare; questo lancio richiede componenti verbali o non verificate.";
+  if(!components||components.verbal&&!subtle&&!druidComponentPlan(attrs,card,options)?.verbalWaived)return "Impulso: non puoi parlare; questo lancio richiede componenti verbali o non verificate.";
  }
  if(wildPlan?.quick&&!ritual)time={...time,kind:"bonus"};
  if(options.orderLaw){try{orderLawPatch(attrs,card,level,options,time);time={...time,kind:"bonus"};}catch(e){return e.message;}}
@@ -1207,6 +1207,7 @@ export function activateSpell(attrs,card,options={}){
  if(absorbRider){Object.assign(patch,absorbRider.patch);patch.turno_gioco={...patch.turno_gioco,lastAbsorbSpellRider:{name:card.name,outcome:damageResult?.outcome??options.damageOutcome,...absorbRider.event}};}
  Object.assign(patch,kiActionPatch(attrs,patch,time.kind,options.sourceRefs));
  if(options.pactFocus===true){const f=pactBladeFocusInfo(attrs,card,options);if(!f?.available)throw Error(f?.reason??"Focus del Patto non disponibile.");patch.turno_gioco={...patch.turno_gioco,lastPactFocus:{name:card.name,weapon:f.weapon,weaponId:f.weaponId,caster:"warlock"}};}
+ const druidComponents=druidComponentPlan(attrs,card,options);if(druidComponents)patch.turno_gioco={...patch.turno_gioco,lastDruidComponentCasting:druidComponents};
  const druidicFocus=druidicFocusCastEvent(attrs,card,options);if(druidicFocus)patch.turno_gioco={...patch.turno_gioco,lastDruidicFocus:druidicFocus};
  if(warCaster)patch.turno_gioco={...patch.turno_gioco,lastWarCasterReaction:warCaster};
  const somaticHands=absorb?.focus?.held?null:somaticHandsPlan(attrs,card,options);if(somaticHands?.method==="war-caster")patch.turno_gioco={...patch.turno_gioco,lastSomaticCasting:{spell:card.name,method:somaticHands.method,hands:somaticHands.hands}};

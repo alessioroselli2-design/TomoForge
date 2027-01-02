@@ -1,3 +1,5 @@
+import {artisanal,toolKey,actualTool,heldArtificerTool} from "./artificerTools";
+import {effectiveAbilityModifier} from "./effectiveAbility";
 import {knownToolKeys} from "./proficiencyRules";
 import {armorerInfo} from "./artificerArmorSmith";
 import {giftEverLiving} from "./warlockInvocationFeatures";
@@ -16,10 +18,6 @@ const text=v=>typeof v==="string"&&v.trim().length>0&&v.trim().length<=160;
 const integer=(v,min,max)=>String(v??"").trim()!==""&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
 const nameOf=r=>typeof r==="string"?r:r?.nome??r?.name;
 const key=v=>norm(v).replace(/[’']/g," ");
-const aliases={"strumenti da alchimista":"scorte da alchimista","strumenti da soffiatore di vetro":"strumenti da soffiatore","strumenti da muratore":"strumenti da costruttore","scorte da calzolaio":"strumenti da calzolaio"};
-const toolKey=v=>aliases[key(v)]??key(v);
-const artisanal=new Set(["scorte da alchimista","scorte da calligrafo","scorte da mescitore","strumenti da calzolaio","strumenti da cartografo","strumenti da conciatore","strumenti da costruttore","strumenti da fabbro","strumenti da falegname","strumenti da gioielliere","strumenti da intagliatore","strumenti da inventore","strumenti da pittore","strumenti da soffiatore","strumenti da tessitore","strumenti da vasaio","utensili da cuoco"]);
-const actualTool=v=>artisanal.has(toolKey(v))||toolKey(v)==="arnesi da scasso";
 // Owner Tasha physical p.12: a proficient artisan/thieves' tool held, or
 // an item bearing the artificer's infusion from level 2. P.16 allows the
 // actively worn Arcane Armor as an artificer focus. A stored item is not held.
@@ -34,14 +32,14 @@ export function artificerCastingFocus(a,refs=[]){
  return null;
 }
 const able=a=>!classIncapacitated(a)&&!activePolymorph(a);
-const intMod=a=>{const n=integer(a.int,1,30);if(n===null)throw Error("Imposta l’Intelligenza.");return Math.floor((n-10)/2);};
+const intMod=(a,dynamic)=>{const mod=effectiveAbilityModifier(a,"int",dynamic);if(mod===null)throw Error("Attendi l’Intelligenza effettiva dell’equipaggiamento.");return mod;};
 export function rightToolOptions(a,catalog,refs=[]){
  if(artificerLevel(a,refs)<3||catalog?.edition!=="2014")return [];
  return (catalog.tools??[]).filter(r=>r.source?.edition==="2014"&&artisanal.has(toolKey(r.key??r.name)));
 }
-export function rightTool(a,{id,completed,touch}={},catalog,refs=[]){
+export function rightTool(a,{id,completed}={},catalog,refs=[]){
  const tool=rightToolOptions(a,catalog,refs).find(r=>r.id===id),inv=equipmentInventory(a),old=a.strumento_creato_artefice;
- if(!tool||!able(a)||battleCombatActive(a)||completed!==true||touch!==true||![...inv,...Object.values(equipmentState(a))].some(r=>actualTool(nameOf(r))))throw Error("Lo Strumento Più Adatto: un’ora di lavoro ininterrotto con strumenti artigiani o da scasso, scegli dal catalogo.");
+ if(!tool||!able(a)||battleCombatActive(a)||completed!==true||!heldArtificerTool(a))throw Error("Lo Strumento Più Adatto: un’ora di lavoro ininterrotto con strumenti artigiani o da scasso impugnati, scegli dal catalogo.");
  if(old!=null&&(!text(old.name)||!text(old.id)))throw Error("Strumento creato non riconosciuto.");
  const patch=elapsedActivityPatch(a,600),next=inv.filter(r=>r?.artefice_tool!==true);
  // Store provenance in a structured inventory entry; preserve every ordinary item.
@@ -66,10 +64,10 @@ export function storingItems(a,catalog,refs=[]){
  const weapons=catalog.weapons??[];
  return [...inventory.map((r,i)=>({id:typeof r==="object"&&(r.card_id||r.reference_id)||"inventory:"+i,name:nameOf(r)})),...held.map(r=>({id:r.card_id,name:r.name}))].filter((r,i,rows)=>text(r.name)&&text(r.id)&&rows.findIndex(x=>x.id===r.id)===i&&(actualTool(r.name)||weapons.some(w=>w.source?.edition==="2014"&&key(w.name)===key(r.name))||infusions.some(x=>x.target===r.id)||a.armaiolo_gioco?.armor?.id===r.id||a.artigliere_gioco?.firearm?.id===r.id));
 }
-export function storeSpell(a,{item,spell}={},catalog,refs=[]){
+export function storeSpell(a,{item,spell}={},catalog,refs=[],dynamic){
  const state=storedSpellState(a),chosen=storingItems(a,catalog,refs).find(r=>r.id===item),card=storingSpellOptions(a,catalog,refs).find(r=>r.name===spell);
  if(!chosen||!card||!classState(a).long||state.created||!able(a))throw Error("Oggetto che Custodisce l’Incantesimo: al termine del riposo lungo, arma/focus posseduto, incantesimo da Artefice di 1° o 2° con tempo di lancio di un’azione.");
- const total=Math.max(2,intMod(a)*2);
+ const total=Math.max(2,intMod(a,dynamic)*2);
  return {incantesimo_custodito_gioco:{version:1,created:true,item:chosen,spell:{name:card.name,level:cardSpellLevel(card)},uses:0,total,last:null}};
 }
 // Tasha p.13: an actual creature must hold the spell-storing object. For the
@@ -89,14 +87,15 @@ export function storedSpellHeld(a,item){
  const matching=Object.values(eq).filter(r=>key(r.name)===key(item.name));
  return matching.length===1&&hands.includes(matching[0]);
 }
-export function storedSpellInfo(a,catalog,refs=[]){
+export function storedSpellInfo(a,catalog,refs=[],dynamic){
  if(artificerLevel(a,refs)<11)return null;const s=storedSpellState(a);
  const card=s.spell?storingSpellOptions(a,catalog,refs).find(r=>r.name===s.spell.name&&cardSpellLevel(r)===s.spell.level):null;
- return {state:s,card,held:storedSpellHeld(a,s.item),available:s.total-s.uses,dc:8+2+Math.floor((Number(a.livello)-1)/4)+intMod(a),attack:2+Math.floor((Number(a.livello)-1)/4)+intMod(a)};
+ const mod=effectiveAbilityModifier(a,"int",dynamic),pb=2+Math.floor((Number(a.livello)-1)/4);return {state:s,card,held:storedSpellHeld(a,s.item),available:s.total-s.uses,dc:mod===null?null:8+pb+mod,attack:mod===null?null:pb+mod,pendingInt:mod===null};
 }
 export function storedSpellConcentrationBlock(a,card,catalog,self=true){return self&&card&&spellDefaults(verifiedSpellMechanics(card,catalog)).concentration?concentrationStartBlock(a):"";}
-export function produceStoredSpell(a,{holder,self,held,healTarget,healRoll,damageOutcome,damageRoll,id}={},catalog,refs=[]){
- const p=storedSpellInfo(a,catalog,refs),s=p?.state,card=p?.card;
+export function produceStoredSpell(a,{holder,self,held,healTarget,healRoll,damageOutcome,damageRoll,id}={},catalog,refs=[],dynamic){
+ const p=storedSpellInfo(a,catalog,refs,dynamic),s=p?.state,card=p?.card;
+ if(p?.pendingInt)throw Error("Attendi l’Intelligenza effettiva dell’equipaggiamento.");
  if(!card||p.available<=0||!text(holder)||typeof self!=="boolean"||(!self&&held!==true)||self&&(!able(a)||actionBlock(a,"action")||!p.held))throw Error("Oggetto custodito: creatura che impugna l’oggetto, cariche disponibili e sua azione.");
  const mechanics=verifiedSpellMechanics(card,catalog),rules=spellDefaults(mechanics);if(self&&rules.concentration)requireFreeConcentration(a);
  const patch=self?consumeTurnAction(a,"action"):{},last={name:card.name,holder,concentration:rules.concentration,rounds:rules.rounds,dc:p.dc,attack:p.attack};
@@ -107,7 +106,7 @@ export function produceStoredSpell(a,{holder,self,held,healTarget,healRoll,damag
  }
  if(healTarget&&key(card.name)==="cura ferite"){
   const selfTarget=key(healTarget)==="me stesso",n=selfTarget&&giftEverLiving(a,refs)?s.spell.level*8:integer(healRoll,s.spell.level,s.spell.level*8);if(n===null||!text(healTarget))throw Error("Cura Ferite: totale dei dadi e bersaglio effettivi.");
-  last.healing=Math.max(0,n+intMod(a));last.target=healTarget;
+  last.healing=Math.max(0,n+intMod(a,dynamic));last.target=healTarget;
   if(selfTarget)Object.assign(patch,changeVitals(a,"heal",last.healing));
  }
  const profile=mechanics?.attributes?.danno_dadi_verificati;

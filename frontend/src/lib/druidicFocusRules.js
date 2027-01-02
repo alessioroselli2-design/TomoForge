@@ -1,3 +1,4 @@
+import {druidComponentPlan} from "./beastSpellRules";
 import {spellIdentityLevel} from "./spellIdentityRules";
 import {gameRuleset} from "./turnActions";
 import {gameClassContexts,spellClassCandidates} from "./classFeatures";
@@ -17,6 +18,7 @@ export function druidicFocusInfo(a,card,options={}){
  if(!eligible.length||gameRuleset(a,refs)!=="2014"||!reviewedSpellCandidates(card,catalog).length||options.specialCast||options.invocation||options.arcanum||options.pactFocus)return null;
  const mechanics=verifiedSpellMechanics(card,catalog),v=mechanics?.attributes?.casting_components_verified,level=spellIdentityLevel(mechanics?.attributes?.livello);
  if(v?.material!==true||!Number.isInteger(level)||level<0||level>9)return null;
+ if(druidComponentPlan(a,card,options)?.materialWaived)return null;
  const candidates=spellClassCandidates(a,mechanics,level,{...options,learning:false}).filter(c=>c.maxKnownLevel>=level),possible=candidates.filter(c=>eligible.includes(c.id));
  if(!possible.length)return null;
  const explicit=[...new Set(explicitSources(options))],caster=explicit.length===1?possible.find(c=>c.id===explicit[0]):explicit.length===0&&candidates.length===1?possible[0]:null;

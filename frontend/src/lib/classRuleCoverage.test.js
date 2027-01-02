@@ -397,3 +397,26 @@ test("Reviewed casting feats require original pages and correct independent cast
  expect(statuses({...cat,baseSpells:[]})).toEqual(["linked","linked","partial"]);
  expect(statuses({...cat,featInventory:feats.map(f=>({...f,source:{...f.source,page:f.source.page+1}}))})).toEqual(["partial","partial","partial"]);
 });
+
+test("Druid/Cleric core source review uses verified component spells, actual aging calculation and Channel Divinity tiers",()=>{
+ const phb=page=>({edition:"2014",title:"Manuale del Giocatore",page}),t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:31};
+ const cards=[["Cura Ferite",1,233,false],["Bagliore Lunare",2,218,true]].map(([name,livello,page,material],i)=>({id:"d"+i,name,type:"spell",source:phb(page),attributes:{livello,tempo_lancio:"1 azione",durata:"1 minuto",casting_components_verified:{material,somatic:true,verbal:true,materialExempt:true}}}));
+ const cat={edition:"2014",classes:[{name:"Druido",source:phb(64),progression:[{level:18,label:"Corpo Senza Tempo e Incantesimi Bestiali"},{level:20,label:"Arcidruido"}]},{name:"Chierico",source:phb(56),progression:[{level:2,label:"Incanalare Divinità"}]}],featureInventory:[{id:"arch",name:"Arcidruido",parent:"Druido",level:20,source:phb(67)},{id:"blessed",name:"Colpi Benedetti",parent:"Chierico",level:8,source:t}],baseSpells:cards,baseSpellAccess:cards.map(c=>({name:c.name,spellLevel:c.attributes.livello,classes:["druid"],coreIndexed:true}))};
+ const issues=c=>auditRuleCoverage2014(c).profiles.flatMap(p=>p.issues.map(r=>r.name));
+ expect(issues(cat)).toEqual([]);
+ expect(issues({...cat,baseSpells:[]})).toEqual(expect.arrayContaining(["Incantesimi Bestiali","Arcidruido"]));
+ expect(issues({...cat,featureInventory:[{...cat.featureInventory[0],source:phb(68)},{...cat.featureInventory[1],source:{...t,page:32}}]})).toEqual(expect.arrayContaining(["Arcidruido","Colpi Benedetti"]));
+});
+
+test("Artificer exact Tasha operations and individual infused items are linked, unknown replica tables remain partial",()=>{
+ const t=page=>({edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page}),e={edition:"2014",title:"Eberron: Rinascita dopo l’Ultima Guerra",page:55};
+ const r=(name,level,source=t(13))=>({id:name,name,parent:"Artefice",level,source});
+ const infusion={id:"weapon",name:"Arma Migliorata",key:"arma migliorata",target:"weapon",level:2,source:t(21)};
+ const craft={id:"heal",name:"Cura Ferite",type:"spell",source:{edition:"2014"},attributes:{livello:1,tempo_lancio:"1 azione",durata:"Istantanea"}};
+ const cat={edition:"2014",classes:[{name:"Artefice",source:t(10),progression:[{level:1,label:"Inventore Magico"},{level:3,label:"Lo Strumento Più Adatto"},{level:6,label:"Maestria negli Strumenti"},{level:11,label:"Oggetto che Custodisce l'Incantesimo"}]}],featureInventory:[r("Inventore Magico",1,e),r("Lo Strumento Più Adatto",3),r("Maestria Negli Strumenti",6),r("Oggetto Che Custodisce L'Incantesimo",11,t(14)),r("Arma Migliorata",2,t(21)),r("Replicare Un Oggetto Magico",2,t(23))],infusions:[infusion],replicas:[],tools:[{id:"smith",name:"Strumenti da Fabbro",key:"strumenti da fabbro",kind:"artisan",source:t(13)}],baseSpells:[craft],baseSpellAccess:[{name:craft.name,spellLevel:1,classes:["artificer"],coreIndexed:true}]};
+ const issues=c=>auditRuleCoverage2014(c).profiles[0].issues.map(x=>x.name);
+ expect(issues(cat)).toEqual(["Replicare Un Oggetto Magico"]);
+ expect(issues({...cat,infusions:[]})).toContain("Arma Migliorata");
+ expect(issues({...cat,tools:[]})).toEqual(expect.arrayContaining(["Lo Strumento Più Adatto","Maestria Negli Strumenti"]));
+ expect(issues({...cat,baseSpells:[]})).toContain("Oggetto Che Custodisce L'Incantesimo");
+});

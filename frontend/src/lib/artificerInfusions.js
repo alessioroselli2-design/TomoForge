@@ -1,3 +1,4 @@
+import {heldArtificerTool} from "./artificerTools";
 import {activeWildForm} from "./wildShapeRules";
 import {activePolymorph} from "./shapechanger";
 import {effectiveAbilityModifier} from "./effectiveAbility";
@@ -310,29 +311,57 @@ export function equippedInfusion(attrs,entry,entries=[]){
 }
 
 const tinyObjects=new Set(["anello","gemma","moneta","pietra","bottone","ago","dado","biglia","chiave"]);
-export const tinkeringEffects=[["light","Luce (raggio 1,5 m)"],["message","Messaggio registrato (max 6 secondi)"],["sound","Suono o odore non verbale"],["image","Immagine o testo statico"]];
+export const tinkeringEffects=[["light","Luce (1,5 m intensa + 1,5 m fioca)"],["message","Messaggio al tocco (6 s, udibile entro 3 m)"],["sound","Suono non verbale o odore continuo (3 m)"],["image","Immagine o testo statico (max 25 parole)"]];
+// Owner Tasha printed p.11 (physical 12). Save actual chosen content,
+// not invented sound, text or target facts. Old effects without detail
+// remain readable and are not silently assigned new content.
+export function tinkeringDetail(effect,input={}){
+ const clean=(v,max)=>typeof v==="string"&&v.trim().length>0&&v.trim().length<=max?v.trim():null;
+ if(effect==="light")return null;
+ if(effect==="message"){
+  const message=clean(input.message,500),seconds=String(input.seconds??"").trim()!==""?Number(input.seconds):NaN;
+  if(!message||!Number.isFinite(seconds)||seconds<=0||seconds>6)throw Error("Registra il messaggio effettivo e la durata, al massimo 6 secondi.");
+  return {message,seconds};
+ }
+ if(effect==="sound"){
+  const content=clean(input.content,200);
+  if(!["sound","odor"].includes(input.kind)||!content)throw Error("Scegli un suono non verbale o un odore e descrivilo.");
+  return {kind:input.kind,content};
+ }
+ if(effect==="image"){
+  const words=typeof input.words==="string"?input.words.trim():"",visual=typeof input.visual==="string"?input.visual.trim():"";
+  if(!words&&!visual||words.length>250||visual.length>200||words&&words.split(/\s+/).length>25)throw Error("Descrivi l’immagine o inserisci un testo di massimo 25 parole.");
+  return {words,visual};
+ }
+ throw Error("Effetto di Invenzione Magica non riconosciuto.");
+}
+const tinkeringObjectKey=(r,i)=>typeof r==="object"&&r.card_id?r.card_id:"inventory:"+i+":"+(typeof r==="string"?r:r?.nome||r?.name);
+export function ownsTinkeringTarget(a,target){return equipmentInventory(a).some((r,i)=>tinkeringObjectKey(r,i)===target);}
 export function tinkeringState(a){
  const rows=a.magia_minore_artefice??[];
  if(!Array.isArray(rows)||rows.some(r=>!r||!text(r.target)||!text(r.item)||!tinkeringEffects.some(([id])=>id===r.effect))||new Set(rows.map(r=>r.target)).size!==rows.length)throw Error("Magia Minore salvata non riconosciuta.");
+ for(const r of rows)if(r.detail!==undefined&&r.detail!==null)tinkeringDetail(r.effect,r.detail);
  return rows;
 }
 export function tinkeringTargets(a){
  return equipmentInventory(a).flatMap((r,i)=>{
   const name=typeof r==="string"?r:r?.nome||r?.name;
   if(!tinyObjects.has(norm(name))||r?.magico===true||r?.magical===true)return [];
-  const target=typeof r==="object"&&r.card_id?r.card_id:"inventory:"+i+":"+name;
+  const target=tinkeringObjectKey(r,i);
   if(infusionState(a).active.some(x=>x.target===target))return [];
   return [{target,name}];
  });
 }
-export function tinkeringLimit(a,refs=[]){const intelligence=gameNumber(a.int,30);return artificerLevel(a,refs)>0&&intelligence?Math.max(1,Math.floor((intelligence-10)/2)):0;}
-export function applyTinkering(a,target,effect,refs=[]){
- const limit=tinkeringLimit(a,refs),object=tinkeringTargets(a).find(r=>r.target===target);
+export function tinkeringLimit(a,refs=[],dynamic){const mod=effectiveAbilityModifier(a,"int",dynamic);return artificerLevel(a,refs)>0&&mod!==null?Math.max(1,mod):0;}
+export function applyTinkering(a,target,effect,refs=[],dynamic,detail={}){
+ const limit=tinkeringLimit(a,refs,dynamic),object=tinkeringTargets(a).find(r=>r.target===target);
+ if(!heldArtificerTool(a))throw Error("Impugna arnesi da scasso o strumenti artigiani effettivi.");
  if(!limit||!object||!tinkeringEffects.some(([id])=>id===effect))throw Error("Scegli un oggetto minuscolo non magico e un effetto consentito.");
- if(classIncapacitated(a))throw Error("Personaggio incapacitato.");
+ if(classIncapacitated(a)||activePolymorph(a)||activeWildForm(a))throw Error("Non puoi usare Invenzione Magica in questa condizione o forma.");
+ const content=tinkeringDetail(effect,detail);
  const rows=tinkeringState(a);
  if(rows.some(r=>r.target===target))throw Error("L’oggetto possiede già un effetto.");
  const active=[...rows];while(active.length>=limit)active.shift();
- return {...consumeTurnAction(a,"action"),magia_minore_artefice:[...active,{target,item:object.name,effect}]};
+ return {...consumeTurnAction(a,"action"),magia_minore_artefice:[...active,{target,item:object.name,effect,...(content?{detail:content}:{})}]};
 }
-export function endTinkering(a,target){const rows=tinkeringState(a);if(!rows.some(r=>r.target===target))throw Error("Effetto non attivo.");return {...consumeTurnAction(a,"action"),magia_minore_artefice:rows.filter(r=>r.target!==target)};}
+export function endTinkering(a,target,{touch=false}={}){const rows=tinkeringState(a);if(!rows.some(r=>r.target===target))throw Error("Effetto non attivo.");if(!ownsTinkeringTarget(a,target)&&touch!==true)throw Error("Devi toccare l’oggetto effettivo per terminare l’effetto.");if(classIncapacitated(a)||activePolymorph(a)||activeWildForm(a))throw Error("Non puoi terminare l’effetto in questa condizione o forma.");return {...consumeTurnAction(a,"action"),magia_minore_artefice:rows.filter(r=>r.target!==target)};}

@@ -336,7 +336,7 @@ export function passiveClassRules(a,refs=[]){
   if(id==="cleric"&&l>=5)put(id,5,"Distruggere Non Morti","GS ≤ "+(l>=17?"4":l>=14?"3":l>=11?"2":l>=8?"1":"1/2"));
   if(id==="druid"&&l>=18)put(id,18,"Corpo Senza Tempo","Invecchi di un anno per ogni dieci anni trascorsi; l’età effettiva si gestisce al tavolo.");
   if(id==="druid"&&l>=18)put(id,18,"Incantesimi Bestiali","Incantesimi da Druido con componenti verbali e somatiche in Forma Selvatica");
-  if(id==="druid"&&l===20)put(id,20,"Arcidruido","Forma Selvatica illimitata; in forma ignora solo i materiali senza costo e non consumati");
+  if(id==="druid"&&l===20)put(id,20,"Arcidruido","Forma Selvatica illimitata; in entrambe le forme ignora componenti verbali, somatiche e materiali né costosi né consumati");
   if(id==="fighter"&&l>=3&&["campione","champion"].includes(sub))put(id,3,"Intervallo critico",""+(l>=15?18:19)+"–20 con attacchi con arma");
   if(id==="monk"){
    const movement=l>=18?9:l>=14?7.5:l>=10?6:l>=6?4.5:3;

@@ -1,4 +1,4 @@
-import {rightTool,storeSpell,produceStoredSpell,storedSpellConcentrationBlock,storedSpellState,soulArtificeSave} from "./artificerBase";
+import {rightTool,storeSpell,produceStoredSpell,storedSpellInfo,storedSpellConcentrationBlock,storedSpellState,soulArtificeSave} from "./artificerBase";
 import {classState,multiclassComposition} from "./classFeatures";
 import {restGame} from "./characterPlay";
 import {nextRound,activeEffects,endEffect} from "./characterLivingCards";
@@ -10,9 +10,9 @@ const spell=(name,livello,durata="Istantanea",concentrazione="No")=>({id:name,ty
 const cure=spell("Cura Ferite",1),web=spell("Ragnatela",2,"1 ora","Sì"),not=spell("Palla di Fuoco",3);
 const source={edition:"2014"},catalog={edition:"2014",tools:[{id:"f",name:"Strumenti da Fabbro",key:"strumenti da fabbro",source},{id:"c",name:"Scorte da Calligrafo",key:"scorte da calligrafo",source}],weapons:[{name:"Mazza",source}],baseSpells:[cure,web,not],baseSpellAccess:[{name:cure.name,spellLevel:1,classes:["artificer"]},{name:web.name,spellLevel:2,classes:["artificer"]},{name:not.name,spellLevel:3,classes:["artificer"]}]};
 test("Right Tool creates one set after real elapsed hour; prior created tool vanishes without deleting ordinary one",()=>{
- const p=rightTool(a,{id:"f",completed:true,touch:true},catalog);
+ const equipped={...a,equipaggiamento_attivo:{main:{card_id:"tools",name:"Arnesi da Scasso",type:"item"}}};expect(()=>rightTool(a,{id:"f",completed:true,touch:true},catalog)).toThrow(/impugnati/);const p=rightTool(equipped,{id:"f",completed:true},catalog);
  expect(p.equipaggiamento).toEqual([...a.equipaggiamento,{nome:"Strumenti da Fabbro",artefice_tool:true,reference_id:"f"}]);
- const q=rightTool({...a,...p},{id:"c",completed:true,touch:true},catalog);
+ const q=rightTool({...equipped,...p},{id:"c",completed:true},catalog);
  expect(q.equipaggiamento).toEqual([...a.equipaggiamento,{nome:"Scorte da Calligrafo",artefice_tool:true,reference_id:"c"}]);
  expect(()=>rightTool({...a,equipaggiamento:[]},{id:"f",completed:true,touch:true},catalog)).toThrow();
 });
@@ -79,4 +79,16 @@ test("Stored spell automatically requires the exact held item on a multiclass sh
  expect(()=>produceStoredSpell({...imported,equipaggiamento:[...imported.equipaggiamento,{nome:"Mazza",reference_id:"other"}]},{...input,held:true},catalog)).toThrow();
  expect(()=>produceStoredSpell({...b,equipaggiamento_attivo:{}},{holder:"Alleato",held:false,self:false},catalog)).toThrow();
  expect(produceStoredSpell({...b,equipaggiamento_attivo:{}},{holder:"Alleato",held:true,self:false},catalog).turno_gioco).toBeUndefined();
+});
+
+test("Spell-storing item capacity uses equipped Intelligence when stored; live DC and healing use actual Intelligence without changing stored count or base score",()=>{
+ const equipped={status:"ready",hasActive:true,scores:{int:22}},base={...rested,int:16};
+ expect(()=>storeSpell(base,{item:"inventory:1",spell:"Cura Ferite"},catalog,[],{status:"loading",hasActive:true})).toThrow(/Intelligenza effettiva/);
+ const b={...base,...storeSpell(base,{item:"inventory:1",spell:"Cura Ferite"},catalog,[],equipped)};
+ expect(storedSpellState(b)).toMatchObject({total:12,uses:0});
+ expect(storedSpellInfo(b,catalog,[],equipped)).toMatchObject({available:12,dc:20,attack:12,pendingInt:false});
+ const c=produceStoredSpell(b,{id:"live",holder:"Me stesso",self:true,healTarget:"Me stesso",healRoll:6},catalog,[],equipped);
+ expect(c.incantesimo_custodito_gioco).toMatchObject({total:12,uses:1,last:{healing:12,dc:20,attack:12}});expect(c.pf_attuali).toBe("62");expect(c.int).toBeUndefined();
+ expect(storedSpellInfo(b,catalog,[],{status:"ready",hasActive:false,scores:{int:16}})).toMatchObject({available:12,dc:17,attack:9});
+ expect(()=>produceStoredSpell(b,{holder:"Me stesso",self:true,healTarget:"Me stesso",healRoll:6},catalog,[],{status:"loading",hasActive:true})).toThrow(/Intelligenza effettiva/);
 });
