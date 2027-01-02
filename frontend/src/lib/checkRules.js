@@ -1,3 +1,4 @@
+import {dodgeActive} from "./dodgeRules";
 import {mindSharpenerAvailable,resolveMindSharpener,armorStrengthAvailable,spendArmorStrength,awarenessHelmet,awarenessSurpriseImmune} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
 import {signCurseAbilityDisadvantage} from "./bestowCurseRules";
@@ -235,6 +236,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind==="save"&&concentration&&hasAdvanceFeat(a,"war-caster"))advantage.push("Incantatore da Guerra");
  if(kind!=="save"&&key==="car"&&cloakActive(a,refs)){if(kind==="skill"&&norm(skill)==="intimidire")advantage.push("Mantello di Mosche");else disadvantage.push("Mantello di Mosche");}
  if(kind==="save"&&key==="cos"&&concentration&&knownInvocations(a,refs).includes("eldritch-mind"))advantage.push("Mente Occulta");
+ if(kind==="save"&&key==="des"&&dodgeActive(a,refs,dynamic))advantage.push("Schivare");
  if(kind==="save"&&key==="des"&&hasCondition("trattenuto","trattenuta","restrained"))disadvantage.push("Trattenuto");
  if(kind!=="save"&&(hasCondition("avvelenato","avvelenata","poisoned")||wildPoisoned(a,refs)))disadvantage.push("Avvelenato");
  if(!mindlessRage(a,refs)&&kind!=="save"&&fearSourceVisible&&hasCondition("spaventato","spaventata","frightened"))disadvantage.push("Spaventato");

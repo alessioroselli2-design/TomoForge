@@ -130,7 +130,7 @@ import {clearOwnLeadership} from "./inspiringLeaderState";
 import {selfWard,consumeSelfWard,elapseWards} from "./deathWard";
 import {deathSaveState,deathDamagePatch,deathRulesSupported} from "./deathSaves";
 import {recoverHitDice,resetSongOfRest} from "./hitDice";
-import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources,rageBeyondDeathActive} from "./classFeatures";
+import {classRestPatch,classDamagePatch,classIncapacityPatch,normalizeClassResources,rageBeyondDeathActive,classFeatures,gameClassContexts,matchesFeature} from "./classFeatures";
 import {turnState,resetTurnAfterRest} from "./turnActions";
 import {activeWildForm} from "./wildShapeRules";
 import {validTransformation} from "./transformationState";
@@ -286,6 +286,12 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const shortSanctuary=options.genieSanctuary===true;if(shortSanctuary&&(rest!=="breve"||!genieSanctuaryEligible(attrs,sourceRefs)))throw Error("Santuario del Genio non disponibile.");
  const sanctuary=rest==="breve"&&genieSanctuaryEligible(attrs,sourceRefs);
  const restRounds=rest==="lungo"?4800:shortSanctuary?100:600;
+ // 2014 Monk: recovering Ki also requires 30 minutes meditating. Ordinary
+ // rests include that practice by default; a deliberately interrupted or
+ // shortened rest cannot invent the required meditation time.
+ if(options.monkMeditation!==undefined&&typeof options.monkMeditation!=="boolean")throw Error("Meditazione del Monaco non riconosciuta.");
+ const ki2014=gameClassContexts(attrs,sourceRefs).some(c=>c.id==="monk"&&c.edition==="2014"&&c.level>=2)?classFeatures(attrs,sourceRefs).find(f=>f.id==="ki"):null;
+ const kiRecovers=restRounds>=300&&options.monkMeditation!==false;
  if(deathSaveState(attrs,sourceRefs))throw Error("A 0 PF occorre prima stabilizzare e recuperare almeno 1 PF.");
  const restores=type=>type==="breve"||(rest==="lungo"&&type==="lungo");
  const normalized=normalizeClassResources(attrs,sourceRefs);
@@ -300,7 +306,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const slots=gameSlots(attrs);
  if(slots.length)patch.slot_incantesimi=attrs.slot_incantesimi.map((s,i)=>slots.some(row=>row.index===i&&restores(row.recovery))?{...s,usati:0}:s);
  const resources=gameResources(attrs);
- if(resources.length)patch.risorse_gioco=attrs.risorse_gioco.map((r,i)=>resources.some(row=>row.index===i&&restores(row.recovery)&&(!interventionResource(row)||!interventionCleric(attrs,sourceRefs)||attrs.intervento_divino_gioco!=null))?{...r,usati:0}:r);
+ if(resources.length)patch.risorse_gioco=attrs.risorse_gioco.map((r,i)=>resources.some(row=>row.index===i&&restores(row.recovery)&&(!ki2014||kiRecovers||!matchesFeature(ki2014,r))&&(!interventionResource(row)||!interventionCleric(attrs,sourceRefs)||attrs.intervento_divino_gioco!=null))?{...r,usati:0}:r);
  // Either rest outlasts the ten-minute transformation. Only independently
  // verified Death Ward durations advance with the minimum 2014 rest time.
  if(validTransformation(attrs.trasformazione_attiva))patch.trasformazione_attiva=null;

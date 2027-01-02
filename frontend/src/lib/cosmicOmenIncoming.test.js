@@ -17,3 +17,17 @@ test('cannot use another target or unknown dynamic CA; malformed saved result fa
  const a=attrs();expect(()=>resolveIncomingOmen(a,{...input,name:'Goblin'},[],dyn)).toThrow(/Presagio/);expect(incomingOmenPlan(a,[],{...dyn,status:'loading'})).toBeNull();expect(()=>resolveIncomingOmen(a,{...input,natural:''},[],dyn)).toThrow(/Presagio/);
  const p=resolveIncomingOmen(a,input,[],dyn).patch;p.presagio_cosmico_gioco.last.applied.incoming.outcome='hit';expect(()=>cosmicOmenState({...a,...p})).toThrow(/non riconosciuto/);
 });
+
+test("Dodge and the visible enemy's already declared Omen resolve the actual lower die once, with opposing advantage cancellation",()=>{
+ const {recordDodgeAction}=require("./dodgeRules"),a=attrs(),b={...a,...recordDodgeAction(a)};
+ expect(incomingOmenPlan(b,[],dyn).dodge).toBe(true);
+ expect(()=>resolveIncomingOmen(b,{name:"Orco",natural:20,before:25},[],dyn)).toThrow(/secondo d20/);
+ const p=resolveIncomingOmen(b,{name:"Orco",natural:20,second:5,before:25},[],dyn);
+ expect(p).toMatchObject({natural:5,before:10,total:7,outcome:"miss"});
+ expect(p.patch.turno_gioco).toBeUndefined();
+ expect(p.patch.presagio_cosmico_gioco.last.applied.incoming.dodge).toEqual({first:20,second:5,firstTotal:25,mode:"disadvantage"});
+ expect(cosmicOmenState({...b,...p.patch})).toBeTruthy();
+ const bad=JSON.parse(JSON.stringify(p.patch));bad.presagio_cosmico_gioco.last.applied.incoming.dodge.second=8;
+ expect(()=>cosmicOmenState({...b,...bad})).toThrow();
+ expect(resolveIncomingOmen(b,{name:"Orco",natural:20,before:25,externalMode:"advantage"},[],dyn)).toMatchObject({natural:20,total:22,outcome:"critical"});
+});

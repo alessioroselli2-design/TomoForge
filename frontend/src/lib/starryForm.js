@@ -147,7 +147,8 @@ export function cosmicOmenAvailable(attrs,refs=[],catalog){
 const validIncomingOmenResult=(p)=>{
  const r=p?.applied?.incoming;
  if(r===undefined)return true;
- return Boolean(p.event==="attack"&&p.target==="visible"&&p.applied.via==="table"&&r&&Number.isInteger(r.natural)&&r.natural>=1&&r.natural<=20&&Number.isInteger(r.ac)&&r.ac>=1&&r.ac<=99&&Number.isInteger(r.criticalThreshold)&&r.criticalThreshold>=18&&r.criticalThreshold<=20&&r.outcome===(r.natural===1?"miss":r.natural>=r.criticalThreshold?"critical":p.applied.total>=r.ac?"hit":"miss"));
+ const d=r?.dodge,validDodge=d===undefined||Boolean(d&&Number.isInteger(d.first)&&d.first>=1&&d.first<=20&&Number.isInteger(d.firstTotal)&&d.firstTotal>=-50&&d.firstTotal<=210&&["normal","disadvantage"].includes(d.mode)&&(d.mode==="normal"?d.second===null&&r.natural===d.first:Number.isInteger(d.second)&&d.second>=1&&d.second<=20&&r.natural===Math.min(d.first,d.second))&&p.applied.before===d.firstTotal+r.natural-d.first);
+ return Boolean(validDodge&&p.event==="attack"&&p.target==="visible"&&p.applied.via==="table"&&r&&Number.isInteger(r.natural)&&r.natural>=1&&r.natural<=20&&Number.isInteger(r.ac)&&r.ac>=1&&r.ac<=99&&Number.isInteger(r.criticalThreshold)&&r.criticalThreshold>=18&&r.criticalThreshold<=20&&r.outcome===(r.natural===1?"miss":r.natural>=r.criticalThreshold?"critical":p.applied.total>=r.ac?"hit":"miss"));
 };
 export function cosmicOmenState(attrs){
  const row=attrs.presagio_cosmico_gioco;

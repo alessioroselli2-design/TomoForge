@@ -99,3 +99,15 @@ test('Wild Magic Mirror Image creates a verified three-duplicate effect without 
  b=merge(b,activateSpell(b,mirror,{catalog:c,id:'new-mirror'}));expect(illusionDefenseState(b).mirror.illusion_defense.duplicates).toBe(3);
  expect(activeEffects(b).filter(r=>r.illusion_defense?.kind==='mirror')).toHaveLength(1);
 });
+
+test("Dodge protects the actual character, not a redirected Mirror Image duplicate",()=>{
+ const {recordDodgeAction}=require("./dodgeRules");
+ let b=cast(a,mirror);b=merge(b,nextRound(b));b=merge(b,recordDodgeAction(b));
+ const redirected=hit(b,{redirect:11},{incomingAttackMode:"normal",attackTotal:14});
+ expect(redirected.damage).toBe(0);
+ expect(illusionDefenseState(merge(b,redirected.patch)).mirror.illusion_defense.duplicates).toBe(2);
+ expect(()=>hit(b,{redirect:5},{incomingAttackMode:"normal",attackTotal:17})).toThrow(/Schivare/);
+ expect(hit(b,{redirect:5},{incomingAttackMode:"disadvantage",attackTotal:17}).damage).toBe(8);
+ // Even a miss against the real character must have used the correct dice.
+ expect(()=>hit(b,{redirect:5},{incomingAttackMode:"normal",attackTotal:12})).toThrow(/Schivare/);
+});

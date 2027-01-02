@@ -1,3 +1,4 @@
+import {dodgeActive,recordDodgeAction} from "@/lib/dodgeRules";
 import GoodberryPanel from "@/components/GoodberryPanel";
 import {walkingStatus,recordWalkingMovement,walkingJumpPlan} from "@/lib/walkingLedger";
 import {giftDepthsKnown} from "@/lib/warlockSenses";
@@ -58,6 +59,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
  return <section className={compact?"space-y-2 border border-gold-deep/65 bg-obsidian/50 p-2.5":"space-y-3 border border-gold-deep/65 bg-obsidian/50 p-3 sm:p-4"} data-testid="turn-actions">
   <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-heading text-base sm:text-lg text-gold"><Swords className="h-4 w-4"/> Turno{turn?" "+turn.round:""}</h3>{extraUsed&&<span className="text-xs text-gold">Turno aggiuntivo registrato</span>}<span className="text-xs text-muted-foreground">5e {gameRuleset(attributes,sourceRefs)}</span></div>
   {error?<p role="alert" className="text-sm text-amber-200">{error}</p>:<>
+   {dodgeActive(attributes,sourceRefs,dynamic,catalog)&&<p data-testid="dodge-active" className="text-sm text-gold">Schivata attiva: vantaggio ai TS Destrezza, svantaggio agli attacchi visibili fino al prossimo turno.</p>}
    <TableCombatFeatPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} onChange={onChange}/>
    <RemainingMagicPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={disabled} onChange={onChange}/>
    <GoodberryPanel attrs={attributes} refs={sourceRefs} disabled={disabled} onChange={onChange}/>
@@ -80,7 +82,7 @@ export default function TurnActionsPanel({attributes,sourceRefs,disabled,onChang
     <details className="border border-gold-deep/30 p-2">
      <summary className="cursor-pointer text-sm text-gold">Altre azioni</summary>
      <div className="mt-2 grid grid-cols-2 gap-1.5">
-      {commonActions.map(label=><Button type="button" key={label} variant="outline" className="min-h-11 whitespace-normal px-1.5 text-xs" disabled={actionUnavailable} onClick={()=>apply(a=>label==="Scatto"?recordDashAction(a):label==="Disimpegno"?recordDisengageAction(a):consumeTurnAction(a,"action"),label+" registrato")}>{label}</Button>)}
+      {commonActions.map(label=><Button type="button" key={label} variant="outline" className="min-h-11 whitespace-normal px-1.5 text-xs" disabled={actionUnavailable} onClick={()=>apply(a=>label==="Scatto"?recordDashAction(a):label==="Disimpegno"?recordDisengageAction(a):label==="Schivata"&&gameRuleset(a,sourceRefs)==="2014"?recordDodgeAction(a,sourceRefs):consumeTurnAction(a,"action"),label+" registrato")}>{label}</Button>)}
      </div>
     </details>
    </div>

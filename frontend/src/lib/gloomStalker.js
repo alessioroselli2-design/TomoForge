@@ -1,3 +1,4 @@
+import {defensiveIncomingMode} from "./dodgeRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -32,9 +33,13 @@ export function shadowSight(a,{baseDarkvision,darkness,reliesOnDarkvision}={},re
  if(!c||base===null||typeof darkness!=="boolean"||typeof reliesOnDarkvision!=="boolean")throw Error("Indica la scurovisione già posseduta e le circostanze reali.");
  return {darkvision:base>0?base+9:18,invisible:darkness&&reliesOnDarkvision};
 }
-export function shadowDodge(a,{target,roll,second,modifier,externalMode="normal"}={},refs=[],dynamic){
+export function shadowDodge(a,{target,roll,second,modifier,externalMode="normal",attackerVisible}={},refs=[],dynamic){
  const c=gloomStalker(a,refs),first=int(roll,1,20),extra=int(second,1,20),bonus=int(modifier,-20,50),ac=combatArmorClass(a,refs,dynamic);
- if(!c||c.level<15||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,"reaction")||!text(target)||!["normal","disadvantage"].includes(externalMode)||first===null||extra===null||bonus===null||!ac)throw Error("Schivata dell’Ombra richiede una reazione prima dell’esito e un attacco senza vantaggio.");
- const natural=Math.min(first,extra),total=natural+bonus,outcome=natural===1?"miss":natural===20?"critical":total>=ac?"hit":"miss";
- return {...consumeTurnAction(a,"reaction"),cacciatore_tenebre_gioco:{...gloomState(a),lastDodge:{target:target.trim(),natural,total,outcome}}};
+ if(!c||c.level<15||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,"reaction")||!text(target)||first===null||bonus===null||!ac)throw Error("Schivata dell’Ombra richiede una reazione prima dell’esito e un attacco senza vantaggio.");
+ const initial=defensiveIncomingMode(a,{attackerVisible,externalMode},refs,dynamic);
+ if(initial.mode==="advantage")throw Error("Schivata dell’Ombra richiede un attacco senza vantaggio.");
+ const after=defensiveIncomingMode(a,{attackerVisible,externalMode,imposedDisadvantage:true},refs,dynamic);
+ if(after.mode==="disadvantage"&&extra===null)throw Error("Registra entrambi i d20 effettivi.");
+ const natural=after.mode==="disadvantage"?Math.min(first,extra):first,total=natural+bonus,outcome=natural===1?"miss":natural===20?"critical":total>=ac?"hit":"miss";
+ return {...consumeTurnAction(a,"reaction"),cacciatore_tenebre_gioco:{...gloomState(a),lastDodge:{target:target.trim(),natural,total,outcome,...(initial.dodge?{mode:after.mode,dodge:true}:{})}}};
 }

@@ -30,3 +30,13 @@ test("Wisdom save proficiency, shadow sight actual range, no advantage on Shadow
  expect(shadowDodge(a,{target:"Goblin",roll:19,second:4,modifier:5}).cacciatore_tenebre_gioco.lastDodge.outcome).toBe("miss");
  expect(()=>shadowDodge(a,{target:"Goblin",roll:19,second:4,modifier:5,externalMode:"advantage"})).toThrow();
 });
+
+test("Dodge cancels actual opposing advantage before Shadow Dodge; added disadvantage cannot stack",()=>{
+ const {recordDodgeAction}=require("./dodgeRules"),b={...a,...recordDodgeAction(a)},ev={target:"Goblin",roll:19,second:4,modifier:5};
+ expect(()=>shadowDodge(b,ev)).toThrow(/vedere/);
+ expect(()=>shadowDodge(b,{...ev,attackerVisible:false,externalMode:"advantage"})).toThrow(/vantaggio/);
+ const c=shadowDodge(b,{...ev,attackerVisible:true,externalMode:"advantage",second:""});
+ expect(c.turno_gioco.reaction).toBe(true);
+ expect(c.cacciatore_tenebre_gioco.lastDodge).toMatchObject({natural:19,mode:"normal",dodge:true,outcome:"hit"});
+ expect(shadowDodge(b,{...ev,attackerVisible:true}).cacciatore_tenebre_gioco.lastDodge).toMatchObject({natural:4,dodge:true,mode:"disadvantage",outcome:"miss"});
+});

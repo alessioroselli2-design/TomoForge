@@ -1,3 +1,4 @@
+import {patientDefenseHealAvailable,dodgeActionHealAvailable,reconcileDodgePatch} from "./dodgeRules";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameRuleset,actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -42,12 +43,13 @@ export function elvenAccuracy(a,{ability,mode,first,second,replacement,which="lo
  const replaced=which==="first"?0:which==="second"?1:x<=y?0:1,remaining=replaced===0?y:x;
  return {dice:[x,y],replaced,extra:z,initial:Math.max(x,y),selected:Math.max(remaining,z)};
 }
-export function dwarvenDodge(a,{classId,roll},refs=[]){
+export function dwarvenDodge(a,{classId,roll,usePatientDefense=false,useDodgeAction=false},refs=[]){
  const pool=hitDicePools(a,refs).find(r=>r.id===classId),hp=gameVitals(a),con=int(a.cos,1,30),die=giftEverLiving(a,refs)?pool?.die??null:int(roll,1,pool?.die??0);
- if(!racialTalent(a,"dwarven-fortitude",refs)||classIncapacitated(a)||actionBlock(a,"action")||!pool||pool.used>=pool.total||con===null||die===null||hp.current===null||hp.max===null||hp.current>=hp.max)throw Error("Tempra Nanica: azione Schivare in combattimento, Dado Vita di una classe disponibile e PF da recuperare.");
+ if(!racialTalent(a,"dwarven-fortitude",refs)||classIncapacitated(a)||typeof usePatientDefense!=="boolean"||typeof useDodgeAction!=="boolean"||usePatientDefense&&useDodgeAction||(usePatientDefense?!patientDefenseHealAvailable(a):useDodgeAction?!dodgeActionHealAvailable(a):Boolean(actionBlock(a,"action")))||!pool||pool.used>=pool.total||con===null||die===null||hp.current===null||hp.max===null||hp.current>=hp.max)throw Error("Tempra Nanica: azione Schivare in combattimento, Dado Vita di una classe disponibile e PF da recuperare.");
  const mod=Math.floor((con-10)/2),durable=(Array.isArray(a.talenti)?a.talenti:typeof a.talenti==="string"?a.talenti.split(/[,;\n]/):[]).some(t=>["tenace","durable"].includes(norm(typeof t==="string"?t:t?.nome??t?.name)));
  const healing=Math.max(0,die+mod,durable?Math.max(2,2*mod):0);
- return {...consumeTurnAction(a,"action"),...changeVitals(a,"heal",healing),dadi_vita_spesi:{...a.dadi_vita_spesi,[pool.id]:pool.used+1},tempra_nanica_gioco:{healing,round:turnState(a).round}};
+ const turn=usePatientDefense?{...turnState(a),patientDefenseHealed:true}:useDodgeAction?{...turnState(a),dodgeActionHealed:true}:{...consumeTurnAction(a,"action").turno_gioco,dodgeAction:true,dodgeActionHealed:true,dodge:true};
+ return reconcileDodgePatch(a,{turno_gioco:turn,...changeVitals(a,"heal",healing),dadi_vita_spesi:{...a.dadi_vita_spesi,[pool.id]:pool.used+1},tempra_nanica_gioco:{healing,round:turnState(a).round}},refs);
 }
 export function secondChanceInfo(a,refs=[]){
  if(!racialTalent(a,"second-chance",refs))return null;

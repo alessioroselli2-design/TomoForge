@@ -339,3 +339,30 @@ test("Druid natural age calculator moves the correct 18th-level rule from displa
  const catalog={edition:"2014",classes:[{name:"Druido",source,progression:[{level:18,label:"Corpo Senza Tempo"}]}]};
  const r=auditRuleCoverage2014(catalog);expect(r.profiles[0].issues).toContainEqual(expect.objectContaining({name:"Corpo Senza Tempo",level:18,status:"partial"}));expect(r.complete).toBe(false);
 });
+
+test("Tasha Monk optional choices require the exact imported page, class tier and actual engine",()=>{
+ const t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:56},phb={edition:"2014",title:"Manuale del Giocatore",page:89};
+ const specs=[["Arma Personalizzata",2],["Attacco Infuso Di Ki",3],["Guarigione Accelerata",4],["Mira Focalizzata",5]];
+ const cat={edition:"2014",classes:[{name:"Monaco",source:phb,progression:[{level:2,label:"Ki e Movimento Senza Armatura"}]}],featureInventory:specs.map(([name,level],i)=>({id:"monk-"+i,name,parent:"Monaco",level,source:t}))};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.class==="Monaco"&&!p.subclass).issues.map(x=>x.name);
+ expect(issues(cat)).toEqual([]);
+ expect(issues({...cat,featureInventory:cat.featureInventory.map(r=>({...r,source:{...t,page:57}}))})).toEqual(expect.arrayContaining(specs.map(x=>x[0])));
+ expect(issues({...cat,featureInventory:cat.featureInventory.map(r=>({...r,level:r.level+1}))})).toEqual(expect.arrayContaining(specs.map(x=>x[0])));
+});
+
+test("PHB Monk base tier review requires original table, individual source pages, and verified Astral Projection",()=>{
+ const phb=page=>({edition:"2014",title:"Manuale del Giocatore",page});
+ const specs=[["Deviare Proiettili",3,91],["Colpo Stordente",5,92],["Corpo Senza Tempo",15,92],["Corpo Vuoto",18,92]],astral={id:"reference:astral",reference_ids:["astral"],name:"Proiezione Astrale",type:"spell",source:phb(264),attributes:{livello:9,tempo_lancio:"1 ora",durata:"Speciale",concentrazione:false}};
+ const cat={edition:"2014",classes:[{name:"Monaco",source:phb(89),progression:[{level:2,label:"Ki e Movimento Senza Armatura"},{level:3,label:"Tradizione Monastica e Deviare Proiettili"},{level:5,label:"Attacco Extra e Colpo Stordente"},{level:15,label:"Corpo Senza Tempo"},{level:18,label:"Corpo Vuoto"}]}],featureInventory:specs.map(([name,level,page],i)=>({id:"core-"+i,name,parent:"Monaco",level,source:phb(page)})),baseSpells:[astral],baseSpellAccess:[{name:astral.name,spellLevel:9,classes:["wizard","cleric","warlock"],coreIndexed:true}]};
+ const issues=c=>auditRuleCoverage2014(c).profiles[0].issues.map(x=>x.name);
+ expect(issues(cat)).toEqual(["Tradizione Monastica"]);
+ expect(issues({...cat,baseSpells:[]})).toContain("Corpo Vuoto");
+ expect(issues({...cat,featureInventory:cat.featureInventory.map(r=>({...r,source:phb(93)}))})).toEqual(expect.arrayContaining(specs.map(x=>x[0])));
+ const wrong={...cat,classes:[{...cat.classes[0],source:phb(88)}]};
+ expect(issues(wrong)).toEqual(expect.arrayContaining(["Ki",...specs.map(x=>x[0])]));
+});
+test("Xanathar Dwarven Fortitude is linked only to the exact original source with actual Dodge and own Hit Die tests",()=>{
+ const x={edition:"2014",title:"Guida Onnicomprensiva di Xanathar",page:76},feat={name:"Tempra Nanica",id:"dwarf",source:x};
+ const audit=source=>auditRuleCoverage2014({edition:"2014",featInventory:[{...feat,source}]}).feats[0].status;
+ expect(audit(x)).toBe("linked");expect(audit({...x,page:75})).toBe("partial");expect(audit({...x,title:"Altro"})).toBe("partial");
+});

@@ -1,3 +1,4 @@
+import {defensiveIncomingMode} from "./dodgeRules";
 import {gameClassContexts,classIncapacitated} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -46,15 +47,15 @@ export function hunterColossusDamage(a,input,refs=[]){
  if(!Array.isArray(input.rolls)||input.rolls.length!==p.dice||input.rolls.some(v=>int(v,1,8)===null))throw Error("Registra "+p.dice+"d8 effettivi dell’Uccisore di Colossi.");
  return {patch:{cacciatore_gioco:{...hunterState(a),[p.key]:p.round}},dice:p.dice,total:input.rolls.reduce((n,v)=>n+Number(v),0)};
 }
-export function hunterIncoming(a,{target,turnOwner,opportunity=false,roll,second="",modifier,externalMode="normal",criticalAt=20}={},refs=[],dynamic){
+export function hunterIncoming(a,{target,turnOwner,opportunity=false,roll,second="",modifier,externalMode="normal",criticalAt=20,attackerVisible}={},refs=[],dynamic){
  const t=turnState(a),ac=combatArmorClass(a,refs,dynamic),d20=int(roll,1,20),bonus=int(modifier,-20,50);
  if(!hunterContext(a,refs)||!text(target)||!text(turnOwner)||!ac||d20===null||bonus===null||!["normal","advantage","disadvantage"].includes(externalMode)||typeof opportunity!=="boolean"||int(criticalAt,19,20)===null)throw Error("Registra l’attacco reale in arrivo e la CA della scheda.");
  const s=hunterState(a),previous=t.hunterIncoming??[];if(!Array.isArray(previous)||previous.length>100||previous.some(r=>!validIncoming(r)))throw Error("Registro attacchi in arrivo non riconosciuto.");
  const multi=hunterChoice(a,"multi-defense",refs)&&previous.some(r=>norm(r.target)===norm(target)&&norm(r.turnOwner)===norm(turnOwner)),escape=hunterChoice(a,"escape",refs)&&opportunity;
- const advantage=externalMode==="advantage",disadvantage=externalMode==="disadvantage"||escape,mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
+ const {mode,dodge}=defensiveIncomingMode(a,{attackerVisible,externalMode,imposedDisadvantage:escape},refs,dynamic);
  const extra=int(second,1,20);if(mode!=="normal"&&extra===null)throw Error("Registra entrambi i d20 effettivi.");
  const selected=mode==="advantage"?Math.max(d20,extra):mode==="disadvantage"?Math.min(d20,extra):d20,defense=ac+(multi?4:0),total=selected+bonus,outcome=selected===1?"miss":selected>=criticalAt?"critical":total>=defense?"hit":"miss";
- const result={target:target.trim(),turnOwner:turnOwner.trim(),opportunity,mode,defense,total,selected,outcome,multi,escape};
+ const result={target:target.trim(),turnOwner:turnOwner.trim(),opportunity,mode,defense,total,selected,outcome,multi,escape,...(dodge?{dodge:true}:{})};
  return {turno_gioco:{...t,hunterIncoming:[...previous,result].slice(-100)},cacciatore_gioco:{...s,lastIncoming:result}};
 }
 export function hunterTide(a,{attacker,target,hostile,meleeMiss,repeatOutcome,targetDistance,attackReach}={},refs=[]){

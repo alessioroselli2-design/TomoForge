@@ -1,3 +1,4 @@
+import {defensiveIncomingMode} from "./dodgeRules";
 import {gameClassContexts,classIncapacitated,classFeatures,featurePool} from "./classFeatures";
 import {turnState,actionBlock,consumeTurnAction} from "./turnActions";
 import {normalizeRuleName as norm} from "./transformationState";
@@ -45,11 +46,11 @@ export function validateShadowOpportunist(a,{target,distance,hitByOther}={},refs
  if(!opportunistAvailable(a,refs)||!text(target)||!meters(distance,1.5)||hitByOther!==true)throw Error("Opportunista richiede una creatura entro 1,5 m appena colpita dall’attacco di un’altra creatura.");
 }
 
-export function shadowIncoming(a,{target,seen=false,roll,second="",modifier,externalMode="normal",criticalAt=20}={},refs=[],dynamic){
+export function shadowIncoming(a,{target,seen=false,roll,second="",modifier,externalMode="normal",criticalAt=20,attackerVisible}={},refs=[],dynamic){
  const dc=combatArmorClass(a,refs,dynamic),d20=Number(roll),bonus=Number(modifier),extra=Number(second);
  if(!shadowCloak(a,refs)||!text(target)||typeof seen!=="boolean"||String(roll??"").trim()===""||!Number.isInteger(d20)||d20<1||d20>20||String(modifier??"").trim()===""||!Number.isInteger(bonus)||Math.abs(bonus)>50||!dc||!["normal","advantage","disadvantage"].includes(externalMode)||![19,20].includes(criticalAt))throw Error("Registra il tiro reale contro il Mantello d’Ombra.");
- const advantage=externalMode==="advantage",disadvantage=externalMode==="disadvantage"||!seen,mode=advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
+ const {mode,dodge}=defensiveIncomingMode(a,{attackerVisible,externalMode,imposedDisadvantage:!seen},refs,dynamic);
  if(mode!=="normal"&&(!Number.isInteger(extra)||extra<1||extra>20))throw Error("Registra entrambi i d20 effettivi.");
  const selected=mode==="advantage"?Math.max(d20,extra):mode==="disadvantage"?Math.min(d20,extra):d20,total=selected+bonus,outcome=selected===1?"miss":selected>=criticalAt?"critical":total>=dc?"hit":"miss";
- return {ombra_monaco_gioco:{...shadowState(a),lastIncoming:{target:target.trim(),seen,mode,total,dc,outcome}}};
+ return {ombra_monaco_gioco:{...shadowState(a),lastIncoming:{target:target.trim(),seen,mode,total,dc,outcome,...(dodge?{dodge:true}:{})}}};
 }

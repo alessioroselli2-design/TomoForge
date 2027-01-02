@@ -46,3 +46,13 @@ test("Cloak incoming attack uses real disadvantage and actual CA, no action cons
  expect(p.ombra_monaco_gioco.lastIncoming).toMatchObject({mode:"disadvantage",total:7,dc:17,outcome:"miss"});expect(p.turno_gioco).toBeUndefined();
  expect(shadowIncoming(b,{target:"A",roll:19,modifier:3,seen:true}).ombra_monaco_gioco.lastIncoming.outcome).toBe("hit");
 });
+
+test("Patient Defense and Cloak of Shadows use separate actions; two disadvantage sources never stack",()=>{
+ const {applyClassFeature}=require("./classFeatures"),b={...a,...startShadowCloak(a,"dim")},c={...b,...applyClassFeature(b,"ki",{choice:"Difesa Paziente"})};
+ expect(c.turno_gioco).toMatchObject({action:true,bonus:true,dodge:true});
+ const ev={target:"A",roll:19,second:4,modifier:3,seen:true};
+ expect(()=>shadowIncoming(c,ev)).toThrow(/vedere/);
+ expect(shadowIncoming(c,{...ev,attackerVisible:true}).ombra_monaco_gioco.lastIncoming).toMatchObject({dodge:true,mode:"disadvantage",outcome:"miss"});
+ expect(shadowIncoming(c,{...ev,seen:false,attackerVisible:true,externalMode:"advantage"}).ombra_monaco_gioco.lastIncoming).toMatchObject({dodge:true,mode:"normal",total:22,outcome:"hit"});
+ expect(shadowIncoming(c,{...ev,attackerVisible:false}).ombra_monaco_gioco.lastIncoming.mode).toBe("normal");
+});

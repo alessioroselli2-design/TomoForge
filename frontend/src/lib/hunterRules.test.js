@@ -78,3 +78,13 @@ test("superior defenses reuse ordinary dodge or actual missed hostile attack aga
  expect(()=>hunterTide(c,{...input,targetDistance:2})).toThrow();
  const d=hunterTide(c,input);expect(d.turno_gioco.reaction).toBe(true);expect(d.cacciatore_gioco.lastTide.outcome).toBe("hit");
 });
+
+test("Hunter multiple-attack defense and Dodge use actual visibility, nonstacking disadvantage and the same attack ledger",()=>{
+ const {recordDodgeAction}=require("./dodgeRules");
+ const b=choose(a,7,"multi-defense"),c={...b,...recordDodgeAction(b)},ev={target:"A",turnOwner:"A",roll:19,second:4,modifier:5};
+ expect(()=>hunterIncoming(c,ev)).toThrow(/vedere/);
+ const d={...c,...hunterIncoming(c,{...ev,attackerVisible:true})};
+ expect(d.cacciatore_gioco.lastIncoming).toMatchObject({dodge:true,mode:"disadvantage",selected:4,outcome:"miss",defense:15});
+ expect(hunterIncoming(d,{...ev,roll:10,attackerVisible:true,externalMode:"advantage"}).cacciatore_gioco.lastIncoming).toMatchObject({dodge:true,mode:"normal",selected:10,defense:19,outcome:"miss"});
+ expect(hunterIncoming(c,{...ev,attackerVisible:false}).cacciatore_gioco.lastIncoming).toMatchObject({mode:"normal",selected:19,outcome:"hit"});
+});
