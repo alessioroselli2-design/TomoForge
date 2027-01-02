@@ -13,7 +13,7 @@ export function commandUndeadState(a={}){
 }
 export function commandUndeadInfo(a,refs=[],dynamic){
  if(!(necromancer(a,refs)?.level>=14))return null;
- const dc=classSpellcasting(a,refs,dynamic).find(c=>c.id==="wizard")?.dc;
+ const caster=classSpellcasting(a,refs,dynamic).find(c=>c.id==="wizard"),dc=caster?.dc==null?null:caster.dc-caster.itemBonus;
  return {dc,state:commandUndeadState(a),block:classIncapacitated(a)?"Personaggio incapacitato.":actionBlock(a,"action")||""};
 }
 export function commandSaveMode(intelligence,external="normal"){

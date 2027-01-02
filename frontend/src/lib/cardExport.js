@@ -4,6 +4,7 @@ import {zealotChoiceEntries} from "@/lib/zealotMechanics";
 import {trainingGroups} from "./proficiencyRules";
 import {rangerExplorationEntries} from "@/lib/rangerExploration";
 import { resolveCharacterPresentation } from "@/lib/characterCardPresentation";
+import {LIVE_CASTER_ROWS} from "@/lib/castingPresentationRows";
 import { multiclassContexts,mixedCasterValues,gameClassContexts,classFeatures,missingCastingSummary } from "@/lib/classFeatures";
 import { passiveClassRules } from "@/lib/advancedClassRules";
 import { normalizeRuleName } from "@/lib/transformationState";
@@ -834,7 +835,7 @@ const createCharacterSheetCanvas = async (card, catalog=null) => {
   sheetBox(ctx, 48, 365, 168, 60, "Classe armatura", sheetValue(attrs.classe_armatura));
   sheetBox(ctx, 228, 365, 168, 60, "Punti ferita", sheetValue(attrs.punti_ferita));
   sheetBox(ctx, 408, 365, 168, 60, "Bonus competenza", sheetValue(attrs.bonus_competenza));
-  const mixedCasting=mixedCasterValues(attrs,card.source_refs);
+  const mixedCasting=card[LIVE_CASTER_ROWS]??mixedCasterValues(attrs,card.source_refs);
   if(mixedCasting.length){
     const label="CD incantesimi",height=75;
     ctx.font="600 16px 'Spectral', Georgia, serif";

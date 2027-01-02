@@ -1,3 +1,4 @@
+import {LIVE_CASTER_ROWS} from "./castingPresentationRows";
 import {multiclassContexts,mixedCasterValues,missingCastingSummary} from "./classFeatures";
 import {narrativeOnly} from "./cardNarrative";
 import { classNarrativeReplacement } from "./classCardNarrative";
@@ -124,7 +125,7 @@ export const buildFrontBlueprint = (card = {}) => {
     for(const [key,names] of Object.entries(aliases))if(!readable(attrs[key])&&!(key==="classe_armatura"&&readable(attrs.ca))&&!(key==="punti_ferita"&&readable(attrs.pf))&&!(key==="velocita"&&readable(attrs["velocità"]))){const value=pick(attrs,names);if(value)attrs[key]=value;}
   }
   if(type==="character")Object.assign(attrs,missingCastingSummary(attrs,card.source_refs));
-  const mixedCasting = type === "character" ? mixedCasterValues(attrs,card.source_refs) : [];
+  const mixedCasting = type === "character" ? (card[LIVE_CASTER_ROWS]??mixedCasterValues(attrs,card.source_refs)) : [];
   if(mixedCasting.length)attrs.cd_incantesimi=mixedCasting.map(c=>`${c.name.slice(0,3)} ${c.dc??"—"}`).join(" / ");
   const classProficiencies = pick(attrs, ["competenze", "proficiencies"])
     || [pick(attrs, ["competenza_armature", "competenze_armature", "armor_proficiencies"]),pick(attrs, ["competenze_armi","weapon_proficiencies"]),pick(attrs,["strumenti","tool_proficiencies"])].filter(Boolean).join(" · ")

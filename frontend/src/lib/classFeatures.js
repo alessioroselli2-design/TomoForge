@@ -1,3 +1,4 @@
+import {arcaneGrimoireBonus,arcaneRecoveryBudget} from "./arcaneGrimoireRules";
 import {enhancedArcaneFocusBonus} from "./artificerInfusions";
 import {effectiveAbilityScore} from "./effectiveAbility";
 import {levitationLandingPatch} from "./levitationRules";
@@ -176,7 +177,8 @@ export function classSpellcasting(a,refs=[],dynamic){
  return gameClassContexts(a,refs).filter(c=>ordinaryCaster(c)||c.id==="warlock").map(c=>{
   const ability=({bard:"car",cleric:"sag",druid:"sag",sorcerer:"car",wizard:"int",artificer:"int",paladin:"car",ranger:"sag",warlock:"car",fighter:"int",rogue:"int"})[c.id];
   const score=effectiveAbilityScore(a,ability,dynamic),prof=2+Math.floor((Number(a.livello)-1)/4),mod=score==null?null:Math.floor((score-10)/2);
-  return {...c,ability,maxSpellLevel:c.id==="warlock"?pactSlots(c.level)[0].livello:ordinarySlots(casterLevel(c)).length,maxKnownLevel:c.id==="warlock"?Math.max(pactSlots(c.level)[0].livello,c.level>=17?9:c.level>=15?8:c.level>=13?7:c.level>=11?6:0):ordinarySlots(casterLevel(c)).length,dc:mod==null?null:8+prof+mod,attack:mod==null?null:prof+mod};
+  const itemBonus=c.id==="wizard"&&c.edition==="2014"?arcaneGrimoireBonus(a,dynamic):0;
+  return {...c,ability,abilityModifier:mod,itemBonus,maxSpellLevel:c.id==="warlock"?pactSlots(c.level)[0].livello:ordinarySlots(casterLevel(c)).length,maxKnownLevel:c.id==="warlock"?Math.max(pactSlots(c.level)[0].livello,c.level>=17?9:c.level>=15?8:c.level>=13?7:c.level>=11?6:0):ordinarySlots(casterLevel(c)).length,dc:mod==null?null:8+prof+mod+itemBonus,attack:mod==null?null:prof+mod+itemBonus};
  });
 }
 // A character with one verified casting ability has an unambiguous default.
@@ -198,7 +200,7 @@ export function missingCastingSummary(a={},refs=[]){
 export function mixedCasterValues(a,refs=[],dynamic){
  if(!multiclassContexts(a,refs).length)return [];
  const rows=classSpellcasting(a,refs,dynamic);
- if(new Set(rows.map(r=>r.ability)).size<2)return [];
+ if(new Set(rows.map(r=>[r.ability,r.dc,r.attack].join(":"))).size<2)return [];
  return rows;
 }
 // Keep saved campaign overrides intact, but show/print the exact change
@@ -206,14 +208,14 @@ export function mixedCasterValues(a,refs=[],dynamic){
 export function liveCastingFields(a,refs=[],dynamic){
  if(!dynamic||(!dynamic.hasActive&&dynamic.status!=="ready")||gameClassContexts(a,refs).some(c=>c.edition!=="2014"))return {};
  const rows=classSpellcasting(a,refs),live=classSpellcasting(a,refs,dynamic);
- if(!rows.length||new Set(rows.map(c=>c.ability)).size!==1||rows[0].attack===null)return {};
+ if(!rows.length||new Set(rows.map(c=>c.ability)).size!==1||rows[0].attack===null||mixedCasterValues(a,refs,dynamic).length)return {};
  const base=rows[0],current=live[0],names={for:"Forza",des:"Destrezza",cos:"Costituzione",int:"Intelligenza",sag:"Saggezza",car:"Carisma"};
  if(a.caratteristica_incantatore&&![norm(base.ability),norm(names[base.ability])].includes(norm(a.caratteristica_incantatore)))return {};
  if(current.attack===null)return {modificatore_incantatore:"—",cd_incantesimi:"—",bonus_attacco_incantesimi:"—"};
- const delta=current.attack-base.attack;if(!delta)return {};
- const pb=2+Math.floor((Number(a.livello)-1)/4),format=(v,signed)=>(signed&&v>=0?"+":"")+v;
- const read=(key,fallback,signed)=>{const x=String(a[key]??"").trim();return format(/^[+-]?\d+$/.test(x)?Number(x)+delta:fallback,signed);};
- return {caratteristica_incantatore:names[base.ability],modificatore_incantatore:read("modificatore_incantatore",current.attack-pb,true),cd_incantesimi:read("cd_incantesimi",current.dc,false),bonus_attacco_incantesimi:read("bonus_attacco_incantesimi",current.attack,true)};
+ const md=current.abilityModifier-base.abilityModifier,dd=current.dc-base.dc,ad=current.attack-base.attack;if(!md&&!dd&&!ad)return {};
+ const format=(v,signed)=>(signed&&v>=0?"+":"")+v;
+ const read=(key,fallback,signed,delta)=>{const x=String(a[key]??"").trim();return format(/^[+-]?\d+$/.test(x)?Number(x)+delta:fallback,signed);};
+ return {caratteristica_incantatore:names[base.ability],modificatore_incantatore:read("modificatore_incantatore",current.abilityModifier,true,md),cd_incantesimi:read("cd_incantesimi",current.dc,false,dd),bonus_attacco_incantesimi:read("bonus_attacco_incantesimi",current.attack,true,ad)};
 }
 // Slot level is not the level of spell a class can know. A higher shared
 // slot may upcast a known lower-level spell, not unlock new class spells.
@@ -693,7 +695,7 @@ export function applyClassFeature(a,id,input={},refs=[]){
    const count=integer(n,1,99);if(!row||!count||count>row.used)throw Error("Slot da recuperare non valido.");
    sum+=row.level*count;slots=slots.map((r,j)=>j===row.i?{...r,usati:row.used-count}:r);
   }
-  if(!sum||sum>Math.ceil(l/2))throw Error("Superato il budget di "+f.label+", oppure nessuno slot scelto.");
+  if(!sum||sum>arcaneRecoveryBudget(a,c,input.dynamic,input.attunedSpellbooks))throw Error("Superato il budget di "+f.label+", oppure nessuno slot scelto.");
   patch.slot_incantesimi=slots;
  }else if(mode==="extension"){const result=extensionEffect({...a,...patch},c,f,input,s,t,{heal,integer,refs});Object.assign(patch,result.patch);if(result.state)next=result.state;if(result.cost!==undefined)cost=result.cost;}
  else if(mode==="items")throw Error("Infusione o oggetto non verificabili automaticamente.");

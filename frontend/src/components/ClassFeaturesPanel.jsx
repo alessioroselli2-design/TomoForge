@@ -1,3 +1,5 @@
+import useAttunedSpellbooks from "@/lib/useAttunedSpellbooks";
+import {arcaneRecoveryBudget} from "@/lib/arcaneGrimoireRules";
 import StrokeLuckPanel from "@/components/StrokeLuckPanel";
 import DivineSensePanel from "@/components/DivineSensePanel";
 import PaladinAuraPanel from "@/components/PaladinAuraPanel";
@@ -46,6 +48,7 @@ const labels={bonus:"Azione bonus",action:"Azione",reaction:"Reazione"};
 function Feature({f,attrs,refs,disabled,apply,context,state,catalog,dynamic,compact=false}){
  const [form,setForm]=React.useState({});
  const [open,setOpen]=React.useState(false);
+ const arcaneItems=useAttunedSpellbooks(attrs,open&&f.id==="arcane"&&context.edition==="2014");
  const layLast=f.id==="lay"&&context.edition==="2014"?layLastResult(attrs):null;
  const [notice,setNotice]=React.useState("");
  const set=(key,value)=>setForm(old=>({...old,[key]:value}));
@@ -69,7 +72,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,dynamic,comp
  const label=f.mode==="surge"?"OTTIENI AZIONE AGGIUNTIVA":f.mode==="once"?"REGISTRA":f.mode==="rage"?"ENTRA IN IRA":f.mode==="pact"?"":f.mode==="sorcery"&&compact?"CONVERTI PUNTI / SLOT":"USA "+f.label.toUpperCase();
  const smiteDefault=()=>smites[0]?.index;
  const use=()=>{
-  const input={...form,catalog,dynamic,attack:form.attack??(f.mode==="sneak"?sneaks[0]?.index:smiteDefault()),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
+  const input={...form,catalog,dynamic,attunedSpellbooks:arcaneItems.loaded,attack:form.attack??(f.mode==="sneak"?sneaks[0]?.index:smiteDefault()),slot:form.slot??String(available[0]?.i??""),choice:form.choice??f.choices?.[0],target:form.target??"self",direction:form.direction??"slot",level:form.level??"1"};
   if(apply(a=>applyClassFeature(a,f.id,input,refs))){
    if(f.mode==="smite"){const slot=available.find(r=>String(r.i)===String(input.slot));const hit=smites.find(r=>r.index===Number(input.attack));setNotice("Danni radiosi aggiuntivi: "+smiteDice(hit,slot?.level??1)+"d8"+(deathStrikeMultiplier(hit)===2?" · raddoppia il totale di questi danni per Colpo Mortale.":"."));}
    else if(f.mode==="lay"&&context.edition==="2014"&&form.layMode==="cure")setNotice("Afflizioni curate; riserva aggiornata.");
@@ -83,7 +86,7 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,dynamic,comp
  const attackNeeded=context.edition==="2014"&&f.id==="ki"&&(form.choice??f.choices?.[0])==="Raffica di Colpi"&&!turnState(attrs).attackAction;
  return <div data-testid={"class-feature-"+f.id} className={compact?"space-y-1.5 border border-gold-deep/40 bg-obsidian/50 p-2.5":"space-y-2 border border-gold-deep/40 bg-obsidian/50 p-3"}>
   <div className="flex items-start justify-between gap-2"><div><h4 className="font-heading text-lg text-gold">{f.label}</h4><p className="text-xs text-muted-foreground">{[labels[f.action],pool&&pool.total!==Infinity?(f.partial?"1 al riposo breve · tutti al lungo":recoveryLabel[f.recovery]):null].filter(Boolean).join(" · ")}</p></div>{pool&&!sharedStarry&&<strong data-testid={"class-pool-"+f.id} className="shrink-0 text-xl text-gold tabular-nums">{pool.total===Infinity?"∞":pool.available+"/"+pool.total}</strong>}</div>
-  {(!compact||open)&&<p className="text-sm">{f.details}</p>}
+  {(!compact||open)&&<p className="text-sm">{f.id==="arcane"&&open?"Dopo un riposo breve, recupera slot fino al budget indicato, nessuno superiore al 5° livello.":f.details}</p>}
   {f.mode==="pact"&&<p className="font-heading text-gold">{slots.filter(r=>r.recovery==="breve").map(r=>r.total-r.used+"/"+r.total+" · liv. "+r.level).join(" · ")||"Controlla gli slot nel grimorio."}</p>}
   {activeId==="countercharm"&&active&&<BardCountercharmPanel attrs={attrs} refs={refs} disabled={disabled} apply={apply}/>}
   {activeId==="divine-sense"&&active&&<DivineSensePanel attrs={attrs} refs={refs} disabled={disabled} apply={apply}/>}
@@ -116,8 +119,8 @@ function Feature({f,attrs,refs,disabled,apply,context,state,catalog,dynamic,comp
     {attackNeeded&&<p className="text-xs text-amber-200">Registra prima l’azione Attacco nel turno.</p>}
     {f.mode==="sorcery"&&<><select aria-label="Conversione" className={field} value={form.direction??"slot"} onChange={e=>set("direction",e.target.value)}><option value="slot">Punti → slot</option><option value="points">Slot → punti</option></select>{(form.direction??"slot")==="points"?selector:<select aria-label="Livello dello slot da creare" className={field} value={form.level??"1"} onChange={e=>set("level",e.target.value)}>{[2,3,5,6,7].map((n,i)=><option key={i} value={i+1}>Livello {i+1} · {n} punti</option>)}</select>}</>}
     {f.mode==="eldritch-master"&&<label className="block text-sm text-gold">Secondi effettivi di supplica<input type="number" inputMode="numeric" min="60" max="86400" className={field} value={form.seconds??""} onChange={e=>set("seconds",e.target.value)}/></label>}
-    {f.mode==="arcane"&&<>{slots.filter(r=>r.used&&r.level<=5&&r.recovery==="lungo"&&!r.origin).map(r=><label key={r.i} className="block text-sm text-gold">Liv. {r.level} · {r.used} consumati<input type="number" inputMode="numeric" min="0" max={r.used} className={field} value={form.recover?.[r.i]??"0"} onChange={e=>set("recover",{...form.recover,[r.i]:e.target.value})}/></label>)}<p className="text-xs text-muted-foreground">Budget: {Math.ceil(context.level/2)} livelli di slot.</p></>}
-    <Button type="button" data-testid={"class-use-"+f.id} className={button} disabled={disabled||Boolean(block)||attackNeeded||needsTempChoice&&!form.battleragerTempChoice||beastRage&&!form.beastForm||Boolean(wildBarbRageError)||giantRage&&(form.giantRoom===undefined||form.giantRoom&&giantRage.level>=14&&!form.giantSize||form.giantWeaponId&&!form.giantElement)} onClick={use}>USA PRIVILEGIO</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button></>}
+    {f.mode==="arcane"&&<>{slots.filter(r=>r.used&&r.level<=5&&r.recovery==="lungo"&&!r.origin).map(r=><label key={r.i} className="block text-sm text-gold">Liv. {r.level} · {r.used} consumati<input type="number" inputMode="numeric" min="0" max={r.used} className={field} value={form.recover?.[r.i]??"0"} onChange={e=>set("recover",{...form.recover,[r.i]:e.target.value})}/></label>)}<p className="text-xs text-muted-foreground">Budget: {arcaneRecoveryBudget(attrs,context,dynamic,arcaneItems.loaded)} livelli di slot.</p>{arcaneItems.status==="loading"&&<p className="text-xs">Verifica grimorio in sintonia…</p>}</>}
+    <Button type="button" data-testid={"class-use-"+f.id} className={button} disabled={disabled||Boolean(block)||f.id==="arcane"&&arcaneItems.status==="loading"||attackNeeded||needsTempChoice&&!form.battleragerTempChoice||beastRage&&!form.beastForm||Boolean(wildBarbRageError)||giantRage&&(form.giantRoom===undefined||form.giantRoom&&giantRage.level>=14&&!form.giantSize||form.giantWeaponId&&!form.giantElement)} onClick={use}>USA PRIVILEGIO</Button><Button type="button" variant="outline" className="w-full" onClick={()=>setOpen(false)}>ANNULLA</Button></>}
    </div>}
   </>}
   {block&&!active&&f.mode!=="pact"&&<p className="text-xs text-amber-200">{block}</p>}

@@ -1,0 +1,47 @@
+import {scribesState,manifestScribesMind,scribesMindCastAvailable,scribesMindCastPlan} from "./scribesRules";
+import {selectWizardCapstone} from "./spellbookRules";
+import {activateSpell,spellCastBlock} from "./characterLivingCards";
+import {classSlots,multiclassComposition} from "./classFeatures";
+import {restGame} from "./characterPlay";
+const src={edition:"2014",title:"Manuale"};
+const spell=(name,level,extra)=>({id:"ref-"+name,name,type:"spell",referenceOnly:true,reference_ids:[name],source:src,attributes:{livello:level,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:false,scuola:"Invocazione",...extra}});
+const fire=spell("Mani Brucianti",1,{tipi_danno:["fuoco"],danno_dadi_verificati:{count:3,sides:6,up:1,fixed:0,mode:"save",saveSuccess:"half"}});
+const detect=spell("Individuazione del Magico",1,{durata:"10 minuti",concentrazione:true,rituale:true});
+const armor=spell("Armatura Magica",1,{durata:"8 ore"});
+const long=spell("Trova Famiglio",1,{tempo_lancio:"1 ora",rituale:true});
+const catalog={edition:"2014",baseSpells:[fire,detect,armor,long],baseSpellAccess:[fire,detect,armor,long].map(s=>({name:s.name,spellLevel:1,classes:["wizard"],coreIndexed:true}))};
+const options={catalog};
+const base=(wiz,rows)=>{const a={...multiclassComposition([{classe:"Mago",livello:wiz,sottoclasse:"Ordine degli Scribi"},{classe:"Guerriero",livello:2}]),regolamento:"2014",int:18,punti_ferita:50,pf_attuali:50,competenze:["Arcano"],scribi_gioco:{version:1,quill:true,ritualUsed:false},incantesimi:rows.map(([s,prep])=>({nome:s.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:prep,origine_libro:"livello"}))};return {...a,slot_incantesimi:classSlots(a)};};
+const summon=a=>({...a,...manifestScribesMind(a,{bookPossessed:true,clear:true,distance:12,form:"tomo"})});
+const mind={caster:"wizard",distance:12,sceneClear:true};
+test("Tasha Manifest Mind uses actual amplified personal Wizard scroll on own turn without a spell slot or duplicate resource",()=>{
+ let a=base(10,[[fire,false]]);
+ a={...a,...restGame(a,"lungo",[],{catalog,scribeScroll:{spellId:fire.id,paper:true,quillUsed:true,bookDistance:1.5}})};
+ a=summon(a);
+ expect(scribesMindCastAvailable(a,fire,options)).toBe(false);
+ const opt={catalog,id:"mind-scroll",specialCast:true,freeFeature:"scribe-scroll",slot:"free",scribesMind:mind,damageOutcome:"failure",damageRolls:{0:1,1:2,2:3,3:4}};
+ expect(scribesMindCastAvailable(a,fire,opt)).toBe(true);
+ expect(spellCastBlock(a,fire,opt)).toBe("");
+ const p=activateSpell(a,fire,opt);
+ expect(p.slot_incantesimi).toBeUndefined();expect(p.turno_gioco).toMatchObject({action:true,bonus:true,lastSpellDamage:{level:2,total:10}});
+ expect(p.scribi_gioco).toMatchObject({scroll:null,originUses:1,lastMindCast:{spell:fire.name,distance:12,uses:1}});
+ expect(()=>scribesMindCastPlan(a,fire,{...opt,freeFeature:"some-other-feature"})).toThrow(/tuo turno/);
+});
+test("actual accelerated Wizard ritual fits own turn and can originate from Mind, ordinary or long ritual cannot",()=>{
+ let a=summon(base(6,[[detect,false],[long,false]]));
+ const opt={catalog,id:"mind-ritual",ritual:true,ritualClass:"wizard",scribesQuickRitual:true,scribesBookHeld:true,scribesMind:mind,completedLongCast:false};
+ expect(scribesMindCastAvailable(a,detect,opt)).toBe(true);
+ expect(scribesMindCastAvailable(a,detect,{...opt,scribesQuickRitual:false})).toBe(false);
+ expect(scribesMindCastAvailable(a,long,opt)).toBe(false);
+ expect(spellCastBlock(a,detect,opt)).toBe("");
+ const p=activateSpell(a,detect,opt);expect(p.slot_incantesimi).toBeUndefined();expect(p.turno_gioco).toMatchObject({action:true,bonus:true});expect(p.scribi_gioco).toMatchObject({ritualUsed:true,originUses:1,lastMindCast:{spell:detect.name,uses:1}});
+});
+test("actual Wizard spell mastery can use Mind without slot; War Caster other-turn reaction cannot",()=>{
+ let a=base(18,[[armor,true]]);
+ a={...a,...selectWizardCapstone(a,armor,options)};a=summon(a);
+ const opt={catalog,id:"mind-mastery",specialCast:true,freeFeature:"wizard-mastery",slot:"free",scribesMind:mind};
+ expect(scribesMindCastAvailable(a,armor,opt)).toBe(true);
+ expect(spellCastBlock(a,armor,opt)).toBe("");
+ const p=activateSpell(a,armor,opt);expect(p.slot_incantesimi).toBeUndefined();expect(p.scribi_gioco.lastMindCast).toMatchObject({spell:armor.name,uses:1});
+ expect(scribesMindCastAvailable(a,armor,{catalog,warCaster:{target:"Orco"},reactionOutside:true})).toBe(false);
+});

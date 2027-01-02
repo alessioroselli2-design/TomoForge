@@ -1,5 +1,5 @@
 import {spellIdentityLevel} from "./spellIdentityRules";
-import {wizardBookEntries,historicalWizardBookEntries,wizardBookUnderlyingEntries,wizardBookHistoryComplete,wizardPhysicalBookState,wizardAwakenedBookPresent,markWizardBookLost,wizardSignatureSpell} from "./spellbookRules";
+import {wizardBookEntries,historicalWizardBookEntries,wizardBookUnderlyingEntries,wizardBookHistoryComplete,wizardPhysicalBookState,wizardAwakenedBookPresent,markWizardBookLost,wizardSignatureSpell,wizardCapstonePlan} from "./spellbookRules";
 import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameClassContexts,classIncapacitated,spellClassCandidates} from "./classFeatures";
@@ -79,21 +79,32 @@ export function scribesDamageOptions(a,card,slotLevel,options={}){
  const c=scribesContext(a,options.sourceRefs),level=spellLevel(card),n=Number(slotLevel),catalog=options.catalog;
  if(!c||!wizardAwakenedBookPresent(a)||!level||!Number.isInteger(n)||n<level||n>9||catalog?.edition!=="2014")return [];
  const mechanics=verifiedSpellMechanics(card,catalog)?.attributes??{},types=reviewedTypes(card,catalog);
- if(types.length!==1||!mechanics.danno_dadi_verificati||mechanics.danno_periodico_verificato||!/^istantane[ao]/.test(norm(mechanics.durata)))return [];
+ const periodic=mechanics.danno_periodico_verificato,missile=mechanics.magic_missile_verified;
+ const mode=periodic&&["bagliore lunare","nube di pugnali","sfera infuocata","guardiani spirituali"].includes(spellKey(card.name))&&Array.isArray(periodic.damageTypes)&&periodic.damageTypes.length&&periodic.damageTypes.every(t=>damageTypes.has(t))?"periodic":missile?.base===3&&missile?.up===1&&missile?.sides===4&&missile?.fixed===1&&missile?.rangeMeters===36&&missile?.simultaneous===true&&spellKey(card.name)==="dardo incantato"?"missile":types.length===1&&mechanics.danno_dadi_verificati&&!periodic&&/^istantane[ao]/.test(norm(mechanics.durata))?"direct":null;
+ const from=mode==="periodic"?(periodic.damageTypes.length===1?periodic.damageTypes[0]:options.periodicDamageType):types.length===1?types[0]:null;
+ if(!mode||!damageTypes.has(from)||mode==="periodic"&&!periodic.damageTypes.includes(from)||mode==="missile"&&from!=="forza")return [];
  const book=wizardBookEntries(a,options),actual=book.find(r=>r.active&&r.level===level&&spellKey(r.name)===spellKey(card.name));
  if(!actual||scribesLostSpell(a,card,options.sourceRefs)||!spellClassCandidates(a,card,level,options).some(x=>x.id==="wizard"&&x.maxSpellLevel>=level))return [];
  const result=[];
  for(const donor of book.filter(r=>!scribesLostSpell(a,r.card,options.sourceRefs)&&r.level===n&&spellKey(r.name)!==spellKey(card.name)&&reviewedSpellCandidates(r.card,catalog).length)){
   const id=donor.card?.id;
   if(typeof id!=="string"||!id)continue;
-  for(const type of reviewedTypes(donor.card,catalog))if(type!==types[0])result.push({id,type,spell:donor.name,from:types[0],slotLevel:n});
+  for(const type of reviewedTypes(donor.card,catalog))if(type!==from)result.push({id,type,spell:donor.name,from,slotLevel:n,mode});
  }
  return result;
+}
+export function validScribeDamageRecord(r,slotLevel,mode){
+ return Boolean(r&&r.mode===mode&&r.slotLevel===Number(slotLevel)&&typeof r.id==="string"&&r.id.trim()&&r.id.length<=200&&typeof r.spell==="string"&&r.spell.trim()&&r.spell.length<=200&&damageTypes.has(r.from)&&damageTypes.has(r.type)&&r.from!==r.type);
+}
+export function verifiedScribeDamageDonor(record,catalog){
+ if(!record||catalog?.edition!=="2014")return false;
+ const pool=[...(catalog.baseSpells??[]),...(catalog.subclassSpells??[])];
+ return pool.some(r=>r.id===record.id&&spellKey(r.name)===spellKey(record.spell)&&spellLevel(r)===record.slotLevel&&reviewedTypes(r,catalog).includes(record.type));
 }
 export function scribesDamagePlan(a,card,slotLevel,options={}){
  if(!options.scribesDamage)return null;
  const chosen=options.scribesDamage;
- if(chosen.bookHeld!==true||chosen.caster!=="wizard"||options.ritual||options.arcanum||options.specialCast||options.invocation||options.slot==="free"||options.metamagic==="transmuted"||options.graveTouch||options.splitEnchantment||options.deathReaper||[options.wildCaster,options.mentalCastSource,options.spellAugment?.caster,options.portentSpell?.caster,options.valorCaster,options.healClass,options.powerSurgeClass].filter(Boolean).some(id=>id!=="wizard"))throw Error("Libro Risvegliato: incantesimo da Mago lanciato con uno slot e libro impugnato; non combinare modifiche incompatibili.");
+ if(chosen.bookHeld!==true||chosen.caster!=="wizard"||options.ritual||options.arcanum||options.specialCast||options.invocation||options.slot==="free"||options.metamagic==="transmuted"||options.graveTouch||options.splitEnchantment||options.deathReaper||[options.wildCaster,options.mentalCastSource,options.spellAugment?.caster,options.portentSpell?.caster,options.valorCaster,options.healClass,options.powerSurgeClass,options.periodicCaster,options.magicMissiles?.caster,options.rayCaster,options.beamCaster,options.persistentMelee?.caster].filter(Boolean).some(id=>id!=="wizard"))throw Error("Libro Risvegliato: incantesimo da Mago lanciato con uno slot e libro impugnato; non combinare modifiche incompatibili.");
  const entry=scribesDamageOptions(a,card,slotLevel,options).find(r=>r.id===chosen.donor&&r.type===chosen.type);
  if(!entry)throw Error("Libro Risvegliato: scegli un tipo di danno verificato in un altro incantesimo del libro dello stesso livello dello slot.");
  return entry;
@@ -144,18 +155,32 @@ const knownAsWizard=(a,card,level,options)=>{
  if(level>0)return wizardSignatureSpell(a,card,options)||historicalWizardBookEntries(a,options).some(r=>r.active&&r.level===level&&spellKey(r.name)===spellKey(card.name));
  return [a.incantesimi,a.trucchetti,a.incantesimi_preparati].filter(Array.isArray).flat().some(r=>typeof r==="object"&&r?.classe_incantatrice==="wizard"&&[0,"0","trucchetto"].includes(r.livello_incantesimo)&&r.preparato!==false&&r.prepared!==false&&spellKey(r.nome??r.name)===spellKey(card.name));
 };
+const mindCastSource=(a,card,level,options)=>{
+ if(scribesLostSpell(a,card,options.sourceRefs))return false;
+ if(options.specialCast){
+  if(options.freeFeature==="scribe-scroll")return Boolean(scribesScrollCastPlan(a,card,options));
+  if(["wizard-mastery","wizard-signature"].includes(options.freeFeature)){const cap=wizardCapstonePlan(a,card,options);return Boolean(cap?.free&&options.freeFeature==="wizard-"+cap.kind&&knownAsWizard(a,card,level,options));}
+  return false;
+ }
+ if(options.ritual){
+  // A normal-time accelerated Wizard ritual may fit the Wizard's own
+  // turn; a prolonged ordinary ritual is not a turn-origin event.
+  return options.scribesQuickRitual===true&&options.scribesBookHeld===true&&wizardAwakenedBookPresent(a)&&!scribesState(a).ritualUsed&&options.ritualClass==="wizard"&&wizardBookEntries(a,options).some(r=>r.level===level&&spellKey(r.name)===spellKey(card.name));
+ }
+ return knownAsWizard(a,card,level,options);
+};
 export function scribesMindCastAvailable(a,card,options={}){
  const info=scribesMindInfo(a,options.sourceRefs),raw=String(card?.attributes?.livello??"").trim().toLowerCase(),level=raw==="0"||raw==="trucchetto"?0:spellLevel(card);
  const mechanics=verifiedSpellMechanics(card,options.catalog)?.attributes??{},cast=norm(mechanics.tempo_lancio);
  // Own-turn direct spells with explicit book provenance. Other timing and
  // target interactions remain outside the automatic path.
  const reaction=/reazione|reaction/.test(cast),ordinary=/azione|action/.test(cast)&&!reaction&&!/\d+\s*(minut|or[ae])/.test(cast);
- return Boolean(info?.state.mind&&info.available>0&&level!==null&&knownAsWizard(a,card,level,options)&&(ordinary||reaction&&options.reactionOutside===false));
+ return Boolean(info?.state.mind&&info.available>0&&level!==null&&!(options.warCaster&&options.reactionOutside===true)&&mindCastSource(a,card,level,options)&&(ordinary||reaction&&options.reactionOutside===false));
 }
 export function scribesMindCastPlan(a,card,options={}){
  if(!options.scribesMind)return null;
  const chosen=options.scribesMind,info=scribesMindInfo(a,options.sourceRefs);
- if(!scribesMindCastAvailable(a,card,options)||chosen.caster!=="wizard"||!validDistance(chosen.distance,90)||chosen.sceneClear!==true||options.ritual||options.arcanum||options.specialCast||options.invocation||[options.wildCaster,options.mentalCastSource,options.spellAugment?.caster,options.healClass,options.valorCaster,options.portentSpell?.caster].filter(Boolean).some(id=>id!=="wizard"))throw Error("Mente Manifesta: lancia un incantesimo verificato da Mago nel tuo turno, dalla mente entro 90 m, con utilizzi disponibili.");
+ if(!scribesMindCastAvailable(a,card,options)||chosen.caster!=="wizard"||!validDistance(chosen.distance,90)||chosen.sceneClear!==true||options.arcanum||options.invocation||[options.wildCaster,options.mentalCastSource,options.spellAugment?.caster,options.healClass,options.valorCaster,options.portentSpell?.caster,options.periodicCaster,options.magicMissiles?.caster,options.rayCaster,options.beamCaster,options.persistentMelee?.caster,options.evocationCaster,options.patronSpellClass].filter(Boolean).some(id=>id!=="wizard"))throw Error("Mente Manifesta: lancia un incantesimo verificato da Mago nel tuo turno, dalla mente entro 90 m, con utilizzi disponibili.");
  return {distance:Number(chosen.distance),form:info.state.mind.form,spell:card.name,uses:info.state.originUses+1};
 }
 export function scribesMindCastPatch(a,event){
@@ -180,7 +205,7 @@ export function scribesScrollCastPlan(a,card,options={}){
  return {...s,available:1,feature:{id:"scribe-scroll"},scribeScroll:true,total:1};
 }
 export function spendScribesScroll(a,card,options={}){
- if(!scribesScrollCastPlan(a,card,options)||options.ritual||options.invocation||options.arcanum||options.metamagic||options.scribesMind||options.scribesDamage)throw Error("Pergamena dello Scrivano non disponibile per questo lancio.");
+ if(!scribesScrollCastPlan(a,card,options)||options.ritual||options.invocation||options.arcanum||options.metamagic||options.scribesDamage)throw Error("Pergamena dello Scrivano non disponibile per questo lancio.");
  return {scribi_gioco:{...scribesState(a),scroll:null}};
 }
 

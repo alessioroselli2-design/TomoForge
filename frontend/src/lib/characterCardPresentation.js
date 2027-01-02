@@ -1,4 +1,5 @@
-import {liveCastingFields} from "./classFeatures";
+import {LIVE_CASTER_ROWS} from "./castingPresentationRows";
+import {liveCastingFields,mixedCasterValues} from "./classFeatures";
 import {EXHAUSTION_HP_BASE,exhaustionEffectiveHPMax,exhaustionHPBaseKnown} from "./exhaustionRules";
 import {movementSpeedText,movementBaseKnown} from "./classMovementSpeed";
 import {activeEquipment,deriveEquipment} from "./dynamicEquipment";
@@ -31,7 +32,7 @@ export function characterCardPresentation(card,dynamic){
    }
   }
  }else if(dynamic.hasActive||dynamic.status==="error")attributes.classe_armatura="—";
- return {...card,attributes,[PRESENTED]:dynamic.status};
+ return {...card,attributes,[PRESENTED]:dynamic.status,[LIVE_CASTER_ROWS]:mixedCasterValues(original,card.source_refs,dynamic)};
 }
 export function readyCharacterPresentation(card){
  return !isPresentedCharacter(card)||card[PRESENTED]==="ready";

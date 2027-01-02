@@ -1,3 +1,4 @@
+import {scribesDamagePlan,validScribeDamageRecord,verifiedScribeDamageDonor} from "./scribesRules";
 import {heldMonster} from "./holdMonsterRules";
 import {cosmicOmenLast,recordCosmicOmenTableResult} from "./starryForm";
 import {monkStunAdvantage} from "./monkStunRules";
@@ -13,7 +14,7 @@ import {powerSurgeInfo,powerSurgeSpellPatch,powerSurgeTurnUsed} from "./warMagic
 const key=v=>norm(v).replace(/[^a-z0-9]+/g," ").trim();
 const levelOf=card=>{const s=String(card?.attributes?.livello??"").trim().toLowerCase();const m=s.match(/^([0-9])(?:\s*°)?(?:\s*livello)?$/);return s==="trucchetto"?0:m?Number(m[1]):null;};
 const integer=(v,min,max)=>/^\d+$/.test(String(v??"").trim())&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max;
-const verifiedDamageTypes=["radioso","tagliente","fuoco","necrotico","acido","freddo","fulmine","veleno","tuono"];
+const verifiedDamageTypes=["radioso","tagliente","fuoco","necrotico","acido","freddo","fulmine","veleno","tuono","forza","psichico","contundente","perforante"];
 const triggers=["start","enter","end","ram"];
 const allowedNames=["bagliore lunare","nube di pugnali","sfera infuocata","guardiani spirituali"];
 export function periodicProfile(card,catalog){
@@ -36,22 +37,25 @@ export function periodicCastProvenance(a,card,slotLevel,options={}){
  const p=periodicProfile(card,options.catalog);if(!p)return null;
  if(!integer(slotLevel,p.base,9))throw Error("Livello dello slot periodico non valido.");
  const casters=periodicCasterOptions(a,card,p,options);
- const caster=options.periodicCaster?casters.find(c=>c.id===options.periodicCaster):casters.length===1?casters[0]:null;
+ const selected=options.periodicCaster||options.scribesDamage?.caster,caster=selected?casters.find(c=>c.id===selected):casters.length===1?casters[0]:null;
  if(!caster){
   if(options.specialCast&&!casters.length)return null;
   throw Error("Scegli la classe effettiva con cui lanci questo incantesimo persistente.");
  }
  const expected=periodicAlignmentType(a,p);let damageType=expected||options.periodicDamageType;
  if(!p.damageTypes.includes(damageType)||expected&&options.periodicDamageType&&expected!==options.periodicDamageType)throw Error("Indica il tipo di danno previsto dall’allineamento del personaggio.");
+ const scribe=scribesDamagePlan(a,card,slotLevel,{...options,periodicDamageType:damageType,periodicCaster:caster.id});
+ if(scribe){if(scribe.mode!=="periodic"||scribe.from!==damageType||caster.id!=="wizard")throw Error("Libro Risvegliato: scegli il tipo effettivo dell’incantesimo periodico da Mago.");damageType=scribe.type;}
  const transmuted=options.metamagic==="transmuted";
+ if(scribe&&transmuted)throw Error("Non combinare due sostituzioni di tipo.");
  if(transmuted){if(damageType!=="fuoco"||!["acido","freddo","fulmine","veleno","tuono"].includes(options.transmuteTo))throw Error("Tipo di danno tramutato non consentito per questo effetto.");damageType=options.transmuteTo;}
  const raw=options.periodicExempt??"",exempt=p.designations?String(raw).split(/[,;\n]/).map(v=>v.trim()).filter(Boolean):[];
  if(exempt.length>30||exempt.some(v=>v.length>100)||new Set(exempt.map(norm)).size!==exempt.length)throw Error("Indica creature distinte escluse dall’effetto.");
- return {base:p.base,slotLevel:Number(slotLevel),caster:caster.id,createdRound:turnState(a).round,damageType,exempt,dc:caster.dc??null,...(transmuted?{transmuted:true}:{}),...(options.radiantSoul===true&&options.damageOutcome&&options.damageOutcome!=="miss"?{radiantSoulUsed:true}:{})};
+ return {base:p.base,slotLevel:Number(slotLevel),caster:caster.id,createdRound:turnState(a).round,damageType,exempt,dc:caster.dc??null,...(transmuted?{transmuted:true}:{}),...(scribe?{scribesDamage:scribe}:{}),...(options.radiantSoul===true&&options.damageOutcome&&options.damageOutcome!=="miss"?{radiantSoulUsed:true}:{})};
 }
 export function validPeriodicProvenance(row){
  const p=row?.periodic_spell;
- return Boolean(p&&row.kind==="spell"&&integer(p.base,1,9)&&integer(p.slotLevel,p.base,9)&&["bard","cleric","druid","fighter","paladin","ranger","rogue","sorcerer","warlock","wizard","artificer"].includes(p.caster)&&integer(p.createdRound,1,999999)&&verifiedDamageTypes.includes(p.damageType)&&(p.dc===null||p.dc===undefined||integer(p.dc,1,40))&&(p.transmuted===undefined||p.transmuted===true)&&(p.radiantSoulUsed===undefined||p.radiantSoulUsed===true)&&Array.isArray(p.exempt)&&p.exempt.length<=30&&p.exempt.every(v=>typeof v==="string"&&v.trim()&&v.length<=100));
+ return Boolean(p&&row.kind==="spell"&&integer(p.base,1,9)&&integer(p.slotLevel,p.base,9)&&["bard","cleric","druid","fighter","paladin","ranger","rogue","sorcerer","warlock","wizard","artificer"].includes(p.caster)&&integer(p.createdRound,1,999999)&&verifiedDamageTypes.includes(p.damageType)&&(p.dc===null||p.dc===undefined||integer(p.dc,1,40))&&(p.transmuted===undefined||p.transmuted===true)&&(p.scribesDamage===undefined||!p.transmuted&&p.caster==="wizard"&&validScribeDamageRecord(p.scribesDamage,p.slotLevel,"periodic")&&p.scribesDamage.type===p.damageType)&&(p.radiantSoulUsed===undefined||p.radiantSoulUsed===true)&&Array.isArray(p.exempt)&&p.exempt.length<=30&&p.exempt.every(v=>typeof v==="string"&&v.trim()&&v.length<=100));
 }
 export function periodicEffectPlan(a,effectId,catalog){
  const effects=a.effetti_attivi??[];
@@ -59,7 +63,8 @@ export function periodicEffectPlan(a,effectId,catalog){
  if(!row||!validPeriodicProvenance(row)||row.concentration!==true)return null;
  const candidates=[...(catalog?.baseSpells??[]),...(catalog?.subclassSpells??[])].filter(r=>key(r.name)===key(row.name)&&levelOf(r)===row.periodic_spell.base);
  const card=candidates[0],profile=periodicProfile(card,catalog);
- if(!profile||(!profile.damageTypes.includes(row.periodic_spell.damageType)&&!(row.periodic_spell.transmuted===true&&profile.damageTypes.includes("fuoco")&&["acido","freddo","fulmine","veleno","tuono"].includes(row.periodic_spell.damageType))))return null;
+ const recorded=row.periodic_spell,scribe=recorded.scribesDamage;
+ if(!profile||scribe&&(!profile.damageTypes.includes(scribe.from)||!verifiedScribeDamageDonor(scribe,catalog))||!scribe&&(!profile.damageTypes.includes(recorded.damageType)&&!(recorded.transmuted===true&&profile.damageTypes.includes("fuoco")&&["acido","freddo","fulmine","veleno","tuono"].includes(recorded.damageType))))return null;
  return {row,card,profile,provenance:row.periodic_spell};
 }
 // A periodic spell retains the actual caster and DC from its original

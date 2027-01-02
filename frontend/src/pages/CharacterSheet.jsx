@@ -460,7 +460,7 @@ export default function CharacterSheet() {
                 <div className="mt-3 grid grid-cols-3 gap-3">
                   {[
                     ["Caratteristica", casterText(c=>abilityNames[c.ability],castingSummary.caratteristica_incantatore)],
-                    ["Modificatore", casterText(c=>signedValue(c.attack==null?null:c.attack-(2+Math.floor((Number(attributes.livello)-1)/4))),castingSummary.modificatore_incantatore)],
+                    ["Modificatore", casterText(c=>signedValue(c.abilityModifier),castingSummary.modificatore_incantatore)],
                     ["Bonus attacco", casterText(c=>signedValue(c.attack),castingSummary.bonus_attacco_incantesimi)],
                     ["CD tiro salvezza", castingDC],
                   ].map(([label, value]) => (

@@ -1,6 +1,7 @@
 import {markInfusionDeathTransition,elapseInfusionDeath} from "./infusionDeathFade";
 import {homunculusDelivery} from "./homunculusRules";
 import {preventArmorProne} from "./artificerInfusions";
+import {arcaneGrimoireFocusEvent} from "./arcaneGrimoireFocus";
 import {druidicFocusCastEvent} from "./druidicFocusRules";
 import {illusionDefenseCastProvenance,validIllusionDefenseEffect} from "./illusionDefenseRules";
 import {persistentMeleeCastPlan,validPersistentMeleeEffect,persistentMeleeEventPatch} from "./persistentMeleeSpells";
@@ -1097,7 +1098,7 @@ export function activateSpell(attrs,card,options={}){
   for(const row of rayResult.results)Object.assign(patch,planarTrigger(attrs,{...attrs,...patch},{kind:"attack",natural:row.natural},options.sourceRefs));
   patch.turno_gioco={...patch.turno_gioco,lastScorchingCastId:options.id,lastSpellDamage:{name:card.name,castId:options.id,level:healingLevel,damageType:rayResult.results.some(r=>r.necrotic||r.genieDamage||r.signCurseDamage)?null:rayResult.damageType,total:rayResult.total,outcome:rayResult.results.every(r=>r.outcome==="miss")?"miss":"hit",per:null,rerolled:rayResult.rerolled}};
  }
- if(missileResult)patch.turno_gioco={...patch.turno_gioco,lastMagicMissiles:{...missileResult,castId:options.id},lastSpellDamage:{name:card.name,castId:options.id,level:healingLevel,damageType:"forza",total:missileResult.total,outcome:"damage",per:null,rerolled:missileResult.rerolled,...(time.kind==="reaction"&&options.reactionOutside===true?{outsideOwnTurn:true}:{})}};
+ if(missileResult)patch.turno_gioco={...patch.turno_gioco,lastMagicMissiles:{...missileResult,castId:options.id},lastSpellDamage:{name:card.name,castId:options.id,level:healingLevel,damageType:missileResult.damageType??"forza",total:missileResult.total,outcome:"damage",per:null,rerolled:missileResult.rerolled,...(time.kind==="reaction"&&options.reactionOutside===true?{outsideOwnTurn:true}:{})}};
  if(damageResult?.destructiveWrath)Object.assign(patch,spendDestructiveWrath({...attrs,...patch},options.sourceRefs));
  const curseSpell=spellSignCurseDamage(attrs,mechanics,damageResult,options);
  if(damageResult){patch.turno_gioco={...patch.turno_gioco,...(damageResult.genieWrath?{genieWrath:true}:{}),...(damageResult.graveTouch?{graveTouchUsed:true}:{}),lastSpellDamage:{name:card.name,castId:options.id,level:healingLevel,damageType:curseSpell?null:damageResult.damageType,total:damageResult.total*deathStrikeMultiplier(assassination)+(curseSpell?.damage??0),...(curseSpell?{signCurseDamage:curseSpell}:{}),outcome:damageResult.outcome,per:damageResult.per,rerolled:damageResult.rerolled,...(damageResult.flamesRerolled?{flamesRerolled:damageResult.flamesRerolled}:{}),...(damageResult.monkStunnedSave?{monkStunnedSave:damageResult.monkStunnedSave}:{}),...(damageResult.genieWrath?{genieWrath:damageResult.genieWrath}:{}),...(damageResult.graveTouch?{graveTouch:damageResult.graveTouch}:{}),...(options.undeadHitTarget?{undeadHitTarget:String(options.undeadHitTarget).trim().slice(0,100)}:{}),...(time.kind==="reaction"&&options.reactionOutside===true?{outsideOwnTurn:true}:{})}};}
@@ -1215,6 +1216,7 @@ export function activateSpell(attrs,card,options={}){
  if(options.scribesFocus===true||options.scribesDamage||options.scribesQuickRitual)patch.scribi_gioco={...scribesState({...attrs,...patch}),bookPossessed:true};
  if(options.pactFocus===true){const f=pactBladeFocusInfo(attrs,card,options);if(!f?.available)throw Error(f?.reason??"Focus del Patto non disponibile.");patch.turno_gioco={...patch.turno_gioco,lastPactFocus:{name:card.name,weapon:f.weapon,weaponId:f.weaponId,caster:"warlock"}};}
  const druidComponents=druidComponentPlan(attrs,card,options);if(druidComponents)patch.turno_gioco={...patch.turno_gioco,lastDruidComponentCasting:druidComponents};
+ const arcaneFocus=arcaneGrimoireFocusEvent(attrs,card,options);if(arcaneFocus)patch.turno_gioco={...patch.turno_gioco,lastArcaneGrimoireFocus:arcaneFocus};
  const druidicFocus=druidicFocusCastEvent(attrs,card,options);if(druidicFocus)patch.turno_gioco={...patch.turno_gioco,lastDruidicFocus:druidicFocus};
  if(warCaster)patch.turno_gioco={...patch.turno_gioco,lastWarCasterReaction:warCaster};
  const somaticHands=absorb?.focus?.held?null:somaticHandsPlan(attrs,card,options);if(somaticHands?.method==="war-caster")patch.turno_gioco={...patch.turno_gioco,lastSomaticCasting:{spell:card.name,method:somaticHands.method,hands:somaticHands.hands}};
