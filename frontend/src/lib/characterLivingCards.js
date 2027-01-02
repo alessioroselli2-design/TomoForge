@@ -1,3 +1,4 @@
+import {homunculusDelivery} from "./homunculusRules";
 import {preventArmorProne} from "./artificerInfusions";
 import {druidicFocusCastEvent} from "./druidicFocusRules";
 import {illusionDefenseCastProvenance,validIllusionDefenseEffect} from "./illusionDefenseRules";
@@ -724,6 +725,7 @@ function spellMortalBanish(a,mechanics,options,damageResult){
 }
 export function spellCastBlock(attrs,card=null,options={}){
  if(options.slowComplete===true){try{const p=restoreSlowCast(attrs,card,options);return spellCastBlock(p.virtual,card,p.options);}catch(e){return e.message;}}
+ if(options.homunculusDelivery){try{homunculusDelivery(attrs,card,options);}catch(e){return e.message;}}
  if(options.wildCompanionDelivery){try{wildCompanionDelivery(attrs,card,options);}catch(e){return e.message;}}
  const hp=gameVitals(attrs);
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0)&&!rageBeyondDeathActive(attrs,options.sourceRefs)&&!samuraiConscious(attrs,options.sourceRefs))return "Il personaggio è a 0 PF.";
@@ -1186,6 +1188,7 @@ export function activateSpell(attrs,card,options={}){
  if(selfShrouded(attrs))Object.assign(patch,endSelfShroud({...attrs,...patch},"spell",shroudEffect(attrs).id));
  if(options.wildCompanionDelivery)Object.assign(patch,wildCompanionDelivery({...attrs,...patch},card,options));
  if(options.pactFamiliarDelivery)Object.assign(patch,pactFamiliarDelivery({...attrs,...patch},card,options));
+ if(options.homunculusDelivery)Object.assign(patch,homunculusDelivery({...attrs,...patch},card,options));
  if(["trova famiglio","find familiar"].includes(cleanRule(card.name))){if(wildCompanionState(attrs))patch.compagno_selvatico_gioco=null;Object.assign(patch,clearInvocationFamiliar({...attrs,...patch}));}
  if(["trova famiglio","find familiar"].includes(cleanRule(card.name))&&strixhavenMascotState(attrs)&&!options.mascotForm)patch.mascotte_strixhaven_gioco=null;
  if(options.mascotForm)Object.assign(patch,registerStrixhavenMascot({...attrs,...patch},card,options));

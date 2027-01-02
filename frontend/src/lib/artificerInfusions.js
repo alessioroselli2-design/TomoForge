@@ -100,7 +100,7 @@ export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[]){
  if(limits.armorExtra&&!partIds.has(targetId)){const normal=()=>active.filter(r=>!partIds.has(r.target));while(normal().length>=limits.base)active.splice(active.indexOf(normal()[0]),1);}
  while(active.length>=limits.active)active.shift();
  const item={key,target:targetId,name:option.name,item:target.name,attune:option.attune===true,...(chargeCap[key]?{charges:chargeCap[key]}:{}),...(option.key==="armatura resistente"?{resistance:choice}:{})};
- return patch({...s,active:[...active,item]});
+ return {...patch({...s,active:[...active,item]}),...(key==="servo omuncolo"?{servo_omuncolo_gioco:null}:{})};
 }
 export function infusionBonus(row,attrs,refs=[]){
  const l=artificerLevel(attrs,refs),enhancement=l>=10?2:1;
@@ -128,6 +128,7 @@ const actions={
 export const infusionActions=row=>actions[row.key]||[];
 export const infusionCharges=row=>chargeCap[row.key]?{max:chargeCap[row.key],remaining:row.charges??chargeCap[row.key]}:null;
 export function infusionActionBlock(attrs,row,action,{actualConcentration=false,actualStrength=false,actualProne=false,actualRetaliation=false,refs=[]}={}){
+ if(action.id==="command")return "Registra l’ordine effettivo dal pannello Servo Omuncolo.";
  if(action.id==="concentration"&&!actualConcentration)return "Mente Acuta: usa la reazione dopo un tiro di concentrazione effettivamente fallito.";
  if(action.id==="strength"&&!actualStrength)return "Armatura della Forza Magica: usa una carica nella prova o nel TS Forza effettivo.";
  if(action.id==="prone"&&!actualProne)return "Armatura della Forza Magica: usa la reazione quando stai per essere buttato prono.";

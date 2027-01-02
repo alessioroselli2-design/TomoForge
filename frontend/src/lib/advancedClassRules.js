@@ -1,3 +1,4 @@
+import {homunculusOwnerDeath} from "./homunculusRules";
 import {infusionRetaliationOptions,resolveInfusionRetaliation} from "./artificerInfusions";
 import {illusionDefenseState,resolveIllusionDefense} from "./illusionDefenseRules";
 import {absorbResistance,absorbElementsAvailability,absorbElementsReactionOptions,absorbTypes} from "./absorbElementsRules";
@@ -286,7 +287,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",ba
   if(Array.isArray(patch.effetti_attivi??a.effetti_attivi))patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi).filter(r=>r.kind!=="condition"||!["prono","prona","prone","incosciente","unconscious"].includes(norm(r.name)));
  }
  if(wildPlant(a)&&String(patch.pf_attuali)==="0")Object.assign(patch,breakWildPlant({...a,...patch}));
- if(survival.lethalExhaustion){Object.assign(patch,classIncapacityPatch({...a,...patch}),endScribesOnDeath({...a,...patch}));Object.assign(patch,endPactObjectsOnDeath({...a,...patch},refs));patch.pf_attuali="0";patch.pf_temporanei="0";patch.tiri_salvezza_morte={version:1,status:"dead",successes:0,failures:3,lastRound:turnState(a).round,cause:"instant"};patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi??[]).filter(r=>!r.concentration);patch.prove_concentrazione=[];effects.push("Indebolimento 6: morte.");}
+ if(survival.lethalExhaustion){Object.assign(patch,classIncapacityPatch({...a,...patch}),endScribesOnDeath({...a,...patch}),homunculusOwnerDeath({...a,...patch}));Object.assign(patch,endPactObjectsOnDeath({...a,...patch},refs));patch.pf_attuali="0";patch.pf_temporanei="0";patch.tiri_salvezza_morte={version:1,status:"dead",successes:0,failures:3,lastRound:turnState(a).round,cause:"instant"};patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi??[]).filter(r=>!r.concentration);patch.prove_concentrazione=[];effects.push("Indebolimento 6: morte.");}
  if(survival.extraTurn)Object.assign(patch,samuraiExtraTurn({...a,...patch},refs));
  if(relentlessRoll!==""){
   const state=classState({...a,...patch});

@@ -1,3 +1,4 @@
+import {homunculusOwnerDeath} from "./homunculusRules";
 import {validIllusionDefenseEffect} from "./illusionDefenseRules";
 import {monkTimelessBody} from "./monkPassiveRules";
 import {validPersistentMeleeEffect} from "./persistentMeleeSpells";
@@ -211,7 +212,7 @@ export function changeVitals(attrs,kind,amount,{skipConcentration=false,preserve
   const protector=!unpreventable&&!preserveOne&&!ward&&hp.current>0&&n-absorbed>=hp.current&&n-absorbed-hp.current<hp.max&&protectorReady(attrs,sourceRefs);
   const next=Math.max((preserveOne||ward||protector)&&hp.current>0?1:0,hp.current-(n-absorbed));
   const deathUpdate=deathDamagePatch(attrs,hp,n,next,critical,sourceRefs);
-  const forgeEnd=deathUpdate.tiri_salvezza_morte?.status==="dead"?{...forgeDeath(attrs),...endScribesOnDeath(attrs)}:{};
+  const forgeEnd=deathUpdate.tiri_salvezza_morte?.status==="dead"?{...forgeDeath(attrs),...endScribesOnDeath(attrs),...homunculusOwnerDeath(attrs)}:{};
   const damagePatch={...(!skipConcentration?concentrationDamagePatch(attrs,n,sourceRefs):{}),...classDamagePatch(attrs,n),...archfeyDamageEvent(attrs,n,sourceRefs),...fadeAwayDamageEvent(attrs,n,sourceRefs),...berserkerDamage(attrs,n,sourceRefs),...withVitals({pf_attuali:String(next),pf_temporanei:String(hp.temporary-absorbed)},deathUpdate),...sporesTempPatch(attrs,hp.temporary-absorbed),...battleragerTempDamage(attrs,hp.temporary-absorbed),...deathUpdate,...forgeEnd,...(ward?consumeSelfWard(attrs):{}),...(protector?consumeSelfProtector(attrs,sourceRefs):{})};if(deathUpdate.tiri_salvezza_morte?.status==="dead")Object.assign(damagePatch,endPactObjectsOnDeath({...attrs,...damagePatch},sourceRefs));return reconcileVigorTempPatch(attrs,reconcileRangerCompanionPatch(attrs,reconcileWildfirePatch(attrs,damagePatch)));
  }
  if(kind==="heal")return withVitals({pf_attuali:String(Math.min(hp.max,hp.current+n))});
@@ -229,7 +230,7 @@ export function instantDeathEvent(attrs,refs=[]){
  if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.concentration!=="boolean"||typeof r.id!=="string"))throw Error("Effetti salvati non riconosciuti.");
  const hp=gameVitals(attrs);
  if(hp.max===null||hp.current===null||hp.max<1)throw Error("Imposta prima i PF massimi.");
- return {negated:false,patch:{...classIncapacityPatch(attrs),...forgeDeath(attrs),...endScribesOnDeath(attrs),...endPactObjectsOnDeath({...attrs,...classIncapacityPatch(attrs)},refs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration&&!["tf:echo-avatar-blind","tf:echo-avatar-deaf"].includes(r.id)),prove_concentrazione:[]}};
+ return {negated:false,patch:{...classIncapacityPatch(attrs),...forgeDeath(attrs),...endScribesOnDeath(attrs),...homunculusOwnerDeath(attrs),...endPactObjectsOnDeath({...attrs,...classIncapacityPatch(attrs)},refs),pf_attuali:"0",pf_temporanei:"0",tiri_salvezza_morte:{version:1,status:"dead",successes:0,failures:3,lastRound:turnState(attrs).round,cause:"instant"},trasformazione_attiva:null,effetti_attivi:rows.filter(r=>!r.concentration&&!["tf:echo-avatar-blind","tf:echo-avatar-deaf"].includes(r.id)),prove_concentrazione:[]}};
 }
 const recoverType=value=>["breve","lungo","manuale"].includes(value)?value:"manuale";
 export function gameSlots(attrs={}){
