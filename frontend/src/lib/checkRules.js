@@ -1,4 +1,4 @@
-import {mindSharpenerAvailable,resolveMindSharpener,armorStrengthAvailable,spendArmorStrength} from "./artificerInfusions";
+import {mindSharpenerAvailable,resolveMindSharpener,armorStrengthAvailable,spendArmorStrength,awarenessHelmet,awarenessSurpriseImmune} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
 import {signCurseAbilityDisadvantage} from "./bestowCurseRules";
 import {banePenalty} from "./baneSpellRules";
@@ -102,6 +102,7 @@ import {skillAbilities,knownToolKeys,permanentSkillKeys} from "./proficiencyRule
 const classSaves={barbarian:["for","cos"],bard:["des","car"],cleric:["sag","car"],druid:["int","sag"],fighter:["for","cos"],monk:["for","des"],paladin:["sag","car"],ranger:["for","des"],rogue:["des","int"],sorcerer:["cos","car"],warlock:["sag","car"],wizard:["int","sag"],artificer:["cos","int"]};
 const samurai=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="fighter"&&c.edition==="2014"&&c.sub==="samurai"&&c.level>=7);
 const independentSave=(a,key,refs=[])=>Boolean(classSaves[gameClassContexts(a,refs)[0]?.id]?.includes(key)||resilientAbility(a)===key||classLevel(a,"monk",refs)>=14||key==="sag"&&classLevel(a,"rogue",refs)>=15);
+export const initiativeSurpriseImmune=(a,refs=[])=>alertSurpriseImmune(a,refs)||awarenessSurpriseImmune(a,refs);
 export function samuraiSaveOptions(a,refs=[]){
  if(!samurai(a,refs)||!independentSave(a,"sag",refs)||classState(a).items["samurai-save"]?.length)return [];
  return ["int","car"].filter(k=>!independentSave(a,k,refs));
@@ -215,6 +216,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(kind==="save"&&against==="poison"&&runeCarried(a,"hill",refs))advantage.push("Runa della Collina");
  if(kind!=="initiative"&&key==="for"&&runeGiantActive(a,refs))advantage.push("Potenza del Gigante");
  if(kind==="initiative"&&vigilAdvantage(a,refs))advantage.push("Benedizione Vigile");
+ if(kind==="initiative"&&awarenessHelmet(a,refs))advantage.push("Elmo della Consapevolezza");
  if(barb>=7&&kind==="initiative")advantage.push("Istinto Ferino");
  if(kind==="initiative"&&scoutRogue(a,refs)?.level>=13)advantage.push("Maestro di Imboscate");
  if(kind==="save"&&against==="poison"&&racialTalent(a,"infernal-constitution",refs))advantage.push("Costituzione Infernale");
@@ -428,8 +430,8 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  if(elegantManeuverPending(a,kind,skill,refs))patch={...patch,...consumeElegantManeuver({...a,...patch})};
  if(psychicKnack){const initial=totalFor(die),result=psiKnack({...a,...patch},{...psychicKnack,kind,proficient,initial},refs);parts.push({label:result.success?"Talento Psionico":"Talento Psionico (prova ancora fallita, dado non speso)",value:result.bonus});patch={...patch,...result.patch};}
  if(kind==="initiative"){
-  patch={...patch,...(vigilAdvantage(a,refs)?consumeVigil(a,{self:true},refs):{}),...thiefInitiative({...a,...patch},{total:die+parts.reduce((sum,r)=>sum+r.value,0),surprised:alertSurpriseImmune(a,refs)?false:thiefSurprised},refs),...initiativeRecovery({...a,...patch},catalog,refs)};
-  if(!battleCombatActive(a)){if(thiefSurprised===true&&!alertSurpriseImmune(a,refs))patch.turno_gioco={...turnState({...a,...patch}),surprised:true};const state=classState({...a,...patch});patch.privilegi_classe_gioco={...state,items:{...state.items,"battle-combat":["active"]}};}
+  patch={...patch,...(vigilAdvantage(a,refs)?consumeVigil(a,{self:true},refs):{}),...thiefInitiative({...a,...patch},{total:die+parts.reduce((sum,r)=>sum+r.value,0),surprised:initiativeSurpriseImmune(a,refs)?false:thiefSurprised},refs),...initiativeRecovery({...a,...patch},catalog,refs)};
+  if(!battleCombatActive(a)){if(thiefSurprised===true&&!initiativeSurpriseImmune(a,refs))patch.turno_gioco={...turnState({...a,...patch}),surprised:true};const state=classState({...a,...patch});patch.privilegi_classe_gioco={...state,items:{...state.items,"battle-combat":["active"]}};}
  }
  const rawTotal=die+parts.reduce((n,r)=>n+r.value,0);
  if(minimumTotal>rawTotal)parts.push({label:"Potenza Indomabile",value:minimumTotal-rawTotal});

@@ -157,6 +157,27 @@ export function wornAttunedUtility(attrs,key,refs=[]){
  const p=actualWornInfusion(attrs,key,refs);
  return p?.worn.slot==="worn"&&p.worn.type==="item"&&p.row.attune===true&&p.row.attuned===true?p:null;
 }
+// Owner Tasha physical p.23: only an actual worn, attuned Helm of Awareness.
+// Initiative advantage is distinct from Alert; surprise immunity requires the
+// wearer not to be incapacitated (no immunity to unseen attacks).
+// Owner Tasha physical p.22, worn and attuned Arcane Propulsion Armor
+// grants movement and a magical returning gauntlet in an empty hand.
+export function propulsionArmor(a,refs=[]){
+ if(!a.infusioni_artefice||artificerLevel(a,refs)<14)return null;
+ const p=actualWornInfusion(a,"armatura a propulsione arcana",refs);
+ return p?.worn.slot==="armor"&&p.worn.type==="armor"&&p.row.attune===true&&p.row.attuned===true?p:null;
+}
+export function propulsionGauntlet(a,refs=[]){
+ const p=propulsionArmor(a,refs);if(!p)return null;
+ const eq=equipmentState(a);
+ if(eq.main&&eq.off)return null;
+ return {id:"tf:propulsion-gauntlet",name:"Guanto a Propulsione Arcana",category:"semplice_mischia",damageDice:"1d8",damageType:"forza",properties:"Lancio",thrown:true,range:6,longRange:18,magical:true,propulsionGauntlet:true,source:{edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:22}};
+}
+export function awarenessHelmet(a,refs=[]){
+ if(!a.infusioni_artefice||artificerLevel(a,refs)<10)return null;
+ return wornAttunedUtility(a,"elmo della consapevolezza",refs);
+}
+export function awarenessSurpriseImmune(a,refs=[]){return Boolean(awarenessHelmet(a,refs))&&!classIncapacitated(a);}
 export function windingPathPlan(attrs,input={},refs=[]){
  const p=wornAttunedUtility(attrs,"stivali del sentiero tortuoso",refs);
  const action=p&&infusionActions(p.row).find(r=>r.id==="step");

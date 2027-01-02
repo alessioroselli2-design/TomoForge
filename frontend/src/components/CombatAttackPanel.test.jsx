@@ -367,3 +367,15 @@ it('records the real object target for Battle Master so creature-only maneuvers 
   expect(onChange.mock.calls[0][0].turno_gioco.attacks[0]).toMatchObject({outcome:'hit',targetCreature:false,hostileTarget:false});
  }finally{await act(async()=>root.unmount());container.remove();}
 });
+
+it('opens detailed attack even for one attack when the worn propulsion armor supplies a gauntlet',async()=>{
+ const {multiclassComposition}=require('@/lib/classFeatures');
+ const key='armatura a propulsione arcana',armor={card_id:'armor',name:'Mezza Armatura',type:'armor'};
+ const attrs={...multiclassComposition([{classe:'Guerriero',livello:2},{classe:'Artefice',livello:14,sottoclasse:'Alchimista'}]),for:16,des:14,cos:14,int:18,sag:12,car:10,punti_ferita:80,pf_attuali:80,classe_armatura:16,equipaggiamento_attivo:{armor},infusioni_artefice:{version:1,known:[key],active:[{key,target:armor.card_id,item:armor.name,name:'Armatura a Propulsione Arcana',attune:true,attuned:true}],replacedAt:0}};
+ const localCatalog={edition:'2014',classes:[{name:'Guerriero',source,progression:[]}],weapons:[]},onChange=jest.fn(),container=document.createElement('div');document.body.appendChild(container);const root=createRoot(container);
+ try{
+  await act(async()=>root.render(<CombatAttackPanel attributes={attrs} sourceRefs={[]} catalog={localCatalog} onChange={onChange}/>));
+  await act(async()=>container.querySelector('[data-testid="play-attack"]').click());
+  expect(onChange).not.toHaveBeenCalled();expect(container.querySelector('option[value="tf:propulsion-gauntlet"]')).not.toBeNull();
+ }finally{await act(async()=>root.unmount());container.remove();}
+});

@@ -1,3 +1,4 @@
+import {propulsionArmor} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
 import {freedomActive} from "./freedomSpellRules";
 import {confusionMovementBlocked} from "./confusionRules";
@@ -128,13 +129,14 @@ function armorFacts(a,dynamic,catalog){
 }
 export function classMovementBonuses(a,refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs).filter(c=>c.edition==="2014"),monk=contexts.find(c=>c.id==="monk"&&c.level>=2),barbarian=contexts.find(c=>c.id==="barbarian"&&c.level>=5);
- if(!monk&&!barbarian)return {monk:0,barbarian:0,total:0,unknown:false};
+ const propulsion=propulsionArmor(a,refs)?1.5:0;
+ if(!monk&&!barbarian)return {monk:0,barbarian:0,...(propulsion?{propulsion}:{}),total:propulsion,unknown:false};
  // Body/equipment compatibility is not inferred for a transformed form.
  if(activeWildForm(a)||activePolymorph(a))return {monk:0,barbarian:0,total:0,unknown:false};
  const armor=armorFacts(a,dynamic,catalog),l=monk?.level??0,m=l>=18?9:l>=14?7.5:l>=10?6:l>=6?4.5:3;
  const monkBonus=monk?(armor.worn===true||armor.shield===true?0:armor.worn===false&&armor.shield===false?m:null):0;
  const barbarianBonus=barbarian?(armor.heavy===true?0:armor.heavy===false?3:null):0;
- return {monk:monkBonus,barbarian:barbarianBonus,total:monkBonus===null||barbarianBonus===null?null:monkBonus+barbarianBonus,unknown:monkBonus===null||barbarianBonus===null};
+ return {monk:monkBonus,barbarian:barbarianBonus,...(propulsion?{propulsion}:{}),total:monkBonus===null||barbarianBonus===null?null:monkBonus+barbarianBonus+propulsion,unknown:monkBonus===null||barbarianBonus===null};
 }
 export function movementWalkingBase(a,refs=[],dynamic,catalog){
  const wild=activeWildForm(a),poly=activePolymorph(a),raw=rawWalkingSpeed(wild?.form.speed??poly?.form.speed??a?.velocita);
