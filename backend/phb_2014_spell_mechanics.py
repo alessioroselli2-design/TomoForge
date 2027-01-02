@@ -242,6 +242,12 @@ def phb_spell_mechanics(name_key, level):
     if name_key == "scudo" and level == 1:
         # PHB 2014 p.275: actual reaction, +5 AC until next turn, immune to magic missile.
         return {"shield_spell_verified": {"armorBonus": 5, "magicMissileImmunity": True, "duration": "next-turn"}}
+    if name_key == "immagine speculare" and level == 2:
+        # PHB 2014 p.243: attacks only, actual d20, 3/2/1 duplicates, own Dexterity.
+        return {"illusion_defense_verified": {"kind": "mirror", "duplicates": 3, "thresholds": [11, 8, 6], "acBase": 10}}
+    if name_key == "sfocatura" and level == 2:
+        # PHB 2014 p.277: sight-dependent attack rolls against the caster.
+        return {"illusion_defense_verified": {"kind": "blur", "disadvantage": True}}
     row = _ROWS.get(name_key)
     if row is None or row[0] != level:
         return {}

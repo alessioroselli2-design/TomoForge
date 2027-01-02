@@ -1528,3 +1528,11 @@ def test_spiritual_weapon_and_vampiric_touch_canonical_repeat_profiles_are_not_g
     assert spiritual["attacco_incantesimo"] == vamp["attacco_incantesimo"] == "melee"
     assert "danno_dadi_verificati" not in spiritual and "danno_dadi_verificati" not in vamp
     assert phb_spell_mechanics("arma spirituale", 3) == {} and phb_spell_mechanics("tocco del vampiro", 2) == {}
+
+
+def test_illusion_defenses_exact_phb_profiles():
+    from phb_2014_spell_mechanics import phb_spell_mechanics
+    assert phb_spell_mechanics("immagine speculare", 2) == {"illusion_defense_verified": {"kind": "mirror", "duplicates": 3, "thresholds": [11, 8, 6], "acBase": 10}}
+    assert phb_spell_mechanics("sfocatura", 2) == {"illusion_defense_verified": {"kind": "blur", "disadvantage": True}}
+    assert phb_spell_mechanics("immagine speculare", 1) == {}
+    assert phb_spell_mechanics("sfocatura", 3) == {}

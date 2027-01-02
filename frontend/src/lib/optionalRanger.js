@@ -8,7 +8,7 @@ import {reviewedSpellCandidates} from './verifiedSpellMechanics';
 
 // Tasha, Italian pages 64–65 (physical 65–66). These alternatives are
 // selected by the campaign, not inferred from total character level.
-const mins={foe:1,primal:3,veil:10};
+const mins={foe:1,primal:3,veil:10,focus:2};
 const ids={foe:'tf:ranger-favored-foe',veil:'tf:ranger-nature-veil'};
 const names={foe:'Avversario Prescelto',veil:'Velo della Natura'};
 const integer=(v,min,max)=>['number','string'].includes(typeof v)&&String(v).trim()!==''&&Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
@@ -23,9 +23,9 @@ export const primalSpells=[
  {at:17,level:5,name:'Comunione con la Natura',id:'ranger-primal-commune'}
 ];
 export function rangerOptionsState(a){
- const s=a.ranger_opzioni_gioco;if(s==null)return {version:1,foe:false,primal:false,veil:false};
- if(s.version!==1||Object.keys(mins).some(k=>typeof s[k]!=='boolean'))throw Error('Registro opzioni Ranger non riconosciuto.');
- return s;
+ const s=a.ranger_opzioni_gioco;if(s==null)return {version:1,foe:false,primal:false,veil:false,focus:false};
+ if(s.version!==1||Object.keys(mins).some(k=>k!=='focus'&&typeof s[k]!=='boolean'||k==='focus'&&s[k]!==undefined&&typeof s[k]!=='boolean'))throw Error('Registro opzioni Ranger non riconosciuto.');
+ return {...s,focus:s.focus===true};
 }
 export function rangerOption(a,k,refs=[]){try{return Object.hasOwn(mins,k)&&level(a,refs)>=mins[k]&&rangerOptionsState(a)[k]===true;}catch{return false;}}
 export function rangerOptionalInfo(a,refs=[]){const l=level(a,refs);return l?{level:l,state:rangerOptionsState(a),die:l>=14?8:l>=6?6:4,primal:primalSpells.filter(r=>r.at<=l)}:null;}

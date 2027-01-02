@@ -1,3 +1,4 @@
+import {druidicFocusReference} from "./druidicFocusReference";
 import {gameRuleset} from "./turnActions";
 import {pactBladeBinding,pactBladePosition} from "./warlockPacts";
 import {knownInvocations} from "./warlockInvocations";
@@ -126,7 +127,17 @@ export const signed=v=>v===null?"—":v>=0?"+"+v:String(v);
 export function deriveEquipment(attrs={},loaded={},status="ready"){
  const config=effectsConfig(attrs);
  const scores=Object.fromEntries(abilityKeys.map(k=>[k,int(attrs[k],1,30)]));
- const result={enabled:config.enabled,config,attunementLimit:attunementCapacity(attrs),infusionAttunementCount:infusionAttunedCount(attrs),scores,ac:config.baseAc,rows:[],resistances:[],notices:[],status};
+ const result={enabled:config.enabled,config,attunementLimit:attunementCapacity(attrs),infusionAttunementCount:infusionAttunedCount(attrs),scores,ac:config.baseAc,rows:[],heldDruidicFocuses:[],resistances:[],notices:[],status};
+ // Focus identity is not an AC/magic-effect toggle: the actual held
+ // mundane item can be verified without enabling numerical equipment bonuses.
+ if(status==="ready")try{
+  for(const entry of activeEquipment(attrs).filter(r=>["main","off"].includes(r.slot)&&r.type==="item")){
+   const {card,reference}=loaded[entry.card_id]||{},refs=linkedEvolutionReferences(card??{});
+   if(!isEquipmentCard(card)||card.id!==entry.card_id||card.type!==entry.type||refs.length!==1||reference?.id!==refs[0])continue;
+   const focus=druidicFocusReference(reference);
+   if(focus)result.heldDruidicFocuses.push({...entry,name:card.name,druidicFocusReference:focus});
+  }
+ }catch{/* malformed equipment remains handled by the normal projection */}
  if(!config.enabled)return result;
  if(status!=="ready")return {...result,ac:null};
  let entries;
@@ -141,6 +152,7 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   if(refs.length&&!trusted){result.notices.push(card.name+": fonte non verificata");result.status="partial";continue;}
   const a=trusted?reference.attributes||{}:card.attributes||{};
   const kind=kindOf(card,a);
+  if(kind==="item"&&result.heldDruidicFocuses.some(r=>r.card_id===entry.card_id&&r.slot===entry.slot))continue;
   if((kind==="armor"&&entry.slot!=="armor")||(["weapon","shield"].includes(kind)&&!["main","off"].includes(entry.slot))||(kind==="item"&&entry.slot!=="worn")){result.notices.push(card.name+": sposta nello spazio adatto per attivare gli effetti");continue;}
   let evolution=null,custom={};
   try{if(trusted)evolution=staged(card,reference);for(const h of evolutionHistory(card,true))if(h.mode!=="official"&&h.dynamicEffect)custom[h.dynamicEffect.kind]=h.dynamicEffect.value;}catch(e){result.notices.push(card.name+": "+e.message);result.status="partial";continue;}

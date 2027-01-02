@@ -60,7 +60,7 @@ test('exact combined table entries are split without splitting real privilege na
  expect(main.structuralHeadings.map(h=>h.level)).toEqual([6,11]);
  expect(sub.structuralHeadings.map(h=>h.level)).toEqual([6]);
  expect(sub.issues).toContainEqual(expect.objectContaining({name:'Privilegio Tradizione',level:11,status:'pending'}));
- expect(main.issues.map(i=>i.name)).toContain('Lingua del Sole e della Luna');
+ expect(main.issues.map(i=>i.name)).not.toContain('Lingua del Sole e della Luna');
  expect(main.issues.map(i=>i.name)).not.toContain('Difesa Senza Armatura e Arti Marziali');
  expect(main.issues.map(i=>i.name)).not.toContain('Attacco Extra');
  expect(main.issues.map(i=>i.name)).toContain('Colpo Stordente');
@@ -324,4 +324,13 @@ test("Battle Master original PHB tool and superiority tiers have exact source an
  expect(issues({...cat,tools:[]})).toContain("Studioso di Guerra");
  const wrong={...cat,featureInventory:cat.featureInventory.map(r=>r.name.endsWith("(d12)")?{...r,source:phb(73)}:r)};
  expect(issues(wrong)).toContain("Superiorità in Combattimento Migliorata (d12)");
+});
+
+test("Monk spoken comprehension is linked at actual class 13; aging and optional Ranger focus remain honestly partial",()=>{
+ const catalog={edition:"2014",classes:[{name:"Monaco",source,progression:[{level:12,label:"Lingua del Sole e della Luna"},{level:13,label:"Lingua del Sole e della Luna"},{level:15,label:"Corpo Senza Tempo"}]},{name:"Ranger",source,progression:[{level:2,label:"Focus da Incantatore (Ranger)"}]}]};
+ const audit=auditRuleCoverage2014(catalog),monk=audit.profiles.find(p=>p.class==="Monaco"&&!p.subclass),ranger=audit.profiles.find(p=>p.class==="Ranger"&&!p.subclass);
+ expect(monk.issues).not.toContainEqual(expect.objectContaining({name:"Lingua del Sole e della Luna",level:13}));
+ expect(monk.issues).toContainEqual(expect.objectContaining({name:"Lingua del Sole e della Luna",level:12}));
+ expect(monk.issues).toContainEqual(expect.objectContaining({name:"Corpo Senza Tempo",level:15,status:"partial"}));
+ expect(ranger.issues).toContainEqual(expect.objectContaining({name:"Focus da Incantatore (Ranger)",level:2,status:"partial"}));
 });

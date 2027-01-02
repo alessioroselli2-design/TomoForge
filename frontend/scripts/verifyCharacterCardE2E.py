@@ -39,6 +39,8 @@ def serve(route):
   elif path=='/api/cards' and method=='GET' and 'Armatura Ombre' in card.get('name',''):data=[{'id':'fixture-heavy','name':'Armatura di piastre','type':'armor','attributes':{'categoria_armatura':'pesante','classe_armatura':'18'}}]
   elif path=='/api/cards' and method=='POST':
    card.update(req.post_data_json); card.update({'id':'fixture-card','version':1,'created_at':'2026-12-31T00:00:00Z','updated_at':'2026-12-31T00:00:00Z','user_id':'fixture-user'});writes.append(('POST',path));data=card
+  elif path=='/api/cards/fixture-v215-focus' and method=='GET':data={'id':'fixture-v215-focus','name':'Bastone di Legno (Focus Druidico)','type':'item','attributes':{},'reference_ids':['fixture-v215-focus-ref']}
+  elif path=='/api/library/fixture-v215-focus-ref' and method=='GET':data={'id':'fixture-v215-focus-ref','name':'Bastone di Legno (Focus Druidico)','reference_type':'equipment','review_status':'verified','is_trusted':True,'attributes':{},'source_refs':[{'page':150,'role':'focus_from_original_table_20261026','filename':'Manuale_del_giocatore__1787259882002.pdf','language':'it'}]}
   elif path=='/api/cards/fixture-v206-stat' and method=='GET':data={'id':'fixture-v206-stat','name':'Amuleto di collaudo dimostrativo','type':'item','attributes':{},'reference_ids':['fixture-v206-stat-ref']}
   elif path=='/api/library/fixture-v206-stat-ref' and method=='GET':data={'id':'fixture-v206-stat-ref','is_trusted':True,'name':'Amuleto di collaudo dimostrativo','reference_type':'item','attributes':{'tipo':'Oggetto meraviglioso','sintonia':'Sì','proprieta_e_effetti':{'intelligenza_impostata':22,'saggezza_impostata':22,'carisma_impostato':22,'costituzione_impostata':22}}}
   elif path=='/api/cards/fixture-v205-mind' and method=='GET':data={'id':'fixture-v205-mind','name':'Focus mentale dimostrativo','type':'item','attributes':{},'reference_ids':['fixture-v205-mind-ref']}
@@ -3068,6 +3070,58 @@ with sync_playwright() as pw:
   fresh93('Mago Guerriero · Tocco del Vampiro 4° e cura',hero213('Mago',vamp213));T('play-tab-spells').click();q=T('living-cards');q.get_by_role('button',name=re.compile('Tocco del Vampiro',re.I)).first.click();q.get_by_label('Slot da consumare').select_option('1');m=T('persistent-melee-inputs');attack213(m,False,12,[3,4,5,6],'resistant');q.get_by_role('button',name='LANCIA INCANTESIMO',exact=True).click();a=save93();assert int(a['pf_attuali'])==34 and a['effetti_attivi'][0]['persistent_melee']['last']['healing']==4 and a['effetti_attivi'][0]['concentration'] and a['slot_incantesimi'][1]['usati']==1,a
   T('turn-next-round').click();e=T('persistent-melee-effect');m=e.get_by_test_id('persistent-melee-inputs');attack213(m,False,20,[1,2,3,4,5,6,1,2],'immune','Creatura immune dimostrativa');e.get_by_role('button',name='RIPETI ATTACCO PERSISTENTE').click();a=save93();assert int(a['pf_attuali'])==34 and a['effetti_attivi'][0]['persistent_melee']['last']['damage']==0 and a['slot_incantesimi'][1]['usati']==1 and a['turno_gioco']['action'] and not a['turno_gioco']['otherSpell'],a
   print('WIZARD FIGHTER ACTUAL VAMPIRIC TOUCH RESISTED DAMAGE HEALS HALF AND IMMUNE REPEATED HIT NO HEAL OR SLOT SAVED',flush=True)
+  # Verified defensive spells and actual multiclass class-level benefits.
+  for cls in ('Mago','Guerriero','Monaco'):
+   if not any(r['name']==cls for r in catalog['classes']):catalog['classes'].append({'name':cls,'source':src,'progression':[]})
+  def spell(name,key,p,conc,profile):
+   return {'id':'reference:'+key,'reference_ids':[key],'name':name,'type':'spell','source':{'edition':'2014','title':'Manuale del Giocatore','page':p},'referenceOnly':True,'attributes':{'livello':2,'tempo_lancio':'1 azione','durata':'Concentrazione, fino a 1 minuto' if conc else '1 minuto','concentrazione':conc,'gittata':'Incantatore','scuola':'Illusione','illusion_defense_verified':profile}}
+  mirror=spell('Immagine Speculare','fixture-v214-mirror',243,False,{'kind':'mirror','duplicates':3,'thresholds':[11,8,6],'acBase':10})
+  blur=spell('Sfocatura','fixture-v214-blur',277,True,{'kind':'blur','disadvantage':True})
+  names=[m['name'].casefold() for m in (mirror,blur)]
+  for k in ('baseSpells','subclassSpells','spiritSessionSpells','invocationSpells','runeCarverSpells','planarFeatSpells','dragonlanceFeatSpells','strixhavenFeatSpells','remainingMagicSpells'):
+   if isinstance(catalog.get(k),list):catalog[k]=[r for r in catalog[k] if r.get('name','').casefold() not in names]
+  catalog.setdefault('baseSpells',[]).extend([mirror,blur]);catalog['baseSpellAccess']=[r for r in catalog.get('baseSpellAccess',[]) if r.get('name','').casefold() not in names]+[{'name':m['name'],'spellLevel':2,'classes':['wizard'],'coreIndexed':True} for m in (mirror,blur)]
+  hero={'classe':'Mago','sottoclasse':'','livello':4,'livelli_classi':[{'classe':'Mago','livello':3,'sottoclasse':''},{'classe':'Guerriero','livello':1,'sottoclasse':''}],'regolamento':'2014','for':14,'des':16,'cos':14,'int':18,'sag':12,'car':12,'punti_ferita':'38','pf_attuali':'38','classe_armatura':'15','dadi_vita':'3d6 + 1d10','bonus_competenza':'+2','velocita':'9 m','incantesimi':[{'nome':m['name'],'classe_incantatrice':'wizard','livello_incantesimo':2,'reference_id':m['reference_ids'][0],'preparato':True} for m in (mirror,blur)],'slot_incantesimi':[{'livello':1,'totale':4,'usati':0,'recupero':'lungo'},{'livello':2,'totale':2,'usati':0,'recupero':'lungo'}]}
+  def cast(m):
+   T('play-tab-spells').click();q=T('living-cards');q.get_by_role('button',name=m['name'],exact=False).first.click();q.get_by_role('button',name='LANCIA INCANTESIMO',exact=True).click()
+  def damage(sight,redirect,natural,total,mode='',other=False,amount=8):
+   T('play-tab-combat').click();T('play-amount').fill(str(amount));T('play-damage').click();T('damage-kind').select_option('visible-hit');T('damage-type').select_option('Tagliente')
+   T('illusion-sight').select_option(sight)
+   if redirect is not None:T('mirror-redirect').fill(str(redirect))
+   if mode:T('incoming-attack-mode').select_option(mode)
+   if other:page.get_by_role('checkbox',name='L’attaccante ha un altro vantaggio effettivo').check()
+   T('illusion-natural').fill(str(natural));T('illusion-attack-total').fill(str(total))
+   return T('resolved-damage')
+  fresh93('Mago Guerriero · Immagine Speculare',hero.copy());cast(mirror);expect(T('mirror-duplicates')).to_have_text('Duplicati rimasti: 3');a=save93();assert a['effetti_attivi'][0]['illusion_defense']['duplicates']==3 and a['slot_incantesimi'][1]['usati']==1,a
+  expect(damage('normal',6,10,12)).to_contain_text('duplicato mancato');T('apply-resolved-damage').click()
+  expect(damage('normal',6,12,14)).to_contain_text('duplicato distrutto');T('apply-resolved-damage').click();a=save93();assert a['effetti_attivi'][0]['illusion_defense']['duplicates']==2 and int(a['pf_attuali'])==38,a
+  expect(damage('normal',8,20,10)).to_contain_text('1 rimasti');T('apply-resolved-damage').click()
+  expect(damage('normal',11,12,14)).to_contain_text('0 rimasti');T('apply-resolved-damage').click();a=save93();assert not a.get('effetti_attivi') and int(a['pf_attuali'])==38,a
+  print('WIZARD FIGHTER ACTUAL MIRROR IMAGE ONE SLOT, REDIRECT 6/8/11, DUPLICATE AC 13 AND HP UNCHANGED SAVED',flush=True)
+  fresh93('Mago Guerriero · Sfocatura',hero.copy());cast(blur);expect(T('blur-defense')).to_be_visible();a=save93();assert a['effetti_attivi'][0]['concentration'] and a['slot_incantesimi'][1]['usati']==1,a
+  T('play-tab-combat').click();T('play-amount').fill('8');T('play-damage').click();T('damage-kind').select_option('visible-hit');T('damage-type').select_option('Tagliente');T('illusion-sight').select_option('normal');T('illusion-natural').fill('12');T('illusion-attack-total').fill('17');T('incoming-attack-mode').select_option('normal');expect(T('apply-resolved-damage')).to_be_disabled()
+  T('incoming-attack-mode').select_option('disadvantage');expect(T('resolved-damage')).to_contain_text('8 danni effettivi');T('apply-resolved-damage').click();a=save93();assert int(a['pf_attuali'])==30 and a['effetti_attivi'][0]['concentration'] and a['prove_concentrazione'],a
+  print('WIZARD FIGHTER ACTUAL BLUR BLOCKS WRONG ROLL, DAMAGE APPLIES WITH VERIFIED DISADVANTAGE AND CONCENTRATION SAVE SAVED',flush=True)
+  monk={'classe':'Monaco','sottoclasse':'','livello':16,'livelli_classi':[{'classe':'Monaco','livello':15,'sottoclasse':''},{'classe':'Guerriero','livello':1,'sottoclasse':''}],'regolamento':'2014','for':14,'des':18,'cos':14,'int':10,'sag':16,'car':10,'punti_ferita':'96','pf_attuali':'30','classe_armatura':'17','dadi_vita':'15d8 + 1d10','bonus_competenza':'+5','velocita':'15 m','indebolimento':'2','linguaggi':['Comune','Elfico']}
+  fresh93('Monaco Guerriero · Corpo Senza Tempo e Lingua',monk);expect(T('monk-spoken-languages')).to_contain_text('Non conferisce lettura o scrittura');T('play-tab-rest').click();T('play-long-rest').click();expect(T('monk-timeless-rest')).to_be_visible();expect(page.get_by_role('checkbox',name=re.compile('Ho mangiato e bevuto'))).to_have_count(0);page.get_by_role('button',name='CONFERMA RIPOSO').click();a=save93();assert str(a['indebolimento'])=='1' and int(a['pf_attuali'])==96 and a['linguaggi']==['Comune','Elfico'],a
+  print('MONK FIGHTER ACTUAL SPOKEN COMPREHENSION NOT LITERACY AND TIMELESS REST AUTOMATICALLY REDUCES EXHAUSTION SAVED',flush=True)
+  page.goto(origin+'/carta/fixture-card');T('character-sheet-pdf-btn').wait_for()
+  with page.expect_download(timeout=60000) as ev:T('character-sheet-pdf-btn').click()
+  ev.value.save_as(out/'monk-sheet.pdf');assert (out/'monk-sheet.pdf').stat().st_size>10000;print('DOWNLOAD monk-sheet.pdf',(out/'monk-sheet.pdf').stat().st_size,flush=True)
+  # Reviewed PHB mundane focus and Tasha Ranger option. All I/O is a fixture.
+  for cls in ('Ranger','Druido','Guerriero'):
+   if not any(r['name']==cls for r in catalog['classes']):catalog['classes'].append({'name':cls,'source':src,'progression':[]})
+  berry={'id':'reference:fixture-v215-berry','reference_ids':['fixture-v215-berry'],'name':'Bacche Benefiche','type':'spell','referenceOnly':True,'source':src,'attributes':{'livello':1,'tempo_lancio':'1 azione','durata':'Istantanea','concentrazione':False,'casting_components_verified':{'verbal':True,'somatic':True,'material':True,'materialExempt':True}}}
+  for k in ('baseSpells','subclassSpells','spiritSessionSpells','invocationSpells','runeCarverSpells','planarFeatSpells','dragonlanceFeatSpells','strixhavenFeatSpells','remainingMagicSpells'):
+   if isinstance(catalog.get(k),list):catalog[k]=[r for r in catalog[k] if r.get('name','').casefold()!='bacche benefiche']
+  catalog.setdefault('baseSpells',[]).append(berry);catalog['baseSpellAccess']=[r for r in catalog.get('baseSpellAccess',[]) if r.get('name','').casefold()!='bacche benefiche']+[{'name':berry['name'],'spellLevel':1,'classes':['ranger','druid'],'coreIndexed':True}]
+  item={'card_id':'fixture-v215-focus','name':'Bastone di Legno (Focus Druidico)','type':'item'}
+  hero={'classe':'Ranger','sottoclasse':'','livello':3,'livelli_classi':[{'classe':'Ranger','livello':2,'sottoclasse':''},{'classe':'Guerriero','livello':1,'sottoclasse':''}],'regolamento':'2014','for':14,'des':16,'cos':14,'int':10,'sag':16,'car':10,'punti_ferita':'30','pf_attuali':'30','classe_armatura':'15','dadi_vita':'3d10','bonus_competenza':'+2','velocita':'9 m','incantesimi':[{'nome':berry['name'],'classe_incantatrice':'ranger','livello_incantesimo':1,'reference_id':berry['reference_ids'][0],'preparato':True}],'slot_incantesimi':[{'livello':1,'totale':2,'usati':0,'recupero':'lungo'}],'equipaggiamento':[{'nome':item['name'],'card_id':item['card_id']}],'equipaggiamento_attivo':{'main':item}}
+  fresh93('Ranger 2 / Guerriero 1 · Focus druidico impugnato',hero.copy());T('optional-ranger').get_by_role('checkbox',name=re.compile('^Focus da Incantatore')).check();T('play-tab-spells').click();q=T('living-cards');q.get_by_role('button',name='Bacche Benefiche',exact=False).first.click();expect(T('druidic-focus')).to_contain_text('componente materiale ordinaria disponibile');T('goodberry-cast-count').locator('select').select_option('7');q.get_by_role('button',name='LANCIA INCANTESIMO',exact=True).click();a=save93();assert a['ranger_opzioni_gioco']['focus'] and a['turno_gioco']['lastDruidicFocus']=={'name':'Bacche Benefiche','caster':'ranger','focus':item['name'],'cardId':item['card_id'],'referenceId':'fixture-v215-focus-ref'} and a['slot_incantesimi'][0]['usati']==1,a
+  print('RANGER FIGHTER ACTUAL TASHAS OPTIONAL HELD VERIFIED DRUIDIC FOCUS AND ONE SLOT SAVED AUTOMATICALLY',flush=True)
+  worn={**hero,'equipaggiamento_attivo':{'worn':item},'ranger_opzioni_gioco':{'version':1,'foe':False,'primal':False,'veil':False,'focus':True}}
+  fresh93('Ranger 2 · focus indossato non è impugnato',worn);T('play-tab-spells').click();q=T('living-cards');q.get_by_role('button',name='Bacche Benefiche',exact=False).first.click();expect(T('druidic-focus')).to_contain_text('Impugna');T('goodberry-cast-count').locator('select').select_option('7');q.get_by_role('button',name='LANCIA INCANTESIMO',exact=True).click();a=save93();assert 'lastDruidicFocus' not in a['turno_gioco'],a
+  print('RANGER ACTUAL WORN FOCUS NOT COUNTED AS HELD',flush=True)
   assert not errors,errors
   print('PASS: save, detail, rendered card PNG, 4 actual PDF downloads, interactive sheet. No real API writes.',flush=True)
  except Exception:

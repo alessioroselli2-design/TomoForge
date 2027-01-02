@@ -492,6 +492,7 @@ export default function CharacterSheet() {
               <section className="border border-gold-deep/45 bg-card/75 p-5">
                 <h2 className="font-label text-xs tracking-[0.18em] text-gold">LINGUE</h2>
                 <p className="tf-wrap-anywhere mt-3 font-body text-sm leading-relaxed text-foreground/90">{(trainingGroups(attributes,card.source_refs).find(r=>r.label==="Linguaggi")?.values??asList(attributes.linguaggi)).join(" · ") || "Nessuna lingua inserita."}</p>
+                {trainingGroups(attributes,card.source_refs).find(r=>r.label==="Lingue parlate (Ki)")?.values.map(v=><p key={v} data-testid="monk-spoken-languages" className="tf-wrap-anywhere mt-2 text-sm text-gold">{v}</p>)}
               </section>
               <ValueList title="EQUIPAGGIAMENTO" values={asList(attributes.equipaggiamento)} empty="Aggiungi l’equipaggiamento del personaggio." />
               <section className="border border-gold-deep/45 bg-card/75 p-5">

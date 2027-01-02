@@ -1,3 +1,5 @@
+import {illusionDefenseCastProvenance} from "./illusionDefenseRules";
+import {monkTimelessBody} from "./monkPassiveRules";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated,classIncapacityPatch} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
@@ -120,8 +122,9 @@ function forcedCast(a,spec,input,options,refs){
  if(rules.mode==="instant"||spec.key==="fly"&&input.self!==true)return {patch:{},event:{...result,target,duration:rules.duration}};
  if(rows.length>=50||rows.some(r=>r.id===id))throw Error("Registro effetti pieno o impulso già registrato.");
  const effect={id,kind:"spell",name:card.name,source_card_id:card.id,concentration:false,mode:rules.mode,remaining_rounds:rules.mode==="rounds"?rules.rounds:null,note:"Impulso di Magia Selvaggia · senza slot né concentrazione",duration_label:rules.duration};
+ const illusionDefense=spec.key==="mirror"?illusionDefenseCastProvenance(a,card,{...rules,concentration:false},options):null;if(illusionDefense)effect.illusion_defense=illusionDefense;
  activeEffects({effetti_attivi:[effect]});
- return {patch:{effetti_attivi:[...rows,effect]},event:{...result,target,duration:rules.duration}};
+ return {patch:{effetti_attivi:[...(illusionDefense?.kind==="mirror"?rows.filter(r=>r.kind!=="spell"||!["immagine speculare","mirror image"].includes(norm(r.name))):rows),effect]},event:{...result,target,duration:rules.duration}};
 }
 export function resolveWildEffect(a,input={},options={},refs=options.sourceRefs??[]){
  const p=wildSorceryInfo(a,refs),s=p?.state,spec=wildSurgeSpec(s?.awaiting?.result);
@@ -133,7 +136,7 @@ export function resolveWildEffect(a,input={},options={},refs=options.sourceRefs?
  else if(spec.key==="points"){if(p.pool)Object.assign(extra,adjustClassPool(a,p.pool,-featurePool(a,p.pool).used));}
  else if(spec.key==="extraAction"){extra.turno_gioco={...turnState(a),wildExtraAction:true};}
  else if(spec.key==="height"){const d=int(input.die,1,10);if(d===null)throw Error("Indica il d10 effettivo.");event.delta=(d%2?-1:1)*d*2.5;next.heightDelta+=event.delta;}
- else if(spec.key==="age"){const d=int(input.die,1,10),current=int(input.age,1,10000);if(d===null||current===null)throw Error("Indica il d10 effettivo e l’età attuale.");if(next.age!==null&&next.age!==current)throw Error("Usa l’età già registrata.");next.age=Math.max(1,current+(d%2?-d:d));event.age=next.age;}
+ else if(spec.key==="age"){const d=int(input.die,1,10),current=int(input.age,1,10000);if(d===null||current===null)throw Error("Indica il d10 effettivo e l’età attuale.");if(next.age!==null&&next.age!==current)throw Error("Usa l’età già registrata.");const immune=d%2===0&&monkTimelessBody(a,refs);next.age=immune?current:Math.max(1,current+(d%2?-d:d));event.age=next.age;if(immune)event.agingPrevented=true;}
  else if(spec.key==="heal"){const amount=giftEverLiving(a,refs)?20:sumDice(input.rolls,2,10);Object.assign(extra,changeVitals(a,"heal",amount,{sourceRefs:refs}));event.heal=amount;}
  else if(spec.key==="alcohol"){const days=sumDice(input.rolls,5,6);add({remaining:days*14400});event.days=days;}
  else if(spec.key==="teleport"){if(!text(input.destination)||!distance(input.distance,18)||input.visible!==true||input.unoccupied!==true)throw Error("Spazio libero visibile entro 18 m.");Object.assign(event,{destination:input.destination.trim(),distance:Number(input.distance)});}

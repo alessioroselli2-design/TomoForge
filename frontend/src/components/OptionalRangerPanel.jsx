@@ -11,6 +11,7 @@ export default function OptionalRangerPanel({attrs,refs,disabled,onChange}){
  const pool=f=>featurePool(attrs,f);
  return <section className="space-y-2 border border-border p-2" data-testid="optional-ranger"><h4 className="font-heading text-gold">Opzioni Ranger · Tasha</h4>
   {toggle('foe','Avversario Prescelto (sostituisce Nemico Prescelto)')}
+  {p.level>=2&&<>{toggle('focus','Focus da Incantatore (opzione del tavolo)')}{p.state.focus&&<p className="text-xs">Un focus druidico verificato e impugnato sostituisce automaticamente le componenti ordinarie degli incantesimi lanciati da Ranger.</p>}</>}
   {foe&&<p className="text-xs">{pool(foe).available}/{pool(foe).total} · d{p.die}, concentrazione 1 minuto. Contrassegna nella registrazione di un colpo reale.{marked&&<span className="block text-gold">{marked.rangerFoeTarget} · {marked.remaining_rounds} round.</span>}</p>}
   {foe&&turnState(attrs).lastFavoredFoe?.extra>0&&<p className="text-gold text-xs">{turnState(attrs).lastFavoredFoe.target}: +{turnState(attrs).lastFavoredFoe.extra} danni aggiuntivi nel turno.</p>}
   {p.level>=3&&<>{toggle('primal','Consapevolezza Primitiva (sostituisce Consapevolezza Primordiale)')}{p.state.primal&&<div className="text-xs">Incantesimi aggiuntivi nel grimorio, un lancio senza slot ciascuno al riposo lungo.<ul>{p.primal.map(r=>{const f=classFeatures(attrs,refs).find(x=>x.id===r.id);return <li key={r.id}>{r.name} · {f?pool(f).available:0}/1</li>;})}</ul></div>}</>}
