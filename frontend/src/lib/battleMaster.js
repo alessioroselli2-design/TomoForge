@@ -1,3 +1,5 @@
+import {grappleState} from "./grappleMountFeats";
+import {giantReach,giantSize} from "./giantBarbarian";
 import {walkingStatus} from "./walkingLedger";
 import {endOneShadows} from "./warlockInvocationFeatures";
 import {endRangerCamouflage} from "./rangerBaseRules";
@@ -321,10 +323,11 @@ export function battleGrappleOption(a,catalog,refs=[]){
  return row&&row.mode==="melee"&&row.outcome!=="miss"&&row.targetCreature!==false&&!row.maneuver&&!(row.channel==="reaction"&&row.reactionOutside)?{...row,index:entries.length-1}:null;
 }
 export function battleGrapple(a,catalog,{index,target,distance,ownSize,targetSize,freeHand,roll,second="",externalMode="normal",die,targetTotal}={},refs=[],dynamic){
- const info=battleMasterInfo(a,catalog,refs),hit=battleGrappleOption(a,catalog,refs),name=String(target??"").trim(),own=sizeKey(a.taglia||ownSize),other=sizeKey(targetSize),equipment=equipmentState(a);
- if(!info||!hit||index===undefined||index===null||String(index).trim()===""||Number(index)!==hit.index||!name||name.length>100||!sizes.includes(own)||!sizes.includes(other)||sizes.indexOf(other)>sizes.indexOf(own)+1||freeHand!==true||equipment.main&&equipment.off||distance===undefined||distance===null||String(distance).trim()===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5||!integer(die,1,info.die)||!integer(targetTotal,-20,99))throw Error("Colpo Afferrante richiede il colpo in mischia appena riuscito nel tuo turno, una mano libera, un bersaglio entro 1,5 m non oltre una taglia più grande e una prova contrapposta valida.");
+ const info=battleMasterInfo(a,catalog,refs),hit=battleGrappleOption(a,catalog,refs),name=String(target??"").trim(),own=sizeKey(giantSize(a,refs)??(a.taglia||ownSize)),other=sizeKey(targetSize),equipment=equipmentState(a),grapples=grappleState(a);
+ if(!info||!hit||index===undefined||index===null||String(index).trim()===""||Number(index)!==hit.index||!name||name.length>100||hit.grappleFeatTarget&&norm(hit.grappleFeatTarget)!==norm(name)||grapples.targets.some(r=>norm(r.name)===norm(name))||!sizes.includes(own)||!sizes.includes(other)||sizes.indexOf(other)>sizes.indexOf(own)+1||freeHand!==true||equipment.main&&equipment.off||distance===undefined||distance===null||String(distance).trim()===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5+giantReach(a,refs)||!integer(die,1,info.die)||!integer(targetTotal,-30,99))throw Error("Colpo Afferrante richiede il colpo in mischia appena riuscito nel tuo turno, una mano libera, la stessa creatura appena colpita entro la tua portata, non già afferrata e non oltre una taglia più grande, e una prova contrapposta valida.");
  const check=resolveCheck(a,{kind:"skill",skill:"Atletica",roll,second,externalMode},refs,dynamic,catalog),normal=check.total-(check.parts.find(r=>r.label==="Potenza Indomabile")?.value??0);
  const total=Math.max(check.total,normal+Number(die)),success=total>Number(targetTotal);
- const patch=consumeTurnAction(a,"bonus"),maneuver={id:"grapple-strike",name:"Colpo Afferrante",die:info.die,dice:[Number(die)],damage:0,grapple:{target:name,total,targetTotal:Number(targetTotal),success},outcome:name+": "+(success?"Afferrato":"Non afferrato")+" ("+total+" contro "+Number(targetTotal)+")"};
- return {...adjustClassPool({...a,...patch},info.feature,1),turno_gioco:{...patch.turno_gioco,attacks:attackLedger(a).map((row,i)=>i===hit.index?{...row,maneuver}:row)}};
+ const targets=grapples.targets.slice();if(success)targets.push({name,pinned:false});if(targets.length>10)throw Error("Troppe prese attive.");
+ const checked={...a,...check.patch},patch=consumeTurnAction(checked,"bonus"),maneuver={id:"grapple-strike",name:"Colpo Afferrante",die:info.die,dice:[Number(die)],damage:0,grapple:{target:name,total,targetTotal:Number(targetTotal),success},outcome:name+": "+(success?"Afferrato":"Non afferrato")+" ("+total+" contro "+Number(targetTotal)+")"};
+ return {...check.patch,...adjustClassPool({...checked,...patch},info.feature,1),prese_gioco:{...grapples,targets,last:{target:name,total,targetTotal:Number(targetTotal),success}},turno_gioco:{...patch.turno_gioco,attacks:attackLedger(a).map((row,i)=>i===hit.index?{...row,maneuver}:row)}};
 }

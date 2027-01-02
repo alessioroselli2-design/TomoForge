@@ -264,6 +264,14 @@ test("Grappling Strike follows the latest successful melee hit, compares Athleti
  expect(attackLedger(result)[0].maneuver.grapple).toMatchObject({total:21,success:true});
  expect(battleMasterInfo(result,data).pool.available).toBe(3);
  expect(battleGrappleOption(result,data)).toBeNull();
+ expect(result.prese_gioco.targets).toEqual([{name:"Creatura",pinned:false}]);
+ expect(result.prese_gioco.last).toMatchObject({target:"Creatura",total:21,targetTotal:20,success:true});
+ const {releaseGrapple}=require("./grappleMountFeats");
+ expect(merge(result,releaseGrapple(result,"Creatura")).prese_gioco.targets).toEqual([]);
+ const named={...c,turno_gioco:{...c.turno_gioco,attacks:c.turno_gioco.attacks.map(r=>({...r,grappleFeatTarget:"Creatura"}))}};
+ expect(()=>battleGrapple(named,data,{...input,target:"Altra creatura"})).toThrow(/stessa creatura/);
+ expect(()=>battleGrapple({...named,prese_gioco:result.prese_gioco},data,input)).toThrow(/non già afferrata/);
+ expect(tie.prese_gioco.targets).toEqual([]);
 });
 
 test("Battle Master/Divine Soul can apply Prescelto dagli Dèi after a miss even after Precision Attack",()=>{

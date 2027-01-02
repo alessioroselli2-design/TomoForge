@@ -490,3 +490,60 @@ test("Communione con il Testo exact owner Tasha identity is linked after loss an
  expect(issues(c).some(r=>r.name===row.name)).toBe(false);
  expect(issues({...c,featureInventory:[{...row,source:{...source,page:56}}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
 });
+
+test("exact Grappling Strike metadata is linked following named actual hit and persisted grapple tests; other IDs remain partial",()=>{
+ const t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:43},sub="Maestro di Battaglia";
+ const names=["Imboscata","Scambio","Preparazione","Lancio Rapido","Colpo Afferrante","Presenza Imponente","Valutazione Tattica"];
+ const cat={edition:"2014",classes:[{name:"Guerriero",source,progression:[]}],subclasses:[{name:sub,parent:"Guerriero",source,progression:[{level:3,label:"Superiorità in Combattimento"}]}],featureInventory:names.map((name,i)=>({id:name==="Colpo Afferrante"?"ref_7ba271f5cfac5556b68680da460974b1":"supplement-"+i,name,parent:"Guerriero",subclass:sub,level:3,source:t}))};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub).issues.map(r=>r.name);
+ expect(issues(cat)).not.toContain("Colpo Afferrante");
+ expect(issues({...cat,featureInventory:cat.featureInventory.map(r=>r.name==="Colpo Afferrante"?{...r,id:"unverified-alias"}:r)})).toContain("Colpo Afferrante");
+});
+test("Life Domain exact PHB bonus proficiency records linked with secondary Cleric1 actual heavy training",()=>{
+ const phb={edition:"2014",title:"Manuale del Giocatore",page:63},sub="Dominio della Vita";
+ const feature={id:"ref_abf95d32488c4fee2fb51c573ef40dae",name:"Competenza Bonus (Vita)",canonicalName:"Competenza Bonus",parent:"Chierico",subclass:sub,level:1,source:phb};
+ const second={...feature,id:"ref_5ee9027843c0298d9d18cf106d541461",name:"Competenze Bonus (Vita)",canonicalName:undefined};
+ const cat={edition:"2014",classes:[{name:"Chierico",source:phb,progression:[]}],subclasses:[{name:sub,parent:"Chierico",source:phb,progression:[{level:1,label:"Competenze Bonus (Vita)"}]}],featureInventory:[feature,second]};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub).issues.map(r=>r.name);
+ expect(issues(cat)).not.toContain("Competenza Bonus");
+ expect(issues({...cat,featureInventory:[{...feature,source:{...phb,page:64}},second]})).toContain("Competenza Bonus");
+});
+
+test("Xanathar supplemental invocation heading linked only for exact owner row and all fourteen linked source options",()=>{
+ const source={edition:"2014",title:"Guida Onnicomprensiva di Xanathar",page:60};
+ const heading={id:"ref_56d1101644ff5772a5421b44b7467bde",name:"Suppliche Occulte (Xanathar)",parent:"Warlock",level:2,source};
+ const keys=["aspect-moon","cloak-flies","eldritch-smite","ghost-gaze","gift-depths","gift-ever-living","grasp-hadar","improved-pact-weapon","lance-lethargy","maddening-hex","relentless-hex","shroud-shadow","tomb-levistus","tricksters-escape"];
+ const cat={edition:"2014",classes:[{name:"Warlock",source,progression:[]}],subclasses:[],featureInventory:[heading],invocations:keys.map(key=>({id:key,name:key,key,source}))};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.class==="Warlock"&&!p.subclass).issues.map(r=>r.name);
+ expect(issues(cat)).not.toContain(heading.name);expect(issues({...cat,invocations:cat.invocations.slice(1)})).toContain(heading.name);
+ expect(issues({...cat,featureInventory:[{...heading,id:"unknown"}]})).toContain(heading.name);
+});
+test("Life Divine Strike exact PHB rows are linked at Cleric level 8 only",()=>{
+ const phb={edition:"2014",title:"Manuale del Giocatore",page:63},sub="Dominio della Vita";
+ const feature={id:"ref_7656b3e1ed6da030ef94d8adea4439a3",name:"Colpo Divino (Vita)",canonicalName:"Colpo Divino",parent:"Chierico",subclass:sub,level:8,source:phb};
+ const second={...feature,id:"ref_611b0a2df39dd26993135851ae7717c9",canonicalName:undefined};
+ const cat={edition:"2014",classes:[{name:"Chierico",source:phb,progression:[]}],subclasses:[{name:sub,parent:"Chierico",source:phb,progression:[{level:8,label:"Colpo Divino (Vita)"}]}],featureInventory:[feature,second]};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass===sub).issues.map(r=>r.name);
+ expect(issues(cat)).not.toContain("Colpo Divino");expect(issues({...cat,featureInventory:[{...feature,level:7},second]})).toContain("Colpo Divino");
+});
+
+test("PHB armor training feats are linked only at exact source identity with ability and prerequisite coverage",()=>{
+ const source={edition:"2014",title:"Manuale del Giocatore",page:167};
+ const feats=[{id:"ref_8151fb72abfe5282835a9aacba40009e",name:"Corazze Leggere",source},{id:"ref_563281602bc25673bf27eef87b1bd8a1",name:"Corazze Medie",source},{id:"ref_8bd6ab33c1435c8f9f57cacddd880c37",name:"Corazze Pesanti",source}];
+ const cat={edition:"2014",classes:[],subclasses:[],featInventory:feats,feats};
+ expect(auditRuleCoverage2014(cat).feats.every(f=>f.status==="linked")).toBe(true);
+ const wrong={...cat,featInventory:feats.map(f=>({...f,source:{...source,page:168}}))};expect(auditRuleCoverage2014(wrong).feats.every(f=>f.status==="partial")).toBe(true);
+});
+
+
+test("Champion jump fragment links only to the exact PHB p72 Remarkable Athlete source row",()=>{
+ const source={edition:"2014",title:"Manuale del Giocatore",page:72};
+ const sub={name:"Campione",parent:"Guerriero",source,progression:[{level:7,label:"Atleta Straordinario: metà competenza aggiunta alle prove fisiche non già competenti; miglioramento dei salti"}]};
+ const row={id:"ref_404df238be6d5f2a6a47e746fd4c75d8",name:"Atleta Straordinario",parent:"Guerriero",subclass:"Campione",level:7,source};
+ const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[]}],subclasses:[sub],featureInventory:[row]};
+ const issue=x=>auditRuleCoverage2014(x).profiles.find(p=>p.subclass==="Campione").issues.some(r=>r.name==="miglioramento dei salti");
+ expect(issue(catalog)).toBe(false);
+ expect(issue({...catalog,featureInventory:[]})).toBe(true);
+ expect(issue({...catalog,featureInventory:[{...row,source:{...source,page:73}}]})).toBe(true);
+ expect(issue({...catalog,featureInventory:[{...row,id:"unverified"}]})).toBe(true);
+});

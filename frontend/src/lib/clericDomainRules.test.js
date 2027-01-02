@@ -1,6 +1,6 @@
 import {clericStrikeCandidates,clericDivineStrike,clericDomainTraining,clericPotentCantrip} from "./clericDomainRules";
 import {recordClassAttack} from "./combatActions";
-import {classContext} from "./classFeatures";
+import {classContext,gameClassContexts} from "./classFeatures";
 import {resolveSpellDamage} from "./spellDamageRules";
 import {weaponProficient} from "./combatFeats";
 import {armorProficiencies} from "./abilityAdvance";
@@ -64,4 +64,17 @@ test("Knowledge domain permanent two skills with expertise and languages, Nature
  expect(clericTrainingOptions(n,cat).cantrips.map(x=>x.name)).toEqual([cantrip.name]);
  expect(clericGrantedCantrip({...n,...chooseClericTraining(n,{skills:["Natura"],cantrip:cantrip.name},cat)},cantrip,{catalog:cat})).toBe(true);
  expect(clericGrantedCantrip({...d,...chooseClericTraining(d,{cantrip:death.name},cat)},death,{catalog:cat})).toBe(true);
+});
+
+test("Life Divine Strike uses actual cleric levels 8 and 14, not total multiclass progression, and only own-turn weapon hits",()=>{
+ const c={...catalog,classes:[...catalog.classes,{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]}]};
+ const make=(cl,fi)=>({...a,livello:cl+fi,livelli_classi:[{classe:"Chierico",livello:cl,sottoclasse:"Dominio della Vita"},{classe:"Guerriero",livello:fi,sottoclasse:""}]});
+ const hit={weaponId:"m",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,targetCreature:true};
+ const low=make(7,7),lowHit={...low,...recordClassAttack(low,gameClassContexts(low)[0],c,hit)};expect(clericStrikeCandidates(lowHit)).toHaveLength(0);
+ const b=make(8,6),bHit={...b,...recordClassAttack(b,gameClassContexts(b)[0],c,hit)};
+ expect(clericStrikeCandidates(bHit)[0]).toMatchObject({dice:1,types:["radioso"]});
+ const actual=clericDivineStrike(bHit,{index:0,type:"radioso",rolls:[5]});expect(actual.turno_gioco.attacks[0].clericDivineStrike).toMatchObject({damage:5,dice:1});expect(clericStrikeCandidates({...bHit,...actual})).toHaveLength(0);
+ const outside={...bHit,turno_gioco:{...bHit.turno_gioco,attacks:bHit.turno_gioco.attacks.map(r=>({...r,channel:"reaction",reactionOutside:true}))}};expect(clericStrikeCandidates(outside)).toHaveLength(0);
+ const high=make(14,2),crit={...high,...recordClassAttack(high,gameClassContexts(high)[0],c,{...hit,outcome:"critical"})};expect(clericStrikeCandidates(crit)[0]).toMatchObject({dice:4,types:["radioso"]});
+ expect(clericStrikeCandidates({...bHit,colpi_benedetti_gioco:true})).toHaveLength(0);
 });

@@ -1,3 +1,5 @@
+import {jumpPlan} from "./movementRules";
+import {clericStrikeAvailable} from "./clericDomainRules";
 import {markInfusionDeathTransition,elapseInfusionDeath,roundsPerDay} from "./infusionDeathFade";
 import {artificerMagicItemTraining,artificerCraftingQuote} from "./magicItemTraining";
 import {heldArtificerTool} from "./artificerTools";
@@ -30,7 +32,7 @@ import {ordinaryAttackCapacity,stunningStrikeDC} from "./combatActions";
 import {isZealotContext} from "./zealotRules";
 import {availableBattleManeuvers,battleMasterInfo,studentToolOptions} from "./battleMaster";
 import {fightingStyleGrants} from "./fightingStyles";
-import {advanceFeatKey,abilityAdvanceDue,verifiedAdvanceFeats} from "./abilityAdvance";
+import {advanceFeatKey,advanceFeatAbilities,abilityAdvanceDue,verifiedAdvanceFeats,armorProficiencies} from "./abilityAdvance";
 import {gameClassContexts,classFeatures,classSpellcasting,classSlots,arcanumFeature,subclassUnlock,subclassSpellAccess,spellClassCandidates} from "./classFeatures";
 import {passiveClassRules,metamagicLimit,metamagicProgressionInfo,learnMetamagic,metamagicDefinitions,elusiveActive,damageReactionOptions} from "./advancedClassRules";
 import {channelOptions} from "./domainChannelRules";
@@ -357,6 +359,15 @@ function reviewedMonkOptions(c,r){
 function reviewedWarlockCore(c,r,main,catalog){
  if(c.id!=="warlock"||c.edition!=="2014"||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name))return false;
  const n=clean(r.label),level=Number(r.level);
+ // Exact owner Xanathar pp.60–61 supplemental invocation list. All
+ // fourteen source options must be present and individually linked.
+ if(n==="suppliche occulte (xanathar)"){
+  if(!r.fromInventory||r.id!=="ref_56d1101644ff5772a5421b44b7467bde"||level!==2||c.level<2||r.source?.edition!=="2014"||r.source.title!=="Guida Onnicomprensiva di Xanathar"||Number(r.source.page)!==60)return false;
+  const expected=["aspect-moon","cloak-flies","eldritch-smite","ghost-gaze","gift-depths","gift-ever-living","grasp-hadar","improved-pact-weapon","lance-lethargy","maddening-hex","relentless-hex","shroud-shadow","tomb-levistus","tricksters-escape"];
+  const opts=(catalog.invocations??[]).filter(x=>x.source?.edition==="2014"&&x.source.title===r.source.title&&[60,61].includes(Number(x.source.page)));
+  const a={classe:"Warlock",livello:2,regolamento:"2014"};
+  return invocationClassLimit(a)===2&&invocationClassLimit({...a,livello:1})===0&&expected.every(k=>opts.some(x=>x.key===k)&&reviewedInvocationStatus(k)==="linked");
+ }
  if(!Number.isInteger(level)||c.level<level||!(/^(?:magia del patto|pact magic|dono del patto|i doni del patto|pact boon|patto della catena|patto della lama|patto del tomo|patto del talismano|suppliche occulte|eldritch invocations|arcanum mistico.*|maestro dell occulto|maestro occulto|eldritch master)$/.test(n)))return false;
  const source=r.fromInventory?r.source:main?.source;
  if(source?.edition!=="2014"||!r.fromInventory&&!main?.progression?.some(p=>p.level===level&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(label=>clean(label)===n)))return false;
@@ -405,8 +416,38 @@ function reviewedBattleCore(c,r,sub,catalog){
 // unrelated rows or an unverified subset are not promoted.
 function reviewedBattleManeuver(c,r,catalog){
  if(c.id!=="fighter"||c.edition!=="2014"||clean(c.sub)!=="maestro di battaglia"||clean(r.origin)!=="maestro di battaglia"||!r.fromInventory||Number(r.level)!==3||c.level<3||r.source?.edition!=="2014"||r.source.title!=="Calderone Omnicomprensivo di Tasha"||Number(r.source.page)!==43)return false;
- const id={"valutazione tattica":"tactical-assessment","scambio":"switch"}[clean(r.label)],choices=availableBattleManeuvers(catalog);
+ const n=clean(r.label),id={"valutazione tattica":"tactical-assessment","scambio":"switch",...(r.id==="ref_7ba271f5cfac5556b68680da460974b1"?{"colpo afferrante":"grapple-strike"}:{})}[n],choices=availableBattleManeuvers(catalog);
  return Boolean(id&&choices.length===23&&choices.some(m=>m.id===id));
+}
+// PHB p.63: exact Life Domain bonus armor training. It is automatic at
+// Cleric level one even as the secondary class; ordinary Cleric does not
+// have heavy armor. Actual armorTrainingRules and browser scenarios verify it.
+// PHB p.72: the semicolon fragment belongs to the same verified
+// Remarkable Athlete source row, not an independent subclass privilege.
+function reviewedChampionJump(c,r,sub,catalog){
+ if(c.id!=="fighter"||c.edition!=="2014"||clean(c.sub)!=="campione"||clean(r.origin)!=="campione"||c.level<7||Number(r.level)!==7||r.fromInventory||clean(r.label)!=="miglioramento dei salti"||sub?.source?.edition!=="2014"||sub.source.title!=="Manuale del Giocatore"||Number(sub.source.page)!==72)return false;
+ const row=(catalog?.featureInventory??[]).find(v=>v.id==="ref_404df238be6d5f2a6a47e746fd4c75d8"&&canonicalClassName(v.parent)==="guerriero"&&clean(v.subclass)==="campione"&&clean(v.name)==="atleta straordinario"&&Number(v.level)===7&&v.source?.edition==="2014"&&v.source.title===sub.source.title&&Number(v.source.page)===72);
+ const sentence=sub.progression?.some(p=>p.level===7&&clean(p.label).startsWith("atleta straordinario:")&&clean(p.label).includes("miglioramento dei salti"));
+ if(!row||!sentence)return false;
+ const attrs={classe:"Guerriero",sottoclasse:"Campione",livello:7,regolamento:"2014",for:16};
+ return jumpPlan(attrs,{kind:"long",runUp:3,remaining:9}).maximum===5.7&&jumpPlan({...attrs,livello:6},{kind:"long",runUp:3,remaining:9}).maximum===4.8&&jumpPlan(attrs,{kind:"high",runUp:3,remaining:9}).maximum===1.8;
+}
+function reviewedLifeArmor(c,r,sub){
+ if(c.id!=="cleric"||c.edition!=="2014"||clean(c.sub)!=="dominio della vita"||clean(r.origin)!=="dominio della vita"||Number(r.level)!==1||c.level<1||!r.fromInventory||r.source?.edition!=="2014"||r.source.title!=="Manuale del Giocatore"||Number(r.source.page)!==63||sub?.source?.edition!=="2014")return false;
+ const n=clean(r.label),id=r.id;
+ if(!(id==="ref_abf95d32488c4fee2fb51c573ef40dae"&&n==="competenza bonus"||id==="ref_5ee9027843c0298d9d18cf106d541461"&&n==="competenze bonus (vita)"))return false;
+ const rows=[{classe:"Mago",livello:5,sottoclasse:""},{classe:"Chierico",livello:1,sottoclasse:"Dominio della Vita"}],a={classe:"Mago",livello:6,regolamento:"2014",livelli_classi:rows};
+ return armorProficiencies(a).heavy&&!armorProficiencies({...a,livelli_classi:[rows[0],{...rows[1],sottoclasse:""}]}).heavy;
+}
+// PHB p.63: Life Domain Divine Strike is class level 8/14, the
+// actual weapon hit on the caster's turn, once per turn, radiant dice.
+// The independent combat tests include multiclass, critical and off-turn gates.
+function reviewedLifeStrike(c,r,sub){
+ if(c.id!=="cleric"||c.edition!=="2014"||clean(c.sub)!=="dominio della vita"||clean(r.origin)!=="dominio della vita"||Number(r.level)!==8||c.level<8||!r.fromInventory||r.source?.edition!=="2014"||r.source.title!=="Manuale del Giocatore"||Number(r.source.page)!==63||sub?.source?.edition!=="2014")return false;
+ const n=clean(r.label),id=r.id;
+ if(!(id==="ref_7656b3e1ed6da030ef94d8adea4439a3"&&n==="colpo divino"||id==="ref_611b0a2df39dd26993135851ae7717c9"&&n==="colpo divino (vita)"))return false;
+ const make=l=>({classe:"Guerriero",livello:l+2,regolamento:"2014",livelli_classi:[{classe:"Guerriero",livello:2},{classe:"Chierico",livello:l,sottoclasse:"Dominio della Vita"}]});
+ return clericStrikeAvailable(make(8))&&!clericStrikeAvailable(make(7))&&!clericStrikeAvailable({...make(8),colpi_benedetti_gioco:true});
 }
 // Wildemount pp.183–184: exact Echo Knight resources and decisions have
 // actual attack/turn/save-reopen tests, including the independent Echo
@@ -1524,7 +1565,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const newPassivePartial=c.edition==="2014"&&((c.id==="monk"&&Number(r.level)===15&&["corpo senza tempo","timeless body"].includes(n))||(c.id==="ranger"&&Number(r.level)===2&&["focus da incantatore (ranger)","focus da incantatore","spellcasting focus"].includes(n)));
    const partial=worldPassivePartial||newPassivePartial||versatileCantrips||starsDruidPartial||recoveredSubclassPartial||astralMonkPartial||elementalMonkPartial||totemBarbarianPartial||giantBarbarianPartial||rangerCompanionPartial||tashaRangerPartial||sporeDruidPartial||wildfireDruidPartial||wildSorcererPartial||tashaSorcererPartial||shadowSorcererPartial||divineSoulPartial||sorcererOriginPartial||undeadPatronPartial||fathomlessPartial||geniePartial||artificerBasePartial||artificerSpecialtyPartial||samuraiDeathPartial||cavalierPartial||psiWarriorPartial||runePartial||archerPartial||eldritchPartial||clericSharedPartial||soulknifePartial||phantomPartial||tricksterPartial||thiefPartial||mastermindPartial||inquisitivePartial||redemptionPartial||conquestPartial||oathPartial||berserkerPartial||wildBarbPartial||beastPartial||stormPartial||ancestralPartial||archfeyPartial||creationPartial||glamourPartial||eloquencePartial||sunPartial||drunkPartial||shadowMonkPartial||kenseiPartial||handPartial||whispersPartial||valorPartial||swordsPartial||hunterPartial||scoutPartial||slayerPartial||horizonPartial||landPartial||dreamsPartial||shepherdPartial||gloomPartial||celestialPartial||ancientPartial||fiendPartial||hexPartial||bladePartial||transmuterPartial||illusionPartial||conjurationPartial||enchantmentPartial||necromancyPartial||evocationPartial||divinationPartial||interventionPartial||assassinPartial||abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
-   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedArtificerOperations(c,r,main,catalog)||reviewedClericDruidCore(c,r,main,catalog)||reviewedSorcererMetamagic(c,r,main,catalog)||reviewedRangerOptions(c,r,catalog)||reviewedRangerExploration(c,r,main,catalog)||reviewedMonkOptions(c,r)||reviewedMonkCore(c,r,main,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
+   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedArtificerOperations(c,r,main,catalog)||reviewedClericDruidCore(c,r,main,catalog)||reviewedSorcererMetamagic(c,r,main,catalog)||reviewedRangerOptions(c,r,catalog)||reviewedRangerExploration(c,r,main,catalog)||reviewedMonkOptions(c,r)||reviewedMonkCore(c,r,main,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedChampionJump(c,r,sub,catalog)||reviewedLifeArmor(c,r,sub)||reviewedLifeStrike(c,r,sub)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
   });
   return {...c,available:Boolean(main),subAvailable:Boolean(!c.sub||sub),entries};
  });
@@ -1577,6 +1618,20 @@ const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocatio
 const reviewedFeatAutomation=Object.freeze({"alert":"linked","actor":"linked","observant":"linked","athlete":"linked","resilient":"linked","durable":"linked","savage-attacker":"linked","weapon-master":"linked","skilled":"linked","mage-slayer":"linked","medium-armor-master":"linked","heavy-armor-master":"linked","defensive-duelist":"linked","shield-master":"linked","great-weapon-master":"linked","sharpshooter":"linked","tough":"linked","healer":"linked","linguist":"linked","poisoner":"linked","gunner":"linked","fey-teleportation":"linked","dragon-fear":"linked","lucky":"linked","eldritch-adept":"linked","fighting-initiate":"linked","elemental-adept":"partial"});
 // Three in-app feats have actual selection/recharge or reaction and
 // multiclass casting regression coverage; verify the exact original row.
+// Owner PHB p.167: exact armor training feats, their ability choice
+// and prerequisite. Real advancement and equipped armor tests verify
+// the stored training is used by actual spell/attack rules, not just text.
+function reviewedArmorTrainingFeat(r,catalog){
+ const expected={
+  "ref_8151fb72abfe5282835a9aacba40009e":["light-armor",["for","des"],[]],
+  "ref_563281602bc25673bf27eef87b1bd8a1":["medium-armor",["for","des"],["Armature leggere"]],
+  "ref_8bd6ab33c1435c8f9f57cacddd880c37":["heavy-armor",["for"],["Armature medie"]],
+ }[r.id];
+ if(!expected||advanceFeatKey(r.name)!==expected[0]||r.source?.edition!=="2014"||r.source.title!=="Manuale del Giocatore"||Number(r.source.page)!==167)return false;
+ const a={classe:"Mago",livello:3,regolamento:"2014",for:14,des:14,cos:14,int:16,sag:12,car:10},only={...catalog,feats:[r]},[key,abilities,training]=expected;
+ const choices=advanceFeatAbilities(r),eligible=attrs=>verifiedAdvanceFeats(attrs,only,4).some(f=>f.id===r.id);
+ return choices.length===abilities.length&&abilities.every(k=>choices.includes(k))&&eligible({...a,competenze_armature:training})&&(key==="light-armor"||!eligible(a));
+}
 function reviewedCastingFeat(r,catalog){
  const key=advanceFeatKey(r.name),spec={"war-caster":["Manuale del Giocatore",168],"magic-initiate":["Manuale del Giocatore",168],"metamagic-adept":["Calderone Omnicomprensivo di Tasha",80]}[key];
  if(!spec||r.source?.edition!=="2014"||r.source.title!==spec[0]||Number(r.source.page)!==spec[1])return false;
@@ -1606,7 +1661,7 @@ export function auditRuleCoverage2014(catalog){
  // Explicit verified supernatural gift, not a selectable 2014 feat. Keep it visible as a separate source item.
  const nonFeat=r=>r.id==="ref_egtw_hollow_one_supernatural_gift"&&clean(r.name)==="hollow one (dono soprannaturale)"&&r.source?.edition==="2014";
  const nonFeatInventory=(catalog.featInventory||[]).filter(nonFeat).map(r=>({name:r.name,id:r.id,source:r.source,kind:"supernatural-gift"}));
- const feats=(catalog.featInventory||[]).filter(r=>r.source?.edition==="2014"&&!nonFeat(r)).map(r=>({name:r.name,id:r.id,status:(reviewedCastingFeat(r,catalog)?"linked":advanceFeatKey(r.name)==="dwarven-fortitude"&&r.source?.title==="Guida Onnicomprensiva di Xanathar"&&Number(r.source.page)===76?"linked":reviewedFeatAutomation[advanceFeatKey(r.name)]??(advanceFeatKey(r.name)?"partial":"pending"))}));
+ const feats=(catalog.featInventory||[]).filter(r=>r.source?.edition==="2014"&&!nonFeat(r)).map(r=>({name:r.name,id:r.id,status:(reviewedArmorTrainingFeat(r,catalog)||reviewedCastingFeat(r,catalog)?"linked":advanceFeatKey(r.name)==="dwarven-fortitude"&&r.source?.title==="Guida Onnicomprensiva di Xanathar"&&Number(r.source.page)===76?"linked":reviewedFeatAutomation[advanceFeatKey(r.name)]??(advanceFeatKey(r.name)?"partial":"pending"))}));
  const nonPlayer=r=>["seguace","guerriero (seguace)","esperto (seguace)","incantatore (seguace)"].includes(clean(r.parent));
  const nonPlayerInventory=(catalog.featureInventory||[]).filter(nonPlayer).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass,source:r.source}));
  const unmatched=(catalog.featureInventory||[]).filter(r=>!nonPlayer(r)&&r.source?.edition==="2014"&&(!classes.some(c=>canonicalClassName(c.name)===canonicalClassName(r.parent))||r.subclass&&!(catalog.subclasses||[]).some(s=>canonicalClassName(s.parent)===canonicalClassName(r.parent)&&canonicalSub(s.parent,s.name)===canonicalSub(r.parent,r.canonicalSubclass??r.subclass)))).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass}));

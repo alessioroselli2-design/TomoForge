@@ -58,3 +58,30 @@ test("Mountain Dwarf 2014 racial training grants medium/light but not heavy or s
  expect(armorTrainingPenalty({...dwarf,sottorazza:"Nano delle Colline"},d).active).toBe(true);
  expect(armorTrainingPenalty({...dwarf,razza:"Umano"},d).active).toBe(true);
 });
+
+test("PHB armor-training feats at the chosen class ASI grant actual proficiency and correct ability point",()=>{
+ const {abilityAdvancePatch,verifiedAdvanceFeats}=require("./abilityAdvance");
+ const source={edition:"2014",title:"Manuale del Giocatore",page:167};
+ const feats=[{id:"ref_8151fb72abfe5282835a9aacba40009e",name:"Corazze Leggere",source},{id:"ref_563281602bc25673bf27eef87b1bd8a1",name:"Corazze Medie",source},{id:"ref_8bd6ab33c1435c8f9f57cacddd880c37",name:"Corazze Pesanti",source}];
+ const catalog={edition:"2014",feats};
+ const compose=l=>multiclassComposition([{classe:"Mago",livello:l},{classe:"Stregone",livello:1}]);
+ const mage={...base,...compose(3),for:14,des:14,car:14,punti_ferita:"28",pf_attuali:"28",equipaggiamento_attivo:{},talenti:[],competenze_armature:[]};
+ const advance=(a,l,id,ability)=>abilityAdvancePatch(a,{...compose(l),punti_ferita:"40",pf_attuali:"40"},{name:"Mago",level:l,catalog,choice:{mode:"feat",feat:id,ability}});
+ expect(verifiedAdvanceFeats(mage,catalog,5).map(f=>f.name)).toEqual(["Corazze Leggere"]);
+ expect(()=>advance(mage,4,feats[1].id,"des")).toThrow();expect(()=>advance(mage,4,feats[2].id,"for")).toThrow();
+ const light={...mage,...advance(mage,4,feats[0].id,"des")};
+ expect(light.des).toBe("15");expect(currentArmorTraining(light)).toMatchObject({light:true,medium:false,heavy:false,shield:false});
+ const lightArmor={id:"light",name:"Cuoio",type:"armor",attributes:{categoria_armatura:"leggera",classe_armatura:"11 + Des"}};
+ const lightWear={...light,equipaggiamento_attivo:{armor:slot(lightArmor)}};
+ expect(armorSpellBlock(lightWear,dynamic(lightWear,{light:{card:lightArmor}}))).toBeNull();
+ const beforeMedium={...light,...compose(7)},medium={...beforeMedium,...advance(beforeMedium,8,feats[1].id,"for")};
+ expect(medium.for).toBe("15");expect(currentArmorTraining(medium)).toMatchObject({light:true,medium:true,heavy:false,shield:true});
+ const shieldWear={...medium,equipaggiamento_attivo:{off:slot(shield)}};
+ expect(armorSpellBlock(shieldWear,dynamic(shieldWear))).toBeNull();
+ const beforeHeavy={...medium,...compose(11)},heavy={...beforeHeavy,...advance(beforeHeavy,12,feats[2].id,"for")};
+ expect(heavy.for).toBe("16");expect(currentArmorTraining(heavy)).toMatchObject({light:true,medium:true,heavy:true,shield:true});
+ expect(heavy.competenze_armature).toEqual(["Armature leggere","Armature medie","Scudi","Armature pesanti"]);
+ expect(armorSpellBlock({...heavy,equipaggiamento_attivo:{armor:slot(armor)}},dynamic({...heavy,equipaggiamento_attivo:{armor:slot(armor)}}))).toBeNull();
+ const fixed=advance(beforeHeavy,12,feats[2].id,"des");expect(fixed.for).toBe("16");expect(fixed.des).toBeUndefined();
+ expect(verifiedAdvanceFeats(heavy,catalog,13)).toEqual([]);
+});

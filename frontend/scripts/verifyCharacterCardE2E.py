@@ -3777,6 +3777,73 @@ with sync_playwright() as pw:
   weightDwarf262={**weight262,'razza':'Nano','sottorazza':'Nano delle Montagne','velocita':'7,5 m'}
   fresh93('Mago Chierico Vita Nano · nessuna penalità di velocità',weightDwarf262);q=equip261();expect(T('dynamic-ac')).to_have_text('18');expect(T('armor-strength-penalty')).to_have_count(0);speed262('7.5')
   print('WIZARD LIFE CLERIC REAL PLATE AC 18 STR 14 SPEED 6M STR15 SPEED 9M DWARF 7.5M EXEMPT',flush=True)
+  catalog.clear();catalog.update(json.loads(wizard_fixture_catalog));src=json.loads(wizard_fixture_source)
+  if not any(r['name']=='Guerriero' for r in catalog['classes']):catalog['classes'].append({'name':'Guerriero','source':src,'progression':[{'level':4,'label':'Aumento di Caratteristica'}]})
+  catalog['subclasses'].append({'name':'Maestro di Battaglia','parent':'Guerriero','source':src,'id':'fixture-v263-bm','progression':[{'level':3,'label':'Superiorità in Combattimento'}]})
+  tasha263={'edition':'2014','title':'Calderone Omnicomprensivo di Tasha','page':43}
+  catalog['featureInventory']=[{'id':('ref_7ba271f5cfac5556b68680da460974b1' if name=='Colpo Afferrante' else 'fixture-tasha-maneuver-'+str(i)),'name':name,'parent':'Guerriero','subclass':'Maestro di Battaglia','level':3,'source':tasha263} for i,name in enumerate(['Imboscata','Scambio','Preparazione','Lancio Rapido','Colpo Afferrante','Presenza Imponente','Valutazione Tattica'])]
+  catalog['weapons']=[{'name':'Mazza','id':'fixture-mace','source':src,'category':'semplice_mischia','damageDice':'1d6','damageType':'contundente'}]
+  grapple263={'classe':'Ladro','sottoclasse':'','livello':5,'livelli_classi':[{'classe':'Ladro','livello':2,'sottoclasse':''},{'classe':'Guerriero','livello':3,'sottoclasse':'Maestro di Battaglia'}],'regolamento':'2014','taglia':'Media','for':16,'des':16,'cos':14,'int':14,'sag':12,'car':10,'competenze':['Atletica'],'punti_ferita':'40','pf_attuali':'40','classe_armatura':'14','dadi_vita':'2d8 + 3d10','bonus_competenza':'+3','velocita':'9 m','equipaggiamento':['Mazza'],'equipaggiamento_attivo':{},'privilegi_classe_gioco':{'version':1,'active':{},'marks':{},'items':{'battle-maneuvers':['trip','grapple-strike','precision']},'short':False,'long':False},'risorse_gioco':[{'id':'tf:superiority','nome':'Dadi di Superiorità','totale':4,'usati':0,'recupero':'breve'}]}
+  fresh93('Ladro Guerriero Maestro di Battaglia · presa persistente',grapple263);atk=T('combat-attack-panel');T('play-attack').click();atk.locator('label').filter(has_text=re.compile(r'^Arma')).locator('select').first.select_option('fixture-mace');atk.locator('label').filter(has_text=re.compile(r'^Bersaglio reale')).locator('select').first.select_option('hostile');atk.locator('label').filter(has_text=re.compile(r'^Esito del tiro')).locator('select').first.select_option('hit');atk.get_by_label('Creatura bersaglio (presa)').fill('Orco dimostrativo');atk.get_by_role('button',name='REGISTRA ESITO').click()
+  b=T('battle-master-panel');g=b.locator('summary').filter(has_text=re.compile(r'^Colpo Afferrante · azione bonus'));g.click();q=g.locator('..');expect(q.get_by_label('Creatura appena colpita')).to_have_value('Orco dimostrativo');expect(q.get_by_label('Creatura appena colpita')).to_have_attribute('readonly','');q.get_by_label('Taglia del bersaglio').select_option('large');q.get_by_label('Distanza (m)',exact=True).fill('1.5');q.get_by_label('Mani al tavolo').select_option('free');q.get_by_label('d20 Atletica').fill('10');q.get_by_label('d8 superiorità').fill('5');q.get_by_label('Totale della prova contrapposta del bersaglio').fill('20');q.get_by_role('button',name='TENTA DI AFFERRARE').click();a=save93();assert a['turno_gioco']['attacks'][0]['grappleFeatTarget']=='Orco dimostrativo' and a['prese_gioco']['targets']==[{'name':'Orco dimostrativo','pinned':False}] and a['turno_gioco']['bonus'] and next(r for r in a['risorse_gioco'] if r['id']=='tf:superiority')['usati']==1,a
+  page.reload();T('character-sheet').wait_for();T('play-tab-combat').click();expect(T('active-grapples')).to_contain_text('Orco dimostrativo');T('active-grapples').get_by_role('button',name='LASCIA / FINE PRESA').click();a=save93();assert a['prese_gioco']['targets']==[] and a['turno_gioco']['bonus'] and next(r for r in a['risorse_gioco'] if r['id']=='tf:superiority')['usati']==1,a
+  print('FIGHTER ROGUE ACTUAL NAMED GRAPPLING STRIKE SINGLE DIE BONUS PERSISTED REOPENED AND FREE RELEASE SAVED',flush=True)
+  catalog.clear();catalog.update(json.loads(wizard_fixture_catalog));src=json.loads(wizard_fixture_source)
+  for n in ['Chierico','Guerriero']:
+   if not any(r['name']==n for r in catalog['classes']):catalog['classes'].append({'name':n,'source':src,'progression':[]})
+  lifeSrc264={'edition':'2014','title':'Manuale del Giocatore','page':63}
+  catalog['subclasses'].append({'name':'Dominio della Vita','parent':'Chierico','source':lifeSrc264,'id':'life264','progression':[{'level':8,'label':'Colpo Divino (Vita)'}]})
+  catalog['weapons']=[{'name':'Mazza','id':'fixture-mace','source':src,'category':'semplice_mischia','damageDice':'1d6','damageType':'contundente'}]
+  def lifeHero264(cl,fi):
+   return {'classe':'Chierico','sottoclasse':'Dominio della Vita','livello':cl+fi,'livelli_classi':[{'classe':'Chierico','livello':cl,'sottoclasse':'Dominio della Vita'},{'classe':'Guerriero','livello':fi,'sottoclasse':''}],'regolamento':'2014','for':16,'des':14,'cos':14,'int':12,'sag':18,'car':10,'punti_ferita':'85','pf_attuali':'85','classe_armatura':'14','dadi_vita':str(cl)+'d8 + '+str(fi)+'d10','bonus_competenza':'+5','velocita':'9 m','equipaggiamento':['Mazza'],'equipaggiamento_attivo':{}}
+  def strike264(outcome):
+   T('play-attack').click();atk=T('combat-attack-panel');atk.locator('label').filter(has_text=re.compile(r'^Arma')).locator('select').first.select_option('fixture-mace');atk.locator('label').filter(has_text=re.compile(r'^Esito del tiro')).locator('select').first.select_option(outcome);atk.get_by_role('button',name='REGISTRA ESITO').click()
+  fresh93('Chierico Vita 7 Guerriero 7 · Colpo Divino non ancora disponibile',lifeHero264(7,7));expect(T('cleric-domain-panel').get_by_text('Colpo Divino',exact=True)).to_have_count(0)
+  fresh93('Chierico Vita 8 Guerriero 6 · Colpo Divino 1d8',lifeHero264(8,6));strike264('hit');panel=T('cleric-domain-panel');panel.get_by_text('Colpo Divino',exact=True).click();panel.get_by_label('Colpo registrato').select_option('0');expect(panel.get_by_label('d8 · 1',exact=True)).to_be_visible();expect(panel.get_by_label('d8 · 2',exact=True)).to_have_count(0);panel.get_by_label('d8 · 1',exact=True).fill('5');panel.get_by_role('button',name='REGISTRA COLPO DIVINO').click();a=save93();h=a['turno_gioco']['attacks'][0]['clericDivineStrike'];assert h=={'type':'radioso','damage':5,'dice':1},h
+  fresh93('Chierico Vita 14 Guerriero 2 · Colpo Divino critico 4d8',lifeHero264(14,2));strike264('critical');panel=T('cleric-domain-panel');panel.get_by_text('Colpo Divino',exact=True).click();panel.get_by_label('Colpo registrato').select_option('0')
+  for i,v in enumerate([1,2,3,4],1):panel.get_by_label('d8 · '+str(i),exact=True).fill(str(v))
+  panel.get_by_role('button',name='REGISTRA COLPO DIVINO').click();a=save93();h=a['turno_gioco']['attacks'][0]['clericDivineStrike'];assert h=={'type':'radioso','damage':10,'dice':4},h
+  print('LIFE CLERIC FIGHTER ACTUAL DIVINE STRIKE ABSENT CLERIC7 AT TOTAL14, ONE D8 CLERIC8, FOUR CRITICAL D8 CLERIC14 SAVED',flush=True)
+  catalog.clear();catalog.update(json.loads(wizard_fixture_catalog));src=json.loads(wizard_fixture_source)
+  for cls in ['Mago','Stregone']:
+   match=next((x for x in catalog['classes'] if x['name']==cls),None)
+   if match is None:catalog['classes'].append({'name':cls,'source':src,'progression':[]})
+   elif cls=='Mago':match['progression']=[{'level':n,'label':'Aumento di Caratteristica'} for n in [4,8,12]]
+  src265={'edition':'2014','title':'Manuale del Giocatore','page':167}
+  light265='ref_8151fb72abfe5282835a9aacba40009e';medium265='ref_563281602bc25673bf27eef87b1bd8a1';heavy265='ref_8bd6ab33c1435c8f9f57cacddd880c37'
+  catalog['feats']=[{'id':i,'name':n,'source':src265} for i,n in [(light265,'Corazze Leggere'),(medium265,'Corazze Medie'),(heavy265,'Corazze Pesanti')]]
+  def armorFeatHero265(l,talents=[],training=[],held=None,forza=14,dex=14):
+   a={'classe':'Mago','sottoclasse':'Scuola di Invocazione','livello':l+1,'livelli_classi':[{'classe':'Mago','livello':l,'sottoclasse':'Scuola di Invocazione'},{'classe':'Stregone','livello':1,'sottoclasse':''}],'regolamento':'2014','razza':'Umano','for':forza,'des':dex,'cos':14,'int':16,'sag':12,'car':14,'punti_ferita':'70','pf_attuali':'70','classe_armatura':'13','dadi_vita':str(l+1)+'d6','bonus_competenza':'+3','velocita':'9 m','talenti':talents,'competenze_armature':training,'equipaggiamento':[],'equipaggiamento_attivo':{},'effetti_equipaggiamento':{'baseAc':13,'attuned':[],'weapons':{}}}
+   if held:a['equipaggiamento']=[held[1]];a['equipaggiamento_attivo']={held[0]:{'card_id':held[2],'name':held[1],'type':'armor'}}
+   return a
+  def equipFeat265():
+   T('play-tab-equipment').click()
+   if not T('dynamic-equipment').is_visible():T('equipment-play').get_by_role('button',name=re.compile('Armeria del personaggio')).click()
+   return T('dynamic-equipment')
+  def levelFeat265(feat,ability,absent):
+   T('open-level-up').click();T('multiclass-level-choice').select_option('Mago');T('ability-advance-mode').select_option('feat');s=T('ability-advance-feat')
+   for rid in absent:expect(s.locator('option[value="'+rid+'"]')).to_have_count(0)
+   s.select_option(feat)
+   if ability:T('ability-advance-feat-stat').select_option(ability)
+   T('review-multi-level').click()
+   with page.expect_response(lambda r:r.url.endswith('/api/cards/fixture-card') and r.request.method=='PUT') as saved:T('confirm-multi-level').click()
+   assert saved.value.ok;return card['attributes']
+  fresh93('Mago Stregone · Corazze Leggere ASI reale',armorFeatHero265(3));a=levelFeat265(light265,'des',[medium265,heavy265]);assert str(a['des'])=='15' and a['competenze_armature']==['Armature leggere'] and a['talenti'][0]['reference_id']==light265 and [r['livello'] for r in a['livelli_classi']]==[4,1],a
+  lightTal=a['talenti'];lightTrain=a['competenze_armature']
+  fresh93('Mago Stregone · Corazze Medie ASI reale',armorFeatHero265(7,lightTal,lightTrain,('off','Scudo','fixture-shield'),dex=15));q=equipFeat265();expect(T('dynamic-ac')).to_have_text('15');expect(T('armor-training-penalty')).to_contain_text('Scudo');a=levelFeat265(medium265,'for',[light265,heavy265]);assert str(a['for'])=='15' and set(a['competenze_armature'])=={'Armature leggere','Armature medie','Scudi'} and [r['livello'] for r in a['livelli_classi']]==[8,1],a
+  q=equipFeat265();expect(T('dynamic-ac')).to_have_text('15');expect(T('armor-training-penalty')).to_have_count(0)
+  midTal=a['talenti'];midTrain=a['competenze_armature']
+  fresh93('Mago Stregone · Corazze Pesanti ASI reale',armorFeatHero265(11,midTal,midTrain,('armor','Armatura di piastre','fixture-heavy'),forza=15,dex=15));q=equipFeat265();expect(T('dynamic-ac')).to_have_text('18');expect(T('armor-training-penalty')).to_contain_text('Armatura di piastre');a=levelFeat265(heavy265,None,[light265,medium265]);assert str(a['for'])=='16' and 'Armature pesanti' in a['competenze_armature'] and [r['livello'] for r in a['livelli_classi']]==[12,1],a
+  q=equipFeat265();expect(T('dynamic-ac')).to_have_text('18');expect(T('armor-training-penalty')).to_have_count(0)
+  print('WIZARD SORCERER REAL THREE ARMOR FEATS CHOSEN CLASS LEVELS 4 8 12 PREREQUISITES SCORE AND ACTIVE SHIELD PLATE PROFICIENCY SAVED',flush=True)
+  catalog.clear();catalog.update(json.loads(wizard_fixture_catalog));src=json.loads(wizard_fixture_source)
+  for lvl,expected in [(6,'4.8'),(7,'5.7')]:
+   champion={'classe':'Guerriero','sottoclasse':'Campione','livello':lvl+2,'livelli_classi':[{'classe':'Guerriero','livello':lvl,'sottoclasse':'Campione'},{'classe':'Ladro','livello':2,'sottoclasse':''}],'regolamento':'2014','for':16,'des':16,'cos':14,'int':10,'sag':12,'car':10,'punti_ferita':'70','pf_attuali':'70','classe_armatura':'15','velocita':'9 m','dadi_vita':str(lvl)+'d10 + 2d8','bonus_competenza':'+3'}
+   fresh93('Campione Ladro · salto e livello effettivo',champion);page.get_by_text('Movimento e salti',exact=True).click();page.get_by_label('Rincorsa (m)').fill('3');page.get_by_label('Movimento rimasto (m)').fill('9');value=page.get_by_text('Salto massimo:',exact=False);expect(value).to_contain_text(expected+' m')
+   if lvl==6:expect(value).not_to_contain_text('Atleta Straordinario')
+   else:
+    expect(value).to_contain_text('Atleta Straordinario +0.9 m');page.get_by_label('Movimento rimasto (m)').fill('3');expect(value).to_contain_text('3 m');page.get_by_label('Movimento rimasto (m)').fill('9');page.get_by_label('Rincorsa (m)').fill('1.5');expect(value).to_contain_text('2.4 m');expect(value).not_to_contain_text('Atleta Straordinario');page.get_by_label('Tipo di salto').select_option('high');page.get_by_label('Rincorsa (m)').fill('3');expect(value).to_contain_text('1.8 m');expect(value).not_to_contain_text('Atleta Straordinario')
+  print('CHAMPION ROGUE REAL CLASS SIX SEVEN RUNNING LONG JUMP ACTUAL REMAINING MOVEMENT STANDING AND HIGH JUMP',flush=True)
   assert not errors,errors
   print('PASS: save, detail, rendered card PNG, 4 actual PDF downloads, interactive sheet. No real API writes.',flush=True)
  except Exception:
