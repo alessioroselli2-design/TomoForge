@@ -1,3 +1,4 @@
+import {mindSharpenerAvailable,resolveMindSharpener,armorStrengthAvailable,spendArmorStrength} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
 import {signCurseAbilityDisadvantage} from "./bestowCurseRules";
 import {banePenalty} from "./baneSpellRules";
@@ -290,7 +291,7 @@ export function passiveSkillCheck(a,skill,options={},refs=[],dynamic){
  if(rule.mode!=="normal")parts.push({label:rule.mode==="advantage"?"Vantaggio":"Svantaggio",value:rule.mode==="advantage"?5:-5});
  return {total:10+parts.reduce((sum,r)=>sum+r.value,0),parts,rule};
 }
-export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbDie="",supportDieRoll="",baneDie="",spiritCheckRoll="",roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,actorImpersonation=false,actorMimic=null,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",featureRerollDie="selected",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",borrowedSense=false,darknessOnly=false,darknessNonmagical=false,darknessDistance="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false,astralWisdom=false,rangerHide=null,skulkerHide=null,cunningHide=null},refs=[],dynamic,catalog){
+export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbDie="",supportDieRoll="",baneDie="",spiritCheckRoll="",roll,second="",externalMode="normal",visibleDanger=false,fearSourceVisible=false,against="",concentration=false,againstSpell=false,spellCasterType="",abjurationCheck=false,impostorDetection=false,actorImpersonation=false,actorMimic=null,flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",featureRerollDie="selected",dc="",saveTargets="",spellCasterDistance="",secretDoor=false,trap=false,rangerPurpose="",rangerEnemyType="",rangerEnemyRace="",rangerTerrain="",magicalPlants=false,formSense="",borrowedSense=false,darknessOnly=false,darknessNonmagical=false,darknessDistance="",detectCreature=false,shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",slayerGrappleEscape=false,grappleEscape=false,whisperDetection=false,drunkLuck=false,lieDetection=false,detailPurpose="",inquisitiveMovement=null,thiefMovement=null,fastHandsPurpose="",thiefSurprised,psychicKnack=null,peaceRoll=null,elixirDie="",dragonInteraction=false,tides=false,clockBalance=false,wildSight=false,totemPurpose="",dimLight=false,astralWisdom=false,rangerHide=null,skulkerHide=null,cunningHide=null,armorStrength=false},refs=[],dynamic,catalog){
  if(activePolymorph(a))throw Error("Usa le prove della forma di Metamorfosi.");
  const contexts=gameClassContexts(a,refs);
  if(!Array.isArray(shroudTargets)||shroudTargets.length&&checkFeature!=="arcane-deflection")throw Error("Sudario di Deviazione richiede Deviazione Arcana.");
@@ -298,6 +299,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  if(!["skill","save","ability","initiative","tool"].includes(kind))throw Error("Tipo di tiro non valido.");
  const key=kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability;
  if(!Object.hasOwn(aliases,key))throw Error("Scegli una caratteristica.");
+ const strengthArmor=armorStrength===true?armorStrengthAvailable(a,{kind,key},refs,dynamic):null;if(typeof armorStrength!=="boolean"||armorStrength&&!strengthArmor)throw Error("Armatura della Forza Magica non disponibile per questa prova.");
  if(portent&&(String(roll??"").trim()||String(second??"").trim()||luckyRoll!==""||checkFeature||tides||clockBalance))throw Error("Scegli Portento prima di tirare, senza altri ritiri o correzioni del d20.");
  const replacement=portent?spendPortent(a,{...portent,self:true,kind:kind==="save"?"save":"ability"},refs):null;
  if(rangerHide&&(kind!=="skill"||norm(skill)!=="furtivita"))throw Error("Nascondersi richiede una prova di Furtività.");
@@ -312,6 +314,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  if(!d20||!s)throw Error("Inserisci il d20 e verifica la caratteristica in scheda.");
  const level=gameNumber(a.livello,20);if(!level)throw Error("Livello non valido.");
  const prof=2+Math.floor((level-1)/4),parts=[{label:astralCheckAbility(a,kind,key,astralWisdom,refs)!==key?"Saggezza (Braccia Astrali)":aliases[key],value:mod(s)}];
+ if(strengthArmor)parts.push({label:"Armatura della Forza Magica",value:strengthArmor.bonus});
  const cosmicOmen=cosmicOmenCheckPending(a,kind,refs);if(cosmicOmen)parts.push({label:"Presagio Cosmico",value:cosmicOmen.modifier});
  if(kind==="initiative"&&watcherInitiative(a,refs))parts.push({label:"Aura della Sentinella",value:watcherInitiative(a,refs)});
  const wildBarbBonus=wildBarbBolsterDie(a,kind,wildBarbDie,refs);if(wildBarbBonus)parts.push({label:"Magia Corroborante",value:wildBarbBonus});
@@ -365,6 +368,7 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  let rollRule=checkRollMode(a,{kind,ability,skill,externalMode,visibleDanger,fearSourceVisible,against,concentration,againstSpell,spellCasterType,impostorDetection,actorImpersonation,actorMimic,spellCasterDistance,secretDoor,trap,rangerPurpose,rangerEnemyType,rangerEnemyRace,magicalPlants,formSense,borrowedSense,darknessOnly,darknessNonmagical,darknessDistance,detectCreature,grappleEscape,inquisitiveMovement,thiefMovement,tides,clockBalance,wildSight,totemPurpose,dimLight},refs,dynamic);
  if(rollRule.automaticFailure)throw Error(rollRule.automaticFailure);
  let patch={...detail,...fast,...(replacement?.patch??{}),...hiding.patch},selected=d20;
+ if(strengthArmor)Object.assign(patch,spendArmorStrength({...a,...patch},{kind,key},refs,dynamic).patch);
  if(tides===true)Object.assign(patch,spendTides({...a,...patch},refs));
  if(clockBalance===true)Object.assign(patch,restoreBalance({...a,...patch},{self:true,mode:rollRule.balanceOriginal,beforeRoll:true},refs));
  if(drunkLuck===true){if(replacement)throw Error("Non combinare Portento e Fortuna dell’Ubriacone.");patch={...patch,...cancelDrunkenDisadvantage(a,rollRule.mode,refs)};rollRule={...rollRule,mode:"normal",drunkLuck:true};}
@@ -434,13 +438,15 @@ export function resolveCheck(a,{kind,ability,skill,tool,halflingReroll,wildBarbD
  return {die,rolled:d20,selected,rollRule,portent:Boolean(replacement),total,parts,patch};
 }
 
-export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null,elixirDie="",supportDieRoll="",baneDie=""},refs=[],dynamic){
+export function resolveConcentrationSave(a,{roll,second="",flash=false,luckyRoll="",keepOriginal=false,luckyChoice,checkFeature="",featureRoll="",shroudTargets=[],portent=null,slayerDefenseTarget="",slayerDefenseDie="",drunkLuck=false,peaceRoll=null,elixirDie="",supportDieRoll="",baneDie="",mindSharpener=false},refs=[],dynamic){
  const rows=pendingConcentration(a),event=rows[0];if(!event)throw Error("Nessuna prova di concentrazione in attesa.");
  const first=portent?roll:gameNumber(roll,20);if(!portent&&!first)throw Error("Indica il risultato del d20.");
  const result=resolveCheck(a,{kind:"save",ability:"cos",roll:first,second,concentration:true,flash,luckyRoll,keepOriginal,luckyChoice,checkFeature,featureRoll,dc:event.dc,shroudTargets,portent,slayerDefenseTarget,slayerDefenseDie,drunkLuck,peaceRoll,elixirDie,supportDieRoll,baneDie},refs,dynamic);
- const success=result.total>=event.dc;
- const active=result.patch.effetti_attivi??a.effetti_attivi,concentrationEnded=!active.some(r=>r.id===event.effect);
- const patch={...result.patch,prove_concentrazione:success&&!concentrationEnded?rows.slice(1):[],...(!success?{effetti_attivi:active.filter(r=>r.id!==event.effect)}:{})};return {...result,dc:event.dc,success,concentrationEnded,patch:{...patch,...levitationLandingPatch(a,patch)}};
+ const working={...a,...result.patch},active=working.effetti_attivi,concentrationEnded=!active.some(r=>r.id===event.effect);
+ const failed=result.total<event.dc,sharpenerReady=failed&&!concentrationEnded?mindSharpenerAvailable(working,refs):null;
+ if(typeof mindSharpener!=="boolean"||mindSharpener&&!sharpenerReady)throw Error("Mente Acuta non disponibile dopo questo tiro.");
+ const sharpener=mindSharpener?resolveMindSharpener(working,event,result.total,refs):null,success=!failed||Boolean(sharpener);
+ const patch={...result.patch,...sharpener?.patch,prove_concentrazione:success&&!concentrationEnded?rows.slice(1):[],...(!success?{effetti_attivi:active.filter(r=>r.id!==event.effect)}:{})};return {...result,dc:event.dc,success,concentrationEnded,mindSharpener:sharpener?.detail??null,mindSharpenerReady:sharpenerReady?{item:sharpenerReady.row.item,remaining:sharpenerReady.remaining}:null,patch:{...patch,...levitationLandingPatch(a,patch)}};
 }
 
 

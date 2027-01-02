@@ -1,3 +1,4 @@
+import {DruidNaturalAgePanel} from "./WorldPassivePanel";
 import {illusionDefenseState} from "@/lib/illusionDefenseRules";
 import {absorbElementsAvailability,absorbResistance,absorbTypes} from "@/lib/absorbElementsRules";
 import {shieldSpellActive} from "@/lib/shieldSpellRules";
@@ -67,7 +68,7 @@ export function MetamagicPanel({attrs,refs,disabled,apply}){
 }
 export function PassiveRulesPanel({attrs,refs}){
  const rows=passiveClassRules(attrs,refs);if(!rows.length)return null;
- return <details className="border border-gold-deep/35 p-2" data-testid="passive-class-rules"><summary className="font-heading text-gold">Benefici di classe</summary><div className="space-y-1 mt-2">{rows.map((r,i)=><div className="flex flex-col border-b border-border py-1 text-sm" key={r.id+":"+i}><strong>{r.name}</strong><span className="text-muted-foreground">{r.value}</span></div>)}</div></details>;
+ return <details className="border border-gold-deep/35 p-2" data-testid="passive-class-rules"><summary className="font-heading text-gold">Benefici di classe</summary><div className="space-y-1 mt-2">{rows.map((r,i)=><div className="flex flex-col border-b border-border py-1 text-sm" key={r.id+":"+i}><strong>{r.name}</strong><span className="text-muted-foreground">{r.value}</span></div>)}</div><DruidNaturalAgePanel attrs={attrs} refs={refs}/></details>;
 }
 export function DamageRulesPanel({attrs,refs,disabled,amount,dynamic,catalog,onChange,onClose,lockedFall=false}){
  const [weaponAttack,setWeaponAttack]=React.useState(false);

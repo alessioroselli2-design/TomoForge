@@ -1,3 +1,4 @@
+import {ZealotMaterialWaiverPanel} from "./WorldPassivePanel";
 import {monkTimelessBody} from "@/lib/monkPassiveRules";
 import HealingPotionPanel from "./HealingPotionPanel";
 import {reconcileVigorTempPatch} from "@/lib/vigorTempHp";
@@ -223,6 +224,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
   {fadeAwayAvailable(attributes,sourceRefs)&&<Button type="button" data-testid="fade-away-reaction" className="w-full" disabled={controlsDisabled} onClick={()=>apply(a=>fadeAway(a,sourceRefs))}>SCOMPARIRE · REAZIONE</Button>}
   {fadeAwayInvisible(attributes,sourceRefs)&&<div data-testid="fade-away-active" className="border border-gold-deep/40 p-2 text-sm"><p>Invisibile fino alla fine del prossimo turno. Gli attacchi, danni inflitti e TS imposti terminano l’effetto.</p><Button type="button" variant="outline" disabled={controlsDisabled} onClick={()=>apply(a=>endFadeAway(a))}>TERMINA DOPO UN DANNO O TS REGISTRATO AL TAVOLO</Button></div>}
   {damageOpen&&needsDamageRules&&<DamageRulesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} catalog={catalog} disabled={controlsDisabled} amount={amount} onChange={onChange} onClose={()=>setDamageOpen(false)}/>}
+  {death?.status==="dead"&&<ZealotMaterialWaiverPanel attrs={attributes} refs={sourceRefs} catalog={catalog}/>}
   <details className="text-xs text-muted-foreground">
    <summary className="cursor-pointer">Regola PF attuali e temporanei</summary>
    <div className="mt-2 flex flex-wrap gap-2">

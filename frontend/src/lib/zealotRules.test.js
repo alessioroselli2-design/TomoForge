@@ -61,7 +61,7 @@ test("the coverage audit matches the verified Italian catalogue titles and does 
  const {classRuleCoverage}=require("./classRuleCoverage");const source={edition:"2014",title:"Xanathar"};
  const cat={edition:"2014",classes:[{name:"Barbaro",source,progression:[]}],subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source,progression:[{level:6,label:"Concentrazione Fanatica"},{level:14,label:"Ira Imperitura"},{level:3,label:"Guerriero degli Dèi"},{level:3,label:"Furia Divina"},{level:10,label:"Presenza Zelante"}]}]};
  const rows=classRuleCoverage(sandboxCharacter("Barbaro",14,"Cammino Dello Zelota"),cat)[0].entries;
- expect(rows.find(r=>r.label==="Concentrazione Fanatica").status).toBe("linked");expect(rows.find(r=>r.label==="Ira Imperitura").status).toBe("partial");expect(rows.find(r=>r.label==="Guerriero degli Dèi").status).toBe("displayed");expect(rows.find(r=>r.label==="Furia Divina").status).toBe("linked");expect(rows.find(r=>r.label==="Presenza Zelante").status).toBe("partial");
+ expect(rows.find(r=>r.label==="Concentrazione Fanatica").status).toBe("linked");expect(rows.find(r=>r.label==="Ira Imperitura").status).toBe("partial");expect(rows.find(r=>r.label==="Guerriero degli Dèi").status).toBe("partial");expect(rows.find(r=>r.label==="Furia Divina").status).toBe("linked");expect(rows.find(r=>r.label==="Presenza Zelante").status).toBe("partial");
 });
 
 test("Furia Divina is automatic on the first actual own-turn creature hit; critical doubles only d6 and uses barbarian level",()=>{

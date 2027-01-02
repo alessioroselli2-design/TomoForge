@@ -334,3 +334,8 @@ test("Monk spoken comprehension is linked at actual class 13; aging and optional
  expect(monk.issues).toContainEqual(expect.objectContaining({name:"Corpo Senza Tempo",level:15,status:"partial"}));
  expect(ranger.issues).toContainEqual(expect.objectContaining({name:"Focus da Incantatore (Ranger)",level:2,status:"partial"}));
 });
+
+test("Druid natural age calculator moves the correct 18th-level rule from display-only to partial, not a fully simulated campaign calendar",()=>{
+ const catalog={edition:"2014",classes:[{name:"Druido",source,progression:[{level:18,label:"Corpo Senza Tempo"}]}]};
+ const r=auditRuleCoverage2014(catalog);expect(r.profiles[0].issues).toContainEqual(expect.objectContaining({name:"Corpo Senza Tempo",level:18,status:"partial"}));expect(r.complete).toBe(false);
+});

@@ -1,3 +1,4 @@
+import {preventArmorProne} from "./artificerInfusions";
 import {druidicFocusCastEvent} from "./druidicFocusRules";
 import {illusionDefenseCastProvenance,validIllusionDefenseEffect} from "./illusionDefenseRules";
 import {persistentMeleeCastPlan,validPersistentMeleeEffect,persistentMeleeEventPatch} from "./persistentMeleeSpells";
@@ -1210,6 +1211,8 @@ export function activateSpell(attrs,card,options={}){
 }
 export function addCondition(attrs,options){
  const rows=activeEffects(attrs),rawCondition=cleanRule(options.name),conditionName=/^(malattia|disease):\s*\S/.test(rawCondition)?"malattia":/^(veleno|poison):\s*\S/.test(rawCondition)?"avvelenato":rawCondition;
+ if(options.armorProne!==undefined&&typeof options.armorProne!=="boolean")throw Error("Scelta Armatura della Forza Magica non valida.");
+ if(options.armorProne===true){if(!["prono","prone"].includes(conditionName))throw Error("Armatura della Forza Magica impedisce soltanto di essere buttato prono.");return preventArmorProne(attrs,options.sourceRefs);}
  if((purityProtection(attrs,options.conditionSourceType)&&["affascinato","affascinata","spaventato","spaventata","posseduto","posseduta","charmed","frightened","possessed"].includes(cleanRule(options.name)))||natureWardCondition(attrs,options.name,options.conditionSourceType)||[...classDefenseTraits(gameClassContexts(attrs),attrs).conditions,...wildDefenseTraits(attrs).conditions].includes(conditionName))throw Error("Il personaggio è immune a questa condizione.");
  if(aspectMoonKnown(attrs,options.sourceRefs)&&(["sonno","sleep","addormentato","addormentata","asleep"].includes(conditionName)||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(conditionName)&&options.conditionCause==="sleep"))throw Error("Aspetto della Luna: il personaggio non può essere costretto a dormire.");
  if(freedomConditionRelevant(options.name)){

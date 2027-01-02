@@ -1,7 +1,10 @@
+import {activeWildForm} from "./wildShapeRules";
+import {activePolymorph} from "./shapechanger";
+import {effectiveAbilityModifier} from "./effectiveAbility";
 import {armorParts,armorerState} from "./artificerArmorSmith";
 import {forgeBlessingState} from "./clericForge";
 import {actionBlock,consumeTurnAction} from "./turnActions";
-import {gameNumber} from "./characterPlay";
+import {gameNumber,pendingConcentration} from "./characterPlay";
 import {classIncapacitated} from "./classFeatures";
 import {gameClassContexts,classState} from "./classFeatures";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
@@ -124,12 +127,60 @@ const actions={
 };
 export const infusionActions=row=>actions[row.key]||[];
 export const infusionCharges=row=>chargeCap[row.key]?{max:chargeCap[row.key],remaining:row.charges??chargeCap[row.key]}:null;
-export function infusionActionBlock(attrs,row,action){
+export function infusionActionBlock(attrs,row,action,{actualConcentration=false,actualStrength=false,actualProne=false}={}){
+ if(action.id==="concentration"&&!actualConcentration)return "Mente Acuta: usa la reazione dopo un tiro di concentrazione effettivamente fallito.";
+ if(action.id==="strength"&&!actualStrength)return "Armatura della Forza Magica: usa una carica nella prova o nel TS Forza effettivo.";
+ if(action.id==="prone"&&!actualProne)return "Armatura della Forza Magica: usa la reazione quando stai per essere buttato prono.";
  if(classIncapacitated(attrs))return "Personaggio incapacitato.";
  if(row.attune&&row.attuned!==true)return "Prima entra in sintonia con l’oggetto.";
  const c=infusionCharges(row);
  if(action.charge&&(!c||!Number.isInteger(c.remaining)||c.remaining<=0||c.remaining>c.max))return "Cariche esaurite o non riconosciute.";
  return action.action?actionBlock(attrs,action.action):"";
+}
+// Owner Tasha physical p.23: only the wearer of the infused armor/robe,
+// after an actual failed Constitution save to maintain concentration.
+export function actualWornInfusion(attrs,key,refs=[]){
+ if(artificerLevel(attrs,refs)<2||activeWildForm(attrs)||activePolymorph(attrs))return null;
+ const eq=equipmentState(attrs),entries=Object.entries(eq).filter(([slot])=>["armor","worn","main","off"].includes(slot)).map(([slot,entry])=>({...entry,slot}));
+ const row=infusionState(attrs).active.find(r=>r.key===key);
+ if(!row||row.attune&&row.attuned!==true)return null;
+ const worn=entries.find(e=>["armor","worn"].includes(e.slot)&&equippedInfusion(attrs,e,entries)===row&&(norm(e.name)===norm(row.item)||e.slot==="armor"&&row.target==="arcane:"+e.card_id+":chest"&&norm(e.name+" · Torace")===norm(row.item)));
+ return worn?{row,worn}:null;
+}
+export function mindSharpenerAvailable(attrs,refs=[]){
+ const p=actualWornInfusion(attrs,"mente acuta",refs),act=p&&infusionActions(p.row).find(r=>r.id==="concentration");
+ if(!p||!act||!pendingConcentration(attrs).length||infusionActionBlock(attrs,p.row,act,{actualConcentration:true}))return null;
+ return {...p,...infusionCharges(p.row)};
+}
+export function resolveMindSharpener(attrs,event,total,refs=[]){
+ const p=mindSharpenerAvailable(attrs,refs),pending=pendingConcentration(attrs)[0];
+ if(!p||!pending||pending.effect!==event?.effect||pending.dc!==event?.dc||!Number.isInteger(total)||total>=pending.dc)throw Error("Mente Acuta: servono un tiro di concentrazione fallito, l’oggetto indossato, una carica e la reazione disponibile.");
+ const s=infusionState(attrs),next={...p.row,charges:p.remaining-1},turn=consumeTurnAction(attrs,"reaction");
+ const detail={effect:pending.effect,dc:pending.dc,total,item:p.row.item,remaining:next.charges};
+ return {detail,patch:{...turn,...patch({...s,active:s.active.map(r=>r===p.row?next:r)}),turno_gioco:{...turn.turno_gioco,lastMindSharpener:detail}}};
+}
+// Owner Tasha physical p.22: the actual attuned wearer adds their own
+// Intelligence modifier to a Strength check/save, without spending an action.
+export function armorStrengthAvailable(attrs,{kind,key}={},refs=[],dynamic){
+ if(!["ability","skill","tool","save"].includes(kind)||key!=="for")return null;
+ const p=actualWornInfusion(attrs,"armatura della forza magica",refs),act=p&&infusionActions(p.row).find(r=>r.id==="strength"),bonus=effectiveAbilityModifier(attrs,"int",dynamic);
+ if(!p||!act||p.row.attune!==true||p.row.attuned!==true||bonus===null||infusionActionBlock(attrs,p.row,act,{actualStrength:true}))return null;
+ return {...p,...infusionCharges(p.row),bonus};
+}
+export function spendArmorStrength(attrs,input,refs=[],dynamic){
+ const p=armorStrengthAvailable(attrs,input,refs,dynamic);if(!p)throw Error("Armatura della Forza Magica: servono una prova o TS Forza, l’armatura indossata e sintonizzata e una carica.");
+ const s=infusionState(attrs),next={...p.row,charges:p.remaining-1};
+ return {bonus:p.bonus,patch:patch({...s,active:s.active.map(r=>r===p.row?next:r)})};
+}
+export function armorProneAvailable(attrs,refs=[]){
+ const p=actualWornInfusion(attrs,"armatura della forza magica",refs),act=p&&infusionActions(p.row).find(r=>r.id==="prone");
+ if(!p||!act||p.row.attune!==true||p.row.attuned!==true||infusionActionBlock(attrs,p.row,act,{actualProne:true})||(attrs.effetti_attivi??[]).some(r=>r.kind==="condition"&&["prono","prone"].includes(norm(r.name))))return null;
+ return {...p,...infusionCharges(p.row)};
+}
+export function preventArmorProne(attrs,refs=[]){
+ const p=armorProneAvailable(attrs,refs);if(!p)throw Error("Armatura della Forza Magica: servono armatura indossata e sintonizzata, reazione e carica; non rimuove Prono già attivo.");
+ const s=infusionState(attrs),next={...p.row,charges:p.remaining-1},turn=consumeTurnAction(attrs,"reaction");
+ return {...turn,...patch({...s,active:s.active.map(r=>r===p.row?next:r)}),turno_gioco:{...turn.turno_gioco,lastArmorProne:{item:p.row.item,remaining:next.charges}}};
 }
 export function useInfusion(attrs,key,id,{slot}={}){
  const state=infusionState(attrs),row=state.active.find(r=>r.key===key),action=row&&infusionActions(row).find(r=>r.id===id);
