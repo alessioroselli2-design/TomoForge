@@ -106,3 +106,26 @@ test("equipped casting ability changes ray hit outcomes without overwriting base
  expect(r.results[0]).toMatchObject({attack:17,outcome:"hit",fire:7});expect(a.int).toBe(16);
  expect(scorchingRayPlan(a,card,2,{catalog,dynamic:{status:"loading",hasActive:true}})).toBeNull();
 });
+test("Saturazione Magica maximizes each actual successful Wizard ray, including critical dice, while recording one cast and recoil",()=>{
+ const {activateSpell,nextRound,spellCastBlock}=require("./characterLivingCards"),{restGame}=require("./characterPlay"),{overchannelUses}=require("./overchannelState");
+ const b={...a,...multiclassComposition([{classe:"Mago",livello:14,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:3}]),int:18,resistenze:["Necrotico"],incantesimi:[...a.incantesimi,{...a.incantesimi[0],classe_incantatrice:"sorcerer"}]};
+ const rows=[row("A",20,[],"resistant"),row("B",1,[]),row("C",12,[],"vulnerable")],opts={catalog,id:"max-rays",slot:0,rayCaster:"wizard",overchannelCaster:"wizard",overchannel:true,scorchingRays:rows};
+ expect(scorchingRayPlan(b,card,2,opts)).toMatchObject({maximized:true,overchannel:{uses:0,validCaster:true,recoilDice:0}});
+ const r=resolveScorchingRays(b,card,2,opts);expect(r.results.map(v=>[v.outcome,v.fire])).toEqual([["critical",28],["miss",0],["hit",24]]);expect(r.total).toBe(52);
+ const p=activateSpell(b,card,opts);expect(p.slot_incantesimi[0].usati).toBe(1);expect(p.turno_gioco).toMatchObject({lastSpellDamage:{total:52},lastOverchannel:{uses:1,damage:0}});
+ const now={...b,...p,...nextRound({...b,...p})};
+ const next={...opts,id:"max-rays2",overchannelRolls:[3,3,3,3]};
+ expect(spellCastBlock(now,card,{...next,overchannelRolls:[]})).toMatch(/4d12/);
+ const q=activateSpell(now,card,next);expect(q.slot_incantesimi[0].usati).toBe(2);expect(q).toMatchObject({pf_attuali:"28",saturazione_magica_gioco:{uses:2},turno_gioco:{lastOverchannel:{uses:2,damage:12},lastSpellDamage:{total:52}}});
+ expect(overchannelUses({...now,...q,...restGame({...now,...q},"lungo")})).toBe(0);
+});
+test("Saturazione does not maximize missed rays or allow unrelated rerolls, dice, or an alternate caster",()=>{
+ const b={...a,...multiclassComposition([{classe:"Mago",livello:14,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:3}]),int:18,incantesimi:[...a.incantesimi,{...a.incantesimi[0],classe_incantatrice:"sorcerer"}]};
+ const rows=[row("A",1,[]),row("B",1,[]),row("C",1,[])],o={catalog,rayCaster:"wizard",overchannelCaster:"wizard",overchannel:true,scorchingRays:rows};
+ expect(resolveScorchingRays(b,card,2,o).total).toBe(0);
+ expect(()=>resolveScorchingRays(b,card,2,{...o,rayCaster:"sorcerer"})).toThrow(/Saturazione/);
+ expect(()=>resolveScorchingRays(b,card,2,{...o,scorchingRays:null})).toThrow(/Registra tutti i raggi/i);
+ expect(()=>resolveScorchingRays(b,card,2,{...o,scorchingRays:[row("A",20,[6,6,6,6]),...rows.slice(1)]})).toThrow(/Registra 0d6/);
+ expect(()=>resolveScorchingRays(b,card,2,{...o,scorchingRays:[{...row("A",20,[]),destructive:true},...rows.slice(1)]})).toThrow(/Ira Distruttiva/);
+ expect(()=>resolveScorchingRays(b,card,2,{...o,metamagic:"empowered"})).toThrow(/Potenziato/);
+});

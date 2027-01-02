@@ -52,3 +52,25 @@ test('Evocation bonus follows the actual Wizard class and one damage roll; a Sor
  expect(resolveMagicMissiles(b,card,2,{...shared,magicMissiles:{...shared.magicMissiles,caster:'sorcerer'}}).total).toBe(8);
  expect(()=>resolveMagicMissiles(b,card,2,{...shared,magicMissiles:{...shared.magicMissiles,caster:''}})).toThrow(/classe effettiva/);
 });
+test("Overchannel applies to every actual Wizard missile, shared or individual, with one use and recoil per cast",()=>{
+ const {nextRound}=require("./characterLivingCards"),{restGame}=require("./characterPlay"),{overchannelUses}=require("./overchannelState");
+ const b={...a,...multiclassComposition([{classe:"Mago",livello:14,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:3}]),int:18,incantesimi:[known,{...known,classe_incantatrice:"sorcerer"}],resistenze:["Necrotico"]};
+ const first={...opt,overchannel:true,overchannelCaster:"wizard",magicMissiles:{targets:[target("Goblin",2),target("Orco",2,{shield:true})],mode:"shared",rolls:[],caster:"wizard"}};
+ expect(magicMissilePlan(b,card,2,first)).toMatchObject({maximized:true,overchannel:{uses:0,recoilDice:0,validCaster:true},evocationBonus:4});
+ const p=activateSpell(b,card,first);expect(p.slot_incantesimi[1].usati).toBe(1);expect(p.turno_gioco).toMatchObject({lastMagicMissiles:{total:18,final:[4]},lastOverchannel:{uses:1,damage:0}});
+ const current={...b,...p,...nextRound({...b,...p})};
+ const second={...first,id:"missile-2",overchannelRolls:[3,3,3,3],magicMissiles:{targets:[target("Goblin",4)],mode:"individual",rolls:[],caster:"wizard",bonusIndex:2}};
+ expect(spellCastBlock(current,card,{...second,overchannelRolls:[]})).toMatch(/4d12/);
+ const q=activateSpell(current,card,second);expect(q).toMatchObject({pf_attuali:"38",saturazione_magica_gioco:{uses:2},turno_gioco:{lastMagicMissiles:{total:24,final:[4,4,4,4]},lastOverchannel:{uses:2,damage:12}}});
+ expect(q.slot_incantesimi[1].usati).toBe(2);
+ expect(overchannelUses({...current,...q,...restGame({...current,...q},"lungo")})).toBe(0);
+});
+test("Overchannel missile source and actual dice are not guessed or mixed with other class",()=>{
+ const b={...a,...multiclassComposition([{classe:"Mago",livello:14,sottoclasse:"Scuola di Invocazione"},{classe:"Stregone",livello:3}]),incantesimi:[known,{...known,classe_incantatrice:"sorcerer"}]};
+ const o={...opt,overchannel:true,overchannelCaster:"wizard",magicMissiles:{targets:[target("Goblin",4)],mode:"shared",rolls:[],caster:"wizard"}};
+ expect(()=>resolveMagicMissiles(b,card,2,{...o,magicMissiles:{...o.magicMissiles,caster:"sorcerer"}})).toThrow(/Saturazione/);
+ expect(()=>resolveMagicMissiles(b,card,2,{...o,magicMissiles:{...o.magicMissiles,rolls:[4]}})).toThrow(/nessun dado/);
+ expect(()=>resolveMagicMissiles(b,card,2,{...o,magicMissiles:null})).toThrow(/assegna i dardi/);
+ expect(()=>resolveMagicMissiles(b,card,6,{...o,magicMissiles:{...o.magicMissiles,targets:[target("Goblin",8)]}})).toThrow(/Saturazione/);
+ expect(()=>resolveMagicMissiles(b,card,2,{...o,empowered:true})).toThrow(/Potenziato/);
+});

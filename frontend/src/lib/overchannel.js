@@ -1,3 +1,5 @@
+import {scorchingRayPlan,resolveScorchingRays,verifiedScorchingRay} from "./scorchingRays";
+import {magicMissilePlan,resolveMagicMissiles,verifiedMagicMissile} from "./magicMissileRules";
 import {spellDamagePlan} from "./spellDamageRules";
 import {gameVitals,changeVitals} from "./characterPlay";
 import {survivalDamageOptions,resolveSurvivalChoice} from "./survivalRules";
@@ -11,8 +13,8 @@ export function overchannelRecoil(a,plan,rolls,refs=[],dynamic){
 }
 export function resolveOverchannelEvent(a,card,castLevel,options={}){
  if(options.overchannel!==true)return null;
- const p=spellDamagePlan(a,card,castLevel,options);
- if(!p?.maximized||!p.overchannel||!p.outcomes.includes(p.outcome))throw Error("Saturazione Magica richiede un lancio da Mago verificato e il suo esito effettivo.");
+ const missile=verifiedMagicMissile(card,options.catalog),ray=verifiedScorchingRay(card,options.catalog),p=missile?magicMissilePlan(a,card,castLevel,options):ray?scorchingRayPlan(a,card,castLevel,options):spellDamagePlan(a,card,castLevel,options);
+ if(!p?.maximized||!p.overchannel?.validCaster||(missile?!resolveMagicMissiles(a,card,castLevel,options):ray?!resolveScorchingRays(a,card,castLevel,options):!p.outcomes?.includes(p.outcome)))throw Error("Saturazione Magica richiede un lancio da Mago verificato e il suo esito effettivo.");
  const recoil=overchannelRecoil(a,p.overchannel,options.overchannelRolls??[],options.sourceRefs,options.dynamic);
  const survival=options.overchannelSurvival??{};
  if(recoil.offer.options.length&&!survival.choice)throw Error("Il contraccolpo porta a 0 PF: scegli se utilizzare un privilegio di sopravvivenza.");

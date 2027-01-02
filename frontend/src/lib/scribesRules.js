@@ -73,14 +73,34 @@ function reviewedTypes(card,catalog){
  const attrs=verifiedSpellMechanics(card,catalog)?.attributes??{};
  return Array.isArray(attrs.tipi_danno)?[...new Set(attrs.tipi_danno.map(norm).filter(v=>damageTypes.has(v)))]:[];
 }
-// Only direct, single-type verified profiles can currently be changed
-// automatically. Multi-type or recurring spell damage remains at the table.
+// Tasha p.53 says the replacement type appears in the donor spell, not
+// necessarily that the donor deals it. The original owner PHB/XGE pages
+// below explicitly name these types. Keep donor evidence separate from
+// actual damage profiles: a defensive spell does not become an attack.
+const elementalDonorTypes=["acido","freddo","fulmine","fuoco","tuono"];
+const explicitDonorTypes={
+ "assorbire elementi":{title:"guida onnicomprensiva di xanathar",page:151,level:1,school:"abiurazione",types:elementalDonorTypes},
+ "protezione dall energia":{title:"manuale del giocatore",page:265,level:3,school:"abiurazione",types:elementalDonorTypes},
+ "anatema elementale":{title:"guida onnicomprensiva di xanathar",page:151,level:4,school:"trasmutazione",types:elementalDonorTypes},
+ "pelle di pietra":{title:"manuale del giocatore",page:260,level:4,school:"abiurazione",types:["contundente","perforante","tagliente"]},
+ "flusso di energia negativa":{title:"guida onnicomprensiva di xanathar",page:158,level:5,school:"necromanzia",types:["necrotico"]},
+};
+export function reviewedScribeDonorTypes(card,catalog){
+ const normal=reviewedTypes(card,catalog),fact=explicitDonorTypes[spellKey(card?.name)];
+ if(!fact)return normal;
+ const mechanics=verifiedSpellMechanics(card,catalog),level=spellLevel(mechanics),school=norm(mechanics?.attributes?.scuola);
+ if(level!==fact.level||school!==fact.school)return normal;
+ const exact=reviewedSpellCandidates(card,catalog).find(r=>r.id===card.id&&r.source?.edition==="2014"&&spellKey(r.source?.title)===fact.title&&Number(r.source?.page)===fact.page);
+ return exact?[...new Set([...normal,...fact.types])]:normal;
+}
+// Only exact single-type direct/dart/ray profiles or supported periodic
+// effects can change damage automatically. Other profiles stay at the table.
 export function scribesDamageOptions(a,card,slotLevel,options={}){
  const c=scribesContext(a,options.sourceRefs),level=spellLevel(card),n=Number(slotLevel),catalog=options.catalog;
  if(!c||!wizardAwakenedBookPresent(a)||!level||!Number.isInteger(n)||n<level||n>9||catalog?.edition!=="2014")return [];
  const mechanics=verifiedSpellMechanics(card,catalog)?.attributes??{},types=reviewedTypes(card,catalog);
  const periodic=mechanics.danno_periodico_verificato,missile=mechanics.magic_missile_verified;
- const mode=periodic&&["bagliore lunare","nube di pugnali","sfera infuocata","guardiani spirituali"].includes(spellKey(card.name))&&Array.isArray(periodic.damageTypes)&&periodic.damageTypes.length&&periodic.damageTypes.every(t=>damageTypes.has(t))?"periodic":missile?.base===3&&missile?.up===1&&missile?.sides===4&&missile?.fixed===1&&missile?.rangeMeters===36&&missile?.simultaneous===true&&spellKey(card.name)==="dardo incantato"?"missile":types.length===1&&mechanics.danno_dadi_verificati&&!periodic&&/^istantane[ao]/.test(norm(mechanics.durata))?"direct":null;
+ const mode=periodic&&["bagliore lunare","nube di pugnali","sfera infuocata","guardiani spirituali"].includes(spellKey(card.name))&&Array.isArray(periodic.damageTypes)&&periodic.damageTypes.length&&periodic.damageTypes.every(t=>damageTypes.has(t))?"periodic":missile?.base===3&&missile?.up===1&&missile?.sides===4&&missile?.fixed===1&&missile?.rangeMeters===36&&missile?.simultaneous===true&&spellKey(card.name)==="dardo incantato"?"missile":spellKey(card.name)==="raggio rovente"&&level===2&&types.join()==="fuoco"&&mechanics.danno_dadi_verificati?.mode==="attack"&&mechanics.danno_dadi_verificati?.per==="ray"&&mechanics.danno_dadi_verificati?.count===2&&mechanics.danno_dadi_verificati?.sides===6&&/^istantane[ao]/.test(norm(mechanics.durata))?"ray":types.length===1&&mechanics.danno_dadi_verificati&&!mechanics.danno_dadi_verificati.per&&!periodic&&/^istantane[ao]/.test(norm(mechanics.durata))?"direct":null;
  const from=mode==="periodic"?(periodic.damageTypes.length===1?periodic.damageTypes[0]:options.periodicDamageType):types.length===1?types[0]:null;
  if(!mode||!damageTypes.has(from)||mode==="periodic"&&!periodic.damageTypes.includes(from)||mode==="missile"&&from!=="forza")return [];
  const book=wizardBookEntries(a,options),actual=book.find(r=>r.active&&r.level===level&&spellKey(r.name)===spellKey(card.name));
@@ -89,7 +109,7 @@ export function scribesDamageOptions(a,card,slotLevel,options={}){
  for(const donor of book.filter(r=>!scribesLostSpell(a,r.card,options.sourceRefs)&&r.level===n&&spellKey(r.name)!==spellKey(card.name)&&reviewedSpellCandidates(r.card,catalog).length)){
   const id=donor.card?.id;
   if(typeof id!=="string"||!id)continue;
-  for(const type of reviewedTypes(donor.card,catalog))if(type!==from)result.push({id,type,spell:donor.name,from,slotLevel:n,mode});
+  for(const type of reviewedScribeDonorTypes(donor.card,catalog))if(type!==from)result.push({id,type,spell:donor.name,from,slotLevel:n,mode});
  }
  return result;
 }
@@ -99,7 +119,7 @@ export function validScribeDamageRecord(r,slotLevel,mode){
 export function verifiedScribeDamageDonor(record,catalog){
  if(!record||catalog?.edition!=="2014")return false;
  const pool=[...(catalog.baseSpells??[]),...(catalog.subclassSpells??[])];
- return pool.some(r=>r.id===record.id&&spellKey(r.name)===spellKey(record.spell)&&spellLevel(r)===record.slotLevel&&reviewedTypes(r,catalog).includes(record.type));
+ return pool.some(r=>r.id===record.id&&spellKey(r.name)===spellKey(record.spell)&&spellLevel(r)===record.slotLevel&&reviewedScribeDonorTypes(r,catalog).includes(record.type));
 }
 export function scribesDamagePlan(a,card,slotLevel,options={}){
  if(!options.scribesDamage)return null;

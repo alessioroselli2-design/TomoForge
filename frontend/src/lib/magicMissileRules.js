@@ -5,7 +5,7 @@ import {gameRuleset} from "./turnActions";
 import {knownMetamagic} from "./advancedClassRules";
 import {effectiveAbilityModifier,metamagicCharismaCap} from "./effectiveAbility";
 import {spellClassCandidates} from "./classFeatures";
-import {evoker,reviewedEvocation} from "./evocationRules";
+import {evoker,reviewedEvocation,overchannelCastingPlan} from "./evocationRules";
 import {wildSurgeActive} from "./wildSorcery";
 import {normalizeRuleName as norm} from "./transformationState";
 
@@ -23,12 +23,13 @@ export function magicMissilePlan(a,card,slotLevel,options={}){
  const c=verifiedMagicMissile(card,options.catalog),refs=options.sourceRefs;
  if(gameRuleset(a,refs)!=="2014"||!c||!integer(slotLevel,1,9))return null;
  const distant=options.metamagic==="distant"&&knownMetamagic(a,refs).includes("distant"),empowered=options.empowered===true||options.metamagic==="empowered";
- const casters=spellClassCandidates(a,c,1,options).filter(r=>r.maxKnownLevel>=1),choice=options.magicMissiles?.caster||options.evocationCaster||options.wildCaster||options.scribesDamage?.caster||"",caster=choice?casters.find(r=>r.id===choice):casters.length===1?casters[0]:null;
+ const casters=spellClassCandidates(a,c,1,options).filter(r=>r.maxKnownLevel>=1),choice=options.magicMissiles?.caster||options.overchannelCaster||options.evocationCaster||options.wildCaster||options.scribesDamage?.caster||"",caster=choice?casters.find(r=>r.id===choice):casters.length===1?casters[0]:null;
  const evocation=evoker(a,refs)?.level>=10&&reviewedEvocation(c,options.catalog)&&casters.some(r=>r.id==="wizard"),bonus=evocation&&caster?.id==="wizard"?effectiveAbilityModifier(a,"int",options.dynamic):0;
  let scribe=null,scribeError="";
  try{scribe=scribesDamagePlan(a,card,slotLevel,options);if(scribe&&(scribe.mode!=="missile"||scribe.from!=="forza"||caster?.id!=="wizard"))throw Error("Libro Risvegliato: scegli il lancio da Mago per i dardi.");}catch(e){scribeError=e.message;}
+ const overchannel=overchannelCastingPlan(a,c,Number(slotLevel),options),saturation=options.overchannel===true&&overchannel?.validCaster&&caster?.id==="wizard";
  const damageType=scribe&&!scribeError?scribe.type:"forza",elementalAdept=gameRuleset(a,refs)==="2014"&&elementalAdeptLearned(a).includes(damageType);
- return {count:Number(slotLevel)+2,slotLevel:Number(slotLevel),range:distant?72:36,empowered,maximized:wildSurgeActive(a,"maximize",refs),casters,caster:caster?.id??null,evocation:Boolean(evocation),evocationBonus:bonus===null?null:Math.max(0,bonus),needsCaster:Boolean(evocation&&!caster),charisma:metamagicCharismaCap(a,options.dynamic),damageType,elementalAdept,scribe,scribeError};
+ return {count:Number(slotLevel)+2,slotLevel:Number(slotLevel),range:distant?72:36,empowered,maximized:Boolean(wildSurgeActive(a,"maximize",refs)||saturation),overchannel,casters,caster:caster?.id??null,evocation:Boolean(evocation),evocationBonus:bonus===null?null:Math.max(0,bonus),needsCaster:Boolean(evocation&&!caster),charisma:metamagicCharismaCap(a,options.dynamic),damageType,elementalAdept,scribe,scribeError};
 }
 const actualDamage=(raw,defense,shield,adept=false)=>shield||defense==="immune"?0:defense==="resistant"&&!adept?Math.floor(raw/2):defense==="vulnerable"?raw*2:raw;
 // Separate the actual table's damage-die convention from target allocation.
@@ -37,10 +38,11 @@ const actualDamage=(raw,defense,shield,adept=false)=>shield||defense==="immune"?
 // Do not infer the number of concentration/death saves from the damage log.
 export function resolveMagicMissiles(a,card,slotLevel,options={}){
  const input=options.magicMissiles;
- if(input==null){if(options.warCaster&&verifiedMagicMissile(card,options.catalog))throw Error("Dardo Incantato: assegna tutti i dardi alla creatura che provoca la reazione.");return null;}
+ if(input==null){if(options.overchannel&&verifiedMagicMissile(card,options.catalog))throw Error("Saturazione Magica: assegna i dardi effettivi.");if(options.warCaster&&verifiedMagicMissile(card,options.catalog))throw Error("Dardo Incantato: assegna tutti i dardi alla creatura che provoca la reazione.");return null;}
  const p=magicMissilePlan(a,card,slotLevel,options);
- if(!p||!input||typeof input!=="object"||Array.isArray(input)||options.invocation||options.ritual||options.arcanum||options.specialCast||options.damageOutcome||options.eldritchBeams||options.scorchingRays||options.spellAugment||options.overchannel||options.spiritFocus||options.artificerFocus||options.harvest||options.wildBombardment||options.hexTarget||options.signCurseSpellTarget||options.powerSurgeSpell||options.metamagic==="twinned"||options.metamagic==="seeking"||options.seeking)throw Error("Dardo Incantato: usa un lancio ordinario, senza un secondo calcolo o modificatori non verificati per i dardi.");
+ if(!p||!input||typeof input!=="object"||Array.isArray(input)||options.invocation||options.ritual||options.arcanum||options.specialCast||options.damageOutcome||options.eldritchBeams||options.scorchingRays||options.spellAugment||options.spiritFocus||options.artificerFocus||options.harvest||options.wildBombardment||options.hexTarget||options.signCurseSpellTarget||options.powerSurgeSpell||options.metamagic==="twinned"||options.metamagic==="seeking"||options.seeking)throw Error("Dardo Incantato: usa un lancio ordinario, senza un secondo calcolo o modificatori non verificati per i dardi.");
  if(p.scribeError)throw Error(p.scribeError);
+ if(options.overchannel&&(!p.overchannel?.validCaster||p.caster!=="wizard"||!p.maximized))throw Error("Saturazione Magica: Dardo Incantato da Mago con slot dal 1° al 5° livello.");
  const rows=input.targets;
  if(!Array.isArray(rows)||!rows.length||rows.length>p.count||rows.some(r=>!r||!text(r.name)||!number(r.distance)||Number(r.distance)<0||Number(r.distance)>p.range||r.visible!==true||r.totalCover!==false||typeof r.shield!=="boolean"||!defenses.includes(r.defense)||!integer(r.darts,1,p.count))||new Set(rows.map(r=>norm(r.name))).size!==rows.length||rows.reduce((n,r)=>n+Number(r.darts),0)!==p.count)throw Error("Dardo Incantato: assegna esattamente "+p.count+" dardi a creature distinte, visibili e senza copertura totale entro "+p.range+" m.");
  if(options.warCaster&&(rows.length!==1||norm(rows[0].name)!==norm(options.warCaster.target)||Number(rows[0].distance)!==Number(options.warCaster.distance)))throw Error("Incantatore da Guerra: tutti i dardi devono colpire soltanto la creatura che provoca la reazione.");

@@ -1,10 +1,10 @@
 import React from "react";
 import {overchannelRecoil} from "@/lib/overchannel";
 const field="w-full min-h-11 bg-input border border-border p-2 text-base";
-export default function OverchannelInputs({attrs,refs,plan,form,onChange,disabled}){
+export default function OverchannelInputs({attrs,refs,plan,form,onChange,disabled,dynamic}){
  if(!plan)return null;
  const active=form.overchannel===true,rolls=form.overchannelRolls??[],survival=form.overchannelSurvival??{};
- let preview=null,error="";if(active)try{preview=overchannelRecoil(attrs,plan,rolls,refs);}catch(e){error=e.message;}
+ let preview=null,error="";if(active)try{preview=overchannelRecoil(attrs,plan,rolls,refs,dynamic);}catch(e){error=e.message;}
  const setSurvival=p=>onChange({overchannelSurvival:{...survival,...p}});
  const selected=preview?.offer.options.find(f=>f.id===survival.choice);
  return <section className="space-y-2 border border-gold-deep/40 p-2 text-sm"><strong className="text-gold">Saturazione Magica</strong><label className="block"><input type="checkbox" checked={active} disabled={disabled} onChange={e=>onChange({overchannel:e.target.checked,overchannelCaster:e.target.checked?"wizard":"",overchannelRolls:[],overchannelSurvival:{},damageRolls:{},damageRerolls:{},...(e.target.checked?{evocationCaster:"wizard"}:{})})}/> Massimizza i danni di questo lancio da Mago</label>

@@ -47,3 +47,45 @@ test("Cloud of Daggers can change slashing to an exact level-two donor type with
  const r=resolvePeriodicDamage(p,"daggers",{trigger:"start",target:"Goblin",damageOutcome:"damage",damageRolls:{0:1,1:2,2:3,3:4}},catalog);
  expect(r).toMatchObject({type:"tuono",total:11});expect(r.patch.slot_incantesimi).toBeUndefined();expect(r.patch.turno_gioco.bonus).toBe(false);
 });
+test("Scribe Scorching Ray converts every independently resolved ray using a donor at the actual slot level",()=>{
+ const {scorchingRayPlan,resolveScorchingRays}=require("./scorchingRays"),{turnState}=require("./turnActions");
+ const ray=spell("Raggio Rovente",2,["fuoco"],{attacco_incantesimo:"ranged",infligge_danno:true,danno_dadi_verificati:{count:2,sides:6,up:0,fixed:0,mode:"attack",saveSuccess:null,per:"ray"}});
+ const vampire=spell("Tocco del Vampiro",3,["necrotico"]);
+ const cat={...catalog,baseSpells:[...cards,ray,vampire],baseSpellAccess:[...catalog.baseSpellAccess,{name:ray.name,spellLevel:2,classes:["wizard","sorcerer"],coreIndexed:true},{name:vampire.name,spellLevel:3,classes:["wizard"],coreIndexed:true}]};
+ const a={...base(5,"fulmine"),incantesimi:[...base(5,"fulmine").incantesimi,row(ray,true),row(vampire)],slot_incantesimi:classSlots(base(5,"fulmine"))};
+ const slot=a.slot_incantesimi.findIndex(r=>Number(r.livello)===3);
+ const rays=[{name:"A",distance:12,ac:12,first:20,mode:"normal",extra:0,rolls:[1,2,3,4],hexRolls:[],defense:"resistant"},{name:"B",distance:12,ac:12,first:1,mode:"normal",extra:0,rolls:[],hexRolls:[],defense:"normal"},{name:"C",distance:12,ac:12,first:12,mode:"normal",extra:0,rolls:[1,2],hexRolls:[],defense:"immune"},{name:"D",distance:12,ac:12,first:12,mode:"normal",extra:0,rolls:[1,3],hexRolls:[],defense:"vulnerable"}];
+ const o={catalog:cat,id:"scribe-rays",slot,rayCaster:"wizard",scribesDamage:change(lightning,"fulmine"),scorchingRays:rays};
+ expect(scribesDamageOptions(a,ray,3,{catalog:cat})).toEqual(expect.arrayContaining([expect.objectContaining({id:lightning.id,mode:"ray",type:"fulmine",slotLevel:3}),expect.objectContaining({id:vampire.id,mode:"ray",type:"necrotico"})]));
+ expect(scorchingRayPlan(a,ray,3,o)).toMatchObject({damageType:"fulmine",adept:true,caster:"wizard"});
+ const r=resolveScorchingRays(a,ray,3,o);expect(r.results.map(v=>v.fire)).toEqual([11,0,0,10]);expect(r.total).toBe(21);
+ const p=activateSpell(a,ray,o);expect(p.slot_incantesimi[slot].usati).toBe(1);expect(p.scribi_gioco.lastDamage).toMatchObject({mode:"ray",type:"fulmine",from:"fuoco",id:lightning.id});expect(turnState({...a,...p}).lastScorchingRays.every(v=>v.scribesDamage.type==="fulmine")).toBe(true);
+ expect(()=>activateSpell(a,ray,{...o,scribesDamage:change(thunder,"tuono")})).toThrow(/stesso livello/);
+ expect(()=>activateSpell(a,ray,{...o,scorchingRays:null})).toThrow(/tutti i raggi/i);
+ expect(()=>activateSpell(a,ray,{...o,rayCaster:"sorcerer"})).toThrow();
+ const n=activateSpell(a,ray,{...o,id:"necrotic-rays",scribesDamage:change(vampire,"necrotico")});
+ expect(n.turno_gioco.lastSpellDamage.damageType).toBe("necrotico");expect(n.turno_gioco.lastScorchingRays.map(v=>v.fire)).toEqual([5,0,0,8]);expect(turnState({...a,...n}).lastScorchingRays[0].scribesDamage.id).toBe(vampire.id);
+ const forged={...n,turno_gioco:{...n.turno_gioco,lastScorchingRays:n.turno_gioco.lastScorchingRays.map((v,i)=>i===0?{...v,scribesDamage:{...v.scribesDamage,type:"psichico"}}:v)}};
+ expect(()=>turnState({...a,...forged})).toThrow(/Raggio Rovente/);
+});
+test("Scribe donor spell uses damage types explicitly named in the exact verified original source even without attack damage",()=>{
+ const {reviewedScribeDonorTypes,verifiedScribeDamageDonor}=require("./scribesRules");
+ const donor=(name,level,title,page,school)=>({...spell(name,level,[],{scuola:school}),source:{edition:"2014",title,page}});
+ const phb="Manuale del Giocatore",xge="Guida Onnicomprensiva di Xanathar",energy=donor("Protezione Dall'Energia",3,phb,265,"Abiurazione"),absorb=donor("Assorbire Elementi",1,xge,151,"Abiurazione"),bane=donor("Anatema Elementale",4,xge,151,"Trasmutazione"),stone=donor("Pelle di Pietra",4,phb,260,"Abiurazione"),negative=donor("Flusso di Energia Negativa",5,xge,158,"Necromanzia");
+ const donors=[energy,absorb,bane,stone,negative];
+ const cat={...catalog,baseSpells:[...cards,...donors],baseSpellAccess:[...catalog.baseSpellAccess,...donors.map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:["wizard"],coreIndexed:true}))]};
+ const types=["acido","freddo","fulmine","fuoco","tuono"];
+ for(const d of [energy,absorb,bane])expect(reviewedScribeDonorTypes(d,cat)).toEqual(types);
+ expect(reviewedScribeDonorTypes(stone,cat)).toEqual(["contundente","perforante","tagliente"]);expect(reviewedScribeDonorTypes(negative,cat)).toEqual(["necrotico"]);
+ const forged={...energy,source:{...energy.source,page:264}};
+ expect(reviewedScribeDonorTypes(forged,{...cat,baseSpells:cat.baseSpells.map(s=>s.id===energy.id?forged:s)})).toEqual([]);
+ expect(reviewedScribeDonorTypes({...energy,id:"unrelated"},cat)).toEqual([]);
+ const a={...base(5,"fulmine"),incantesimi:[...base(5,"fulmine").incantesimi,row(energy),row(absorb)]};
+ expect(scribesDamageOptions(a,sphere,3,{catalog:cat})).toEqual(expect.arrayContaining([expect.objectContaining({id:energy.id,type:"fulmine",mode:"periodic"})]));
+ expect(scribesDamageOptions(a,missile,1,{catalog:cat})).toEqual(expect.arrayContaining([expect.objectContaining({id:absorb.id,type:"freddo",mode:"missile"})]));
+ expect(scribesDamageOptions(a,energy,3,{catalog:cat})).toEqual([]); // not a damage profile
+ const converted=scribesDamagePlan(a,sphere,3,{catalog:cat,scribesDamage:change(energy,"freddo")});
+ expect(verifiedScribeDamageDonor(converted,cat)).toBe(true);
+ expect(verifiedScribeDamageDonor({...converted,type:"necrotico"},cat)).toBe(false);
+ expect(()=>scribesDamagePlan(a,sphere,3,{catalog:cat,scribesDamage:change(absorb,"freddo")})).toThrow(/stesso livello/);
+});

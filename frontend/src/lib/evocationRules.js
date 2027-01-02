@@ -51,14 +51,19 @@ export function resolveSculptSpell(a,card,castLevel,options={}){
 
 // Verified instantaneous single damage calculation only. Independent rays
 // and periodic damage require a distinct per-event ledger before maxing them.
-export function overchannelPlan(a,card,castLevel,row,perCount,options={}){
+export function overchannelCastingPlan(a,card,castLevel,options={}){
  const c=evoker(a,options.sourceRefs),mechanics=verifiedSpellMechanics(card,options.catalog),base=spellLevel(mechanics);
- if(!c||c.level<14||!Number.isInteger(castLevel)||castLevel<1||castLevel>5||!base||base>5||perCount!==1||!reviewedDamage(card,options.catalog,row)||!["istantanea","istantaneo","instantaneous"].includes(norm(mechanics?.attributes?.durata))||options.ritual||options.arcanum||options.invocation)return null;
+ if(!c||c.level<14||!Number.isInteger(castLevel)||castLevel<1||castLevel>5||!base||base>5||base>castLevel||!reviewedSpellCandidates(card,options.catalog).length||!["istantanea","istantaneo","instantaneous"].includes(norm(mechanics?.attributes?.durata))||options.ritual||options.arcanum||options.invocation)return null;
  const casters=spellClassCandidates(a,mechanics,base,options).filter(c=>c.maxKnownLevel>=base);
  if(!casters.some(c=>c.id==="wizard"))return null;
- const claimed=[options.overchannelCaster,options.evocationCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,options.duelistSpell&&options.duelistClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass].filter(Boolean);
+ const claimed=[options.overchannelCaster,options.evocationCaster,options.magicMissiles?.caster,options.rayCaster,options.portentSpell?.caster,options.assassinSpell?.caster,options.luckySpell&&options.luckyClass,options.favoredSpell&&options.favoredClass,options.duelistSpell&&options.duelistClass,(options.seeking===true||options.metamagic==="seeking")&&options.seekingClass].filter(Boolean);
  const caster=(claimed.length?claimed.every(v=>v==="wizard"):casters.length===1&&casters[0].id==="wizard");
  const count=overchannelUses(a);
  if(count>=100)throw Error("Limite del registro Saturazione Magica raggiunto.");
  return {castLevel,casters,validCaster:caster,uses:count,recoilDice:count===0?0:(count+1)*castLevel};
+}
+
+export function overchannelPlan(a,card,castLevel,row,perCount,options={}){
+ if(perCount!==1||!reviewedDamage(card,options.catalog,row))return null;
+ return overchannelCastingPlan(a,card,castLevel,options);
 }
