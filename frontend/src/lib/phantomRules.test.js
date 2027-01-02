@@ -1,0 +1,53 @@
+import {phantomState,choosePhantomTraining,createSoulToken,discardSoulToken,questionSoulToken,phantomPool,wailsFromGrave,wailsCandidates,wailsDice,ghostWalk,ghostWalkActive,endGhostWalk,ghostIncomingAttack,ghostObjectDamage} from "./phantomRules";
+import {knownToolKeys,trainingGroups} from "./proficiencyRules";
+import {resolveCheck,checkRollMode} from "./checkRules";
+import {recordClassAttack} from "./combatActions";
+import {classContext,applyClassFeature} from "./classFeatures";
+import {restGame} from "./characterPlay";
+import {nextRound} from "./characterLivingCards";
+import {deathSaveOptions,resolveDeathSave} from "./deathSaves";
+import {terrainMovementCost} from "./movementRules";
+const a={classe:"Ladro",sottoclasse:"Fantasma",livello:17,regolamento:"2014",for:10,des:18,cos:14,int:12,sag:16,car:10,punti_ferita:100,pf_attuali:50,equipaggiamento:["Stocco"],competenze_abilita:["Intuizione"]};
+const source={edition:"2014"},w={id:"s",name:"Stocco",source,category:"guerra_mischia",finesse:true,damageDice:"1d8",damageType:"perforante"};
+const catalog={edition:"2014",classes:[{name:"Ladro",source,progression:[{level:1,label:"Attacco Furtivo"}]}],weapons:[w],tools:[{id:"cards",name:"Carte da Gioco",key:"carte da gioco",source}]};
+test("Ghostly whispers only after real rest, replaces temporary skill or verified tool and applies competence",()=>{
+ expect(()=>choosePhantomTraining(a,{kind:"skill",id:"percezione"},catalog)).toThrow();
+ const b={...a,...restGame(a,"breve")};expect(()=>choosePhantomTraining(b,{kind:"skill",id:"intuizione"},catalog)).toThrow();
+ const c={...b,...choosePhantomTraining(b,{kind:"skill",id:"percezione"},catalog)};
+ expect(resolveCheck(c,{kind:"skill",skill:"Percezione",roll:10}).parts.some(r=>r.label==="Competenza")).toBe(true);
+ expect(trainingGroups(c).find(r=>r.label==="Abilità").values).toContain("Percezione");
+ const d={...c,...restGame(c,"breve")},e={...d,...choosePhantomTraining(d,{kind:"tool",id:"cards"},catalog)};
+ expect(knownToolKeys(e)).toContain("carte da gioco");expect(trainingGroups(e).find(r=>r.label==="Abilità").values).not.toContain("Percezione");
+});
+test("Tokens require real death, hand, reaction and give automatic Con/death advantage with external cancellation",()=>{
+ const input={target:"Orco",distance:9,visible:true,died:true,freeHand:true};const b={...a,...createSoulToken(a,input)};
+ expect(b.turno_gioco.reaction).toBe(true);expect(phantomState(b).tokens).toHaveLength(1);
+ expect(()=>createSoulToken(b,{...input,target:"B"})).toThrow();expect(()=>createSoulToken(a,{...input,died:false})).toThrow();
+ expect(checkRollMode(b,{kind:"save",ability:"cos"}).mode).toBe("advantage");
+ const dying={...b,pf_attuali:0};expect(deathSaveOptions(dying).phantomAdvantage).toBe(true);
+ expect(resolveDeathSave(dying,{roll:2,second:12}).result).toBe("success");
+ expect(resolveDeathSave(dying,{roll:2,mode:"disadvantage"}).result).toBe("failure");
+ const c={...b,...questionSoulToken(b,{id:1,question:"Chi sei?",answer:"Risposta reale"})};expect(phantomState(c).tokens).toHaveLength(0);expect(c.turno_gioco.action).toBe(true);
+ expect(checkRollMode(c,{kind:"save",ability:"cos"}).mode).toBe("normal");
+});
+test("Wails requires real named Sneak Attack on own turn, distinct visible second creature, uses correct uncritical dice and optional primary damage",()=>{
+ const p=recordClassAttack(a,classContext(a),catalog,{weaponId:"s",mode:"melee",roll:"advantage",outcome:"critical",target:"other",nearbyEnemy:false,targetCreature:true,phantomTarget:"Orco"});const b={...a,...p};
+ expect(wailsCandidates(b)).toHaveLength(0);const c={...b,...applyClassFeature(b,"sneak",{attack:0,catalog})};
+ expect(wailsDice(c)).toBe(5);expect(wailsCandidates(c)).toHaveLength(1);
+ const input={index:0,target:"Goblin",distance:9,visible:true,rolls:[1,2,3,4,5]};
+ const r=wailsFromGrave(c,input);expect(r.fantasma_gioco.lastWails).toMatchObject({damage:15,primaryDamage:15,target:"Goblin"});
+ expect(phantomPool({...c,...r},"wails-grave").pool.available).toBe(5);
+ expect(wailsCandidates({...c,...r})).toHaveLength(0);expect(()=>wailsFromGrave(c,{...input,target:"Orco"})).toThrow();
+ expect(wailsFromGrave(c,{...input,alsoPrimary:false}).fantasma_gioco.lastWails.primaryDamage).toBe(0);
+ const d={...c,...createSoulToken(c,{target:"A",distance:1,visible:true,died:true,freeHand:true})};const token=wailsFromGrave(d,{...input,tokenId:1});
+ expect(phantomState({...d,...token}).tokens).toHaveLength(0);expect(phantomPool({...d,...token},"wails-grave").pool.available).toBe(6);
+});
+test("Ghost Walk is a timed bonus action; disadvantage and phase cost; actual force damage, token alternative, death friend long rest",()=>{
+ const b={...a,...ghostWalk(a)};expect(ghostWalkActive(b)).toBe(true);expect(b.turno_gioco.bonus).toBe(true);expect(phantomPool(b,"ghost-walk").pool.available).toBe(0);
+ expect(terrainMovementCost(b,{terrain:"normal",distance:3,phasing:true}).cost).toBe(6);
+ expect(ghostIncomingAttack(b,{first:19,second:4,modifier:5,ac:15}).hit).toBe(false);expect(ghostIncomingAttack(b,{first:19,modifier:5,ac:15,advantage:true}).hit).toBe(true);
+ const d={...b,...ghostObjectDamage(b,{inside:true,endTurn:true,d10:8})};expect(d.pf_attuali).toBe("42");expect(()=>ghostObjectDamage(d,{inside:true,endTurn:true,d10:8})).toThrow();
+ const e={...d,...nextRound(d)},f={...e,...endGhostWalk(e)};expect(ghostWalkActive(f)).toBe(false);
+ const g={...f,...restGame(f,"lungo")};expect(phantomState(g).tokens).toHaveLength(1);const h={...g,...ghostWalk(g,{tokenId:phantomState(g).tokens[0].id})};expect(phantomPool(h,"ghost-walk").pool.available).toBe(1);expect(phantomState(h).tokens).toHaveLength(0);
+ expect(discardSoulToken(g,phantomState(g).tokens[0].id).fantasma_gioco.tokens).toHaveLength(0);
+});

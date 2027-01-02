@@ -427,7 +427,7 @@ def translate_spanish_reference_batch(records: list[dict]) -> tuple[dict[str, di
 
 async def private_reference_records(
     user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False, reference_ids: set[str] | None = None,
-    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None
+    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None, play_metadata_only: bool = False, parent_subclass: str | None = None, attribute_in: tuple[str, set[str]] | None = None
 ) -> list[dict]:
     """Return the owner's references without silent PostgREST result truncation.
 
@@ -454,6 +454,8 @@ async def private_reference_records(
                 ))
             return records
         query["id"] = {"$in": ids}
+    if parent_subclass is not None:
+        query["parent_subclass"] = parent_subclass
     if normalized_names is not None:
         if not normalized_names:
             return []
@@ -461,12 +463,19 @@ async def private_reference_records(
     if attribute_equals and isinstance(collection, SupabaseCollection):
         key, value = attribute_equals
         query[f"attributes->>{key}"] = value
+    if attribute_in and isinstance(collection, SupabaseCollection):
+        key, values = attribute_in
+        if not values:
+            return []
+        query[f"attributes->>{key}"] = {"$in": sorted(values)}
     page_size = 500
     records: list[dict] = []
     try:
         while True:
-            if readiness_only and isinstance(collection, SupabaseCollection):
+            if (readiness_only or play_metadata_only) and isinstance(collection, SupabaseCollection):
                 fields = "id,reference_type,source_refs,source_language,translation_status,translation_error,review_status,review_flags"
+                if play_metadata_only:
+                    fields += ",name,parent_class,parent_subclass,level,attributes"
                 statement = collection.apply_filters(collection.client.table(collection.name).select(fields), query)
                 result = await asyncio.to_thread(statement.order("id").range(len(records), len(records) + page_size - 1).execute)
                 page = result.data or []
@@ -476,9 +485,13 @@ async def private_reference_records(
                 )
             records.extend(page)
             if len(page) < page_size:
-                if attribute_equals and not isinstance(collection, SupabaseCollection):
-                    key, value = attribute_equals
-                    return [record for record in records if (record.get("attributes") or {}).get(key) == value]
+                if not isinstance(collection, SupabaseCollection):
+                    if attribute_equals:
+                        key, value = attribute_equals
+                        records = [record for record in records if (record.get("attributes") or {}).get(key) == value]
+                    if attribute_in:
+                        key, values = attribute_in
+                        records = [record for record in records if (record.get("attributes") or {}).get(key) in values]
                 return records
     except Exception as exc:
         if "private_reference_records" in str(exc):

@@ -1,0 +1,41 @@
+import {familiarForms,wildCompanionToggle,wildCompanionInfo,summonWildCompanion,wildCompanionAction,updateWildCompanionDistance,wildCompanionDeliveryAvailable,elapseWildCompanion} from './wildCompanion';
+import {nextRound,activateSpell,spellCastBlock} from './characterLivingCards';
+import {restGame} from './characterPlay';
+const base=(extra={})=>({classe:'Druido',sottoclasse:'Circolo delle Stelle',livello:6,regolamento:'2014',punti_ferita:40,pf_attuali:35,sag:16,cos:14,slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:'lungo'}],...extra});
+const apply=(a,p)=>({...a,...p}),enabled=a=>apply(a,wildCompanionToggle(a,true)),options={name:'Nox',form:'Gufo',distance:3,free:true};
+const summoned=a=>apply(a,summonWildCompanion(a,options));
+test('class level sets duration and the same wild shape pool pays for the actual spell action',()=>{
+ let a=base({livello:7,livelli_classi:[{classe:'Druido',livello:3,sottoclasse:'Circolo delle Stelle'},{classe:'Chierico',livello:4,sottoclasse:'Dominio della Vita'}]});
+ expect(()=>summonWildCompanion(a,options)).toThrow(/opzione attiva/);a=enabled(a);
+ expect(familiarForms).toHaveLength(15);
+ for(const invalid of [{form:'Drago'},{distance:3.1},{free:false},{name:''}])expect(()=>summonWildCompanion(a,{...options,...invalid})).toThrow(/Compagno Selvatico/);
+ const initial=wildCompanionInfo(a).pool.available;a=summoned(a);expect(a.turno_gioco.action).toBe(true);
+ expect(wildCompanionInfo(a)).toMatchObject({remainingHours:1,state:{name:'Nox',form:'Gufo',remaining:600,present:true},pool:{available:initial-1}});
+ expect(a.slot_incantesimi[0].usati).toBe(0);
+ expect(()=>summonWildCompanion(a,options)).toThrow(/Azione già utilizzata/);
+ a=apply(a,nextRound(a));expect(wildCompanionInfo(a).state.remaining).toBe(599);
+ a=apply(a,restGame(a,'breve'));expect(wildCompanionInfo(a).state).toBeNull();expect(wildCompanionInfo(a).pool.available).toBe(initial);
+ expect(wildCompanionInfo(summoned(enabled(base()))).state.remaining).toBe(1800);
+});
+test('recall, senses, distance, expiry and dismissal are real state transitions',()=>{
+ let a=summoned(enabled(base()));a=apply(a,nextRound(a));a=apply(a,updateWildCompanionDistance(a,31));
+ expect(()=>wildCompanionAction(a,{kind:'sense'})).toThrow(/Azione non disponibile/);
+ a=apply(a,updateWildCompanionDistance(a,30));a=apply(a,wildCompanionAction(a,{kind:'sense'}));expect(wildCompanionInfo(a).senses).toBe(true);
+ a=apply(a,nextRound(a));expect(wildCompanionInfo(a).senses).toBe(false);a=apply(a,wildCompanionAction(a,{kind:'stow'}));expect(wildCompanionInfo(a).state.present).toBe(false);
+ a=apply(a,nextRound(a));expect(()=>wildCompanionAction(a,{kind:'recall',distance:10,free:true})).toThrow();expect(()=>wildCompanionAction(a,{kind:'zero-hp'})).toThrow();
+ a=apply(a,wildCompanionAction(a,{kind:'recall',distance:9,free:true}));expect(wildCompanionInfo(a).state).toMatchObject({present:true,distance:9});
+ expect(elapseWildCompanion(a,1800)).toEqual({compagno_selvatico_gioco:null});
+ const before=wildCompanionInfo(a).pool.available;a=apply(a,wildCompanionAction(a,{kind:'zero-hp'}));expect(wildCompanionInfo(a).state).toBeNull();expect(wildCompanionInfo(a).pool.available).toBe(before);
+});
+test('reviewed touch spell delivery consumes familiar reaction and actual caster action/slot, not caster reaction',()=>{
+ const spell={id:'card-1',type:'spell',name:'Cura Ferite',attributes:{livello:1,tempo_lancio:'1 azione',durata:'Istantanea',concentrazione:'No',gittata:'Contatto'}};
+ const catalog={edition:'2014',baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:1,classes:['druid'],coreIndexed:true}]};
+ let a=summoned(enabled(base({incantesimi:[{nome:spell.name,classe_incantatrice:'druid',livello_incantesimo:1,card_id:spell.id}]})));a=apply(a,nextRound(a));
+ expect(wildCompanionDeliveryAvailable(a,spell,{catalog})).toBe(true);expect(wildCompanionDeliveryAvailable(a,spell,{})).toBe(false);
+ const cast={id:'cast-1',slot:'0',catalog,wildCompanionDelivery:{target:'Alleato',touch:true}};
+ expect(spellCastBlock(a,spell,{...cast,wildCompanionDelivery:{target:'Alleato',touch:false}})).toMatch(/famiglio/i);
+ a=apply(a,activateSpell(a,spell,cast));expect(a.slot_incantesimi[0].usati).toBe(1);expect(a.turno_gioco.action).toBe(true);expect(a.turno_gioco.reaction).not.toBe(true);
+ expect(wildCompanionDeliveryAvailable(a,spell,{catalog})).toBe(false);
+ a=apply(a,nextRound(a));expect(wildCompanionDeliveryAvailable(a,spell,{catalog})).toBe(true);
+ a=apply(a,updateWildCompanionDistance(a,31));expect(wildCompanionDeliveryAvailable(a,spell,{catalog})).toBe(false);
+});

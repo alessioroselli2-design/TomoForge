@@ -1,0 +1,94 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {minorAlchemy,createTransmuterStone,passTransmuterStone,transmuterState,stoneSpeedBonus,stoneConSave,stoneResistance} from "./transmuterRules";
+import {activateSpell,nextRound,elapsedActivityPatch,activeEffects,endEffect} from "./characterLivingCards";
+import {restGame,changeVitals} from "./characterPlay";
+import {resolveDamageEvent} from "./advancedClassRules";
+import {resolveCheck} from "./checkRules";
+const spell={id:"trans",type:"spell",name:"Volare",attributes:{livello:3,scuola:"Trasmutazione",tempo_lancio:"1 azione",durata:"10 minuti",concentrazione:"Sì",classi:"Mago,Stregone"}};
+const other={...spell,id:"other",name:"Benedizione",attributes:{...spell.attributes,scuola:"Ammaliamento"}};
+const catalog={edition:"2014",baseSpells:[spell,other]},add=(a,p)=>({...a,...p});
+const base=(level=6)=>({...sandboxCharacter("Mago",level,"Scuola di Trasmutazione"),incantesimi:[spell.name,other.name],punti_ferita:50,pf_attuali:50,velocita:"9 m",tiri_salvezza:["int","sag"]});
+const alchemy={name:"Blocco",from:"legno",to:"ferro",volume:2,wholly:true,nonmagical:true,completed:true,id:"alchemy"};
+const stone={holder:"self",benefit:"fuoco",completed:true};
+test("Minor Alchemy requires actual completed 10-minute work per cube and shares concentration; portions expire individually",()=>{
+ let a=base(2);
+ expect(()=>minorAlchemy(a,{...alchemy,to:"oro"})).toThrow(/materiali ammessi/);
+ expect(()=>minorAlchemy(a,{...alchemy,completed:false})).toThrow(/tempo realmente completato/);
+ a=add(a,minorAlchemy(a,alchemy));expect(a.turno_gioco.round).toBe(201);
+ expect(activeEffects(a)[0]).toMatchObject({kind:"feature",concentration:true,remaining_rounds:600,alchemy_verified:{segments:[{volume:1,remaining:500},{volume:1,remaining:600}]}});
+ expect(changeVitals(a,"damage",10).prove_concentrazione).toEqual([{effect:"alchemy",dc:10}]);
+ a=add(a,elapsedActivityPatch(a,500));expect(activeEffects(a)[0].alchemy_verified.segments).toEqual([{volume:1,remaining:100}]);
+ a=add(a,restGame(a,"breve"));expect(activeEffects(a)).toEqual([]);
+});
+test("Transmuter Stone is created only after actual eight hours, one holder, exact resistance and no stacking; changes on actual casting",()=>{
+ let a=base(6);
+ expect(()=>createTransmuterStone(base(5),stone)).toThrow(/8 ore/);
+ expect(()=>createTransmuterStone(a,{...stone,completed:false})).toThrow(/8 ore/);
+ a=add(a,createTransmuterStone(a,stone));
+ expect(a.turno_gioco.round).toBe(4801);expect(stoneResistance(a)).toBe("fuoco");
+ expect(resolveDamageEvent({...a,resistenze:["Fuoco"]},{amount:20,type:"Fuoco"}).damage).toBe(10);
+ expect(()=>activateSpell(a,other,{catalog,id:"wrong",stoneBenefit:{benefit:"freddo"}})).toThrow(/Trasmutazione/);
+ const p=activateSpell(a,spell,{catalog,id:"correct",stoneBenefit:{benefit:"constitution"}});
+ a=add(a,p);expect(stoneConSave(a)).toBe(true);
+ expect(stoneResistance(a)).toBeNull();
+ const check=resolveCheck(a,{kind:"save",ability:"cos",roll:10});
+ expect(check.parts).toContainEqual({label:"Competenza",value:3});
+ const already=resolveCheck({...a,tiri_salvezza:["cos"]},{kind:"save",ability:"cos",roll:10});
+ expect(already.total).toBe(check.total);
+ a=add(a,passTransmuterStone(a,{holder:"other",name:"Alleato"}));
+ expect(stoneConSave(a)).toBe(false);expect(transmuterState(a).stone.name).toBe("Alleato");
+ expect(()=>activateSpell(add(a,nextRound(a)),spell,{catalog,id:"again",stoneBenefit:{benefit:"speed",unencumbered:true}})).toThrow(/poss eduta|posseduta/);
+});
+test("speed only when actual self-holder and unencumbered; holding no stone grants nothing",()=>{
+ let a=base(6);a=add(a,createTransmuterStone(a,{...stone,benefit:"speed",unencumbered:false}));
+ expect(stoneSpeedBonus(a)).toBe(0);
+ a=add(a,passTransmuterStone(a,{holder:"self",unencumbered:true}));expect(stoneSpeedBonus(a)).toBe(3);
+ a=add(a,passTransmuterStone(a,{holder:"unheld"}));expect(stoneSpeedBonus(a)).toBe(0);
+});
+test("Multiclass transmutation reprograms the stone after alchemy concentration is explicitly ended",()=>{
+ let a={...sandboxMultiCharacter([{classe:"Mago",livello:6,sottoclasse:"Scuola di Trasmutazione"},{classe:"Stregone",livello:5}]),incantesimi:[{nome:spell.name,classe_incantatrice:"sorcerer",livello_incantesimo:3}]};
+ a=add(a,createTransmuterStone(a,stone));a=add(a,minorAlchemy(a,alchemy));
+ expect(()=>activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}})).toThrow(/Concentrazione già occupata/);
+ a=add(a,endEffect(a,alchemy.id));a=add(a,activateSpell(a,spell,{catalog,id:"sorc",stoneBenefit:{benefit:"acido"}}));
+ expect(stoneResistance(a)).toBe("acido");expect(activeEffects(a)).toMatchObject([{name:spell.name,concentration:true}]);
+});
+test("Master Transmuter Panacea restores actual self HP, removes classified curses/diseases/poisons, consumes stone once",()=>{
+ const {masterTransmuter}=require("./transmuterRules"),condition=(id,name)=>({id,kind:"condition",name,concentration:false,mode:"manual",remaining_rounds:null,note:"",duration_label:""});
+ let a=base(14);a=add(a,createTransmuterStone(a,stone));a={...a,pf_attuali:17,effetti_attivi:[condition("poison","Avvelenato"),condition("curse","Maledizione: antica"),condition("disease","Malattia: febbre"),condition("prone","Prono")]};
+ const p=masterTransmuter(a,{effect:"panacea",target:"self",touched:true});
+ expect(p).toMatchObject({pf_attuali:"50",turno_gioco:{action:true},trasmutatore_gioco:{stone:null,destroyed:true}});
+ expect(p.effetti_attivi.map(r=>r.id)).toEqual(["prone"]);
+ a=add(a,p);expect(()=>createTransmuterStone(a,stone)).toThrow(/riposo lungo/);
+ a=add(a,restGame(a,"breve"));expect(transmuterState(a).destroyed).toBe(true);
+ a=add(a,restGame(a,"lungo"));expect(transmuterState(a).destroyed).toBe(false);expect(createTransmuterStone(a,stone).trasmutatore_gioco.stone).toBeTruthy();
+});
+test("Master youth uses actual 3d10 and minimum apparent age, no chronological overwrite; major actual size, mass and ten minutes",()=>{
+ const {masterTransmuter}=require("./transmuterRules");
+ let a={...base(14),eta:20};a=add(a,createTransmuterStone(a,stone));
+ const youth=masterTransmuter(a,{effect:"youth",target:"self",touched:true,willing:true,age:20,rolls:[5,5,5]});
+ expect(youth.trasmutatore_gioco.last.summary).toContain("20 → 13");expect(youth).not.toHaveProperty("eta");
+ expect(()=>masterTransmuter(a,{effect:"youth",target:"self",touched:true,willing:true,age:20,rolls:[11,5,5]})).toThrow(/tre d10/);
+ const input={effect:"major",original:"Blocco",next:"Statua",oldCm:150,newCm:100,oldKg:100,newKg:70,nonmagical:true,completed:true};
+ expect(()=>masterTransmuter(a,{...input,newKg:120})).toThrow(/massa/);
+ const major=masterTransmuter(a,input);expect(major.turno_gioco.round).toBe(4901);expect(major.trasmutatore_gioco.destroyed).toBe(true);
+});
+test("Restore Life records the real external outcome and only standard required component, no fabricated external update or slot",()=>{
+ const {masterTransmuter}=require("./transmuterRules");
+ let a=base(14);a=add(a,createTransmuterStone(a,stone));
+ const input={effect:"life",target:"other",name:"Alleato",touched:true,days:2,diamond:true,undead:false,soul:true,vitalParts:true,outcome:"success"};
+ expect(()=>masterTransmuter(a,{...input,days:11})).toThrow(/10 giorni/);
+ expect(()=>masterTransmuter(a,{...input,diamond:false})).toThrow(/500 mo/);
+ const p=masterTransmuter(a,input);expect(p.trasmutatore_gioco.last.summary).toContain("1 PF");expect(p.trasmutatore_gioco.destroyed).toBe(true);expect(p).not.toHaveProperty("slot_incantesimi");expect(p).not.toHaveProperty("pf_attuali");
+});
+test("Shapechanger automatically grants the verified Metamorfosi entry without free Wizard choice or false preparation",()=>{
+ const {wizardBookPlan,wizardBookEntries}=require("./spellbookRules"),{knownSpell,prepareSpell}=require("./characterLivingCards");
+ const poly={...spell,id:"poly",name:"Metamorfosi",attributes:{...spell.attributes,livello:4,durata:"1 ora"}};
+ const cat={edition:"2014",baseSpells:[poly],baseSpellAccess:[{name:poly.name,spellLevel:4,classes:["wizard"],coreIndexed:true}]};
+ let a={...base(10),incantesimi:[]};
+ expect(wizardBookEntries(a,{catalog:cat})).toMatchObject([{name:poly.name,origin:"mutarforma",active:false}]);
+ expect(wizardBookPlan(a,poly,{catalog:cat}).freeUsed).toBe(0);
+ expect(knownSpell(a,poly,{catalog:cat})).toBe(false);
+ a=add(a,prepareSpell(a,poly,{catalog:cat,learningClass:"wizard"}));
+ expect(a.incantesimi).toMatchObject([{nome:poly.name,origine_libro:"mutarforma"}]);
+ expect(wizardBookPlan(a,poly,{catalog:cat}).freeUsed).toBe(0);
+});

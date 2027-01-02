@@ -1,0 +1,58 @@
+import {sandboxCharacter,sandboxMultiCharacter} from "./classSandbox";
+import {knownSpell,activateSpell,nextRound,additionalSpellClassChoices,endEffect} from "./characterLivingCards";
+import {illusionBonusPlan,chooseIllusionBonus,illusionState,illusorySelfAvailable,malleableIllusion,illusoryReality} from "./illusionistRules";
+import {spellLearningChoices} from "./spellLearningRules";
+import {spellClassCandidates} from "./classFeatures";
+import {resolveDamageEvent,damageReactionOptions} from "./advancedClassRules";
+import {restGame} from "./characterPlay";
+const spell=(name,level=0,durata="1 minuto",concentrazione="No",school="Illusione")=>({id:name,type:"spell",name,attributes:{livello:level,scuola:school,tempo_lancio:"1 azione",durata,concentrazione,gittata:"18 m",classi:"Mago,Bardo"}});
+const minor=spell("Illusione Minore"),other=spell("Luce",0,"1 ora","No","Invocazione"),image=spell("Immagine Silenziosa",1,"10 minuti","Sì"),fear=spell("Paura",3,"1 minuto","Sì");
+const catalog={edition:"2014",baseSpells:[minor,other,image,fear],baseSpellAccess:[minor,other,image,fear].map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:["wizard","bard"],coreIndexed:true}))};
+const options={catalog,id:"illusion"},add=(a,p)=>({...a,...p}),base=(level=14)=>({...sandboxCharacter("Mago",level,"Scuola di Illusione"),incantesimi:[],punti_ferita:50,pf_attuali:50});
+test("Improved Minor Illusion automatically grants the verified cantrip without counting it, or a different selected Wizard cantrip if already known",()=>{
+ let a=base(2);
+ expect(knownSpell(a,minor,options)).toBe(true);
+ expect(illusionBonusPlan(a,minor,options)).toMatchObject({granted:true,automatic:true});
+ expect(spellLearningChoices(a,other,0,options)[0]).toMatchObject({limit:3,used:0});
+ expect(()=>chooseIllusionBonus(a,other,options)).toThrow(/alternativa/);
+ a={...a,incantesimi:[{nome:minor.name,classe_incantatrice:"wizard",livello_incantesimo:0}]};
+ expect(illusionBonusPlan(a,other,options).choose).toBe(true);
+ a=add(a,chooseIllusionBonus(a,other,options));expect(knownSpell(a,other,options)).toBe(true);
+ expect(spellLearningChoices(a,minor,0,options)[0].used).toBe(1);
+ expect(()=>chooseIllusionBonus(a,other,options)).toThrow(/alternativa/);
+});
+test("Actual multiclass cast attribution for virtual Wizard bonus, ordinary known cantrips remain separate",()=>{
+ const a={...sandboxMultiCharacter([{classe:"Mago",livello:2,sottoclasse:"Scuola di Illusione"},{classe:"Bardo",livello:3}]),incantesimi:[]};
+ expect(spellClassCandidates(a,minor,0,options).map(c=>c.id)).toEqual(["wizard"]);
+ expect(additionalSpellClassChoices(a,minor,options).map(c=>c.id)).toEqual(["bard"]);
+ const p=activateSpell(a,minor,{...options,minorIllusion:{image:"Cassa",sound:"Scricchiolio",cm:100}});
+ expect(p).not.toHaveProperty("slot_incantesimi");expect(p.illusione_gioco.bonus).toBe(minor.name);
+ expect(p.effetti_attivi[0].illusion_verified).toMatchObject({minor:true,depiction:{image:"Cassa",sound:"Scricchiolio",cm:100}});
+ expect(()=>activateSpell(a,minor,{...options,minorIllusion:{image:"Cassa",sound:"",cm:151}})).toThrow(/1,5 m/);
+});
+test("Malleable Illusions preserves duration; Illusory Reality actual object only once per spell, independent 10-round timer",()=>{
+ let a={...base(),incantesimi:[image.name,fear.name]};
+ a=add(a,activateSpell(a,image,{...options,slot:0}));
+ expect(a.effetti_attivi[0].illusion_verified).toMatchObject({malleable:true,objectCapable:true});
+ expect(()=>malleableIllusion(a,"illusion",{description:"Ponte",visible:true,parameters:true})).toThrow(/azione libera/);
+ a=add(a,nextRound(a));const remain=a.effetti_attivi[0].remaining_rounds;
+ a=add(a,malleableIllusion(a,"illusion",{description:"Ponte di legno",visible:true,parameters:true}));
+ expect(a.effetti_attivi[0]).toMatchObject({remaining_rounds:remain,illusion_verified:{lastChanged:"Ponte di legno"}});
+ a=add(a,illusoryReality(a,"illusion",{name:"Ponte",depicted:true,nonmagical:true,inanimate:true}));
+ expect(a.turno_gioco.bonus).toBe(true);expect(illusionState(a).real[0]).toMatchObject({name:"Ponte",remaining:10});
+ a=add(a,nextRound(a));expect(()=>illusoryReality(a,"illusion",{name:"Altro",depicted:true,nonmagical:true,inanimate:true})).toThrow(/non ancora utilizzata/);
+ a=add(a,endEffect(a,"illusion"));expect(illusionState(a).real[0].remaining).toBe(9);
+ for(let i=0;i<9;i++)a=add(a,nextRound(a));expect(illusionState(a).real).toEqual([]);
+});
+test("Illusory Self reaction automatic miss on actual hit even critical, no personal HP/concentration damage, short/long rest",()=>{
+ let a={...base(10),incantesimi:[image.name]};
+ a=add(a,activateSpell(a,image,{...options,slot:0}));
+ expect(damageReactionOptions(a,"dex-failure").some(r=>r.key==="illusory-self")).toBe(false);
+ expect(damageReactionOptions(a,"visible-hit").some(r=>r.key==="illusory-self")).toBe(true);
+ const p=resolveDamageEvent(a,{amount:45,kind:"melee-hit",critical:true,reaction:"illusory-self"});
+ expect(p.damage).toBe(0);
+ expect(p.patch.turno_gioco.reaction).toBe(true);expect(p.patch).not.toHaveProperty("pf_attuali");expect(p.patch).not.toHaveProperty("prove_concentrazione");
+ a=add(a,p.patch);expect(illusorySelfAvailable(a)).toBe(false);
+ a=add(a,nextRound(a));expect(illusorySelfAvailable(a)).toBe(false);
+ a=add(a,restGame(a,"breve"));expect(illusorySelfAvailable(a)).toBe(true);
+});

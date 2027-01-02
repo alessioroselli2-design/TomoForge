@@ -1,0 +1,22 @@
+import {activateSpell,nextRound,endEffect} from './characterLivingCards';
+import {restGame} from './characterPlay';
+import {multiclassComposition} from './classFeatures';
+import {durableSummonState,summonStatus,commandElemental,recordElementalTurn,summonDamage,elapseDurableSummons,endDurableSummon} from './durableSummons';
+const spell={id:'elem',type:'spell',name:'Evoca Elementale',attributes:{livello:5,scuola:'Evocazione',tempo_lancio:'1 minuto',durata:'Concentrazione, fino a 1 ora',concentrazione:'Sì',gittata:'27 m'}};
+const catalog={edition:'2014',baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:5,classes:['wizard','druid'],coreIndexed:true}]};
+const base={...multiclassComposition([{classe:'Warlock',livello:9,sottoclasse:'L’Immondo'},{classe:'Guerriero',livello:2}]),livello:11,regolamento:'2014',car:18,for:14,des:14,cos:14,int:12,sag:12,punti_ferita:60,pf_attuali:60,velocita:'9 m',suppliche_conosciute:['minions-chaos'],slot_incantesimi:[{livello:5,totale:2,usati:0,recupero:'breve'}]};
+const elemental={element:'terra',areaDistance:24,cube:3,appearDistance:3,unoccupied:true,appropriate:true,initiative:12};
+const input={mode:'new',rows:[{name:'Terra',cr:'5',hp:126}],elemental};
+const m=(a,p)=>({...a,...p}),cast=(a,over={})=>activateSpell(a,spell,{catalog,id:'elemental',invocation:true,completedLongCast:true,durableSummons:input,...over});
+const row=a=>durableSummonState(a).rows[0];
+test('Minions uses verified 5th Pact slot and minute, physical element, actual initiative and independent commands and turns',()=>{
+ expect(()=>cast(base,{completedLongCast:false})).toThrow(/prolungato/);expect(()=>cast(base,{durableSummons:{...input,elemental:{...elemental,areaDistance:28}}})).toThrow(/Servitori del Caos/);expect(()=>cast(base,{durableSummons:{...input,rows:[{name:'A',cr:'6',hp:10}]}})).toThrow(/GS consentito/);
+ let a=m(base,cast(base));expect(a.slot_incantesimi[0].usati).toBe(1);expect(a.turno_gioco.round).toBe(11);expect(row(a)).toMatchObject({name:'Terra',cr:5,temp:0,hp:126,remaining:600,elemental:{initiative:12,elapsed:0}});expect(summonStatus(a,row(a))).toBe('active');
+ const prior=a.turno_gioco;expect(()=>commandElemental(a,'Terra',{text:'Attacca',spoken:true,heard:false})).toThrow();a=m(a,commandElemental(a,'Terra',{text:'Attacca',spoken:true,heard:true}));expect(a.turno_gioco).toEqual(prior);
+ const turn={mode:'command',confirmTurn:true,moved:3,event:'Due schianti',attacks:[{target:'Orco',natural:12,modifier:8,ac:18,damage:14},{target:'Orco',natural:1,modifier:8,ac:1,damage:0}]};
+ a=m(a,recordElementalTurn(a,'Terra',turn));expect(row(a).elemental.lastTurn.attacks.map(r=>r.hit)).toEqual([true,false]);expect(()=>recordElementalTurn(a,'Terra',turn)).toThrow(/una volta/);
+ a=m(a,nextRound(a));expect(row(a).elemental.elapsed).toBe(1);a=m(a,endEffect(a,'elemental'));expect(summonStatus(a,row(a))).toBe('hostile');expect(()=>endDurableSummon(a,'Terra')).toThrow(/non può essere congedato/);expect(()=>commandElemental(a,'Terra',{text:'Fermo',spoken:true,heard:true})).toThrow(/non controllato/);expect(()=>recordElementalTurn(a,'Terra',turn)).toThrow(/ostile/);
+ a=m(a,recordElementalTurn(a,'Terra',{...turn,mode:'hostile'}));a=m(a,summonDamage(a,'Terra',10).patch);expect(row(a).hp).toBe(116);a=m(a,elapseDurableSummons(a,599));expect(summonStatus(a,row(a))).toBe('ended');
+ expect(()=>cast(m(a,restGame(a,'breve')))).toThrow(/riposo lungo/);expect(()=>cast(m(a,restGame(a,'lungo')))).not.toThrow();
+});
+test('Without a spoken command only defense or no action; concentration expiry or zero HP removes creature',()=>{let a=m(base,cast(base));const turn={mode:'command',confirmTurn:true,event:'Attacco',moved:0,attacks:[]};expect(()=>recordElementalTurn(a,'Terra',turn)).toThrow(/Senza comando/);expect(()=>recordElementalTurn(a,'Terra',{...turn,mode:'defend'})).toThrow(/autodifesa/);a=m(a,recordElementalTurn(a,'Terra',{...turn,mode:'defend',defense:true}));a=m(a,summonDamage(a,'Terra',126).patch);expect(summonStatus(a,row(a))).toBe('ended');});

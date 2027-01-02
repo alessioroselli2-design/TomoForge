@@ -43,3 +43,10 @@ describe("race 5x7: real data only",()=>{
   expect(view.traits).toEqual([{name:"",description:"Testo attestato nell'archivio."}]);
  });
 });
+
+it("uses a populated alternate trait list and shows an explicit metric or negative darkvision",()=>{
+ const v=raceCardView({attributes:{tratti_razza:[],tratti:[{nome:"Tratto",descrizione:"Effetto."}],scurovisione_m:18}});
+ expect(v.traits).toEqual([{name:"Tratto",description:"Effetto."}]);
+ expect(v.darkvision).toBe("18 m");
+ expect(raceCardView({attributes:{darkvision:false}}).darkvision).toBe("No");
+});

@@ -1,0 +1,57 @@
+import {arcanaState,arcanaInfo,arcanaSpellChoices,chooseArcanaCantrips,chooseArcanaMastery,arcanaGrantedCantrip,arcanaMasteryAccess,arcaneAbjuration,endArcanaTurnByDamage} from "./arcanaCleric";
+import {clericPotentCantrip,clericSkillTraining} from "./clericDomainRules";
+import {spellClassCandidates,subclassSpellAccess,classFeatures,featurePool} from "./classFeatures";
+import {knownSpell,activateSpell,nextRound} from "./characterLivingCards";
+import {turnState} from "./turnActions";
+import {resolveCheck} from "./checkRules";
+import {restGame} from "./characterPlay";
+import {applyDomainChannel,channelOptions} from "./domainChannelRules";
+const source={title:"Manuale del Giocatore",edition:"2014",page:100};
+const spell=(name,level,id)=>({id:"reference:"+id,reference_ids:[id],referenceOnly:true,type:"spell",name,source,attributes:{livello:level,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No"}});
+const ray=spell("Raggio di Gelo",0,"ray"),hand=spell("Mano Magica",0,"hand"),guidance=spell("Guida",0,"guide"),heal=spell("Cura Ferite",1,"heal"),hold=spell("Blocca Persone",2,"hold"),high=[spell("Disintegrazione",6,"6"),spell("Teletrasporto",7,"7"),spell("Vuoto Mentale",8,"8"),spell("Desiderio",9,"9")];
+const catalog={edition:"2014",classes:[{name:"Chierico",source,progression:[{level:1,label:"Incantesimi"}]}],subclasses:[{name:"Dominio dell’Arcano",parent:"Chierico",source,progression:[{level:2,label:"Incanalare Divinità: Abiurazione Arcana"}]}],baseSpells:[ray,hand,guidance,heal,hold,...high],baseSpellAccess:[...([ray,hand,...high].map(c=>({name:c.name,spellLevel:c.attributes.livello,classes:["wizard"],coreIndexed:true}))),{name:guidance.name,spellLevel:0,classes:["cleric"],coreIndexed:true},{name:heal.name,spellLevel:1,classes:["cleric"],coreIndexed:true},{name:hold.name,spellLevel:2,classes:["wizard","cleric"],coreIndexed:true}]};
+const a={classe:"Chierico",sottoclasse:"Dominio dell’Arcano",livello:17,regolamento:"2014",for:12,des:12,cos:14,int:12,sag:18,car:10,punti_ferita:100,pf_attuali:95,slot_incantesimi:[{livello:2,totale:3,usati:0},{livello:3,totale:3,usati:0}],incantesimi:[{nome:"Cura Ferite",reference_id:"heal",classe_incantatrice:"cleric",livello_incantesimo:1,preparato:true}]};
+const m=(a,p)=>({...a,...p}),opts={catalog,sourceRefs:[]};
+test("Iniziato Arcano grants exactly two verified Wizard cantrips and Arcana skill, with WIS potent cantrip",()=>{
+ expect(clericSkillTraining(a).skills).toEqual(["Arcano"]);
+ expect(resolveCheck(a,{kind:"skill",skill:"Arcano",roll:10}).total).toBe(17);
+ expect(arcanaSpellChoices(a,catalog,0).map(c=>c.id)).toEqual([ray.id,hand.id]);
+ expect(()=>chooseArcanaCantrips(a,[ray.id,guidance.id],catalog)).toThrow();
+ const b=m(a,chooseArcanaCantrips(a,[ray.id,hand.id],catalog));
+ expect(arcanaGrantedCantrip(b,ray,opts)).toBe(true);
+ expect(knownSpell(b,ray,opts)).toBe(true);
+ expect(spellClassCandidates(b,ray,0,opts).map(c=>c.id)).toEqual(["cleric"]);
+ expect(clericPotentCantrip(b,ray,0,opts).bonus).toBe(4);
+ expect(clericPotentCantrip({...b,colpi_benedetti_gioco:true},ray,0,opts)).toBeNull();
+});
+test("four permanent wizard tier choices at Cleric 17, always prepared and no duplicate selection",()=>{
+ const ids=Object.fromEntries(high.map(c=>[c.attributes.livello,c.id]));
+ expect(()=>chooseArcanaMastery({...a,livello:16},ids,catalog)).toThrow();
+ const b=m(a,chooseArcanaMastery(a,ids,catalog));
+ expect(arcanaMasteryAccess(b,high[3],9,opts)[0]).toMatchObject({classLevel:17,mode:"prepared",spellLevel:9});
+ expect(subclassSpellAccess(b,high[3],9,opts)).toHaveLength(1);
+ expect(knownSpell(b,high[3],opts)).toBe(true);
+ expect(spellClassCandidates(b,high[3],9,opts)[0].ability).toBe("sag");
+ expect(()=>chooseArcanaMastery(b,ids,catalog)).toThrow();
+});
+test("abjuration consumes shared channel/action, actual native plane and CR, class-level thresholds",()=>{
+ const b={...a,livello:8},input={target:"Immondo",kind:"fiend",distance:9,hearsOrSees:true,symbol:true,saveTotal:10,onNativePlane:false,cr:"1"};
+ expect(channelOptions(b,catalog).some(r=>r.key==="arcana-abjure")).toBe(true);
+ let x=m(b,applyDomainChannel(b,catalog,"arcana-abjure",input).patch);
+ expect(arcanaState(x).abjured[0]).toMatchObject({kind:"banished",remaining:10});
+ expect(turnState(x).action).toBe(true);expect(featurePool(x,classFeatures(x).find(f=>f.id==="channel")).available).toBe(1);
+ expect(()=>endArcanaTurnByDamage(x,{target:"Immondo",damage:1})).toThrow();
+ x=m(x,nextRound(x));expect(arcanaState(x).abjured[0].remaining).toBe(9);
+ x=m(x,arcaneAbjuration(x,{...input,target:"Folletto",kind:"fey",onNativePlane:true,cr:""}));
+ expect(arcanaState(x).abjured.find(r=>r.target==="Folletto").kind).toBe("turned");
+ x=m(x,endArcanaTurnByDamage(x,{target:"Folletto",damage:1}));expect(arcanaState(x).abjured).toHaveLength(1);
+ expect(arcanaState(m(x,restGame(x,"breve"))).abjured).toEqual([]);
+ const multi={...a,livello:10,livelli_classi:[{classe:"Chierico",livello:5,sottoclasse:a.sottoclasse},{classe:"Guerriero",livello:5,sottoclasse:""}]};
+ expect(arcanaInfo(multi).threshold).toBe(.5);expect(arcanaInfo(multi).dc).toBe(16);
+});
+test("Spell Breaker tied to actual ally healing and expended slot; no self heal or oversized effect",()=>{
+ const input={...opts,id:"heal-cast",slot:0,healTarget:"ally",healClass:"cleric",healRoll:8,arcanaBreak:{ally:"Alleato",missingHP:8,spellId:hold.id,effectLevel:2,effectActive:true}};
+ const p=activateSpell(a,heal,input);expect(p.slot_incantesimi[0].usati).toBe(1);expect(p.dominio_arcano_gioco.lastBreak).toMatchObject({ally:"Alleato",spell:"Blocca Persone",level:2,slot:2,restored:8});
+ expect(()=>activateSpell(a,heal,{...input,arcanaBreak:{...input.arcanaBreak,effectLevel:3}})).toThrow();
+ expect(()=>activateSpell(a,heal,{...input,healTarget:"self"})).toThrow();
+});

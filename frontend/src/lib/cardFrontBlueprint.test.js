@@ -222,13 +222,13 @@ describe("Class v40 compact printed values only",()=>{
  });
  it("does not advertise armor for a class that explicitly lacks armor proficiency",()=>{
    const full="Armi: pugnali, dardi, fionde, bastoni e balestre leggere; nessuna armatura; 2 abilità a scelta";
-   const value=buildFrontBlueprint({type:"class",name:"Mago",attributes:{competenze:full}}).highlights[0];
+   const value=buildFrontBlueprint({type:"class",name:"Mago",attributes:{competenze:full}}).highlights.find(x=>x.label==="Competenze");
    expect(value.value).not.toContain("Armature");
    expect(value.fullValue).toBe(full);
  });
  it("shortens unfamiliar class proficiencies at a word boundary rather than spilling over",()=>{
    const full="Strumenti artigianali specifici e una lunga serie di abilità specialistiche";
-   const item=buildFrontBlueprint({type:"class",name:"Prova",attributes:{competenze:full}}).highlights[0];
+   const item=buildFrontBlueprint({type:"class",name:"Prova",attributes:{competenze:full}}).highlights.find(x=>x.label==="Competenze");
    expect(item.value.length).toBeLessThanOrEqual(36);
    expect(item.value.endsWith("…")).toBe(true);
    expect(item.fullValue).toBe(full);
@@ -320,4 +320,46 @@ test("Stars character narrative mentions only attained privileges and background
  expect(buildFrontBlueprint({...card,attributes:{...card.attributes,abilita_sottoclasse:[{nome:"Forma Siderale"}]}}).description).not.toContain("Profezia Cosmica");
  expect(buildFrontBlueprint({...card,story:"Custodisce una foresta antica."})).toMatchObject({descriptionLabel:"Background",description:"Custodisce una foresta antica."});
  expect(buildFrontBlueprint({...card,description:"Un viandante solitario."}).description).toBe("Un viandante solitario.");
+});
+
+test("class and subclass projections retain known alternative source fields",()=>{
+ const v=buildFrontBlueprint({type:"class",name:"Prova",attributes:{caratteristica_primaria:"Saggezza",saving_throws:"Saggezza",competenza_armature:"Armature leggere",competenze_armi:"Armi semplici",hit_die:"d8"}});
+ expect(v.highlights[0].value).toBe("Saggezza");
+ expect(v.highlights[1].value).toBe("Saggezza");
+ expect(v.highlights[2].fullValue).toBe("Armature leggere · Armi semplici");
+ expect(v.dice).toBe("d8");
+});
+test("monster aliases preserve explicit zero challenge and actual ability values",()=>{
+ const v=buildFrontBlueprint({type:"monster",name:"Prova",attributes:{armor_class:12,hit_points:5,speed:"9 m",challenge_rating:0,strength:10,dexterity:12}});
+ expect(v.highlights.map(x=>x.value)).toEqual(["12","5","9 m"]);
+ expect(v.badge).toEqual({top:"GS",value:"0"});
+ expect(v.abilities.map(x=>x.value)).toEqual(["10 (+0)","12 (+1)"]);
+});
+
+test("a class with one populated field keeps the three printed labels aligned",()=>{
+ const v=buildFrontBlueprint({type:"class",attributes:{competenze:"Armi semplici"}});
+ expect(v.highlights.map(x=>[x.label,x.value])).toEqual([["Abilità primaria","—"],["Tiri salvezza","—"],["Competenze","Armi semplici"]]);
+});
+
+ test("prints a real multiclass character on the card front rather than only the starting class",()=>{
+ const front=buildFrontBlueprint({type:"character",name:"Ladro Guerriero",attributes:{classe:"Ladro",sottoclasse:"Furfante",livello:5,livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:"Furfante"},{classe:"Guerriero",livello:2,sottoclasse:""}]}});
+ expect(front.subtitle).toBe("Ladro 3 • Guerriero 2");
+ });
+
+ test("multiclass front keeps all chosen subclass names in the existing subclass cell",()=>{
+ const front=buildFrontBlueprint({type:"character",name:"Collaudo",attributes:{razza:"Umano",classe:"Rogue",sottoclasse:"Furfante",livello:6,regolamento:"2014",livelli_classi:[{classe:"Rogue",livello:3,sottoclasse:"Furfante"},{classe:"Fighter",livello:3,sottoclasse:"Campione"}],des:14}});
+ expect(front.subtitle).toBe("Ladro 3 • Guerriero 3");
+ expect(front.details).toContainEqual({label:"Sottoclassi",value:"Furfante • Campione",key:"sottoclasse"});
+ });
+
+ test("mixed spellcasters show class-specific CD instead of a stale generic CD",()=>{
+ const front=buildFrontBlueprint({type:"character",name:"Incantatore",attributes:{classe:"Druido",livello:5,sag:16,int:18,cd_incantesimi:"99",regolamento:"2014",livelli_classi:[{classe:"Druido",livello:3},{classe:"Mago",livello:2}]}});
+ expect(front.highlights).toContainEqual(expect.objectContaining({label:"CD Inc.",value:"Dru 14 / Mag 15"}));
+ });
+
+test("a multiclass character with one unambiguous verified caster gets a missing CD automatically",()=>{
+ const attrs={classe:"Ladro",livello:9,regolamento:"2014",int:18,livelli_classi:[{classe:"Ladro",livello:3},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}]};
+ const front=buildFrontBlueprint({type:"character",attributes:attrs});expect(front.highlights).toEqual(expect.arrayContaining([expect.objectContaining({label:"CD Inc.",value:"16"})]));
+ expect(attrs.cd_incantesimi).toBeUndefined();
+ const manual=buildFrontBlueprint({type:"character",attributes:{...attrs,cd_incantesimi:"17"}});expect(manual.highlights).toEqual(expect.arrayContaining([expect.objectContaining({label:"CD Inc.",value:"17"})]));
 });

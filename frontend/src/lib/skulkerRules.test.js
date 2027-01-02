@@ -1,0 +1,43 @@
+import {skulkerAvailable,skulkerHidePlan} from "./skulkerRules";
+import {resolveCheck,passiveSkillCheck,checkRollMode} from "./checkRules";
+import {verifiedAdvanceFeats} from "./abilityAdvance";
+import {recordClassAttack} from "./combatActions";
+import {classContext} from "./classFeatures";
+import {nextRound} from "./characterLivingCards";
+const source={edition:"2014",title:"Manuale"};
+const bow={id:"bow",name:"Arco Corto",source,category:"semplice_distanza",finesse:false,thrown:false,twoHanded:true,properties:"Due mani",damageDice:"1d6",damageType:"perforante"};
+const catalog={edition:"2014",classes:[{name:"Ladro",source,progression:[]}],feats:[{id:"sk",name:"Appostato",source}],weapons:[bow]};
+const a={classe:"Ladro",livello:4,regolamento:"2014",for:10,des:16,cos:14,int:12,sag:14,car:10,punti_ferita:30,pf_attuali:30,bonus_competenza:"+2",competenze:["Furtività"],equipaggiamento:["Arco Corto"],competenze_armi:["Armi semplici"],talenti:["Appostato"]};
+const check={kind:"skill",skill:"Percezione",dimLight:true};
+test("Skulker prerequisite and dim light exception preserves independent disadvantage, active and passive",()=>{
+ expect(skulkerAvailable(a)).toBe(true);
+ expect(skulkerAvailable({...a,des:12})).toBe(false);
+ expect(verifiedAdvanceFeats({...a,talenti:[],des:12},catalog)).toEqual([]);
+ expect(verifiedAdvanceFeats({...a,talenti:[]},catalog).map(r=>r.id)).toEqual(["sk"]);
+ expect(checkRollMode(a,check).mode).toBe("normal");
+ expect(checkRollMode({...a,talenti:[]},check).mode).toBe("disadvantage");
+ expect(checkRollMode(a,{...check,externalMode:"disadvantage"}).mode).toBe("disadvantage");
+ expect(passiveSkillCheck(a,"Percezione",{dimLight:true}).total).toBe(12);
+ expect(resolveCheck(a,{...check,roll:12}).total).toBe(14);
+});
+test("actual stealth attempt from lightly obscured area spends only legal own action and records comparison",()=>{
+ const input={target:"Guardia",concealment:"light",perception:14,bonus:true};
+ const p=resolveCheck(a,{kind:"skill",skill:"Furtività",roll:10,skulkerHide:input},[],undefined,catalog);
+ expect(p.patch.appostato_gioco.last).toMatchObject({success:true,total:15,perception:14,target:"Guardia"});
+ expect(p.patch.turno_gioco.bonus).toBe(true);
+ expect(()=>resolveCheck({...a,...p.patch},{kind:"skill",skill:"Furtività",roll:10,skulkerHide:input},[],undefined,catalog)).toThrow();
+ expect(()=>skulkerHidePlan(a,{...input,concealment:"none"})).toThrow();
+ expect(()=>skulkerHidePlan({...a,classe:"Guerriero"},{...input,bonus:true})).toThrow();
+ const q=resolveCheck(a,{kind:"skill",skill:"Furtività",roll:2,skulkerHide:{...input,bonus:false}},[],undefined,catalog);
+ expect(q.patch.appostato_gioco.last.success).toBe(false);
+ expect(q.patch.turno_gioco.action).toBe(true);
+});
+test("actual missed ranged weapon attack preserves position with hidden advantage, hit reveals",()=>{
+ const attack={weaponId:"bow",mode:"ranged",channel:"action",roll:"normal",outcome:"miss",target:"other",nearbyEnemy:false,skulkerTarget:"Guardia",skulkerHidden:true};
+ const p=recordClassAttack(a,classContext(a),catalog,attack);
+ expect(p.turno_gioco.attacks[0]).toMatchObject({roll:"advantage",skulker:{retainsHidden:true,target:"Guardia",outcome:"miss"}});
+ const b={...a,...p,...nextRound({...a,...p})};
+ const q=recordClassAttack(b,classContext(b),catalog,{...attack,outcome:"hit"});
+ expect(q.appostato_gioco.last).toMatchObject({retainsHidden:false,outcome:"hit"});
+ expect(()=>recordClassAttack({...a,talenti:[]},classContext(a),catalog,attack)).toThrow();
+});

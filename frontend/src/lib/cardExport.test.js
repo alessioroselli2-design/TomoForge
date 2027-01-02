@@ -9,6 +9,7 @@ import {
   getCardExportLayout,
   renderCardBackCanvas,
   renderCardCanvas,
+  sheetPrivilegeItems,
 } from "./cardExport";
 import {artworkWindowFor} from "./cardArtworkWindows";
 import {artworkPlacement} from "./artworkFraming";
@@ -325,6 +326,66 @@ describe("card export renderers", () => {
     expect(pdf.addImage).toHaveBeenCalledWith(expect.any(String), "PNG", 73.25, 104.05, 63.5, 88.9);
   });
 
+  it("keeps both advanced class levels in the PNG and all card PDF formats", async () => {
+    const card = { type: "character", name: "Collaudo", attributes: {...abilities, classe: "Ladro", livello: 6,
+      sottoclasse: "Furfante", regolamento: "2014", livelli_classi: [
+        {classe: "Ladro", livello: 3, sottoclasse: "Furfante"},
+        {classe: "Guerriero", livello: 3, sottoclasse: "Campione"},
+      ]}, back: {variant: "silver"} };
+    const pdf = {addImage: jest.fn(), addPage: jest.fn(), setDrawColor: jest.fn(), setLineWidth: jest.fn(), setLineDashPattern: jest.fn(), line: jest.fn()};
+    const element = makeExportElement();
+    const png = await createCardPng(element, card);
+    const single = await addSingleCardPdfPages(pdf, element, card);
+    const sheet = await addPrintSheetCard(pdf, element, card, {x: 12, y: 18, w: 63.5, h: 88.9});
+    const a4 = await addSingleCardA4PdfPages(pdf, element, card);
+    for (const front of [png, single.front, sheet, a4.front]) {
+      expect(written(front)).toContain("Ladro 3 • Guerriero 3");
+      expect(written(front)).toContain("LIV. 6");
+      expect(written(front)).toContain("Furfante • Campione");
+    }
+    const pages = await addCharacterSheetPdfPages(pdf, card);
+    expect(pages).toHaveLength(1);
+    for (const text of ["Ladro 3", "Guerriero 3", "Ladro: Furfante", "Guerriero: Campione"]) {
+      expect(written(pages[0])).toContain(text);
+    }
+  });
+
+  it("prints the correct CD per spellcasting class on an A4 character sheet",async()=>{
+    const card={type:"character",name:"Incantatore",attributes:{classe:"Druido",livello:5,sag:16,int:18,cd_incantesimi:"99",regolamento:"2014",livelli_classi:[{classe:"Druido",livello:3},{classe:"Mago",livello:2}]}};
+    const pdf={addImage:jest.fn(),addPage:jest.fn()};
+    const pages=await addCharacterSheetPdfPages(pdf,card);
+    expect(pages).toHaveLength(1);
+    expect(written(pages[0])).toContain("Druido: 14 Mago: 15");
+    expect(written(pages[0])).not.toContain(" 99 ");
+  });
+
+  it("prints Ranger choices on a multiclass character sheet",async()=>{
+    const card={type:"character",name:"Esploratore",attributes:{classe:"Ladro",livello:5,regolamento:"2014",livelli_classi:[{classe:"Ladro",livello:2},{classe:"Ranger",livello:3}], ranger_esplorazione_gioco:{enemies:[{type:"undead",races:[],language:""}],terrains:["forest"]}}};
+    const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card);
+    expect(written(pages[0])).toContain("Nemico prescelto: Non morti");
+    expect(written(pages[0])).toContain("Esploratore nato: Foresta");
+  });
+
+  it("fits three class levels into the approved first-page identity box",async()=>{
+    const card={type:"character",name:"Tre classi",attributes:{classe:"Bardo",livello:8,regolamento:"2014",livelli_classi:[{classe:"Bardo",livello:3},{classe:"Ladro",livello:2},{classe:"Guerriero",livello:3}]}};
+    const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card);
+    expect(pages).toHaveLength(1);
+    for(const text of ["Bardo 3","Ladro 2","Guerriero 3"])expect(written(pages[0])).toContain(text);
+  });
+
+  it("keeps all thirteen class levels on the character sheet and its overflow pages", async () => {
+    const names = ["Ladro", "Guerriero", "Barbaro", "Bardo", "Chierico", "Druido", "Monaco", "Paladino", "Ranger", "Stregone", "Warlock", "Mago", "Artefice"];
+    const rows = names.map(classe => ({classe, livello: 1}));
+    const card = { type: "character", name: "Composizione lunga", attributes: {classe: "Ladro", livello: 13,
+      regolamento: "2014", livelli_classi: rows} };
+    const pdf = {addImage: jest.fn(), addPage: jest.fn()};
+    const pages = await addCharacterSheetPdfPages(pdf, card);
+    expect(pages.length).toBeGreaterThan(1);
+    const allText = pages.map(written).join(" ");
+    names.forEach(name => expect(allText).toContain(`${name} 1`));
+    expect(pdf.addImage).toHaveBeenCalledTimes(pages.length);
+  });
+
   it("moves every long character-sheet list entry to additional A4 pages", async () => {
     const card = {
       id: "long-character-sheet",
@@ -471,6 +532,38 @@ describe("card export renderers", () => {
     expect(front.operations.some(op => op.name === "drawImage" && op.args[0]?.src === "/card-art/front-restored-v19/front-master-v17.webp")).toBe(true);
     expect(written(front)).toContain("Spada");
   });
+ it("prints the permanent Divine Fury choice on the existing character sheet without altering the approved layout",async()=>{
+  const card={type:"character",name:"Zelota Ladro",attributes:{classe:"Barbaro",sottoclasse:"Cammino Dello Zelota",livello:5,regolamento:"2014",furia_divina_tipo:"necrotico",livelli_classi:[{classe:"Barbaro",livello:3,sottoclasse:"Cammino Dello Zelota"},{classe:"Ladro",livello:2}]}};
+  const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card),txt=pages.map(written).join(" ");expect(txt).toContain("Furia Divina: danni necrotici");expect(txt).toContain("Barbaro 3");expect(txt).toContain("Ladro 2");
+ });
+ it("prints acquired weapon, armor, skills, saves and instruments without changing the existing grid",async()=>{
+  const card={type:"character",name:"Bardo Guerriero",attributes:{classe:"Bardo",livello:5,regolamento:"2014",livelli_classi:[{classe:"Bardo",livello:3},{classe:"Guerriero",livello:2}],competenze:["Percezione","Arcano","Natura"],tiri_salvezza:["Carisma","Destrezza"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenza_armature:"Armature leggere",competenze_armi:["Armi semplici","Armi da guerra"],strumenti:"Liuto, Flauto",maestria_abilita:["arcano"]}};
+  const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},card),txt=pages.map(written).join(" ");
+  for(const name of ["Percezione","Arcano","Natura","Carisma","Destrezza","Armature medie","Scudi","Armi semplici","Armi da guerra","Liuto","Flauto"])expect(txt).toContain(name);
+ });
+test("renders automatic CD and unlocked privileges on the actual A4 canvas, even when saved fields were empty",async()=>{
+ const attrs={...abilities,classe:"Ladro",livello:9,regolamento:"2014",razza:"Mezzelfo",int:18,livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}],talenti:["Robusto"]};
+ const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},{type:"character",name:"Collaudo",attributes:attrs});const all=pages.map(written).flat().join(" ");
+ for(const name of ["16","Recupero Arcano","Canto della Lama","Talento: Robusto"])expect(all).toContain(name);
+ expect(attrs.cd_incantesimi).toBeUndefined();
+});
+
+test('A4 uses only exact unlocked class and subclass progression, not unselected options or other versions',async()=>{
+ const attrs={...abilities,classe:"Ladro",livello:9,regolamento:"2014",razza:"Mezzelfo",sottoclasse:"",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}],privilegi:["Attacco Furtivo"],slot_incantesimi:[{livello:2,totale:2,usati:1,recupero:"breve"},{livello:2,totale:3,usati:1,recupero:"lungo"}]};
+ const src={edition:"2014",title:"Manuale",page:100};
+ const catalog={edition:"2014",classes:[{name:"Ladro",source:src,progression:[{level:1,label:"Maestria, Attacco Furtivo, Gergo Ladresco"},{level:5,label:"Schivata Prodigiosa"}]}],subclasses:[{name:"Cantore della Lama",parent:"Mago",source:src,progression:[{level:6,label:"Attacco Extra (Cantore della Lama)"},{level:10,label:"Canto della Difesa"}]},{name:"Canto della Lama",parent:"Mago",source:src,progression:[{level:6,label:"Attacco Extra revisionato"}]}],featureInventory:[{name:"Opzione non scelta",parent:"Ladro",level:1,source:src}]};
+ const items=sheetPrivilegeItems(attrs,[],catalog);expect(items).toEqual(expect.arrayContaining(["Gergo Ladresco","Attacco Extra (Cantore della Lama)"]));expect(items.filter(s=>s==="Attacco Furtivo")).toHaveLength(1);
+ for(const missing of ["Schivata Prodigiosa","Canto della Difesa","Attacco Extra revisionato","Opzione non scelta"])expect(items).not.toContain(missing);
+ const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},{type:"character",name:"Collaudo",attributes:attrs},catalog),txt=pages.map(written).join(" ");expect(txt).toContain("Attacco Extra");expect(txt).toContain("(Patto)");expect(txt).toContain("L2: 2/3");expect(txt).toContain("Manuale · p. 100");
+});
+
+test("the approved A4 stat grid prints effective class movement rather than the stored racial base",async()=>{
+ const attrs={classe:"Monaco",livello:11,regolamento:"2014",velocita:"9 m",velocita_base_gioco:{version:1,origin:"entered"},des:16,sag:16,cos:14,livelli_classi:[{classe:"Monaco",livello:6},{classe:"Barbaro",livello:5}]};
+ const pages=await addCharacterSheetPdfPages({addImage:jest.fn(),addPage:jest.fn()},{type:"character",name:"Monaco Barbaro",attributes:attrs});
+ expect(pages.map(written).join(" ")).toContain("VELOCITÀ: 16,5 m");expect(attrs.velocita).toBe("9 m");
+});
+
+
 });
 
 
@@ -480,3 +573,12 @@ describe("card export renderers", () => {
  expect(crop.sy).toBeCloseTo((900-crop.sh)/2);expect(crop.sw/crop.sh).toBeCloseTo(900/400);
  expect(coverCrop(0,900,900,400)).toBeNull();
  });
+
+
+test("A4 sheet lists unlocked multiclass features and chosen talents without duplicating manual privileges",()=>{
+ const attrs={...abilities,classe:"Ladro",livello:9,regolamento:"2014",razza:"Mezzelfo",sottoclasse:"",livelli_classi:[{classe:"Ladro",livello:3,sottoclasse:""},{classe:"Mago",livello:6,sottoclasse:"Cantore della Lama"}],privilegi:["Attacco Furtivo"],talenti:["Robusto"]};
+ const items=sheetPrivilegeItems(attrs);expect(items.filter(x=>x==="Attacco Furtivo")).toHaveLength(1);
+ expect(items).toEqual(expect.arrayContaining(["Attacco Furtivo","Recupero Arcano","Canto della Lama","Talento: Robusto"]));
+ expect(items).not.toContain("Schivata Prodigiosa");
+ expect(sheetPrivilegeItems({...attrs,regolamento:"2024",privilegi:["Privilegio manuale"]})).toEqual(["Privilegio manuale","Talento: Robusto"]);
+});

@@ -52,3 +52,12 @@ test("weapon retains prose and distinct two-handed damage",()=>{
  const v=categoryCardView({type:"weapon",attributes:{danno:"1d8",tipo_danno:"tagliente",proprieta:"Versatile (1d10)",costo:"15 mo"},description:"Danni: 1d8 taglienti. Costo: 15 mo. Una lama lunga a doppio filo."});
  expect(v.body).toEqual(["Versatile: 1d10 a due mani","Una lama lunga a doppio filo."]);
 });
+
+test("explicit negative stealth and attunement requirements must not disappear",()=>{
+ const armor=categoryCardView({type:"armor",attributes:{categoria:"Leggera",svantaggio_furtivita:false}});
+ expect(armor.values[2]).toBe("Nessuno");
+ expect(categoryCardView({type:"armor",attributes:{categoria:"Leggera"}}).values[2]).toBe("—");
+ const item=categoryCardView({type:"item",attributes:{prerequisito_sintonia:"un druido"}});
+ expect(item.values[1]).toBe("Sì · un druido");
+ expect(categoryCardView({type:"item",attributes:{sintonia:false}}).values[1]).toBe("No");
+});

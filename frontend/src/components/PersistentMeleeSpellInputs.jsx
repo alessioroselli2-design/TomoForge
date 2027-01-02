@@ -1,0 +1,39 @@
+import React from 'react';
+import {Button} from '@/components/ui/button';
+import {toast} from 'sonner';
+import {persistentMeleeAttackHint,persistentMeleeEffectPlan,repeatPersistentMelee} from '@/lib/persistentMeleeSpells';
+import {absorbRiderPlan} from '@/lib/absorbElementsRules';
+import {actionBlock} from '@/lib/turnActions';
+const field='w-full min-h-11 bg-input border border-border px-3 py-2 text-base';
+const blank=()=>({attack:true,mode:'normal',defense:'normal',rolls:[],absorbRolls:[],move:'0'});
+const outcomeText={miss:'Mancato',hit:'Colpito',critical:'Critico',none:'Nessun attacco'};
+export default function PersistentMeleeSpellInputs({attrs,profile,slotLevel,casters,value,onChange,phase='cast',range,disabled,dynamic}){
+ const v=value??blank(),caster=casters.find(c=>c.id===v.caster)??(casters.length===1&&!v.caster?casters[0]:null),spiritual=profile.kind==='spiritual-weapon';
+ const update=p=>onChange({...v,...p});let hint=null;try{hint=persistentMeleeAttackHint(attrs,profile,slotLevel,caster,v,dynamic);}catch{}
+ const absorb=hint&&absorbRiderPlan(attrs,{mode:'melee',outcome:hint.outcome});
+ const updateDice=(key,n,i,text)=>{const rolls=Array.from({length:n},(_,j)=>v[key]?.[j]??'');rolls[i]=text===''?'':Number(text);update({[key]:rolls});};
+ return <div data-testid="persistent-melee-inputs" className="space-y-2 border border-gold-deep/40 p-2 text-sm"><h4 className="text-gold font-heading">{spiritual?'Arma Spirituale':'Tocco del Vampiro'} · {phase==='cast'?'lancio iniziale':'attacco dell’effetto'}</h4>
+  {phase==='cast'&&casters.length>1&&<label className="block">Classe effettiva del lancio<select className={field} value={v.caster??''} onChange={e=>update({caster:e.target.value,rolls:[],absorbRolls:[]})} disabled={disabled}><option value="">Scegli classe</option>{casters.map(c=><option key={c.id} value={c.id}>{c.name} · tiro {c.attack>=0?'+':''}{c.attack}</option>)}</select></label>}
+  {spiritual&&phase==='cast'&&<label className="block">Distanza dell’arma da te (m)<input className={field} type="number" min="0" max={range??profile.rangeMeters} step="any" value={v.weaponDistance??''} onChange={e=>update({weaponDistance:e.target.value})} disabled={disabled}/></label>}
+  {spiritual&&phase==='repeat'&&<label className="block">Spostamento dell’arma (m)<input className={field} type="number" min="0" max="6" step="any" value={v.move??'0'} onChange={e=>update({move:e.target.value})} disabled={disabled}/></label>}
+  {spiritual&&<label className="block"><input type="checkbox" checked={v.attack!==false} onChange={e=>update({attack:e.target.checked,rolls:[],absorbRolls:[]})} disabled={disabled}/> Effettua l’attacco con l’arma spirituale</label>}
+  {v.attack!==false&&<><label className="block">Creatura bersaglio<input className={field} value={v.target??''} maxLength={100} onChange={e=>update({target:e.target.value})} disabled={disabled}/></label><label className="block">{spiritual?'Distanza dal bersaglio all’arma (m)':'Distanza da te al bersaglio (m)'}<input className={field} type="number" min="0" max="1.5" step="any" value={v.distance??''} onChange={e=>update({distance:e.target.value})} disabled={disabled}/></label>
+  <label className="block">Modalità effettiva del tiro<select className={field} value={v.mode} onChange={e=>update({mode:e.target.value,second:'',rolls:[],absorbRolls:[]})} disabled={disabled}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label>
+  <label className="block">Primo d20 effettivo<input className={field} type="number" min="1" max="20" value={v.first??''} onChange={e=>update({first:e.target.value,rolls:[],absorbRolls:[]})} disabled={disabled}/></label>{v.mode!=='normal'&&<label className="block">Secondo d20 effettivo<input className={field} type="number" min="1" max="20" value={v.second??''} onChange={e=>update({second:e.target.value,rolls:[],absorbRolls:[]})} disabled={disabled}/></label>}
+  <label className="block">CA effettiva (se nota)<input className={field} type="number" min="1" max="100" value={v.ac??''} onChange={e=>update({ac:e.target.value,rolls:[],absorbRolls:[]})} disabled={disabled}/></label>{!v.ac&&<label className="block">Esito effettivo al tavolo<select className={field} value={v.outcome??''} onChange={e=>update({outcome:e.target.value,rolls:[],absorbRolls:[]})} disabled={disabled}><option value="">Scegli esito</option><option value="miss">Mancato</option><option value="hit">Colpito</option><option value="critical">Critico</option></select></label>}
+  {hint&&<p className="text-gold" data-testid="persistent-melee-outcome">Totale {hint.total} · {outcomeText[hint.outcome]}{hint.dice?` · ${hint.dice}d${profile.sides} ${hint.damageType}`:''}</p>}
+  {hint?.dice>0&&<>{Array.from({length:hint.dice},(_,i)=><label className="block" key={i}>d{profile.sides} effettivo {i+1}<input className={field} type="number" min="1" max={profile.sides} value={v.rolls?.[i]??''} onChange={e=>updateDice('rolls',hint.dice,i,e.target.value)} disabled={disabled}/></label>)}{profile.abilityDamage&&<p>Modificatore del lancio: {hint.damageModifier>=0?'+':''}{hint.damageModifier}</p>}<label className="block">Difesa del bersaglio contro {profile.damageType}<select className={field} value={v.defense} onChange={e=>update({defense:e.target.value})} disabled={disabled}><option value="normal">Normale</option><option value="resistant">Resistenza</option><option value="immune">Immunità</option><option value="vulnerable">Vulnerabilità</option></select></label></>}
+  {absorb&&<div className="border p-2" data-testid="persistent-absorb-rider"><p>Assorbire Elementi · {absorb.count}d6 {absorb.type} aggiuntivi</p>{Array.from({length:absorb.count},(_,i)=><label className="block" key={i}>d6 elementale {i+1}<input className={field} type="number" min="1" max="6" value={v.absorbRolls?.[i]??''} onChange={e=>updateDice('absorbRolls',absorb.count,i,e.target.value)} disabled={disabled}/></label>)}</div>}
+  </>}
+ </div>;
+}
+export function PersistentMeleeEffectPanel({attrs,effect,catalog,refs,dynamic,disabled,onChange}){
+ const [form,setForm]=React.useState(blank);const p=persistentMeleeEffectPlan(attrs,effect.id,catalog,refs,dynamic);if(!p)return <p className="text-amber-200">Fonte dell’attacco persistente non disponibile.</p>;
+ const block=actionBlock(attrs,p.profile.repeatAction),last=p.row.persistent_melee.last;
+ let preview=null,error='';try{preview=repeatPersistentMelee(attrs,effect.id,form,catalog,refs,dynamic);}catch(e){error=e.message;}
+ const show=preview?.effetti_attivi?.find(r=>r.id===effect.id)?.persistent_melee?.last;
+ return <div className="space-y-2 border border-gold-deep/40 p-2" data-testid="persistent-melee-effect"><p className="text-gold">{p.profile.repeatAction==='bonus'?'Ripeti con azione bonus':'Ripeti con azione'} · nessun nuovo slot</p>{last?.attack&&<p>Ultimo attacco: {last.target} · {outcomeText[last.outcome]} · {last.damage} {last.damageType}{last.healing?` · cura ${last.healing} PF`:''}{last.absorbElements?` · Assorbire Elementi +${last.absorbElements.total} ${last.absorbElements.type}`:''}</p>}
+  <PersistentMeleeSpellInputs attrs={attrs} profile={p.profile} slotLevel={p.slotLevel} casters={[p.caster]} value={form} onChange={setForm} phase="repeat" dynamic={dynamic} disabled={disabled||Boolean(block)}/>{block&&<p role="alert">{block}</p>}{error&&!block&&<p className="text-xs text-amber-200">{error}</p>}{show?.attack&&<p>Esito: {show.damage} {show.damageType}{show.healing?` · cura ${show.healing} PF`:''}</p>}
+  <Button type="button" className="w-full" disabled={disabled||Boolean(block)||!preview} onClick={()=>{try{onChange(repeatPersistentMelee(attrs,effect.id,form,catalog,refs,dynamic));setForm(blank());}catch(e){toast.error(e.message);}}}>RIPETI ATTACCO PERSISTENTE</Button>
+ </div>;
+}

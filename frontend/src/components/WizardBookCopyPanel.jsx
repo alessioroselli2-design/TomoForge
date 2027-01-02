@@ -1,0 +1,26 @@
+import React from "react";
+import {Button} from "@/components/ui/button";
+import {wizardCopyPlan,wizardCopyState,addWizardBookSpell,wizardScrollInventoryOptions} from "@/lib/spellbookRules";
+const field="w-full min-h-11 bg-input border border-gold-deep/50 p-2 text-base";
+export default function WizardBookCopyPanel({attrs,card,plan,catalog,refs,dynamic,disabled,apply}){
+ const [form,setForm]=React.useState({sourceKind:"book",sourceName:"",scrollInventoryId:"",minutes:"",cost:"",alreadyTracked:false,roll:"",second:"",externalMode:"normal",scribesQuill:false});
+ const update=(k,v)=>setForm(s=>({...s,[k]:v,...(k==="sourceKind"?{scrollInventoryId:"",sourceName:""}:{})}));
+ const inventory=wizardScrollInventoryOptions(attrs,card);
+ const options={catalog,sourceRefs:refs,dynamic,...form,bookMode:"copiato",sourceFound:Boolean(form.sourceName.trim()),copyCompleted:true};
+ let preview=null,state=null,error="";try{state=wizardCopyState(attrs);preview=wizardCopyPlan(attrs,card,options);}catch(e){error=e.message;}
+ const needed=form.scribesQuill?plan.quillCopyMinutes:plan.copyHours*60;
+ return <details data-testid="wizard-copy-panel" className="space-y-2"><summary className="text-xs text-muted-foreground cursor-pointer">Copia da un'altra fonte</summary>
+  <label className="block">Fonte effettiva<select aria-label="Fonte effettiva" className={field} value={form.sourceKind} onChange={e=>update("sourceKind",e.target.value)}><option value="book">Libro o altro testo scritto</option><option value="scroll">Pergamena magica</option></select></label>
+  {form.sourceKind==="scroll"&&inventory.length>0&&<label className="block">Pergamena nell’inventario<select aria-label="Pergamena nell’inventario" className={field} value={form.scrollInventoryId} onChange={e=>{const selected=inventory.find(r=>r.id===e.target.value);setForm(s=>({...s,scrollInventoryId:e.target.value,sourceName:selected?.name??""}));}}><option value="">Fonte esterna non registrata</option>{inventory.map(r=><option key={r.id} value={r.id}>{r.name} · inventario {r.index+1}</option>)}</select></label>}
+  <label className="block">{form.sourceKind==="scroll"?"Identità della pergamena effettivamente trovata":"Fonte effettivamente trovata"}<input className={field} maxLength={100} disabled={Boolean(form.scrollInventoryId)} value={form.sourceName} onChange={e=>update("sourceName",e.target.value)} placeholder={form.sourceKind==="scroll"?"Es. Pergamena 1 del mago":"Es. Libro trovato nella biblioteca"}/></label>
+  {plan.quillCopyMinutes&&<label className="block"><input type="checkbox" checked={form.scribesQuill} onChange={e=>update("scribesQuill",e.target.checked)}/> Uso il Calamo Incantato</label>}
+  <p>Tempo minimo: {needed} minuti · costo minimo: {plan.copyGP} mo</p>
+  <label className="block">Minuti effettivi di trascrizione<input type="number" min={needed} step="1" className={field} value={form.minutes} onChange={e=>update("minutes",e.target.value)}/></label>
+  <label className="block">Mo effettive di materiali consumati<input type="number" min={plan.copyGP} step="any" className={field} value={form.cost} onChange={e=>update("cost",e.target.value)}/></label>
+  <label className="block"><input type="checkbox" checked={form.alreadyTracked} onChange={e=>update("alreadyTracked",e.target.checked)}/> Tempo di copia già registrato</label><p className="text-xs">{form.alreadyTracked?"Il tempo non sarà conteggiato due volte.":"Le durate e scadenze avanzano con il tempo di copia."}</p>
+  {form.sourceKind==="scroll"&&<div className="space-y-1"><p>Prova di Intelligenza (Arcano), CD {10+plan.level}. La pergamena si distrugge anche in caso di fallimento.{form.scrollInventoryId?" Verrà rimossa solo quella selezionata dall’inventario.":" La fonte esterna viene registrata come consumata."}</p><label className="block">Modalità del tiro<select className={field} value={form.externalMode} onChange={e=>update("externalMode",e.target.value)}><option value="normal">Normale</option><option value="advantage">Vantaggio</option><option value="disadvantage">Svantaggio</option></select></label><label className="block">d20 effettivo<input type="number" min="1" max="20" className={field} value={form.roll} onChange={e=>update("roll",e.target.value)}/></label><label className="block">Secondo d20 effettivo (se necessario)<input type="number" min="1" max="20" className={field} value={form.second} onChange={e=>update("second",e.target.value)}/></label>{preview?.check&&<p role="status" data-testid="wizard-copy-scroll-outcome">Totale {preview.check.total} / CD {preview.check.dc} · {preview.success?"Copia riuscita":"Copia fallita"}</p>}</div>}
+  <Button type="button" className="w-full" variant="outline" disabled={disabled||!preview} onClick={()=>apply(a=>addWizardBookSpell(a,card,options),preview?.success?"Copia registrata nel libro":"Pergamena distrutta, copia non riuscita")}>REGISTRA COPIA COMPLETATA</Button>
+  {!preview&&form.sourceName.trim()&&form.minutes&&form.cost&&<p className="text-xs text-muted-foreground">{error}</p>}
+  {state?.last&&<p data-testid="wizard-copy-last" className="text-xs text-gold">Ultima copia: {state.last.name} · {state.last.success?"riuscita":"fallita"} · {state.last.mo} mo{state.last.scrollConsumed?" · Pergamena consumata":""}. Spesa registrata: {state.totalGold} mo.</p>}
+ </details>;
+}

@@ -1,0 +1,8 @@
+import React from "react";
+import {peaceInfo,peaceSelfActive} from "@/lib/peaceCleric";
+const field="w-full bg-input border p-2 min-h-11";
+export default function PeaceDiePicker({attrs,refs,value,onChange,disabled,outside,initiative=false}){
+ if(!peaceSelfActive(attrs,refs))return null;
+ const p=peaceInfo(attrs,refs),change=(k,v)=>onChange({...value,[k]:v});
+ return <details className="space-y-1 border p-2 text-sm"><summary>Legame Incoraggiante · +1d4</summary><label className="block"><input type="checkbox" checked={Boolean(value)} disabled={disabled} onChange={e=>onChange(e.target.checked?{near:"",distance:"",die:"",outside:outside===true,turnOwner:""}:null)}/> Usa il dado del legame</label>{value&&<><label className="block">Altro membro del legame<select className={field} value={value.near} onChange={e=>change("near",e.target.value)}><option value="">Scegli</option>{p.targets.filter(t=>!t.self).map(t=><option key={t.name}>{t.name}</option>)}</select></label><label className="block">Distanza (m, max {p.radius})<input type="number" className={field} value={value.distance} onChange={e=>change("distance",e.target.value)}/></label><label className="block">Risultato d4<input type="number" className={field} min="1" max="4" value={value.die} onChange={e=>change("die",e.target.value)}/></label>{!initiative&&outside===undefined&&<label className="block"><input type="checkbox" checked={value.outside===true} onChange={e=>change("outside",e.target.checked)}/> Nel turno di un’altra creatura</label>}{!initiative&&(outside===true||outside===undefined&&value.outside)&&<label className="block">Creatura di cui è il turno<input className={field} value={value.turnOwner??""} onChange={e=>change("turnOwner",e.target.value)}/></label>}</>}</details>;
+}

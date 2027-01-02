@@ -60,3 +60,58 @@ describe("guided character level up",()=>{
   expect(()=>buildLevelUpPatch(character,{...manual,slotTotals:{0:"1"}})).toThrow();
  });
 });
+
+describe("automatic 2014 single-class advancement",()=>{
+ const source={edition:"2014"};
+ const sorcerer={...character,classe:"Stregone",sottoclasse:"Magia Selvaggia",regolamento:"2014",car:"18",dadi_vita:"5d6",slot_incantesimi:[...character.slot_incantesimi,{livello:1,totale:1,usati:0,recupero:"lungo",origine:"tf:sorcery"}]};
+ it("advances ordinary slots and proficiency automatically without consuming or removing created slots",()=>{
+  const patch=buildLevelUpPatch(sorcerer,{hpMode:"fixed",increaseCurrent:true,applyProficiency:false,slotMode:"keep"});
+  expect(patch.bonus_competenza).toBe("+3");
+  expect(patch.dadi_vita).toBe("6d6");
+  expect(patch.slot_incantesimi.map(r=>[r.livello,r.totale,r.usati,r.origine])).toEqual([[1,4,2,undefined],[2,3,1,undefined],[3,3,2,undefined],[1,1,0,"tf:sorcery"]]);
+  expect(patch.cd_incantesimi).toBe("15");expect(patch.bonus_attacco_incantesimi).toBe("+7");
+  expect(suggestedSlots(sorcerer,rules).at(-1)).toEqual(sorcerer.slot_incantesimi.at(-1));
+ });
+ it("requires a verified subclass choice at its own unlock level and adds the new casting slots",()=>{
+  const fighter={...character,classe:"Guerriero",livello:"2",dadi_vita:"2d10",int:"16",for:"16",des:"14",slot_incantesimi:[],bonus_competenza:"+2"};
+  const catalog={edition:"2014",subclasses:[{name:"Cavaliere Mistico",parent:"Guerriero",source},{name:"Campione",parent:"Guerriero",source}]};
+  const choice={hpMode:"fixed",increaseCurrent:true,catalog};
+  expect(()=>buildLevelUpPatch(fighter,choice)).toThrow(/sottoclasse/);
+  expect(()=>buildLevelUpPatch(fighter,{...choice,subclass:"Inventata"})).toThrow(/sottoclasse/);
+  const patch=buildLevelUpPatch(fighter,{...choice,subclass:"Cavaliere Mistico"});
+  expect(patch).toMatchObject({sottoclasse:"Cavaliere Mistico",bonus_competenza:"+2",cd_incantesimi:"13",bonus_attacco_incantesimi:"+5",caratteristica_incantatore:"Intelligenza"});
+  expect(patch.slot_incantesimi).toEqual([{livello:1,totale:2,usati:0,recupero:"lungo"}]);
+  expect(buildLevelUpPatch(fighter,{...choice,subclass:"Campione"}).slot_incantesimi).toEqual([]);
+ });
+ it("blocks a mismatching standard slot pool instead of requiring a rule checkbox",()=>{
+  expect(()=>buildLevelUpPatch({...sorcerer,slot_incantesimi:sorcerer.slot_incantesimi.map((r,i)=>i===0?{...r,totale:5}:r)},{hpMode:"fixed",increaseCurrent:true})).toThrow(/Slot personalizzati/);
+ });
+});
+
+it("single class Lore Bard acquisition also grants three new chosen skills once",()=>{
+ const a={classe:"Bardo",livello:"2",regolamento:"2014",for:10,des:14,cos:14,int:12,sag:12,car:16,punti_ferita:"16",pf_attuali:"16",competenze:["Percezione"]};
+ const catalog={edition:"2014",subclasses:[{name:"Collegio della Sapienza",parent:"Bardo",source:{edition:"2014",title:"Manuale"}}]};
+ const choice={hpMode:"fixed",increaseCurrent:true,subclass:"Collegio della Sapienza",catalog};
+ expect(()=>buildLevelUpPatch(a,choice)).toThrow(/3 nuove competenze/);
+ expect(buildLevelUpPatch(a,{...choice,loreSkills:["Arcano","Natura","Storia"]}).competenze).toEqual(["Percezione","Arcano","Natura","Storia"]);
+});
+
+test("single-class Barbarian level 3 selects the verified permanent Divine Fury damage type",()=>{
+ const a={classe:"Barbaro",livello:2,regolamento:"2014",cos:14,punti_ferita:25,pf_attuali:20,dadi_vita:"2d12"};
+ const source={edition:"2014",title:"Xanathar"},catalog={edition:"2014",subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source}]};
+ const opts={hpMode:"fixed",increaseCurrent:true,subclass:"Cammino Dello Zelota",catalog};
+ expect(()=>buildLevelUpPatch(a,opts)).toThrow(/Furia Divina/);
+ expect(buildLevelUpPatch(a,{...opts,divineFuryType:"necrotico"})).toMatchObject({livello:"3",sottoclasse:"Cammino Dello Zelota",furia_divina_tipo:"necrotico"});
+});
+
+test("single-class level up grants one Rune Knight replacement entitlement",()=>{
+ const a={classe:"Guerriero",sottoclasse:"Cavaliere Runico",livello:4,regolamento:"2014",for:16,des:12,cos:14,punti_ferita:36,pf_attuali:24,dadi_vita:"4d10"};
+ expect(buildLevelUpPatch(a,{hpMode:"fixed",increaseCurrent:true},{})).toMatchObject({livello:"5",runa_sostituzione_livello:5});
+});
+
+test('Barbarian 19 → 20 applies Primal Champion after normal class die, retroactive Constitution and retains missing HP',()=>{
+ const barbarian={classe:'Barbaro',sottoclasse:'Cammino del Berserker',livello:'19',regolamento:'2014',for:'20',des:'14',cos:'20',int:'10',sag:'12',car:'10',punti_ferita:'220',pf_attuali:'200',dadi_vita:'19d12',bonus_competenza:'+6'};
+ const p=buildLevelUpPatch(barbarian,{hpMode:'fixed',increaseCurrent:true,applyProficiency:true});expect(p).toMatchObject({livello:'20',for:'24',cos:'24',punti_ferita:'272',pf_attuali:'252',dadi_vita:'20d12'});
+ const noCurrent=buildLevelUpPatch(barbarian,{hpMode:'fixed',increaseCurrent:false,applyProficiency:true});expect(noCurrent.punti_ferita).toBe('272');expect(noCurrent.pf_attuali).toBe('200');
+ expect(()=>buildLevelUpPatch({...barbarian,livello:'20'}, {hpMode:'fixed',increaseCurrent:true})).toThrow();
+});

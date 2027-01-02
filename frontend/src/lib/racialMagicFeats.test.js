@@ -1,0 +1,50 @@
+import {racialMagicPlan,racialMagicCastPlan,racialMagicResources} from './racialMagicFeats';
+import {racialFeatEligible} from './racialTalentRules';
+import {verifiedAdvanceFeats,abilityAdvancePatch} from './abilityAdvance';
+import {configureSpellTraining,trainingUnconfigured} from './spellTrainingFeats';
+import {knownSpell,grantedFreeSpell,activateSpell,nextRound,activeEffects,spellCastBlock,prepareSpell,endEffect} from './characterLivingCards';
+import {classFeatures,featurePool,spellClassCandidates,classSlots} from './classFeatures';
+import {restGame} from './characterPlay';
+const source={title:'Xanathar',edition:'2014',page:75},spell=(name,level,id,durata,concentrazione='No')=>({name,id:'reference:'+id,reference_ids:[id],type:'spell',referenceOnly:true,source,attributes:{livello:level,tempo_lancio:'1 azione',durata,concentrazione}});
+const long=spell('Passo Veloce',1,'long','1 ora'),trace=spell('Passare Senza Tracce',2,'trace','Concentrazione, fino a 1 ora','Sì'),detect=spell('Individuazione del Magico',1,'detect','Concentrazione, fino a 10 minuti','Sì'),levitate=spell('Levitazione',2,'levitate','Concentrazione, fino a 10 minuti','Sì'),dispel={...spell('Dissolvi Magie',3,'dispel','Istantanea'),attributes:{...spell('Dissolvi Magie',3,'dispel','Istantanea').attributes,scuola:'Abiurazione'}},guidance=spell('Guida',0,'guidance','Concentrazione, fino a 1 minuto','Sì');
+const wood={name:'Magia Degli Elfi Dei Boschi',id:'wood',source},drow={name:'Alta Magia Drow',id:'drow',source};
+const catalog={edition:'2014',feats:[wood,drow],baseSpells:[long,trace,detect,levitate,dispel,guidance],baseSpellAccess:[long,trace,detect,levitate,dispel,guidance].map(r=>({name:r.name,spellLevel:r.attributes.livello,classes:r===levitate?['wizard']:['druid','ranger'],coreIndexed:true}))};
+const f={classe:'Guerriero',livello:4,regolamento:'2014',razza:'Elfo Silvano',for:16,des:14,cos:14,int:12,sag:16,car:18,punti_ferita:40,pf_attuali:40,talenti:[]};
+const a={...f,talenti:[{nome:wood.name,classe_talento:'druid',trucchetti_talento:[{id:'guidance',name:guidance.name,level:0}]}]},dark={...f,razza:'Elfo',sottorazza:'Drow',talenti:[drow.name]};
+const opt={catalog,sourceRefs:[],slot:'free',specialCast:true,id:'cast'},merge=(a,p)=>({...a,...p}),pool=(a,id)=>featurePool(a,classFeatures(a).find(f=>f.id===id)).available;
+test('specific elf prerequisites and verified selection at advancement and legacy completion',()=>{
+ expect(verifiedAdvanceFeats(f,catalog).map(r=>r.id)).toEqual(['wood']);expect(verifiedAdvanceFeats({...f,razza:'Elfo',sottorazza:'Drow'},catalog).map(r=>r.id)).toEqual(['drow']);
+ for(const race of ['Mezzelfo','Elfo Alto','Umano','Elfo Silvano dai Boschi'])expect(verifiedAdvanceFeats({...f,razza:race},catalog)).toHaveLength(0);
+ expect(racialFeatEligible({...f,razza:'Elfo',sottorazza:'Silvano'},'wood-elf-magic')).toBe(true);
+ expect(verifiedAdvanceFeats({...f,regolamento:'2024'},{...catalog,edition:'2024'})).toHaveLength(0);
+ expect(verifiedAdvanceFeats(f,{...catalog,baseSpells:[guidance]})).toHaveLength(0);
+ const base={livello:4,punti_ferita:'40',pf_attuali:'40'};expect(()=>abilityAdvancePatch({...f,livello:3},base,{name:'Guerriero',level:4,catalog,choice:{mode:'feat',feat:'wood',trainingCantrips:['fake']}})).toThrow(/trucchetto/);
+ const p=abilityAdvancePatch({...f,livello:3},base,{name:'Guerriero',level:4,catalog,choice:{mode:'feat',feat:'wood',trainingCantrips:['guidance']}});expect(p.talenti[0]).toMatchObject({automazione:'wood-elf-magic',classe_talento:'druid',trucchetti_talento:[{id:'guidance',name:'Guida',level:0}]});
+ const old={...f,talenti:[wood.name]};expect(trainingUnconfigured(old)).toHaveLength(1);expect(configureSpellTraining(old,0,{trainingCantrips:['guidance']},catalog).talenti[0].trucchetti_talento[0].id).toBe('guidance');expect(()=>configureSpellTraining({...old,razza:'Mezzelfo'},0,{trainingCantrips:['guidance']},catalog)).toThrow();
+});
+test('wood elf independent cantrip and separate free spell pools, no slot or class learning',()=>{
+ expect(racialMagicPlan(a,guidance,opt)).toMatchObject({cantrip:true,ability:'sag',dc:13});expect(knownSpell(a,guidance,{catalog})).toBe(true);
+ expect(spellClassCandidates(a,guidance,0,{catalog})).toEqual([expect.objectContaining({id:'feat-wood-elf-magic',ability:'sag',dc:13})]);
+ expect(knownSpell(a,long,{catalog})).toBe(false);expect(spellClassCandidates(a,long,1,{catalog})).toEqual([]);
+ expect(racialMagicPlan({...a,razza:'Elfo Alto'},long,opt)).toBeNull();
+ expect(grantedFreeSpell(a,long,{catalog})).toMatchObject({available:1,feature:{id:'wood-longstrider'}});
+ expect(knownSpell(a,long,{...opt,freeFeature:'wood-longstrider'})).toBe(true);
+ let b=merge(a,activateSpell(a,long,{...opt,freeFeature:'wood-longstrider'}));expect(pool(b,'wood-longstrider')).toBe(0);expect(pool(b,'wood-pass-without-trace')).toBe(1);expect(b.slot_incantesimi).toBeUndefined();expect(b.turno_gioco.lastRacialMagic.source).toBe('wood-elf-magic');
+ b=merge(b,nextRound(b));expect(()=>activateSpell(b,long,{...opt,id:'again',freeFeature:'wood-longstrider'})).toThrow();b=merge(b,activateSpell(b,trace,{...opt,id:'trace',freeFeature:'wood-pass-without-trace'}));expect(pool(b,'wood-pass-without-trace')).toBe(0);expect(activeEffects(b).find(r=>r.id==='trace').concentration).toBe(true);
+ expect(pool(merge(b,restGame(b,'breve')),'wood-longstrider')).toBe(0);expect(pool(merge(b,restGame(b,'lungo')),'wood-longstrider')).toBe(1);
+});
+test('Drow detect magic at will, CHA, levitate and dispel independent, wrong race and forged free IDs blocked',()=>{
+ expect(racialMagicPlan(dark,detect,opt)).toMatchObject({available:Infinity,ability:'car',dc:14});
+ expect(racialMagicResources(dark).map(r=>r.id)).toEqual(['drow-levitate','drow-dispel-magic']);expect(spellClassCandidates(dark,levitate,2,{...opt,freeFeature:'drow-levitate'})[0]).toMatchObject({ability:'car',dc:14,id:'feat-drow-high-magic'});
+ let b=merge(dark,activateSpell(dark,detect,{...opt,freeFeature:'drow-detect-magic'}));b=merge(b,nextRound(b));expect(()=>activateSpell(b,detect,{...opt,id:'repeat',freeFeature:'drow-detect-magic'})).toThrow(/Concentrazione già occupata/);b=merge(b,endEffect(b,'cast'));b=merge(b,activateSpell(b,detect,{...opt,id:'repeat',freeFeature:'drow-detect-magic'}));expect(racialMagicPlan(b,detect,opt).available).toBe(Infinity);
+ expect(()=>racialMagicCastPlan(b,detect,{...opt,freeFeature:'drow-levitate'})).toThrow();expect(()=>racialMagicCastPlan(b,detect,{...opt,ritual:true,freeFeature:'drow-detect-magic'})).toThrow();
+ expect(racialMagicPlan({...dark,razza:'Mezzelfo'},detect,opt)).toBeNull();
+ const cast=activateSpell(dark,dispel,{...opt,freeFeature:'drow-dispel-magic',dispelResolution:{target:'Orco',targetType:'creature',spells:[{name:'Protezione',level:5,roll:11}]}});expect(cast.turno_gioco.lastDispel).toMatchObject({caster:'Alta Magia Drow',entries:[{total:15,dc:15,success:true}]});expect(pool(merge(dark,cast),'drow-dispel-magic')).toBe(0);expect(pool(merge(dark,cast),'drow-levitate')).toBe(1);
+});
+test('a class that actually prepares a racial spell remains a separate caster; cantrip is separately learnable',()=>{
+ const raw={...a,classe:'Druido',sottoclasse:'Circolo delle Stelle',livello:5};const druid={...raw,slot_incantesimi:classSlots(raw)};
+ expect(spellCastBlock(druid,long,{catalog,slot:'auto'})).toMatch(/talento razziale/);
+ const b=merge(druid,prepareSpell(druid,long,{catalog,learningClass:'druid'}));expect(knownSpell(b,long,{catalog})).toBe(true);expect(spellClassCandidates(b,long,1,{catalog})).toEqual([expect.objectContaining({id:'druid'})]);
+ expect(spellClassCandidates(b,long,1,{...opt,freeFeature:'wood-longstrider'})).toEqual([expect.objectContaining({id:'feat-wood-elf-magic'})]);
+ const c=merge(druid,prepareSpell(druid,guidance,{catalog,learningClass:'druid'}));expect(spellClassCandidates(c,guidance,0,{catalog}).map(r=>r.id)).toEqual(['druid','feat-wood-elf-magic']);expect(spellCastBlock(c,guidance,{catalog})).toMatch(/fonte effettiva/);
+});

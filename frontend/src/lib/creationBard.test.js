@@ -1,0 +1,55 @@
+import {creationLimits,creationState,creationInfo,performanceCreation,animateCreation,dancerStats,dancerAct,dancerCommand,dancerDamage,dancerDance} from "./creationBard";
+import {grantBardInspiration,useBardInspiration,inspirationInfo} from "./bardInspiration";
+import {nextRound} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+const a={classe:"Bardo",sottoclasse:"Collegio della Creazione",livello:14,regolamento:"2014",for:12,des:16,cos:14,int:12,sag:12,car:18,classe_armatura:15,punti_ferita:60,pf_attuali:50,slot_incantesimi:[{livello:2,totale:3,usati:0},{livello:3,totale:2,usati:0}]};
+const item={name:"Tavolo",size:"medium",value:40,distance:3,visible:true,nonmagical:true,supported:true};
+const dancer={name:"Mobile",size:"large",distance:9,visible:true,nonmagical:true,unworn:true};
+const grant={target:"A",distance:18,hears:true,otherCreature:true,noExistingDie:true};
+const next=x=>({...x,...nextRound(x)});
+test("Creation limits class level, PB duration, one large and CHA cap, free then actual slot",()=>{
+ expect(creationLimits({...a,livello:3})).toMatchObject({maxSize:"medium",maxValue:60,maxItems:1,rounds:1200});
+ expect(()=>performanceCreation({...a,livello:3},{...item,value:61})).toThrow();
+ expect(()=>performanceCreation({...a,livello:3},{...item,size:"large"})).toThrow();
+ const b={...a,...performanceCreation(a,{...item,size:"huge",value:9000})};
+ expect(creationState(b).items[0]).toMatchObject({size:"huge",value:null,rounds:3000});
+ expect(creationInfo(b,"performance-creation").pool.available).toBe(0);
+ const c=next(b);expect(()=>performanceCreation(c,{...item,name:"Altro",slot:"0"})).toThrow();
+ const d={...c,...performanceCreation(c,{...item,name:"Sgabello",size:"small",slot:"0"})};
+ expect(creationState(d).items).toHaveLength(2);expect(d.slot_incantesimi[0].usati).toBe(1);
+ expect(creationState({...d,...restGame(d,"lungo")}).items).toEqual([]);
+});
+test("Dancer profile scales Bard level and total PB, default Dodge, real command attacks and immune damage",()=>{
+ expect(dancerStats(a)).toMatchObject({ac:16,maxHP:80,attack:9,damageBonus:5});
+ expect(dancerStats({...a,livello:15,livelli_classi:[{classe:"Bardo",sottoclasse:"Collegio della Creazione",livello:6},{classe:"Mago",livello:9}]}).maxHP).toBe(40);
+ const b={...a,...animateCreation(a,dancer)};
+ expect(creationState(b).dancer.hp).toBe(80);expect(()=>dancerAct(b,{kind:"slam"})).toThrow();
+ expect(dancerAct(b,{kind:"dodge"}).creazione_bardo_gioco.dancer.last.kind).toBe("dodge");
+ const c={...b,...dancerCommand(b)};
+ const d={...c,...dancerAct(c,{kind:"slam",target:"B",distance:1.5,roll:20,ca:30,damage:[7,8]})};
+ expect(creationState(d).dancer.last).toMatchObject({critical:true,damage:20});
+ expect(()=>dancerAct(d,{kind:"dodge"})).toThrow();
+ expect(dancerDamage(d,{amount:40,type:"veleno"}).creazione_bardo_gioco.dancer.hp).toBe(80);
+ expect(dancerDamage(d,{amount:80,type:"fuoco"}).creazione_bardo_gioco.dancer).toBeNull();
+ const e=next(d);expect(()=>animateCreation(e,{...dancer,slot:"0"})).toThrow();
+ expect(animateCreation(e,{...dancer,slot:"1"}).slot_incantesimi[1].usati).toBe(1);
+});
+test("Combined inspiration command, actual Mote ability two dice, save temporary HP, attack thunder saves",()=>{
+ const b={...a,...animateCreation(a,dancer)};
+ const c={...b,...grantBardInspiration(b,{...grant,commandDancer:true})};
+ expect(inspirationInfo(c).pool.available).toBe(3);expect(creationState(c).dancer.commandRound).toBe(c.turno_gioco.round);
+ const check={target:"A",kind:"check",roll:3,moteSecond:7,baseTotal:10,beforeOutcome:true,dc:15};
+ expect(useBardInspiration(c,check).ispirazione_bardica_gioco.last).toMatchObject({die:7,total:17,mote:{dice:[3,7]}});
+ expect(()=>useBardInspiration(c,{...check,moteSecond:""})).toThrow();
+ expect(useBardInspiration(c,{...check,kind:"save"}).ispirazione_bardica_gioco.last.mote.temporary).toBe(7);
+ const hit=useBardInspiration(c,{...check,kind:"attack",naturalRoll:12,moteTargets:[{name:"B",distance:1.5,save:17},{name:"C",distance:1,save:16}]});
+ expect(hit.ispirazione_bardica_gioco.last.mote.targets.map(x=>x.damage)).toEqual([0,3]);
+});
+test("Irrepressible dance real start-turn target, range, speed and duplicate guard",()=>{
+ const b={...a,...animateCreation(a,dancer)},input={target:"Ally",distance:3,change:"increase",turnOwner:"Ally",turnNumber:1,startsTurn:true,visible:true,speed:9};
+ const c={...b,...dancerDance(b,input)};expect(creationState(c).dancer.dance[0].speed).toBe(12);
+ expect(()=>dancerDance(c,input)).toThrow();
+ expect(()=>dancerDance(b,{...input,distance:4})).toThrow();
+ expect(dancerDance(b,{...input,change:"decrease",speed:2}).creazione_bardo_gioco.dancer.dance[0].speed).toBe(0);
+ expect(creationState(next(c)).dancer.dance).toEqual([]);
+});

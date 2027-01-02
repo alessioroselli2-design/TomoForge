@@ -78,3 +78,35 @@ test("weapon uses known category and saved proficiencies automatically and can b
  expect(deriveEquipment(a,{sword:{card:sword}}).rows[0]).toMatchObject({ability:"for",proficient:true,attack:6,damageBonus:3,dice:"1d8"});
  expect(deriveEquipment({...a,competenze_armi:""}, {sword:{card:sword}}).rows[0]).toMatchObject({attack:null,damageBonus:3});
 });
+test("2014 unarmored defense belongs to the first qualifying class, and a shield disables only the Monk formula",()=>{
+ const {multiclassComposition}=require("./classFeatures");
+ const shield={id:"shield",name:"Scudo",type:"armor",attributes:{categoria_armatura:"scudo",classe_armatura:"+2 alla CA"}};
+ const leather={id:"leather",name:"Cuoio",type:"armor",attributes:{categoria_armatura:"leggera",classe_armatura:"11 + modificatore di Des"}};
+ const base={regolamento:"2014",des:16,cos:18,sag:16,for:14,classe_armatura:"16",equipaggiamento_attivo:{}};
+ const monk={...base,...multiclassComposition([{classe:"Monaco",livello:3},{classe:"Barbaro",livello:2}])};
+ const barb={...base,...multiclassComposition([{classe:"Barbaro",livello:2},{classe:"Monaco",livello:3}])};
+ expect(deriveEquipment(monk).ac).toBe(16);
+ expect(deriveEquipment(barb).ac).toBe(17);
+ const shielded={equipaggiamento_attivo:{off:slot(shield)}},loaded={shield:{card:shield}};
+ expect(deriveEquipment({...monk,...shielded},loaded).ac).toBe(15);
+ expect(deriveEquipment({...barb,...shielded},loaded).ac).toBe(19);
+ expect(deriveEquipment({...monk,...shielded,classe_armatura:""},loaded).ac).toBe(15);
+ expect(deriveEquipment({...monk,...shielded,effetti_equipaggiamento:{baseAc:17}},loaded).ac).toBe(19);
+ // Unknown legacy base (e.g. racial natural armor) is retained, not guessed.
+ expect(deriveEquipment({...monk,...shielded,classe_armatura:"17"},loaded).ac).toBe(19);
+ expect(deriveEquipment({...monk,equipaggiamento_attivo:{armor:slot(leather),off:slot(shield)}},{...loaded,leather:{card:leather}}).ac).toBe(16);
+});
+
+test("Verified attuned item floors all explicit ability scores including Wisdom and Intelligence without altering bases",()=>{
+ const card={id:"mind",name:"Oggetto fittizio di prova",type:"item",version:1,reference_ids:["ref_mind"],attributes:{}};
+ const reference={id:"ref_mind",is_trusted:true,attributes:{tipo:"Oggetto meraviglioso",sintonia:"Sì",proprieta_e_effetti:{forza_impostata:18,destrezza_impostata:20,costituzione_impostata:19,intelligenza_impostata:19,saggezza_impostata:22,carisma_impostato:16}}};
+ const a={...attrs,for:20,des:14,cos:14,int:12,sag:16,car:10,[EFFECTS_KEY]:{...attrs[EFFECTS_KEY],attuned:[{id:card.id,name:card.name}]},equipaggiamento_attivo:{worn:slot(card)}};
+ const loaded={mind:{card,reference}};
+ expect(deriveEquipment(a,loaded).scores).toEqual({for:20,des:20,cos:19,int:19,sag:22,car:16});
+ expect(deriveEquipment({...a,[EFFECTS_KEY]:{...a[EFFECTS_KEY],attuned:[]}},loaded).scores.sag).toBe(16);
+ expect(deriveEquipment({...a,equipaggiamento_attivo:{ready1:slot(card)}},loaded).scores.int).toBe(12);
+ expect(deriveEquipment(a,{mind:{card,reference:{...reference,is_trusted:false}}}).status).toBe("partial");
+ expect(a.sag).toBe(16);
+ const {characterCardPresentation}=require("./characterCardPresentation");
+ expect(characterCardPresentation({type:"character",attributes:a},deriveEquipment(a,loaded)).attributes).toMatchObject({sag:"22",int:"19",des:"20"});
+});

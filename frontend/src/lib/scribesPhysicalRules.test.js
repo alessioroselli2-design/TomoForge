@@ -1,0 +1,56 @@
+import {scribesState,createScribeQuill,chooseScribeInk,eraseScribeWriting,endScribesOnDeath,manifestScribesMind,dismissScribesMind,scribesMindCastAvailable,scribesMindCastPlan,scribesCommunionOptions,scribesArcanaAdvantage,scribesFocusInfo,scribesQuickRitualAvailable,scribesBookPossession} from "./scribesRules";
+import {markWizardBookLost,registerWizardBlankBook,wizardBookContains,wizardAwakenedBookPresent} from "./spellbookRules";
+import {activateSpell,nextRound,knownSpell,spellCastBlock} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+import {classSlots,multiclassComposition} from "./classFeatures";
+const source={edition:"2014",title:"Manuale del Giocatore",page:275};
+const shield={id:"ref-shield",name:"Scudo",type:"spell",referenceOnly:true,reference_ids:["shield"],source,attributes:{livello:1,tempo_lancio:"1 reazione, quando colpito o bersagliato da Dardo Incantato",durata:"1 round",concentrazione:false,gittata:"Incantatore",scuola:"Abiurazione",casting_components_verified:{verbal:true,somatic:true,material:false,materialExempt:true},shield_spell_verified:{armorBonus:5,magicMissileImmunity:true,duration:"next-turn"}}};
+const armor={id:"ref-armor",name:"Armatura Magica",type:"spell",source,attributes:{livello:1,tempo_lancio:"1 azione",durata:"8 ore",concentrazione:false,casting_components_verified:{verbal:true,somatic:true,material:true,materialExempt:true}}};
+const cantrip={id:"ref-hand",name:"Mano Magica",type:"spell",source,attributes:{livello:"Trucchetto",tempo_lancio:"1 azione",durata:"1 minuto",concentrazione:false}};
+const catalog={edition:"2014",baseSpells:[shield,armor,cantrip],baseSpellAccess:[shield,armor,cantrip].map(s=>({name:s.name,spellLevel:s===cantrip?0:1,classes:["wizard"],coreIndexed:true}))};
+const options={catalog};
+const base=(wiz=6)=>{const a={...multiclassComposition([{classe:"Mago",livello:wiz,sottoclasse:"Ordine degli Scribi"},{classe:"Guerriero",livello:2}]),regolamento:"2014",int:16,for:14,des:14,cos:14,punti_ferita:50,pf_attuali:50,classe_armatura:14,incantesimi:[shield,armor].map(s=>({nome:s.name,classe_incantatrice:"wizard",livello_incantesimo:1,preparato:true,origine_libro:"livello"})),trucchetti:[{nome:cantrip.name,classe_incantatrice:"wizard",livello_incantesimo:0}]};return {...a,slot_incantesimi:classSlots(a)};};
+const summon=a=>({...a,...manifestScribesMind(a,{bookPossessed:true,clear:true,distance:12,form:"testo"})});
+test("quill creates a single replacement, arbitrary color without ink/action, erases actual own text and vanishes on death",()=>{
+ let a=base(2);expect(()=>chooseScribeInk(a,"verde")).toThrow(/Calamo/);
+ a={...a,...createScribeQuill(a,true)};expect(scribesState(a)).toMatchObject({quill:true,quillGeneration:1,inkColor:"nero"});
+ const t=a.turno_gioco,ink=chooseScribeInk(a,"verde smeraldo");expect(ink.turno_gioco).toBeUndefined();a={...a,...ink};
+ expect(a.turno_gioco).toEqual(t);expect(scribesState(a).inkColor).toBe("verde smeraldo");
+ expect(()=>eraseScribeWriting(a,{ownWriting:true,distance:1})).toThrow(/già utilizzata/);
+ a={...a,...nextRound(a)};expect(()=>eraseScribeWriting(a,{ownWriting:true,distance:1.6})).toThrow(/1,5/);
+ a={...a,...eraseScribeWriting(a,{ownWriting:true,distance:1.5})};expect(scribesState(a).lastErase.distance).toBe(1.5);
+ a={...a,...nextRound(a)};a={...a,...createScribeQuill(a,true)};expect(scribesState(a)).toMatchObject({quill:true,quillGeneration:2});
+ a={...a,...endScribesOnDeath(a)};expect(scribesState(a).quill).toBe(false);expect(()=>chooseScribeInk(a,"blu")).toThrow();
+});
+test("actual separation of awakened book does not terminate manifested mind; destruction does",()=>{
+ let a=summon(base(14));expect(scribesState(a).bookPossessed).toBe(true);expect(scribesArcanaAdvantage(a)).toBe(true);
+ a={...a,...markWizardBookLost(a,{...options,confirmLoss:true,reason:"lost"})};
+ expect(scribesState(a)).toMatchObject({bookPossessed:false,mind:{distance:12}});
+ expect(scribesArcanaAdvantage(a)).toBe(false);expect(knownSpell(a,armor,options)).toBe(true);expect(wizardBookContains(a,armor,options)).toBe(false);
+ expect(scribesMindCastAvailable(a,armor,options)).toBe(true);
+ expect(scribesMindCastAvailable(a,cantrip,options)).toBe(true);
+ expect(scribesCommunionOptions(a,catalog).map(r=>r.name)).toEqual(["Scudo","Armatura Magica"]);
+ a={...a,...dismissScribesMind(a,"book-destroyed",[],catalog)};
+ expect(scribesState(a).mind).toBeNull();expect(a.libro_mago_gioco.present).toBe(false);expect(a.libro_mago_gioco.lostContents).toEqual(["scudo:1","armatura magica:1"]);
+});
+test("ordinary replacement does not falsely become awakened, quill transfer restores original ability",()=>{
+ let a=summon(base(14));a={...a,...createScribeQuill({...a,...nextRound(a)},true)};a={...a,...dismissScribesMind(a,"book-destroyed",[],catalog)};
+ a={...a,...registerWizardBlankBook(a,{...options,actualBlank:true})};
+ expect(wizardAwakenedBookPresent(a)).toBe(false);
+ expect(scribesFocusInfo(a,armor,options).available).toBe(false);
+ expect(scribesQuickRitualAvailable(a,{casters:[{id:"wizard"}],rounds:101},"wizard")).toBe(false);
+ expect(()=>scribesBookPossession(a,true)).toThrow(/non disponibile/);
+ expect(()=>manifestScribesMind(a,{bookPossessed:true,clear:true,distance:12,form:"testo"})).toThrow(/libro/);
+ a={...a,...restGame(a,"breve",[],{catalog,scribeReplacement:{destination:"blank",sigils:true,destinationAvailable:true}})};
+ expect(wizardAwakenedBookPresent(a)).toBe(true);expect(scribesState(a).bookPossessed).toBe(true);expect(wizardBookContains(a,armor,options)).toBe(true);
+ expect(scribesFocusInfo(a,armor,options).available).toBe(true);
+});
+test("own-turn reaction uses spectral mind and one actual spell slot, outside-turn reaction does not",()=>{
+ const a=summon(base(6));const opt={catalog,id:"shield-own-turn",slot:0,reactionOutside:false,shieldSpell:{trigger:"attack",targeted:true,attackTotal:17,natural20:false},scribesMind:{caster:"wizard",distance:12,sceneClear:true}};
+ expect(scribesMindCastAvailable(a,shield,opt)).toBe(true);
+ expect(scribesMindCastAvailable(a,shield,{...opt,reactionOutside:true})).toBe(false);
+ expect(()=>scribesMindCastPlan(a,shield,{...opt,reactionOutside:true})).toThrow(/tuo turno/);
+ expect(spellCastBlock(a,shield,opt)).toBe("");
+ const p=activateSpell(a,shield,opt);expect(p.slot_incantesimi[0].usati).toBe(1);expect(p.turno_gioco).toMatchObject({action:false,reaction:true,bonus:true});
+ expect(p.scribi_gioco.lastMindCast).toMatchObject({spell:"Scudo",distance:12,uses:1});
+});

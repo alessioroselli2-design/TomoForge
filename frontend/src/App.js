@@ -27,6 +27,8 @@ import {pendingRewardPath} from "@/lib/rewardLinks";
 import { isTemporaryAuthError } from "@/lib/authRead";
 import EditorErrorBoundary from "@/components/EditorErrorBoundary";
 import DeploymentBanner from "@/components/DeploymentBanner";
+import {deploymentEnvironment} from "@/lib/deploymentEnvironment";
+const ClassPlaySandbox=React.lazy(()=>import("@/pages/ClassPlaySandbox"));
 const ArtworkGalleryPage=React.lazy(()=>import("@/pages/ArtworkGalleryPage"));
 const Collection=React.lazy(()=>import("@/pages/Collection"));
 const Characters=React.lazy(()=>import("@/pages/Characters"));
@@ -90,6 +92,7 @@ function AppRouter() {
       <Route path="/prova-stampa" element={<PrintPressPreview />} />
       <Route path="/galleria" element={<Protected><ArtworkGalleryPage /></Protected>} />
       <Route path="/collezione" element={<Protected><Collection /></Protected>} />
+      {deploymentEnvironment(window.location.hostname)==="preview"&&<Route path="/collaudo-personaggi" element={<Protected><ClassPlaySandbox/></Protected>}/>}
       <Route path="/personaggi" element={<Protected><Characters /></Protected>} />
       <Route path="/creazione-multipla" element={<Protected><BatchCards /></Protected>} />
       <Route path="/campagne" element={<Protected><Campaigns /></Protected>} />
@@ -188,3 +191,4 @@ function App() {
 }
 
 export default App;
+

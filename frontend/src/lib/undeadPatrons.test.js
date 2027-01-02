@@ -1,0 +1,71 @@
+import {undeadInfo,undyingInfo,formOfDread,dreadFear,graveTouchAvailable,startProjection,endProjection,projectionHeal,projectionWall,amongDead,indestructibleLife} from "./undeadPatrons";
+import {recordClassAttack} from "./combatActions";
+import {classContext} from "./classFeatures";
+import {activateSpell,nextRound,knownSpell,activeEffects,addCondition,endEffect} from "./characterLivingCards";
+import {resolveDamageEvent} from "./advancedClassRules";
+import {restGame,changeVitals} from "./characterPlay";
+import {resolveCheck,checkRollMode} from "./checkRules";
+import {resolveDeathSave} from "./deathSaves";
+const a={classe:"Warlock",sottoclasse:"Il Non Morto",livello:14,regolamento:"2014",car:18,for:12,des:14,cos:14,punti_ferita:80,pf_attuali:50,equipaggiamento:["Pugnale"],trucchetti:["Deflagrazione Occulta"],slot_incantesimi:[{livello:5,totale:3,usati:0,recupero:"breve",origine:"tf:pact"}]};
+const w={name:"Pugnale",id:"p",category:"semplice_mischia",finesse:true,damageDice:"1d4",damageType:"perforante",source:{edition:"2014"}};
+const spell={name:"Deflagrazione Occulta",id:"eldritch",type:"spell",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:["Warlock"],tipi_danno:["forza"],attacco_incantesimo:"ranged",danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack",per:"beam"}}};
+const spare={name:"Salvare i Morenti",id:"spare",type:"spell",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:"No",classi:["Chierico"]}};
+const catalog={edition:"2014",classes:[{name:"Warlock",source:{edition:"2014"},progression:[]}],weapons:[w],baseSpells:[spell,spare],baseSpellAccess:[{name:spell.name,spellLevel:0,classes:["warlock"]},{name:spare.name,spellLevel:0,classes:["cleric"]}]};
+const merge=(a,p)=>({...a,...p}),round=a=>merge(a,nextRound(a));
+test("Form of Dread temp PF, actual attack fear once per own turn through next turn; immunity to frightened",()=>{
+ let b=merge(a,formOfDread(a,{roll:6}));
+ expect(b.pf_temporanei).toBe("20");expect(undeadInfo(b)).toMatchObject({available:4,active:true,dc:17});
+ expect(()=>addCondition(b,{id:"fear",name:"Spaventato",mode:"rounds",rounds:2,note:""})).toThrow();
+ const p=recordClassAttack(b,classContext(b),catalog,{weaponId:"p",mode:"melee",roll:"normal",outcome:"hit",naturalRoll:12,target:"other",nearbyEnemy:false,undeadHitTarget:"Orco"});
+ b=merge(b,p);b=merge(b,dreadFear(b,{hit:"weapon:0",target:"Orco",save:10,modifier:3}));
+ expect(undeadInfo(b).state.fears).toEqual([{target:"Orco",remaining:2}]);expect(()=>dreadFear(b,{hit:"weapon:0",target:"Orco",save:10,modifier:3})).toThrow();
+ b=round(b);expect(undeadInfo(b).state.fears[0].remaining).toBe(1);b=round(b);expect(undeadInfo(b).state.fears).toEqual([]);
+ expect(resolveDamageEvent(b,{amount:11,kind:"other",type:"Necrotico"}).damage).toBe(0);
+ expect(resolveDamageEvent(a,{amount:11,kind:"other",type:"Necrotico"}).damage).toBe(5);
+});
+test("Grave Touch actual weapon/critical and spell hit including one extra die and one-per-turn",()=>{
+ let b=merge(a,formOfDread(a,{roll:4}));
+ b=merge(b,recordClassAttack(b,classContext(b),catalog,{weaponId:"p",mode:"melee",roll:"normal",outcome:"critical",naturalRoll:20,target:"other",nearbyEnemy:false,graveTouch:true,ability:"des",damageRolls:[4,3,2,1],undeadHitTarget:"Orco"}));
+ expect(b.turno_gioco.attacks[0]).toMatchObject({weaponDamageType:"necrotico",resolvedWeaponDamage:12,graveTouch:{extraDice:2,type:"necrotico"}});
+ expect(graveTouchAvailable(b)).toBe(false);
+ b=round(b);const p=activateSpell(b,spell,{catalog,id:"beam",damageOutcome:"hit",damageRolls:[5,6],graveTouch:true,reactionOutside:true,undeadHitTarget:"Altro"});
+ expect(p.turno_gioco.lastSpellDamage).toMatchObject({total:11,damageType:"necrotico",graveTouch:{extraDice:1}});
+ expect(p.turno_gioco.graveTouchUsed).toBe(true);
+});
+test("Necrotic Husk real damage when falling to zero, reaction, exhaustion, cooldown and chosen targets",()=>{
+ const p=resolveDamageEvent(a,{amount:55,kind:"other",type:"Fuoco",survivalChoice:"necrotic-husk",huskRoll:15,huskWait:3,huskTargets:[{name:"Orco",distance:9}]});
+ expect(p.patch).toMatchObject({pf_attuali:"1",indebolimento:"1",turno_gioco:{reaction:true},patrono_non_morto_gioco:{huskWait:3,last:{damage:29,targets:["Orco"]}}});
+ expect(undeadInfo(merge(a,restGame(merge(a,p.patch),"lungo"))).state.huskWait).toBe(2);
+ expect(()=>resolveDamageEvent(a,{amount:55,kind:"other",type:"Fuoco",survivalChoice:"necrotic-husk",huskRoll:15,huskWait:3,huskTargets:[{name:"Orco",distance:10}]})).toThrow();
+ const dead=resolveDamageEvent({...a,indebolimento:"5"},{amount:55,kind:"other",type:"Fuoco",survivalChoice:"necrotic-husk",huskRoll:15,huskWait:3});
+ expect(dead.patch).toMatchObject({pf_attuali:"0",indebolimento:"6",tiri_salvezza_morte:{status:"dead"}});
+});
+test("Projection concentration and physical resistance, wall damage and necrotic healing actual event",()=>{
+ let b=merge(a,startProjection(a));expect(activeEffects(b)[0]).toMatchObject({name:"Proiezione dello Spirito",concentration:true,remaining_rounds:600});
+ expect(resolveDamageEvent(b,{amount:11,kind:"other",type:"Tagliente"}).damage).toBe(5);
+ b=round(b);b=merge(b,formOfDread(b,{roll:5}));b=merge(b,activateSpell(b,spell,{catalog,id:"beam",damageOutcome:"hit",damageRolls:[7,7],graveTouch:true}));
+ expect(projectionHeal(b,{hit:"spell",actualDamage:12}).pf_attuali).toBe("56");
+ b=merge(b,projectionWall(b,4));expect(b.pf_temporanei).toBe("15");expect(()=>projectionWall(b,4)).toThrow();
+ b=merge(b,endEffect(b,"tf:spirit-projection"));expect(undeadInfo(b).projection).toBe(false);expect(endProjection(b,{destination:"body"}).patrono_non_morto_gioco.projectionPending).toBe(false);
+});
+const u={...a,sottoclasse:"L'Imperituro"};
+test("Among Dead real WIS save blocks direct damage, success and actual hostile targeting exempt for 24h",()=>{
+ expect(checkRollMode(u,{kind:"save",ability:"cos",against:"disease"}).mode).toBe("advantage");
+ const fail=resolveDamageEvent(u,{amount:12,kind:"melee-hit",type:"Tagliente",undyingWard:{target:"Zombi",undead:true,targeted:true,save:5,modifier:0}});
+ expect(fail.damage).toBe(0);expect(fail.patch.pf_attuali).toBeUndefined();
+ const pass=resolveDamageEvent(u,{amount:12,kind:"melee-hit",type:"Tagliente",undyingWard:{target:"Zombi",undead:true,targeted:true,save:20,modifier:0}});
+ expect(pass.damage).toBe(12);expect(pass.patch.patrono_imperituro_gioco.immune[0]).toMatchObject({target:"Zombi",remaining:14400});
+ const hit=recordClassAttack(u,classContext(u),catalog,{weaponId:"p",mode:"melee",roll:"normal",outcome:"miss",naturalRoll:2,target:"undead",nearbyEnemy:false,undyingTarget:"Scheletro"});
+ expect(hit.patrono_imperituro_gioco.immune[0].target).toBe("Scheletro");
+ expect(amongDead(merge(u,hit),{target:"Scheletro",undead:true,targeted:true}).patrono_imperituro_gioco.last.immune).toBe(true);
+});
+test("Defy Death actual successful death save or verified Spare the Dying stabilizing, life bonus heal",()=>{
+ const down={...u,pf_attuali:"0"};
+ const p=resolveDeathSave(down,{roll:15,defyRoll:6});expect(p.result).toBe("defy");expect(p.patch.pf_attuali).toBe("8");expect(p.patch.tiri_salvezza_morte).toBeNull();
+ expect(()=>resolveDeathSave(down,{roll:4,defyRoll:6})).toThrow();
+ expect(knownSpell(u,spare,{catalog})).toBe(true);
+ const q=activateSpell(u,spare,{catalog,id:"stabilize",undyingSpare:{target:"A",distance:1.5,living:true,zero:true,defyRoll:6}});
+ expect(q.pf_attuali).toBe("58");expect(q.patrono_imperituro_gioco.defyUsed).toBe(true);expect(q.slot_incantesimi).toBeUndefined();
+ let b=merge(u,indestructibleLife(u,{roll:5,rejoin:true}));expect(b.pf_attuali).toBe("69");expect(undyingInfo(b).state.lifeUsed).toBe(true);
+ b=merge(b,restGame(b,"breve"));expect(undyingInfo(b).state.lifeUsed).toBe(false);
+});

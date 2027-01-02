@@ -106,7 +106,7 @@ export function categoryCardView(card={}){
   if(/^non richiede sintonia$/i.test(attunement))attunement="No";
   else if(/^richiede sintonia\s+/i.test(attunement))attunement=attunement.replace(/^richiede sintonia\s+/i,"Sì · ");
   const requirement=pick(a,"prerequisito_sintonia","requisito_sintonia","requisiti_sintonia","attunement_requirement");
-  if(requirement&&attunement==="Sì")attunement+=" · "+requirement;
+  if(requirement&&(!attunement||attunement==="Sì"))attunement="Sì · "+requirement;
   else if(attunement&&!/^(?:Sì|No|—)/i.test(attunement)&&!/^non /i.test(attunement))attunement="Sì · "+attunement;
   const charges=pick(a,"cariche_massime","max_cariche","cariche","charges");
   const recovery=pick(a,"recupero_cariche","ricarica","recupero","recupero_cariche_formula","charge_recovery");
@@ -152,7 +152,7 @@ export function categoryCardView(card={}){
   const stealth=yesno(firstRaw(a,"svantaggio_furtivita","furtivita","stealth_disadvantage"));
   values=[shield?"Scudo":cap(generic(category,/^armatura$/i)),
    shield?pick(a,"competenza_scudi","competenze","requisiti","shield_proficiency"):pick(a,"forza_minima","forza","strength_requirement"),
-   /^(s[iì]|svantaggio)$/i.test(stealth)?"Svantaggio":/^(no|false|nessuno)$/i.test(stealth)?"":stealth];
+   /^(s[iì]|svantaggio)$/i.test(stealth)?"Svantaggio":/^(no|false|nessuno)$/i.test(stealth)?(shield?"":"Nessuno"):stealth];
   const modifier=armorModifier(formula,badge);
   const cost=pick(a,"costo","cost"),weight=pick(a,"peso","weight")||metric(a.peso_kg,"kg");
   const details=completeUnits(firstRaw(a,"dettagli","proprieta","properties")??description);

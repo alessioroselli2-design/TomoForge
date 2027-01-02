@@ -1,12 +1,27 @@
+import {exhaustionEffectiveHPMax,exhaustionHPBaseKnown} from "@/lib/exhaustionRules";
+import {gameVitals} from "@/lib/characterPlay";
+import {movementSpeedText} from "@/lib/classMovementSpeed";
+import {arcanaSpellDisplay} from "@/lib/arcanaCleric";
+import {activePolymorph} from "@/lib/shapechanger";
+import {activeWildForm} from "@/lib/wildShapeRules";
+import {liveCheckScore} from "@/lib/wildChecks";
+import {zealotChoiceEntries} from "@/lib/zealotMechanics";
+import {combatArmorClass} from "@/lib/warMagic";
+import {trainingGroups} from "@/lib/proficiencyRules";
+import {rangerExplorationEntries} from "@/lib/rangerExploration";
+import {withClassSlots,multiclassContexts,hasMulticlass,mixedCasterValues,missingCastingSummary,liveCastingFields} from "@/lib/classFeatures";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {starryEligibility,sharedWildShape,adjustWildShape} from "@/lib/starryForm";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, FileText, Loader2, Pencil, Printer, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, Loader2, Pencil, Printer, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import useDynamicEquipment from "@/lib/useDynamicEquipment";
 import CharacterPlayPanel from "@/components/CharacterPlayPanel";
 import CharacterLevelUpPanel from "@/components/CharacterLevelUpPanel";
+import MulticlassLevelUpPanel from "@/components/MulticlassLevelUpPanel";
+import {levelUpRows} from "@/lib/multiclassLevelUp";
 import { nextCharacterLevel } from "@/lib/characterLevelUp";
 import { CardHistoryPanel } from "@/components/CardHistoryPanel";
 import { Button } from "@/components/ui/button";
@@ -53,6 +68,7 @@ const fieldLabel = (field) => ({
   competenze: "Competenze",
   tiri_salvezza: "Tiri salvezza",
   velocita: "Velocità",
+  velocita_base_gioco: "Origine della velocità",
   linguaggi: "Linguaggi",
   tratti_razza: "Tratti della specie",
   abilita_sottoclasse: "Privilegi di sottoclasse",
@@ -61,6 +77,7 @@ const fieldLabel = (field) => ({
 const displayValue = (value) => {
   if (value === undefined || value === null || value === "") return "—";
   if (Array.isArray(value)) return value.map((entry) => (entry && typeof entry === "object" ? entry.nome || entry.name || (entry.livello!==undefined&&entry.totale!==undefined?`Liv. ${entry.livello}: ${entry.totale} slot`:"voce") : entry)).join(", ") || "—";
+  if (typeof value === "object" && value.version===1 && ["race","entered"].includes(value.origin))return value.origin==="race"?"Base importata dal manuale":"Base inserita";
   if (typeof value === "object") return value.testo || value.descrizione || value.nome || "—";
   return String(value);
 };
@@ -103,6 +120,7 @@ export default function CharacterSheet() {
   const [gameConflict,setGameConflict]=useState(false);
   const saveLock=useRef(false);
   const [levelUpOpen,setLevelUpOpen]=useState(false);
+  const [multiLevelMode,setMultiLevelMode]=useState(false);
   const [levelUpSaving,setLevelUpSaving]=useState(false);
   const [levelUpNotice,setLevelUpNotice]=useState("");
 
@@ -126,9 +144,9 @@ export default function CharacterSheet() {
 
   useEffect(()=>{if(manualPreview)manualPreviewRef.current?.scrollIntoView?.({behavior:"smooth",block:"start"});},[manualPreview]);
   const attributes = card?.attributes || {};
-  const gameAttributes={...attributes,...(gameDraft||{})};
+  const gameAttributes=withClassSlots({...attributes,...(gameDraft||{})},card?.source_refs);
   const dynamic=useDynamicEquipment(gameAttributes,card?.id);
-  const dynamicReady=dynamic.enabled&&dynamic.status==="ready";
+  const dynamicReady=dynamic.enabled&&dynamic.status==="ready",polymorph=activePolymorph(gameAttributes),wild=polymorph??activeWildForm(gameAttributes);
   const gameDirty=gameDraft!==null;
   const gameLocked=gameDirty||gameSaving||gameConflict||manualReloadNeeded||levelUpOpen||levelUpSaving;
   const savedCardId=card?.id;
@@ -191,21 +209,30 @@ export default function CharacterSheet() {
 
   const level = attributes.livello || "—";
   const proficiency = attributes.bonus_competenza || derivedProficiency(level);
-  const identity = [
-    attributes.razza, attributes.sottorazza, attributes.classe, attributes.sottoclasse,
-  ].filter(Boolean).join(" · ");
-  const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi)];
+  const multi=multiclassContexts(attributes,card.source_refs);
+  const isMulti=hasMulticlass(attributes);
+  const mixedCasting=mixedCasterValues(gameAttributes,card.source_refs,dynamic);
+  const castingSummary={...attributes,...missingCastingSummary(attributes,card.source_refs),...liveCastingFields(gameAttributes,card.source_refs,dynamic)};
+  const abilityNames={for:"Forza",des:"Destrezza",cos:"Costituzione",int:"Intelligenza",sag:"Saggezza",car:"Carisma"};
+  const signedValue=v=>v==null?"—":(v>=0?"+":"")+v;
+  const casterText=(project,fallback)=>mixedCasting.length?mixedCasting.map(c=>`${c.name}: ${project(c)}`).join(" · "):fallback||"—";
+  const castingDC=casterText(c=>c.dc??"—",castingSummary.cd_incantesimi);
+
+  const identity=[attributes.razza,attributes.sottorazza,...(multi.length?multi.map((c,index)=>c.name+" "+c.level+(c.sub?" · "+(attributes.livelli_classi[index]?.sottoclasse||""):"")):[attributes.classe,attributes.sottoclasse])].filter(Boolean).join(" · ");
+  const capabilities = [...asList(attributes.abilita_sottoclasse), ...asList(attributes.privilegi), ...rangerExplorationEntries(attributes,card.source_refs),...zealotChoiceEntries(attributes,card.source_refs)];
   const sourceRecords = linkedRecords.filter((record) => record.source_refs?.length);
 
   const changeGame=patch=>{if(saveLock.current||gameConflict||levelUpOpen||!Object.keys(patch).length)return;setGameDraft(old=>({...old,...patch}));};
-  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const {data}=await api.put(`/cards/${id}`,{attributes:{...attributes,...gameDraft},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");return true;}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");return false;}finally{saveLock.current=false;setGameSaving(false);}};
+  const saveGame=async()=>{if(saveLock.current||!gameDraft||gameConflict)return;saveLock.current=true;setGameSaving(true);try{const draft=withClassSlots({...attributes,...gameDraft},card.source_refs);let unified={};if(starryEligibility(draft,card.source_refs).ok){try{if(sharedWildShape(draft).merged)unified=adjustWildShape(draft);}catch{/* Conflicting legacy counters need manual review. Keep original values. */}}const {data}=await api.put(`/cards/${id}`,{attributes:{...draft,...unified},version:card.version});setCard(data);setGameDraft(null);setManualPreview(null);toast.success("Sessione salvata");return true;}catch(e){if(e.response?.status===409){setGameConflict(true);toast.error("Scheda aggiornata altrove: le modifiche locali sono ancora visibili.");}else toast.error("Salvataggio non riuscito: le modifiche restano da salvare.");return false;}finally{saveLock.current=false;setGameSaving(false);}};
   const discardGame=()=>{if(!window.confirm("Annullare le modifiche non salvate della sessione?"))return;setGameDraft(null);};
   const reloadGame=()=>{if(gameDirty&&!window.confirm("Ricaricare la scheda e scartare le modifiche locali?"))return;setGameDraft(null);setGameConflict(false);load();};
   const returnToCard=async()=>{if(gameSaving||gameConflict||levelUpOpen||levelUpSaving||manualReloadNeeded)return;if(gameDirty&&!(await saveGame()))return;navigate("/carta/"+id);};
   const leaveGame=path=>{if(gameSaving||levelUpSaving||levelUpOpen||manualReloadNeeded)return;if(gameDirty&&!window.confirm("Uscire senza salvare le modifiche della sessione?"))return;navigate(path);};
-  const openLevelUp=()=>{
+  const canMultiLevel=levelUpRows(attributes,card.source_refs).length>0;
+  const openLevelUp=(addClass=false)=>{
     if(gameLocked||saveLock.current||manualLock.current||historyBusy||manualPreview||!nextCharacterLevel(attributes))return;
     setLevelUpNotice("");
+    setMultiLevelMode(isMulti||addClass===true);
     setLevelUpOpen(true);
   };
   const saveLevelUp=async patch=>{
@@ -345,16 +372,17 @@ export default function CharacterSheet() {
         </div>
 
         <div className="no-print mt-5 flex flex-wrap items-center gap-3">
-          <Button data-testid="open-level-up" type="button" disabled={gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={openLevelUp} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
+          <Button data-testid="open-level-up" type="button" disabled={(isMulti&&!canMultiLevel)||gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview||!nextCharacterLevel(attributes)} onClick={()=>openLevelUp()} className="rounded-none bg-gold font-label text-xs tracking-wide text-obsidian hover:bg-gold-deep">SALI DI LIVELLO</Button>
           {Number(attributes.livello)===20&&<span className="text-sm text-muted-foreground">Livello massimo raggiunto.</span>}
+          {!isMulti&&canMultiLevel&&<Button type="button" data-testid="open-new-class-level" variant="outline" disabled={gameLocked||completing||historyBusy||previewingManual||manualReloading||!!manualPreview} onClick={()=>openLevelUp(true)}>AVANZA IN UNA NUOVA CLASSE</Button>}
           {gameDirty&&<span className="text-sm text-muted-foreground">Salva la sessione prima di salire di livello.</span>}
           {!nextCharacterLevel(attributes)&&Number(attributes.livello)!==20&&<span className="text-sm text-muted-foreground">Inserisci il livello nella scheda prima di proseguire.</span>}
           {levelUpNotice&&<p role="status" className="text-sm text-gold">{levelUpNotice}</p>}
           {manualReloadNeeded&&levelUpNotice&&<Button type="button" variant="outline" disabled={manualReloading} onClick={reloadAfterManualUpdate}>RICARICA SCHEDA</Button>}
-          {levelUpNotice&&!manualReloadNeeded&&!levelUpOpen&&!manualPreview&&<Button data-testid="level-up-check-privileges" type="button" variant="outline" disabled={gameLocked||completing||previewingManual} onClick={previewManualCompletion} className="rounded-none border-gold-deep/60 font-label text-xs text-gold">VERIFICA NUOVI PRIVILEGI</Button>}
+          {(!isMulti||multi.length>=2)&&levelUpNotice&&!manualReloadNeeded&&!levelUpOpen&&!manualPreview&&<Button data-testid="level-up-check-privileges" type="button" variant="outline" disabled={gameLocked||completing||previewingManual} onClick={previewManualCompletion} className="rounded-none border-gold-deep/60 font-label text-xs text-gold">VERIFICA NUOVI PRIVILEGI</Button>}
         </div>
-        {levelUpOpen&&<CharacterLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>}
-        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dynamic={dynamic} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading||levelUpOpen||levelUpSaving} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
+        {levelUpOpen&&(multiLevelMode?<MulticlassLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>:<CharacterLevelUpPanel key={`${card.id}-${card.version}`} card={card} busy={levelUpSaving} onCancel={()=>setLevelUpOpen(false)} onSave={saveLevelUp}/>)}
+        <CharacterPlayPanel key={card.id} characterId={card.id} attributes={gameAttributes} dynamic={dynamic} sourceRefs={card.source_refs} dirty={gameDirty} busy={gameSaving||completing||historyBusy||previewingManual||manualReloadNeeded||manualReloading||levelUpOpen||levelUpSaving} conflict={gameConflict} onChange={changeGame} onSave={saveGame} onDiscard={discardGame} onReload={reloadGame}/>
         <section className="tf-sheet-a4 mt-7">
         <header className="border border-gold-deep/70 bg-[linear-gradient(135deg,#24160d,#110f0d)] p-6 sm:p-8">
           <p className="font-label text-[10px] tracking-[0.3em] text-gold/70">SCHEDA DEL PERSONAGGIO</p>
@@ -362,24 +390,25 @@ export default function CharacterSheet() {
             <div>
                <h1 className="tf-wrap-anywhere font-display text-4xl tf-gold-text sm:text-6xl">{card.name || "Personaggio senza nome"}</h1>
                <p className="tf-wrap-anywhere mt-2 font-body text-base text-foreground/80">{identity || "Aggiungi razza e classe per completare l’identità."}</p>
+               {wild&&<p className="tf-wrap-anywhere mt-1 font-body text-sm text-gold">{polymorph?"Metamorfosi":"Forma Selvatica"} attiva: {wild.name} · PF normali {gameVitals(gameAttributes).base?.current??attributes.pf_attuali??attributes.punti_ferita}/{exhaustionEffectiveHPMax(gameAttributes)??attributes.punti_ferita}</p>}
                <p className="tf-wrap-anywhere mt-1 font-body text-sm text-muted-foreground">Background: {attributes.background || "—"} · Allineamento: {attributes.allineamento || "—"}</p>
             </div>
             <div className="grid grid-cols-3 divide-x divide-gold-deep/50 border border-gold-deep/50 bg-obsidian/55 text-center">
               <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">LIVELLO</p><p className="mt-1 font-heading text-2xl text-foreground">{level}</p></div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{dynamic.enabled?(dynamicReady?(dynamic.ac??(!dynamic.hasActive?attributes.classe_armatura:"—")??"—"):"—"):(attributes.classe_armatura || "—")}</p>{dynamic.enabled&&<p className="text-[9px] text-gold">In gioco</p>}</div>
-              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{attributes.punti_ferita || "—"}</p></div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">CA</p><p className="mt-1 font-heading text-2xl text-foreground">{polymorph?polymorph.form.ac:combatArmorClass(gameAttributes,card.source_refs,dynamic)??"—"}</p>{(dynamic.enabled||wild)&&<p className="text-[9px] text-gold">In gioco</p>}</div>
+              <div className="px-4 py-3"><p className="font-label text-[9px] tracking-widest text-gold/75">PF</p><p className="mt-1 font-heading text-2xl text-foreground">{wild||exhaustionHPBaseKnown(gameAttributes)?gameVitals(gameAttributes).max??"—":attributes.punti_ferita || "—"}</p>{wild&&<p className="text-[9px] text-gold">Della forma</p>}</div>
             </div>
           </div>
         </header>
 
         <div className="tf-print-abilities mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {ABILITIES.map(([key, short, label]) => (
+          {ABILITIES.map(([key, short, label]) => {const score=wild?liveCheckScore(gameAttributes,key,dynamic):dynamicReady?(dynamic.scores[key]??attributes[key]):attributes[key];return (
             <div key={key} className="border border-gold-deep/55 bg-card p-4 text-center">
               <p className="font-label text-[10px] tracking-[0.22em] text-gold">{short}</p>
-              <p className="mt-1 font-heading text-3xl text-foreground">{dynamicReady?(dynamic.scores[key]??attributes[key]??"—"):(attributes[key] || "—")}</p>
-              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(dynamicReady?(dynamic.scores[key]??attributes[key]):attributes[key])} · {label}</p>{dynamicReady&&dynamic.scores[key]!==null&&dynamic.scores[key]!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
+              <p className="mt-1 font-heading text-3xl text-foreground">{score||"—"}</p>
+              <p className="mt-1 font-body text-sm text-muted-foreground">{formatMod(score)} · {label}</p>{(wild||dynamicReady)&&asScore(score)!==asScore(attributes[key])&&<p className="text-xs text-gold">Base {attributes[key]}</p>}
             </div>
-          ))}
+          );})}
         </div>
 
         <div className="tf-print-columns tf-print-front-columns mt-6 grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
@@ -388,12 +417,12 @@ export default function CharacterSheet() {
               <h2 className="font-label text-xs tracking-[0.18em] text-gold">VALORI DI GIOCO</h2>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {[
-                  ["Bonus competenza", proficiency],
-                  ["Dadi vita", attributes.dadi_vita || "—"],
-                  ["PF attuali", attributes.pf_attuali || "—"],
-                  ["PF temporanei", attributes.pf_temporanei || "—"],
-                  ["Velocità", attributes.velocita || "—"],
-                  ["CD incantesimi", attributes.cd_incantesimi || "—"],
+                  ["Bonus competenza", polymorph?"+2":proficiency],
+                  ["Dadi vita", polymorph?"—":attributes.dadi_vita || "—"],
+                  ["PF attuali", wild||exhaustionHPBaseKnown(gameAttributes)?gameVitals(gameAttributes).current??"—":attributes.pf_attuali || "—"],
+                  ["PF temporanei", gameAttributes.pf_temporanei || "—"],
+                  ["Velocità", wild?wild.form.speed:movementSpeedText(gameAttributes,card.source_refs,dynamic) || "—"],
+                  ["CD incantesimi", polymorph?"—":castingDC],
                 ].map(([label, value]) => (
                   <div key={label} className="border border-border/80 bg-obsidian/45 px-3 py-3">
                     <p className="font-label text-[9px] tracking-widest text-gold/70">{label.toUpperCase()}</p>
@@ -403,7 +432,7 @@ export default function CharacterSheet() {
               </div>
             </section>
 
-            <ValueList title="COMPETENZE E TIRI SALVEZZA" values={[...asList(attributes.tiri_salvezza), ...asList(attributes.competenze)]} />
+            <ValueList title="COMPETENZE E TIRI SALVEZZA" values={trainingGroups(attributes).filter(r=>["Abilità","Tiri salvezza"].includes(r.label)).flatMap(r=>r.values)} />
             <ValueList title="ARMI E TRUCCHI DA COMBATTIMENTO" values={asList(attributes.armi_trucchi)} empty="Aggiungi attacchi, armi o trucchi dal personaggio." />
           </div>
 
@@ -414,9 +443,9 @@ export default function CharacterSheet() {
             <section className="border border-gold-deep/45 bg-card/75 p-5">
               <h2 className="font-label text-xs tracking-[0.18em] text-gold">ADDESTRAMENTO E COMPETENZE NELL’EQUIPAGGIAMENTO</h2>
               <div className="mt-3 space-y-2 font-body text-sm">
-                <p className="tf-wrap-anywhere"><strong>Armature:</strong> {attributes.competenza_armature || "—"}</p>
-                <p className="tf-wrap-anywhere"><strong>Armi:</strong> {attributes.competenze_armi || "—"}</p>
-                <p className="tf-wrap-anywhere"><strong>Strumenti:</strong> {attributes.strumenti || "—"}</p>
+                <p className="tf-wrap-anywhere"><strong>Armature:</strong> {trainingGroups(attributes).find(r=>r.label==="Armature").values.join(" · ") || "—"}</p>
+                <p className="tf-wrap-anywhere"><strong>Armi:</strong> {trainingGroups(attributes).find(r=>r.label==="Armi").values.join(" · ") || "—"}</p>
+                <p className="tf-wrap-anywhere"><strong>Strumenti:</strong> {trainingGroups(attributes).find(r=>r.label==="Strumenti").values.join(" · ") || "—"}</p>
               </div>
             </section>
           </div>
@@ -430,14 +459,14 @@ export default function CharacterSheet() {
                 <h2 className="font-label text-xs tracking-[0.18em] text-gold">CARATTERISTICA DA INCANTATORE</h2>
                 <div className="mt-3 grid grid-cols-3 gap-3">
                   {[
-                    ["Caratteristica", attributes.caratteristica_incantatore || "—"],
-                    ["Modificatore", attributes.modificatore_incantatore || "—"],
-                    ["Bonus attacco", attributes.bonus_attacco_incantesimi || "—"],
-                    ["CD tiro salvezza", attributes.cd_incantesimi || "—"],
+                    ["Caratteristica", casterText(c=>abilityNames[c.ability],castingSummary.caratteristica_incantatore)],
+                    ["Modificatore", casterText(c=>signedValue(c.abilityModifier),castingSummary.modificatore_incantatore)],
+                    ["Bonus attacco", casterText(c=>signedValue(c.attack),castingSummary.bonus_attacco_incantesimi)],
+                    ["CD tiro salvezza", castingDC],
                   ].map(([label, value]) => (
                     <div key={label} className="border border-border/80 bg-obsidian/45 px-3 py-3">
                       <p className="font-label text-[9px] tracking-widest text-gold/70">{label.toUpperCase()}</p>
-                      <p className="mt-1 font-body text-base text-foreground">{value}</p>
+                      <p className="tf-wrap-anywhere mt-1 font-body text-base text-foreground">{value}</p>
                     </div>
                   ))}
                 </div>
@@ -455,14 +484,15 @@ export default function CharacterSheet() {
                   </div>
                 ) : <p className="mt-3 font-body text-sm text-muted-foreground">Nessuno slot inserito.</p>}
               </section>
-              <ValueList title="TRUCCHETTI E INCANTESIMI PREPARATI" values={asList(attributes.incantesimi)} empty="Aggiungi gli incantesimi scelti dal personaggio." />
+              <ValueList title="TRUCCHETTI E INCANTESIMI PREPARATI" values={[...asList(attributes.incantesimi),...arcanaSpellDisplay(attributes)]} empty="Aggiungi gli incantesimi scelti dal personaggio." />
             </div>
             <div className="space-y-6">
               <ValueList title="ASPETTO" values={asList(attributes.aspetto)} empty="Descrivi l’aspetto del personaggio." />
               <ValueList title="STORIA E TRATTI CARATTERIALI" values={[card.description, card.story].filter(Boolean)} empty="Aggiungi note, storia e tratti al personaggio." />
               <section className="border border-gold-deep/45 bg-card/75 p-5">
                 <h2 className="font-label text-xs tracking-[0.18em] text-gold">LINGUE</h2>
-                <p className="tf-wrap-anywhere mt-3 font-body text-sm leading-relaxed text-foreground/90">{asList(attributes.linguaggi).join(" · ") || "Nessuna lingua inserita."}</p>
+                <p className="tf-wrap-anywhere mt-3 font-body text-sm leading-relaxed text-foreground/90">{(trainingGroups(attributes,card.source_refs).find(r=>r.label==="Linguaggi")?.values??asList(attributes.linguaggi)).join(" · ") || "Nessuna lingua inserita."}</p>
+                {trainingGroups(attributes,card.source_refs).find(r=>r.label==="Lingue parlate (Ki)")?.values.map(v=><p key={v} data-testid="monk-spoken-languages" className="tf-wrap-anywhere mt-2 text-sm text-gold">{v}</p>)}
               </section>
               <ValueList title="EQUIPAGGIAMENTO" values={asList(attributes.equipaggiamento)} empty="Aggiungi l’equipaggiamento del personaggio." />
               <section className="border border-gold-deep/45 bg-card/75 p-5">
@@ -482,7 +512,7 @@ export default function CharacterSheet() {
             </div>
             <div className="flex items-center gap-2">
               {loadingLinks && <Loader2 className="h-4 w-4 animate-spin text-sky-200" />}
-              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={gameLocked || loadingLinks || completing || previewingManual } className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
+              <Button size="sm" data-testid="complete-sheet-from-manuals" onClick={previewManualCompletion} disabled={(isMulti&&multi.length<2) || gameLocked || loadingLinks || completing || previewingManual } className="rounded-none bg-sky-700 text-[10px] font-label tracking-wide text-white hover:bg-sky-600">
                 {(completing || previewingManual) ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <BookOpen className="mr-1 h-3 w-3" />} COMPLETA DAI MANUALI
               </Button>
             </div>
@@ -579,5 +609,7 @@ export default function CharacterSheet() {
     </div>
   );
 }
+
+
 
 

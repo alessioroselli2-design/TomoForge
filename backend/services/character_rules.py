@@ -127,3 +127,96 @@ def eligible_subclass_features(records, attributes):
             continue
         found.setdefault(name, (required, record))
     return [record for _, record in sorted(found.values(), key=lambda item: (item[0], item[1]["name"]))]
+
+
+# Match the 2014 multiclass composition used by the app. A total character
+# level is never a substitute for the level of one constituent class.
+_MULTICLASS_ALIASES = {
+    "barbaro": ("barbaro", "barbara", "barbarian"), "bardo": ("bardo", "barda", "bard"),
+    "chierico": ("chierico", "chierica", "cleric"), "druido": ("druido", "druida", "druid"),
+    "guerriero": ("guerriero", "guerriera", "fighter"), "monaco": ("monaco", "monaca", "monk"),
+    "paladino": ("paladino", "paladina", "paladin"), "ranger": ("ranger", "esploratore", "esploratrice"),
+    "ladro": ("ladro", "ladra", "rogue"), "stregone": ("stregone", "stregona", "sorcerer"),
+    "warlock": ("warlock",), "mago": ("mago", "maga", "wizard"), "artefice": ("artefice", "artificer"),
+}
+_CLASS_DIE = {"barbaro": 12, "guerriero": 10, "paladino": 10, "ranger": 10, "stregone": 6, "mago": 6}
+_MULTICLASS_REQUIREMENTS = {
+    "barbaro": (("for",),), "bardo": (("car",),), "chierico": (("sag",),),
+    "druido": (("sag",),), "guerriero": (("for", "des"),),
+    "monaco": (("des",), ("sag",)), "paladino": (("for",), ("car",)),
+    "ranger": (("des",), ("sag",)), "ladro": (("des",),),
+    "stregone": (("car",),), "warlock": (("car",),), "mago": (("int",),),
+    "artefice": (("int",),),
+}
+_SUBCLASS_LEVEL = {"chierico": 1, "stregone": 1, "warlock": 1, "druido": 2, "mago": 2}
+
+
+def canonical_multiclass_name(value):
+    normalized = normalize_reference_name(str(value or ""))
+    return next((name for name, aliases in _MULTICLASS_ALIASES.items() if normalized in aliases), "")
+
+
+def multiclass_lookup_names(name):
+    return set(_MULTICLASS_ALIASES.get(name, ()))
+
+
+def multiclass_manual_contexts(attributes):
+    rows = attributes.get("livelli_classi")
+    edition = str(attributes.get("regolamento") or attributes.get("ruleset") or "")
+    if "2014" not in edition or "2024" in edition or not isinstance(rows, list) or not 2 <= len(rows) <= 13:
+        raise ValueError("Composizione multiclasse 2014 non valida.")
+    contexts = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Composizione multiclasse non valida.")
+        name, level = canonical_multiclass_name(row.get("classe")), integer(row.get("livello"))
+        subclass = row.get("sottoclasse") or ""
+        if not name or not level or not isinstance(subclass, str) or (subclass.strip() and level < _SUBCLASS_LEVEL.get(name, 3)):
+            raise ValueError("Classe, livello o sottoclasse non validi nella composizione multiclasse.")
+        contexts.append({"class": name, "level": level, "subclass": normalize_reference_name(subclass), "die": _CLASS_DIE.get(name, 8)})
+    if len({c["class"] for c in contexts}) != len(contexts) or sum(c["level"] for c in contexts) != integer(attributes.get("livello")):
+        raise ValueError("Le classi devono essere distinte e sommare al livello complessivo.")
+    if contexts[0]["class"] != canonical_multiclass_name(attributes.get("classe")) or contexts[0]["subclass"] != normalize_reference_name(str(attributes.get("sottoclasse") or "")):
+        raise ValueError("La classe iniziale non corrisponde alla composizione multiclasse.")
+    return contexts
+
+
+def validate_multiclass_card(attributes, *, previous=None):
+    """Validate new/changed structured 2014 compositions at the save boundary.
+
+    Do not revalidate unchanged legacy snapshots or turn-state/HP updates. A
+    later temporary ability loss does not retroactively revoke a class.
+    """
+    if "livelli_classi" not in attributes:
+        return
+    identity = ("livelli_classi", "classe", "sottoclasse", "livello", "regolamento", "ruleset")
+    if previous is not None and all(previous.get(key) == attributes.get(key) for key in identity):
+        return
+    contexts = multiclass_manual_contexts(attributes)
+    # Continued advancement in an already acquired class does not require
+    # requalifying for multiclass entry (the frontend also permits this).
+    # Validate all structural rules above, and exempt only a genuine one-level
+    # progression with the same classes and unchanged or newly chosen subclass.
+    if previous is not None:
+        try:
+            old = multiclass_manual_contexts(previous)
+        except ValueError:
+            old = []
+        if len(old) == len(contexts):
+            gains = []
+            for before, after in zip(old, contexts):
+                gain = after["level"] - before["level"]
+                if (before["class"] != after["class"] or gain not in (0, 1)
+                        or before["subclass"] != after["subclass"]
+                        and (before["subclass"] or gain != 1)):
+                    break
+                gains.append(gain)
+            if len(gains) == len(contexts) and sum(gains) == 1:
+                return
+    errors = []
+    for context in contexts:
+        for group in _MULTICLASS_REQUIREMENTS[context["class"]]:
+            if not any((integer(attributes.get(ability), 1, 30) or 0) >= 13 for ability in group):
+                errors.append(f"{context['class'].capitalize()}: {' o '.join(a.upper() for a in group)} almeno 13")
+    if errors:
+        raise ValueError("Requisiti multiclasse: " + "; ".join(errors))

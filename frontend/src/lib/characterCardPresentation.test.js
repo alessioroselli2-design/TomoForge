@@ -47,3 +47,26 @@ test("non-character cards remain identical; plain characters use original CA whe
  expect((await resolveCharacterPresentation(basic)).attributes.classe_armatura).toBe("13");
  expect(api.get).not.toHaveBeenCalled();
 });
+test("Monk with shield prints regular armor class, not the disabled Monk formula",async()=>{
+ const monk={id:"monk",type:"character",attributes:{classe:"Monaco",livello:5,regolamento:"2014",des:16,sag:16,cos:14,classe_armatura:"16",equipaggiamento_attivo:{off:slot(shield)}}};
+ api.get.mockImplementation(()=>Promise.resolve({data:shield}));
+ const view=await resolveCharacterPresentation(monk);
+ expect(view.attributes.classe_armatura).toBe("15");
+ expect(monk.attributes.classe_armatura).toBe("16");
+ expect(buildFrontBlueprint(view).highlights).toContainEqual(expect.objectContaining({label:"CA",value:"15"}));
+});
+
+test("marked base movement projects class speed to the printed character while preserving stored base",async()=>{
+ const monk={id:"speed",type:"character",attributes:{classe:"Monaco",livello:6,regolamento:"2014",des:16,sag:16,cos:14,velocita:"9 m",velocita_base_gioco:{version:1,origin:"entered"}}};
+ expect((await resolveCharacterPresentation(monk)).attributes.velocita).toBe("13,5 m");
+ expect(monk.attributes.velocita).toBe("9 m");
+ expect((await resolveCharacterPresentation({...monk,attributes:{...monk.attributes,velocita_base_gioco:undefined,velocita:"13,5 m"}})).attributes.velocita).toBe("13,5 m");
+});
+
+test("live casting summary preserves saved campaign override while card print reflects effective equipped Wisdom",()=>{
+ const raw={id:"druid",type:"character",name:"Druido",attributes:{classe:"Druido",livello:5,regolamento:"2014",sag:16,caratteristica_incantatore:"Saggezza",modificatore_incantatore:"+3",cd_incantesimi:"15",bonus_attacco_incantesimi:"+6",classe_armatura:13}};
+ const view=characterCardPresentation(raw,{status:"ready",hasActive:true,scores:{sag:22},ac:13});
+ expect(view.attributes).toMatchObject({sag:"22",cd_incantesimi:"18",modificatore_incantatore:"+6",bonus_attacco_incantesimi:"+9"});
+ expect(raw.attributes).toMatchObject({sag:16,cd_incantesimi:"15",modificatore_incantatore:"+3",bonus_attacco_incantesimi:"+6"});
+ const pending=characterCardPresentation(raw,{status:"loading",hasActive:true});expect(pending.attributes.cd_incantesimi).toBe("—");
+});

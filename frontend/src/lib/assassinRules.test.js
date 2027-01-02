@@ -1,0 +1,52 @@
+import {sandboxMultiCharacter,sandboxCharacter} from "./classSandbox";
+import {assassinAttackFacts,deathStrikeDC,deathStrikeMultiplier} from "./assassinRules";
+import {recordClassAttack,attackLedger,sneakCandidates,sneakDice,eligibleSmite,smiteDice} from "./combatActions";
+import {gameClassContexts} from "./classFeatures";
+const source={edition:"2014",title:"Manuale"};
+const catalog={edition:"2014",classes:[{name:"Ladro",source,progression:[{level:1,label:"Attacco Furtivo"}]},{name:"Paladino",source,progression:[]}],weapons:[{name:"Stocco",id:"stocco",source,category:"guerra_mischia",finesse:true,properties:"Accurata",damageDice:"1d8",damageType:"perforante"}]};
+const attrs=level=>sandboxCharacter("Ladro",level,"Assassino");
+const input={weaponId:"stocco",mode:"melee",roll:"normal",outcome:"hit",naturalRoll:9,nearbyEnemy:false,target:"other",targetCreature:true,hostileTarget:true};
+const facts=status=>({target:"Avversario",status});
+const attack=(a,extra)=>{const context=gameClassContexts(a).find(c=>c.id==="rogue");return recordClassAttack(a,context,catalog,{...input,...extra});};
+const row=(a,p)=>attackLedger({...a,...p})[0];
+test("Assassinare independently grants advantage before target's first turn and critical on actual surprised hits, never on a miss",()=>{
+ const a=attrs(3);
+ expect(row(a,attack(a,{assassinAttack:facts("before")}))).toMatchObject({outcome:"hit",roll:"advantage",assassinAttack:{surprised:false}});
+ const p=attack(a,{assassinAttack:facts("surprised")});
+ expect(row(a,p)).toMatchObject({outcome:"critical",roll:"advantage",damageFormula:expect.stringContaining("2d8")});
+ expect(sneakCandidates({...a,...p})).toHaveLength(1);expect(sneakDice({...a,...p},3,0)).toBe(4);
+ expect(row(a,attack(a,{assassinAttack:facts("surprised"),naturalRoll:1})).outcome).toBe("miss");
+ expect(row(a,attack(a,{assassinAttack:facts("surprised"),roll:"disadvantage"}))).toMatchObject({outcome:"critical",roll:"normal"});
+ expect(row(a,attack(a,{assassinAttack:facts("after")}))).toMatchObject({outcome:"hit",roll:"normal"});
+});
+test("actual target and subclass gate, no surprise automation against object or unrelated subclass",()=>{
+ const a=attrs(3);
+ expect(()=>attack(a,{assassinAttack:facts("surprised"),targetCreature:false,hostileTarget:false})).toThrow(/creatura/);
+ expect(()=>attack(a,{assassinAttack:{target:"",status:"surprised"}})).toThrow(/creatura/);
+ expect(()=>attack(sandboxCharacter("Ladro",5,"Furfante"),{assassinAttack:facts("before")})).toThrow(/creatura/);
+ expect(assassinAttackFacts(a,null)).toBeNull();
+});
+test("death strike requires actual saving throw, uses total proficiency and Dexterity, multiplies final damage after critical",()=>{
+ const a={...sandboxMultiCharacter([{classe:"Ladro",livello:17,sottoclasse:"Assassino"},{classe:"Paladino",livello:2}]),des:20};
+ expect(deathStrikeDC(a)).toBe(19);expect(deathStrikeDC(attrs(16))).toBeNull();
+ expect(()=>attack(a,{assassinAttack:facts("surprised")})).toThrow(/TS Costituzione/);
+ const p=attack(a,{assassinAttack:facts("surprised"),deathStrike:{total:18},damageRolls:[4,7]});
+ const hit=row(a,p);
+ expect(hit).toMatchObject({outcome:"critical",resolvedWeaponDamage:16,deathStrike:{dc:19,total:18,success:false,multiplier:2}});
+ expect(deathStrikeMultiplier(hit)).toBe(2);expect(sneakDice({...a,...p},17,0)).toBe(18);
+ expect(eligibleSmite({...a,...p})).toHaveLength(1);expect(smiteDice(hit,1)).toBe(4);
+ expect(row(a,attack(a,{assassinAttack:facts("surprised"),deathStrike:{total:18,outcome:"success"}})).deathStrike.multiplier).toBe(1);
+ expect(()=>attack(a,{assassinAttack:facts("surprised"),deathStrike:{total:19,outcome:"failure"}})).toThrow(/raggiunge/);
+ expect(row(a,attack(a,{assassinAttack:facts("surprised"),naturalRoll:1}))).not.toHaveProperty("deathStrike");
+ expect(()=>attack(a,{assassinAttack:facts("after"),deathStrike:{total:2}})).toThrow(/sorpresa/);
+});
+test("Assassin bonus tool proficiencies are automatically shown and calculated without duplicate training",()=>{
+ const {knownToolKeys,trainingGroups}=require("./proficiencyRules");
+ const {resolveCheck}=require("./checkRules");
+ const a={...attrs(3),strumenti:"Trucchi per il Camuffamento"};
+ expect(knownToolKeys(a)).toEqual(["trucchi per il camuffamento","arnesi da scasso","sostanze da avvelenatore"]);
+ expect(trainingGroups(a).find(r=>r.label==="Strumenti").values).toEqual(["Trucchi per il Camuffamento","Sostanze da Avvelenatore"]);
+ const cat={edition:"2014",tools:[{id:"poison",name:"Sostanze da Avvelenatore",key:"sostanze da avvelenatore",source}]};
+ expect(resolveCheck(a,{kind:"tool",tool:"poison",ability:"int",roll:6},[],null,cat).total).toBe(11);
+ expect(knownToolKeys(sandboxCharacter("Ladro",2))).not.toContain("sostanze da avvelenatore");
+});

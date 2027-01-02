@@ -1,0 +1,48 @@
+import {sandboxMultiCharacter,sandboxCharacter} from "./classSandbox";
+import {verifiedAdvanceFeats,abilityAdvancePatch,hasAdvanceFeat} from "./abilityAdvance";
+import {inspiringLeaderPlan,recordInspiringSpeech,recordInspiredAllyRest} from "./inspiringLeader";
+import {leaderRecipients} from "./inspiringLeaderState";
+import {restGame} from "./characterPlay";
+import {turnState} from "./turnActions";
+const merge=(a,p)=>({...a,...p});
+const source={edition:"2014",title:"Manuale"};
+const feat={name:"Condottiero Ispiratore",id:"feat",source};
+const catalog={edition:"2014",feats:[feat]};
+const ally=(name,distance=4)=>({self:false,name,distance,friendly:true,seesOrHears:true,understands:true});
+const base={...sandboxMultiCharacter([{classe:"Bardo",livello:6},{classe:"Guerriero",livello:4}]),car:16,punti_ferita:50,pf_attuali:35,pf_temporanei:4,talenti:["Condottiero Ispiratore"]};
+test("feat requires CHA13, canonical catalogue ID, no false ability increase; aliases prevent duplicate feats",()=>{
+ const a={...sandboxCharacter("Guerriero",3),car:12,punti_ferita:20,pf_attuali:20};
+ expect(verifiedAdvanceFeats(a,catalog)).toEqual([]);
+ const b={...a,car:13};
+ expect(verifiedAdvanceFeats(b,catalog)).toEqual([feat]);
+ const patch=abilityAdvancePatch(b,{livello:4,punti_ferita:25,pf_attuali:25},{name:"Guerriero",level:4,catalog,choice:{mode:"feat",feat:"feat"}});
+ expect(patch.talenti[0]).toMatchObject({nome:"Condottiero Ispiratore",automazione:"inspiring-leader"});expect(patch).not.toHaveProperty("car");
+ expect(hasAdvanceFeat({...b,talenti:["Leader Ispiratore"]},"inspiring-leader")).toBe(true);
+ expect(verifiedAdvanceFeats({...b,talenti:["Leader Ispiratore"]},catalog)).toEqual([]);
+});
+test("actual 10-minute speech grants total-level + CHA temporary HP once per target, preserves ongoing concentration and slots",()=>{
+ const spell={id:"long",kind:"spell",name:"Benedizione",duration_label:"1 ora",concentration:true,mode:"rounds",remaining_rounds:600,note:""};
+ const short={...spell,id:"short",name:"Breve",concentration:false,remaining_rounds:10};
+ const a={...base,effetti_attivi:[spell,short]};
+ expect(inspiringLeaderPlan(a).amount).toBe(13);
+ const patch=recordInspiringSpeech(a,{completed:true,targets:[{self:true},ally("Alleato")]});
+ expect(patch.pf_temporanei).toBe("13");
+ expect(patch).not.toHaveProperty("slot_incantesimi");
+ expect(patch.effetti_attivi).toEqual([{...spell,remaining_rounds:500}]);
+ expect(patch.turno_gioco.round).toBe(turnState(a).round+100);
+ expect(leaderRecipients(merge(a,patch))).toHaveLength(2);
+ expect(recordInspiringSpeech({...base,pf_temporanei:20},{completed:true,targets:[{self:true}]}).pf_temporanei).toBe("20");
+});
+test("recipient eligibility is real and individual; own rest does not reset allies, each actual ally rest resets only that recipient",()=>{
+ const a=merge(base,recordInspiringSpeech(base,{completed:true,targets:[{self:true},ally("Alleato")]}));
+ expect(()=>recordInspiringSpeech(a,{completed:true,targets:[ally("alleato")]})).toThrow(/già ispirati/);
+ expect(()=>recordInspiringSpeech(base,{completed:false,targets:[ally("A")]})).toThrow(/10 minuti/);
+ expect(()=>recordInspiringSpeech(base,{completed:true,targets:[ally("A",10)]})).toThrow(/9 m/);
+ expect(()=>recordInspiringSpeech(base,{completed:true,targets:[{...ally("A"),understands:false}]})).toThrow(/comprendono/);
+ expect(()=>recordInspiringSpeech(base,{completed:true,targets:Array.from({length:7},(_,i)=>ally("A"+i))})).toThrow(/sei/);
+ expect(()=>recordInspiringSpeech(base,{completed:true,targets:[ally("A"),ally("a")]})).toThrow(/duplicati/);
+ const rest=merge(a,restGame(a,"breve"));expect(leaderRecipients(rest).map(x=>x.key)).toEqual(["ally:alleato"]);
+ const next=merge(rest,recordInspiringSpeech(rest,{completed:true,targets:[{self:true}]}));
+ const allyRest=merge(next,recordInspiredAllyRest(next,"ally:alleato"));expect(leaderRecipients(allyRest).map(x=>x.key)).toEqual(["self"]);
+ expect(recordInspiringSpeech(allyRest,{completed:true,targets:[ally("Alleato")]})).not.toHaveProperty("pf_temporanei");
+});

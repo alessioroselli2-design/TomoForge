@@ -1,0 +1,87 @@
+import {armorTrainingPenalty,armorAbilityDisadvantage,armorSpellBlock,currentArmorTraining} from "./armorTrainingRules";
+import {deriveEquipment} from "./dynamicEquipment";
+import {multiclassComposition,classContext} from "./classFeatures";
+import {checkRollMode} from "./checkRules";
+import {spellCastBlock,activateSpell} from "./characterLivingCards";
+import {recordClassAttack,attackLedger} from "./combatActions";
+import {sandboxCharacter} from "./classSandbox";
+const armor={id:"chain",type:"armor",name:"Cotta di Maglia",attributes:{categoria_armatura:"Armatura pesante",classe_armatura:"16"}};
+const shield={id:"shield",type:"armor",name:"Scudo",attributes:{categoria_armatura:"Scudo",classe_armatura:"+2"}};
+const slot=c=>({card_id:c.id,name:c.name,type:c.type});
+const loaded={chain:{card:armor},shield:{card:shield}};
+const base={...sandboxCharacter("Mago",5),regolamento:"2014",for:14,des:16,cos:14,int:18,classe_armatura:"13",equipaggiamento_attivo:{armor:slot(armor)}};
+const dynamic=(a,data=loaded)=>({...deriveEquipment(a,data),hasActive:Object.values(a.equipaggiamento_attivo??{}).some(Boolean)});
+const spell={id:"fire",name:"Dardo di Fuoco",type:"spell",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:false,scuola:"Invocazione"}};
+const cat={edition:"2014",classes:[{name:"Mago",source:{edition:"2014",page:82},progression:[]}],baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:0,classes:["wizard"],coreIndexed:true}],weapons:[]};
+test("2014 armor penalty retains actual CA and blocks casting; STR/DEX rolls only",()=>{
+ const a={...base,incantesimi:[spell.name]},d=dynamic(a);
+ expect(d.ac).toBe(16);expect(armorTrainingPenalty(a,d)).toMatchObject({active:true,items:[{id:"chain",category:"heavy"}]});
+ expect(spellCastBlock(a,spell,{catalog:cat,dynamic:d})).toMatch(/senza competenza/);
+ expect(()=>activateSpell(a,spell,{catalog:cat,dynamic:d,id:"bad"})).toThrow(/senza competenza/);
+ expect(checkRollMode(a,{kind:"save",ability:"des"},[],d)).toMatchObject({mode:"disadvantage"});
+ expect(checkRollMode(a,{kind:"skill",skill:"Atletica"},[],d)).toMatchObject({mode:"disadvantage"});
+ expect(checkRollMode(a,{kind:"initiative"},[],d)).toMatchObject({mode:"disadvantage"});
+ expect(checkRollMode(a,{kind:"save",ability:"int"},[],d)).toMatchObject({mode:"normal"});
+ expect(checkRollMode(a,{kind:"skill",skill:"Atletica",externalMode:"advantage"},[],d)).toMatchObject({mode:"normal"});
+ expect(armorAbilityDisadvantage(a,"car",d)).toBe(false);
+});
+test("multiclass Fighter second does not grant heavy, Life domain and first Fighter do",()=>{
+ const secondary={...base,...multiclassComposition([{classe:"Mago",livello:5},{classe:"Guerriero",livello:2}])};
+ expect(currentArmorTraining(secondary)).toMatchObject({light:true,medium:true,heavy:false,shield:true});
+ expect(armorTrainingPenalty(secondary,dynamic(secondary)).active).toBe(true);
+ const life={...base,...multiclassComposition([{classe:"Mago",livello:5},{classe:"Chierico",livello:1,sottoclasse:"Dominio della Vita"}])};
+ expect(currentArmorTraining(life)).toMatchObject({heavy:true,shield:true});expect(armorTrainingPenalty(life,dynamic(life)).active).toBe(false);
+ const fighter={...base,...multiclassComposition([{classe:"Guerriero",livello:2},{classe:"Mago",livello:5}])};
+ expect(currentArmorTraining(fighter)).toMatchObject({heavy:true,shield:true});expect(armorSpellBlock(fighter,dynamic(fighter))).toBeNull();
+ const saved={...base,competenze_armature:["Armature pesanti"]};expect(armorTrainingPenalty(saved,dynamic(saved)).active).toBe(false);
+});
+test("held shield known, stale or unknown armor not inferred",()=>{
+ const a={...base,equipaggiamento_attivo:{off:slot(shield)}},d=dynamic(a);
+ expect(armorTrainingPenalty(a,d)).toMatchObject({active:true,items:[{category:"shield",name:"Scudo"}]});
+ expect(armorTrainingPenalty({...a,equipaggiamento_attivo:{}},d).active).toBe(false);
+ expect(armorTrainingPenalty(base,dynamic(base,{chain:{card:{...armor,attributes:{classe_armatura:"16"}}}})).active).toBe(false);
+ expect(armorTrainingPenalty(base,{status:"loading",rows:dynamic(base).rows}).active).toBe(false);
+ const multi={...a,...multiclassComposition([{classe:"Mago",livello:5},{classe:"Barbaro",livello:1}])};
+ expect(currentArmorTraining(multi)).toMatchObject({light:false,medium:false,heavy:false,shield:true});expect(armorTrainingPenalty(multi,dynamic(multi)).active).toBe(false);
+});
+test("actual attack derives disadvantage from live armor, not user-supplied mode",()=>{
+ const d=dynamic(base),input={weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,ability:"for",armorTrainingDisadvantage:false};
+ const result=recordClassAttack(base,classContext(base),cat,input,d);expect(attackLedger({...base,...result})[0].roll).toBe("disadvantage");
+ const cancelled=recordClassAttack(base,classContext(base),cat,{...input,roll:"advantage"},d);expect(attackLedger({...base,...cancelled})[0].roll).toBe("normal");
+});
+test("Mountain Dwarf 2014 racial training grants medium/light but not heavy or shields",()=>{
+ const medium={id:"medium",type:"armor",name:"Mezza Armatura",attributes:{categoria_armatura:"Armatura media",classe_armatura:"15 + Des (max 2)"}};
+ const dwarf={...base,razza:"Nano",sottorazza:"Nano delle Montagne",equipaggiamento_attivo:{armor:slot(medium)}},d=dynamic(dwarf,{medium:{card:medium}});
+ expect(currentArmorTraining(dwarf)).toMatchObject({light:true,medium:true,heavy:false,shield:false});
+ expect(armorSpellBlock(dwarf,d)).toBeNull();
+ for(const race of ["Nano delle Montagne","Mountain Dwarf"])expect(currentArmorTraining({...dwarf,razza:race,sottorazza:""})).toMatchObject({light:true,medium:true,heavy:false,shield:false});
+ expect(armorTrainingPenalty({...dwarf,sottorazza:"Nano delle Colline"},d).active).toBe(true);
+ expect(armorTrainingPenalty({...dwarf,razza:"Umano"},d).active).toBe(true);
+});
+
+test("PHB armor-training feats at the chosen class ASI grant actual proficiency and correct ability point",()=>{
+ const {abilityAdvancePatch,verifiedAdvanceFeats}=require("./abilityAdvance");
+ const source={edition:"2014",title:"Manuale del Giocatore",page:167};
+ const feats=[{id:"ref_8151fb72abfe5282835a9aacba40009e",name:"Corazze Leggere",source},{id:"ref_563281602bc25673bf27eef87b1bd8a1",name:"Corazze Medie",source},{id:"ref_8bd6ab33c1435c8f9f57cacddd880c37",name:"Corazze Pesanti",source}];
+ const catalog={edition:"2014",feats};
+ const compose=l=>multiclassComposition([{classe:"Mago",livello:l},{classe:"Stregone",livello:1}]);
+ const mage={...base,...compose(3),for:14,des:14,car:14,punti_ferita:"28",pf_attuali:"28",equipaggiamento_attivo:{},talenti:[],competenze_armature:[]};
+ const advance=(a,l,id,ability)=>abilityAdvancePatch(a,{...compose(l),punti_ferita:"40",pf_attuali:"40"},{name:"Mago",level:l,catalog,choice:{mode:"feat",feat:id,ability}});
+ expect(verifiedAdvanceFeats(mage,catalog,5).map(f=>f.name)).toEqual(["Corazze Leggere"]);
+ expect(()=>advance(mage,4,feats[1].id,"des")).toThrow();expect(()=>advance(mage,4,feats[2].id,"for")).toThrow();
+ const light={...mage,...advance(mage,4,feats[0].id,"des")};
+ expect(light.des).toBe("15");expect(currentArmorTraining(light)).toMatchObject({light:true,medium:false,heavy:false,shield:false});
+ const lightArmor={id:"light",name:"Cuoio",type:"armor",attributes:{categoria_armatura:"leggera",classe_armatura:"11 + Des"}};
+ const lightWear={...light,equipaggiamento_attivo:{armor:slot(lightArmor)}};
+ expect(armorSpellBlock(lightWear,dynamic(lightWear,{light:{card:lightArmor}}))).toBeNull();
+ const beforeMedium={...light,...compose(7)},medium={...beforeMedium,...advance(beforeMedium,8,feats[1].id,"for")};
+ expect(medium.for).toBe("15");expect(currentArmorTraining(medium)).toMatchObject({light:true,medium:true,heavy:false,shield:true});
+ const shieldWear={...medium,equipaggiamento_attivo:{off:slot(shield)}};
+ expect(armorSpellBlock(shieldWear,dynamic(shieldWear))).toBeNull();
+ const beforeHeavy={...medium,...compose(11)},heavy={...beforeHeavy,...advance(beforeHeavy,12,feats[2].id,"for")};
+ expect(heavy.for).toBe("16");expect(currentArmorTraining(heavy)).toMatchObject({light:true,medium:true,heavy:true,shield:true});
+ expect(heavy.competenze_armature).toEqual(["Armature leggere","Armature medie","Scudi","Armature pesanti"]);
+ expect(armorSpellBlock({...heavy,equipaggiamento_attivo:{armor:slot(armor)}},dynamic({...heavy,equipaggiamento_attivo:{armor:slot(armor)}}))).toBeNull();
+ const fixed=advance(beforeHeavy,12,feats[2].id,"des");expect(fixed.for).toBe("16");expect(fixed.des).toBeUndefined();
+ expect(verifiedAdvanceFeats(heavy,catalog,13)).toEqual([]);
+});

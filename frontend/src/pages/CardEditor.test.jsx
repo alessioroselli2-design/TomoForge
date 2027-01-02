@@ -29,9 +29,10 @@ jest.mock("@/components/CardAppearanceControls", () => ({
 jest.mock("@/components/ReferenceUpdatesPanel", () => ({
   ReferenceUpdatesPanel: () => <div />,
 }));
+let mockUseRealAttributes=false;
 jest.mock("@/components/AttributeEditor", () => ({
   __esModule: true,
-  default: () => <div />,
+  default: (props) => mockUseRealAttributes?require("react").createElement(jest.requireActual("@/components/AttributeEditor").default,props):<div />,
 }));
 jest.mock("@/components/TradingCard", () => ({
   CardFront: () => <div />,
@@ -105,6 +106,7 @@ describe("CardEditor preload dashboard", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseRealAttributes=false;
     Element.prototype.scrollIntoView = jest.fn();
     api.post.mockResolvedValue({ data: {} });
   });
@@ -112,6 +114,79 @@ describe("CardEditor preload dashboard", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("derives new level-one starting HP, dice, proficiency, slots and spell values without entering them",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[]}});
+    api.post.mockResolvedValue({data:{id:"fresh-druid"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(id,value)=>{const node=byId(id);expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change("name-field","Druido nuovo");await change("attr-classe","Druido");await change("attr-livello","1");await change("attr-cos","14");await change("attr-sag","16");
+    await change("starting-startingSkills-0","Arcano");await change("starting-startingSkills-1","Natura");
+    expect(byId("attr-punti_ferita").placeholder).toBe("10 (automatico)");
+    expect(byId("attr-bonus_competenza").placeholder).toBe("+2 (automatico)");
+    await act(async()=>byId("save-btn").click());const call=api.post.mock.calls.find(([p])=>p==="/cards");expect(call[1].attributes).toMatchObject({punti_ferita:"10",pf_attuali:"10",dadi_vita:"1d8",bonus_competenza:"+2",cd_incantesimi:"13",bonus_attacco_incantesimi:"+5",slot_incantesimi:[{livello:1,totale:2,usati:0,recupero:"lungo"}]});
+  });
+
+  it("forges an actual multiclass character card from Nuovo personaggio",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[]}});
+    api.post.mockResolvedValue({data:{id:"new-multi-card"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(id,value)=>{const node=byId(id);expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change("name-field","Ladro Guerriero test");
+    await act(async()=>byId("add-multiclass").click());
+    await change("multi-class-1","Guerriero");
+    await change("multi-level-0","3");await change("multi-level-1","2");
+    await act(async()=>byId("save-btn").click());expect(api.post.mock.calls.some(([p])=>p==="/cards")).toBe(false);
+    for(const [i,skill] of ["Acrobazia","Atletica","Inganno","Furtività"].entries())await change("starting-startingSkills-"+i,skill);
+    await change("attr-des","16");await change("attr-cos","14");await change("attr-for","14");await change("attr-punti_ferita","40");
+    await act(async()=>byId("save-btn").click());
+    const call=api.post.mock.calls.find(([path])=>path==="/cards");
+    expect(call).toBeTruthy();
+    expect(call[1]).toMatchObject({type:"character",name:"Ladro Guerriero test",attributes:{livello:5,classe:"Ladro",livelli_classi:[{classe:"Ladro",livello:3},{classe:"Guerriero",livello:2}],dadi_vita:"3d8 + 2d10"}});
+  });
+
+  it("forges a fresh multiclass card with distinct class training selected before saving",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[]}});
+    api.post.mockResolvedValue({data:{id:"trained-multi-card"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(node,value)=>{expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change(byId("name-field"),"Ladro Bardo Ranger");await act(async()=>byId("add-multiclass").click());
+    await change(byId("multi-class-1"),"Bardo");await act(async()=>byId("multi-add-class").click());await change(byId("multi-class-2"),"Ranger");
+    for(const [i,skill] of ["Acrobazia","Atletica","Inganno","Furtività"].entries())await change(byId("starting-startingSkills-"+i),skill);
+    await change(byId("attr-des"),"16");await change(byId("attr-sag"),"14");await change(byId("attr-car"),"14");await change(byId("attr-punti_ferita"),"30");
+    await act(async()=>byId("save-btn").click());expect(api.post.mock.calls.some(([p])=>p==="/cards")).toBe(false);
+    const labels=prefix=>Array.from(byId("creation-multiclass-training").querySelectorAll("label")).filter(e=>e.textContent.startsWith(prefix)).map(e=>e.querySelector("select"));
+    await change(labels("Nuova competenza")[0],"Percezione");await change(labels("Nuovo strumento")[0],"Liuto");
+    expect(Array.from(labels("Nuova competenza")[1].options).map(o=>o.value)).not.toContain("Percezione");
+    await change(labels("Nuova competenza")[1],"Natura");await act(async()=>byId("save-btn").click());
+    const call=api.post.mock.calls.find(([p])=>p==="/cards");expect(call).toBeTruthy();
+    expect(call[1].attributes).toMatchObject({livello:3,competenze:["Acrobazia","Atletica","Inganno","Furtività","Percezione","Natura"],competenze_armature:["Armature leggere","Armature medie","Scudi"],competenze_armi:["Armi semplici","Balestre a mano","Spade corte","Spade lunghe","Stocchi","Armi da guerra"],strumenti:"Arnesi da scasso, Liuto",tiri_salvezza:["Destrezza","Intelligenza"]});
+    expect(call[1]).not.toHaveProperty("trainingDraft");
+  });
+
+  it("requires and saves the real permanent Divine Fury choice on a new multiclass character",async()=>{
+    mockUseRealAttributes=true;
+    api.get.mockResolvedValue({data:{edition:"2014",classes:[],subclasses:[{name:"Cammino Dello Zelota",parent:"Barbaro",source:{edition:"2014",title:"Xanathar"}}]}});
+    api.post.mockResolvedValue({data:{id:"zealot-multi-card"}});
+    container=document.createElement("div");document.body.appendChild(container);root=createRoot(container);
+    await act(async()=>root.render(<MemoryRouter initialEntries={["/crea?type=character"]}><Routes><Route path="/crea" element={<CardEditor/>}/><Route path="/carta/:id" element={<div data-testid="saved-card"/>}/></Routes></MemoryRouter>));
+    const byId=id=>container.querySelector('[data-testid="'+id+'"]');
+    const change=async(id,value)=>{const node=byId(id);expect(node).toBeTruthy();await act(async()=>{const proto=node.tagName==="SELECT"?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(node,value);node.dispatchEvent(new Event(node.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+    await change("name-field","Ladro Zelota test");await act(async()=>byId("add-multiclass").click());await change("multi-class-1","Barbaro");await change("multi-level-1","3");await change("multi-sub-1","Cammino Dello Zelota");
+    for(const [i,skill] of ["Acrobazia","Atletica","Inganno","Furtività"].entries())await change("starting-startingSkills-"+i,skill);
+    await change("attr-for","16");await change("attr-des","16");await change("attr-cos","14");await change("attr-punti_ferita","45");
+    expect(byId("divine-fury-choice")).toBeTruthy();await act(async()=>byId("save-btn").click());expect(api.post.mock.calls.some(([p])=>p==="/cards")).toBe(false);
+    await change("divine-fury-choice","radioso");await act(async()=>byId("save-btn").click());const call=api.post.mock.calls.find(([p])=>p==="/cards");expect(call).toBeTruthy();expect(call[1].attributes).toMatchObject({furia_divina_tipo:"radioso",livelli_classi:[{classe:"Ladro",livello:1},{classe:"Barbaro",livello:3,sottoclasse:"Cammino Dello Zelota"}]});
   });
 
   it("shows completed manual status without redundant preload", async () => {

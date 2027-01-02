@@ -1,0 +1,52 @@
+import {heldMonster,heldMonsterNames,heldMonsterEndTurn,heldMonsterCritical,validHoldMonsterEffect} from "./holdMonsterRules";
+import {activateSpell,nextRound,activeEffects} from "./characterLivingCards";
+import {restGame} from "./characterPlay";
+import {multiclassComposition} from "./classFeatures";
+const spell={id:"hold",type:"spell",name:"Blocca Mostri",attributes:{livello:5,scuola:"Ammaliamento",tempo_lancio:"1 azione",durata:"Concentrazione, fino a 1 minuto",concentrazione:"Sì",gittata:"27 m",tiro_salvezza:"Saggezza"}};
+const catalog={edition:"2014",baseSpells:[spell],baseSpellAccess:[{name:spell.name,spellLevel:5,classes:["warlock","wizard"],coreIndexed:true}]};
+const base={...multiclassComposition([{classe:"Warlock",livello:15,sottoclasse:"L’Immondo"},{classe:"Guerriero",livello:2}]),livello:17,regolamento:"2014",car:18,for:14,des:14,cos:14,int:12,sag:12,punti_ferita:60,pf_attuali:60,suppliche_conosciute:["chains-carceri"],privilegi_classe_gioco:{version:1,active:{},marks:{},items:{"warlock-pact":["chain"]},short:false,long:false},slot_incantesimi:[{livello:5,totale:3,usati:0,recupero:"breve"}]};
+const target={name:"Efreet",kind:"immondo",inRange:true,visible:true},save={distance:27,total:17,immune:false,legendaryResistance:false};
+const m=(a,p)=>({...a,...p}),cast=(a,id="hold",t=target,s=save)=>activateSpell(a,spell,{catalog,id,invocation:true,invocationTarget:t,holdMonsterSave:s});
+test("Chains of Carceri initial real save at actual DC and range, target restriction, no slot and per-target long rest",()=>{
+ expect(()=>cast(base,"bad",{...target,kind:"umanoide"})).toThrow();expect(()=>cast(base,"bad",target,{...save,distance:27.1})).toThrow();
+ const success=m(base,cast(base,"success",target,{...save,total:18}));expect(activeEffects(success)).toHaveLength(0);expect(success.suppliche_gioco.chains).toEqual(["Efreet"]);expect(success.slot_incantesimi).toEqual(base.slot_incantesimi);
+ const immune=m(base,cast(base,"immune",target,{...save,total:"",immune:true}));expect(activeEffects(immune)).toHaveLength(0);
+ let a=m(base,cast(base));expect(heldMonsterNames(a)).toEqual(["Efreet"]);expect(a.turno_gioco.lastHoldMonsterSave).toMatchObject({dc:18,total:17,success:false});expect(a.slot_incantesimi).toEqual(base.slot_incantesimi);
+ expect(heldMonsterCritical(a,"Efreet",1.5,"hit")).toBe("critical");expect(heldMonsterCritical(a,"Efreet",1.6,"hit")).toBe("hit");expect(heldMonsterCritical(a,"Altro",1.5,"hit")).toBe("hit");
+ expect(()=>heldMonsterEndTurn(a,"hold",{turn:1,confirmEndTurn:false,total:18,immune:false,legendaryResistance:false})).toThrow();
+ a=m(a,heldMonsterEndTurn(a,"hold",{turn:1,confirmEndTurn:true,total:17,immune:false,legendaryResistance:false}));expect(heldMonster(a,"Efreet").hold_monster.turn).toBe(1);expect(()=>heldMonsterEndTurn(a,"hold",{turn:1,confirmEndTurn:true,total:18,immune:false,legendaryResistance:false})).toThrow();
+ a=m(a,heldMonsterEndTurn(a,"hold",{turn:2,confirmEndTurn:true,total:18,immune:false,legendaryResistance:false}));expect(heldMonsterNames(a)).toEqual([]);expect(a.turno_gioco.action).toBe(true);
+ expect(()=>cast(m(a,nextRound(a)),"again")).toThrow();expect(()=>cast(m(a,restGame(a,"breve")),"short")).toThrow();expect(()=>cast(m(a,restGame(a,"lungo")),"long")).not.toThrow();
+});
+test("actual attack ledger automatically applies advantage and close critical only to the same paralyzed creature",()=>{
+ const {recordClassAttack,attackLedger}=require("./combatActions"),{gameClassContexts}=require("./classFeatures"),{automaticStunnedSave}=require("./monkStunRules");
+ const weapon={id:"axe",name:"Ascia",source:{edition:"2014"},category:"guerra_mischia",damageDice:"1d8",damageType:"tagliente",properties:"Versatile"};
+ let a=m(base,cast(base));a=m(a,nextRound(a));a={...a,equipaggiamento:["Ascia"]};
+ const c={...catalog,weapons:[weapon],classes:[{name:"Warlock",source:{edition:"2014"},progression:[]},{name:"Guerriero",source:{edition:"2014"},progression:[]}]};
+ const input={weaponId:"axe",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,heldTarget:"Efreet",heldDistance:1.5,damageRolls:[3,4]};
+ const patch=recordClassAttack(a,gameClassContexts(a).find(x=>x.id==="fighter"),c,input);expect(attackLedger(m(a,patch))[0]).toMatchObject({roll:"advantage",outcome:"critical",heldMonsterTarget:"Efreet",heldMonsterDistance:1.5});
+ expect(()=>recordClassAttack(a,gameClassContexts(a).find(x=>x.id==="fighter"),c,{...input,heldTarget:"Altro"})).toThrow();
+ expect(automaticStunnedSave(a,"Efreet","des",false)).toMatchObject({outcome:"failure",ability:"Destrezza"});
+ expect(automaticStunnedSave(a,"Efreet","for",true)).toMatchObject({outcome:"success"});
+ expect(automaticStunnedSave(a,"Altro","for",false)).toBeNull();
+});
+test("actual spell rays apply advantage and critical independently only at close range and actual selected target",()=>{
+ const {eldritchBeamPlan,resolveEldritchBeams}=require("./eldritchBeams");
+ const beam={id:"beam",type:"spell",name:"Deflagrazione Occulta",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",gittata:"36 m",scuola:"Invocazione",attacco_incantesimo:"ranged",infligge_danno:true,tipi_danno:["forza"],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack",per:"beam"}}};
+ const c={...catalog,baseSpells:[spell,beam],baseSpellAccess:[...catalog.baseSpellAccess,{name:beam.name,spellLevel:0,classes:["warlock"],coreIndexed:true}]};
+ const a=m(base,cast(base));const b={...m(a,nextRound(a)),trucchetti:["Deflagrazione Occulta"]};const plan=eldritchBeamPlan(b,beam,{catalog:c});expect(plan.count).toBe(4);
+ const row=(name,d,first,rolls,second)=>({name,distance:d,first,second,ac:15,mode:"normal",extra:0,rolls,hexRolls:[]});
+ const r=resolveEldritchBeams(b,beam,{catalog:c,eldritchBeams:[row("Efreet",1.5,4,[3,4],11),row("Efreet",3,4,[4],11),row("Altro",3,11,[5]),row("Altro",3,1,[])]});
+ expect(r.results.map(v=>[v.outcome,v.roll??"normal",v.force])).toEqual([["critical","advantage",7],["hit","advantage",4],["hit","normal",5],["miss","normal",0]]);
+ expect(r.results[0].heldMonsterTarget).toBe("Efreet");expect(r.results[2]).not.toHaveProperty("heldMonsterTarget");
+});
+test("single verified spell attack automatically uses two d20 and doubles dice only at close range of the held creature",()=>{
+ const {spellAttackAugment}=require("./characterLivingCards");
+ const bolt={id:"bolt",type:"spell",name:"Dardo di Fuoco",attributes:{livello:0,tempo_lancio:"1 azione",durata:"Istantanea",gittata:"36 m",scuola:"Invocazione",attacco_incantesimo:"ranged",infligge_danno:true,tipi_danno:["fuoco"],danno_dadi_verificati:{count:1,sides:10,up:0,fixed:0,mode:"attack"}}};
+ const c={...catalog,baseSpells:[spell,bolt],baseSpellAccess:[...catalog.baseSpellAccess,{name:bolt.name,spellLevel:0,classes:["warlock"],coreIndexed:true}]};
+ let a=m(base,cast(base));a={...m(a,nextRound(a)),trucchetti:["Dardo di Fuoco"]};
+ const data={caster:"warlock",target:"Efreet",heldDistance:1.5,natural:4,second:11,mode:"normal",ac:15};
+ expect(spellAttackAugment(a,bolt,0,{catalog:c,spellAugment:data}).event).toMatchObject({outcome:"critical",roll:"advantage",heldMonsterTarget:"Efreet"});
+ expect(spellAttackAugment(a,bolt,0,{catalog:c,spellAugment:{...data,heldDistance:3}}).event.outcome).toBe("hit");
+ expect(()=>spellAttackAugment(a,bolt,0,{catalog:c,spellAugment:{...data,heldDistance:""}})).toThrow(/distanza/);
+});

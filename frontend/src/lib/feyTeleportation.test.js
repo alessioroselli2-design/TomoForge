@@ -1,0 +1,35 @@
+import {racialMagicPlan,racialMagicCastPlan,racialMagicResources} from './racialMagicFeats';
+import {racialFeatEligible} from './racialTalentRules';
+import {verifiedAdvanceFeats,abilityAdvancePatch} from './abilityAdvance';
+import {knownSpell,grantedFreeSpell,activateSpell,nextRound} from './characterLivingCards';
+import {classFeatures,featurePool,spellClassCandidates} from './classFeatures';
+import {restGame} from './characterPlay';
+const source={title:'Guida Onnicomprensiva di Xanathar',edition:'2014',page:76};
+const feat={id:'fey-teleport',name:'Teletrasporto Fatato',source};
+const misty={id:'reference:misty',reference_ids:['misty'],type:'spell',referenceOnly:true,name:'Passo Velato',source:{title:'Manuale del Giocatore',edition:'2014'},attributes:{livello:2,tempo_lancio:'1 azione bonus',durata:'Istantanea',concentrazione:'No',scuola:'Evocazione'}};
+const catalog={edition:'2014',feats:[feat],baseSpells:[misty],baseSpellAccess:[{name:misty.name,spellLevel:2,classes:['wizard','sorcerer'],coreIndexed:true}]};
+const f={classe:'Guerriero',livello:3,regolamento:'2014',razza:'Elfo Alto',for:16,des:14,cos:14,int:12,sag:16,car:18,punti_ferita:40,pf_attuali:40,talenti:[],linguaggi:['Comune','Elfico']};
+const base={livello:4,punti_ferita:'40',pf_attuali:'40'},cfg={name:'Guerriero',level:4,catalog,choice:{mode:'feat',feat:feat.id,ability:'car'}};
+const opt={catalog,sourceRefs:[],slot:'free',specialCast:true,freeFeature:'fey-teleportation-misty-step',id:'cast'};
+const pool=a=>featurePool(a,classFeatures(a).find(f=>f.id===opt.freeFeature)).available;
+test('high elf only, source spell must exist, +1 INT/CHA and automatic Silvano without duplicate',()=>{
+ expect(verifiedAdvanceFeats(f,catalog)).toEqual([feat]);
+ for(const race of ['Mezzelfo','Elfo Silvano','Drow','Umano','Elfo Alto fittizio'])expect(verifiedAdvanceFeats({...f,razza:race},catalog)).toHaveLength(0);
+ expect(racialFeatEligible({...f,razza:'Elfo',sottorazza:'Alto'},'fey-teleportation')).toBe(true);
+ expect(verifiedAdvanceFeats(f,{...catalog,baseSpells:[]})).toHaveLength(0);
+ const p=abilityAdvancePatch(f,base,cfg);expect(p.car).toBe('19');expect(p.linguaggi).toEqual(['Comune','Elfico','Silvano']);
+ expect(p.talenti[0]).toMatchObject({automazione:'fey-teleportation',caratteristica:'car',lingua:'Silvano'});
+ expect(abilityAdvancePatch({...f,linguaggi:['Silvano']},base,cfg).linguaggi).toBeUndefined();
+ expect(()=>abilityAdvancePatch(f,base,{...cfg,choice:{...cfg.choice,ability:'sag'}})).toThrow();
+});
+test('Misty Step uses INT even with CHA choice; one free bonus action, short or long recovery, no shared slots',()=>{
+ const a={...f,...abilityAdvancePatch(f,base,cfg)};
+ expect(racialMagicResources(a)).toEqual([{id:opt.freeFeature,label:'Teletrasporto Fatato · Passo Velato',recovery:'breve'}]);
+ expect(grantedFreeSpell(a,misty,{catalog})).toMatchObject({available:1,ability:'int',dc:11});
+ expect(knownSpell(a,misty,{catalog})).toBe(false);expect(knownSpell(a,misty,opt)).toBe(true);
+ expect(spellClassCandidates(a,misty,2,opt)).toEqual([expect.objectContaining({ability:'int',id:'feat-fey-teleportation'})]);
+ const b={...a,...activateSpell(a,misty,opt)};expect(pool(b)).toBe(0);expect(b.slot_incantesimi).toBeUndefined();
+ const c={...b,...nextRound(b)};expect(()=>racialMagicCastPlan(c,misty,opt)).toThrow();
+ expect(pool({...c,...restGame(c,'breve')})).toBe(1);expect(pool({...c,...restGame(c,'lungo')})).toBe(1);
+ expect(racialMagicPlan({...a,razza:'Elfo Silvano'},misty,opt)).toBeNull();
+});

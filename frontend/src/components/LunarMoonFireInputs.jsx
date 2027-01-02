@@ -1,0 +1,11 @@
+import React from "react";
+import {RangerSaveFields} from "./RangerHitPicker";
+import {lunarDC} from "@/lib/lunarSorcery";
+const field="w-full min-h-11 border border-gold-deep/40 bg-input p-2 text-base";
+const empty={name:"",distance:"",inArea:false,d1:"",d2:"",modifier:"",mode:"normal"};
+export default function LunarMoonFireInputs({attrs,refs=[],dynamic,value,onChange,disabled}){
+ const count=Number(attrs.livello)>=17?4:Number(attrs.livello)>=11?3:Number(attrs.livello)>=5?2:1,dc=lunarDC(attrs,refs,dynamic),v=value??null;
+ const targets=v?.targets??[{...empty},{...empty}],failed=targets.some(t=>t.d1!==""&&t.modifier!==""&&(t.mode==="normal"||t.d2!=="")&&((t.mode==="advantage"?Math.max(Number(t.d1),Number(t.d2)):t.mode==="disadvantage"?Math.min(Number(t.d1),Number(t.d2)):Number(t.d1))+Number(t.modifier)<dc));
+ const set=(i,p)=>onChange({...v,targets:targets.map((r,j)=>i===j?{...r,...p}:r),rolls:[]});
+ return <div className="space-y-2 border p-2"><label><input disabled={disabled} type="checkbox" checked={Boolean(v)} onChange={e=>onChange(e.target.checked?{targets:[{...empty},{...empty}],separation:"",rolls:[]}:null)}/> Fuoco Lunare · colpisci due creature</label>{v&&<><p>TS Destrezza CD {dc} · {count}d8 radiosi in caso di fallimento.</p><label className="block">Distanza tra creature (m)<input className={field} type="number" min="0" max="1.5" step=".5" value={v.separation} onChange={e=>onChange({...v,separation:e.target.value})}/></label>{targets.map((r,i)=><fieldset key={i} className="space-y-1 border p-2"><legend>Creatura {i+1}</legend><label className="block">Nome<input className={field} value={r.name} onChange={e=>set(i,{name:e.target.value})}/></label><label className="block">Distanza dal personaggio (m)<input className={field} type="number" value={r.distance} onChange={e=>set(i,{distance:e.target.value})}/></label><label><input type="checkbox" checked={r.inArea} onChange={e=>set(i,{inArea:e.target.checked})}/> Creatura visibile nel raggio</label><RangerSaveFields value={r} onChange={x=>set(i,x)}/></fieldset>)}{failed&&Array.from({length:count},(_,i)=><label className="block" key={i}>d8 radioso {i+1}<input className={field} type="number" min="1" max="8" value={v.rolls[i]??""} onChange={e=>onChange({...v,rolls:Array.from({length:count},(_,j)=>j===i?e.target.value:v.rolls[j]??"")})}/></label>)}</>}</div>;
+}

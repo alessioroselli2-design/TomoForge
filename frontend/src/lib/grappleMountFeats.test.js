@@ -1,0 +1,41 @@
+import {grappleState,tavernGrapple,grapplerAdvantage,pinGrapple,releaseGrapple,mountedChoice,mountedAdvantage,mountedRedirect,mountedEvasion} from "./grappleMountFeats";
+import {recordClassAttack,recordGrappleAttack,attackRemaining} from "./combatActions";
+import {classContext} from "./classFeatures";
+import {weaponAttackProfile} from "./weaponAttackRules";
+import {ownedWeapons} from "./classPlayCatalog";
+import {nextRound,addCondition} from "./characterLivingCards";
+const a={classe:"Guerriero",livello:5,regolamento:"2014",for:16,des:16,cos:14,int:13,sag:15,car:14,punti_ferita:40,pf_attuali:30,taglia:"Media",competenze:["Atletica"],equipaggiamento:["Ascia"]};
+const source={edition:"2014"},w={id:"a",name:"Ascia",source,category:"guerra_mischia",damageDice:"1d8",damageType:"tagliente"};
+const catalog={edition:"2014",classes:[{name:"Guerriero",source,progression:[{level:5,label:"Attacco Extra"}]}],weapons:[w]};
+const contest={target:"A",distance:1.5,targetSize:"large",freeHand:true,roll:15,targetTotal:17,externalMode:"normal"};
+const next=x=>({...x,...nextRound(x)});
+test("Tavern Brawler gives automatic unarmed d4, virtual improvised weapon and actual bonus grapple after hit",()=>{
+ const b={...a,talenti:["Lottatore Da Taverna"]};
+ expect(weaponAttackProfile(b,null,{mode:"melee",outcome:"hit"},catalog).diceCount).toBe(1);
+ expect(weaponAttackProfile(b,null,{mode:"melee",outcome:"hit"},catalog).die).toBe(4);
+ expect(ownedWeapons(b,catalog,classContext(b)).find(r=>r.id==="tf:improvised")).toMatchObject({damageDice:"1d4"});
+ expect(()=>tavernGrapple(b,{...contest,index:0})).toThrow();
+ const c={...b,...recordClassAttack(b,classContext(b),catalog,{weaponId:"unarmed",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,targetCreature:true,grappleFeatTarget:"A"})};
+ expect(()=>tavernGrapple(c,{...contest,index:0,target:"B"})).toThrow();
+ const d={...c,...tavernGrapple(c,{...contest,index:0})};expect(d.turno_gioco.bonus).toBe(true);expect(grappleState(d).targets).toEqual([{name:"A",pinned:false}]);
+});
+test("Grappler uses one Attack action strike for actual contested grapple and advantage on its real target",()=>{
+ const b={...a,talenti:["Lottatore"]},c={...b,...recordGrappleAttack(b,classContext(b),catalog,contest)};
+ expect(attackRemaining(c,classContext(c),catalog)).toBe(1);expect(grapplerAdvantage(c,"A")).toBe(true);expect(grapplerAdvantage(c,"B")).toBe(false);
+ const d={...c,...recordClassAttack(c,classContext(c),catalog,{weaponId:"a",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,grappleFeatTarget:"A"})};
+ expect(d.turno_gioco.attacks[1].roll).toBe("advantage");
+ const e=next(d),f={...e,...pinGrapple(e,{target:"A",roll:18,targetTotal:12})};
+ expect(grappleState(f).targets[0].pinned).toBe(true);expect(f.effetti_attivi[0].name).toBe("Trattenuto");
+ const g={...f,...releaseGrapple(f,"A")};expect(g.effetti_attivi).toEqual([]);expect(grappleState(g).targets).toEqual([]);
+ const incapacitated={...f,...addCondition(f,{id:"inc",name:"Incapacitato",mode:"manual",duration_label:"",note:""})};
+ expect(grappleState(incapacitated).targets).toEqual([]);expect(incapacitated.effetti_attivi.map(r=>r.id)).toEqual(["inc"]);
+});
+test("Mounted Combatant actual mount, target size and actual mount damage / redirection",()=>{
+ const b={...a,talenti:["Combattente In Sella"]},c={...b,...mountedChoice(b,{name:"Cavallo",size:"large",mounted:true})};
+ expect(mountedAdvantage(c,{mode:"melee",targetSize:"medium",unmounted:true})).toBe(true);
+ expect(mountedAdvantage(c,{mode:"melee",targetSize:"large",unmounted:true})).toBe(false);
+ expect(mountedEvasion(c,{damage:15,success:false,dexterityHalf:true}).cavalcatura_talento_gioco.last.damage).toBe(7);
+ expect(mountedEvasion(c,{damage:15,success:true,dexterityHalf:true}).cavalcatura_talento_gioco.last.damage).toBe(0);
+ expect(mountedRedirect(c,{attacker:"A",attackAgainstMount:true}).cavalcatura_talento_gioco.last.target).toBe("te stesso");
+ expect(recordClassAttack(c,classContext(c),catalog,{weaponId:"a",mode:"melee",roll:"normal",outcome:"hit",target:"other",nearbyEnemy:false,mountedTargetSize:"medium",mountedTargetUnmounted:true}).turno_gioco.attacks[0].roll).toBe("advantage");
+});

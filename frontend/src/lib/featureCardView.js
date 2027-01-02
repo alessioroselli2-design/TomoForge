@@ -78,7 +78,7 @@ export const buildFeatureCardView=(card={})=>{
  const level=first(a,["livello","livello_richiesto","level","livello_classe","livello_acquisizione"])
    ||text(card.level);
  const description=text(card.description)||first(a,["descrizione","description","effetto","benefici"]);
- const metadata=extractFeatureMetadata(a,description);
+ const metadata=extractFeatureMetadata(a,description,card);
  const progression=first(a,["progressione","miglioramenti","progressione_livelli",
   "aumento_grado_sfida","aumento_gs","aumento_livello",
   "aumento_al_livello_superiore","livelli_successivi"])

@@ -1,0 +1,51 @@
+import {selectFightingStyle,fightingStyleGrants} from './fightingStyles';
+import {weaponAttackProfile} from './weaponAttackRules';
+import {blindFightingSees,unarmedStyleDie,interceptionAvailable,recordInterception,recordUnarmedGrappleDamage,unarmedGrappleOptions} from './optionalCombatStyles';
+import {combatFeatAttackFacts} from './combatFeats';
+import {unseenTargetDisadvantage} from './rangerBaseRules';
+import {advanceTurn,consumeTurnAction,turnState} from './turnActions';
+import {multiclassComposition} from './classFeatures';
+const base={classe:'Guerriero',livello:5,regolamento:'2014',for:16,des:14,cos:14,punti_ferita:40,pf_attuali:40};
+const source={edition:'2014'};
+const dagger={name:'Pugnale',id:'dagger',source,category:'semplice_mischia',damageDice:'1d4',damageType:'perforante',finesse:true,thrown:true},sword={name:'Spada Lunga',id:'sword',source,category:'guerra_mischia',damageDice:'1d8',damageType:'tagliente'},bow={name:'Arco Lungo',id:'bow',source,category:'guerra_distanza',damageDice:'1d8',damageType:'perforante',twoHanded:true};
+const cat={edition:'2014',weapons:[dagger,sword,bow],gear:[{name:'Scudo',kind:'shield',source}]};
+const m=(a,p)=>({...a,...p}),learn=(a,s,g='fighter-1')=>m(a,selectFightingStyle(a,g,s));
+test('Tasha styles use exact class grant; thrown attack bonus does not apply to melee or bows',()=>{
+ const a=learn(base,'thrown-weapon');
+ expect(weaponAttackProfile(a,dagger,{mode:'ranged',ability:'for'},cat)).toMatchObject({damageModifier:5,damageFormula:'1d4+5 perforante'});
+ expect(weaponAttackProfile(a,dagger,{mode:'melee',ability:'for'},cat).damageModifier).toBe(3);
+ expect(weaponAttackProfile(a,bow,{mode:'ranged'},cat).damageModifier).toBe(2);
+ expect(fightingStyleGrants({...base,classe:'Paladino',livello:2})[0].choices).not.toContain('thrown-weapon');
+ expect(fightingStyleGrants({...base,classe:'Ranger',livello:2})[0].choices).toContain('thrown-weapon');
+});
+test('blind fighting uses actual range, no hidden target or total cover, remains distinct from independent disadvantage',()=>{
+ const a=learn(base,'blind-fighting'),input={mode:'melee',unseenTarget:true,targetCreature:true,blindDistance:'3',blindHidden:false,blindCover:false};
+ expect(blindFightingSees(a,input)).toBe(true);
+ expect(unseenTargetDisadvantage(a,input)).toBe(false);
+ expect(combatFeatAttackFacts(a,dagger,input,'hit','normal').roll).toBe('normal');
+ expect(combatFeatAttackFacts(a,dagger,input,'hit','disadvantage').roll).toBe('disadvantage');
+ expect(blindFightingSees(a,{...input,blindDistance:3.1})).toBe(false);
+ expect(blindFightingSees(a,{...input,blindHidden:true})).toBe(false);
+ expect(blindFightingSees(a,{...input,blindCover:true})).toBe(false);
+ expect(()=>combatFeatAttackFacts(a,dagger,{...input,blindCover:true},'hit','normal')).toThrow(/copertura totale/);
+ expect(unseenTargetDisadvantage(base,input)).toBe(true);
+});
+test('unarmed style chooses d8 only when no held weapon or shield; grappling rider once at start of actual turn',()=>{
+ let a=learn({...base,prese_gioco:{version:1,targets:[{name:'Orco',pinned:false}],last:null}},'unarmed-fighting');
+ expect(unarmedStyleDie(a,cat)).toBe(8);expect(weaponAttackProfile(a,null,{mode:'melee'},cat)).toMatchObject({die:8,damageModifier:3});
+ const swordHeld={...a,equipaggiamento_attivo:{main:{name:'Spada Lunga',type:'weapon',card_id:'sword'}}};
+ expect(weaponAttackProfile(swordHeld,null,{mode:'melee'},cat)).toMatchObject({die:6,damageModifier:3});
+ const shieldHeld={...a,equipaggiamento_attivo:{off:{name:'Scudo',type:'armor',card_id:'shield'}}};
+ expect(weaponAttackProfile(shieldHeld,null,{mode:'melee',outcome:'critical'},cat)).toMatchObject({die:6,diceCount:2,damageModifier:3});
+ expect(unarmedGrappleOptions(a)).toEqual(['Orco']);expect(()=>recordUnarmedGrappleDamage(a,{target:'Altro',die:4})).toThrow();
+ a=m(a,recordUnarmedGrappleDamage(a,{target:'Orco',die:4}));expect(turnState(a).lastUnarmedGrapple).toMatchObject({target:'Orco',damage:4});expect(unarmedGrappleOptions(a)).toEqual([]);
+ a=m(a,advanceTurn(a));expect(unarmedGrappleOptions(a)).toEqual(['Orco']);a=m(a,consumeTurnAction(a,'action'));expect(unarmedGrappleOptions(a)).toEqual([]);
+});
+test('interception uses verified held weapon/shield, shared reaction and total-level proficiency, caps at zero',()=>{
+ let a=learn({...base,...multiclassComposition([{classe:'Guerriero',livello:3},{classe:'Paladino',livello:2}]),equipaggiamento_attivo:{main:{name:'Spada Lunga',type:'weapon',card_id:'sword'}}},'interception','paladin-2');
+ expect(interceptionAvailable(a,cat)).toBe(true);expect(interceptionAvailable({...a,equipaggiamento_attivo:{}},cat)).toBe(false);
+ const event={target:'Alleato',distance:1.5,die:8,damage:6,other:true,attackerVisible:true,hit:true};
+ expect(()=>recordInterception(a,cat,null,{...event,other:false})).toThrow();expect(()=>recordInterception(a,cat,null,{...event,distance:1.6})).toThrow();
+ a=m(a,recordInterception(a,cat,null,event));expect(turnState(a)).toMatchObject({reaction:true,lastInterception:{damage:6,reduced:6,remaining:0,prof:3}});
+ expect(interceptionAvailable(a,cat)).toBe(false);
+});

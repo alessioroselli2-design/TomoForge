@@ -1,3 +1,5 @@
+import {LIVE_CASTER_ROWS} from "./castingPresentationRows";
+import {multiclassContexts,mixedCasterValues,missingCastingSummary} from "./classFeatures";
 import {narrativeOnly} from "./cardNarrative";
 import { classNarrativeReplacement } from "./classCardNarrative";
 import {characterCardDescription} from "./characterCardDescription";
@@ -117,23 +119,37 @@ export const buildFrontBlueprint = (card = {}) => {
   const parent = isSubclass ? (pick(originalAttrs, ["classe", "parent_class", "classe_genitore", "class_name"])
     || readable(card.parent_class)
     || readable((card.reference_snapshots || []).find(s => s.reference_type === "subclass")?.parent_class)) : "";
-  const attrs = isSubclass ? {...originalAttrs, classe: parent} : originalAttrs;
-  const classProficiencies = pick(attrs, ["competenze", "competenza_armature", "proficiencies"])
+  const attrs = isSubclass ? {...originalAttrs, classe: parent} : {...originalAttrs};
+  if(type==="monster"||type==="character"){
+    const aliases={classe_armatura:["armor_class","ac"],punti_ferita:["hit_points","hp"],velocita:["speed"],cd_incantesimi:["spell_save_dc","spell_dc"],for:["forza","strength"],des:["destrezza","dexterity"],cos:["costituzione","constitution"],int:["intelligenza","intelligence"],sag:["saggezza","wisdom"],car:["carisma","charisma"]};
+    for(const [key,names] of Object.entries(aliases))if(!readable(attrs[key])&&!(key==="classe_armatura"&&readable(attrs.ca))&&!(key==="punti_ferita"&&readable(attrs.pf))&&!(key==="velocita"&&readable(attrs["velocità"]))){const value=pick(attrs,names);if(value)attrs[key]=value;}
+  }
+  if(type==="character")Object.assign(attrs,missingCastingSummary(attrs,card.source_refs));
+  const mixedCasting = type === "character" ? (card[LIVE_CASTER_ROWS]??mixedCasterValues(attrs,card.source_refs)) : [];
+  if(mixedCasting.length)attrs.cd_incantesimi=mixedCasting.map(c=>`${c.name.slice(0,3)} ${c.dc??"—"}`).join(" / ");
+  const classProficiencies = pick(attrs, ["competenze", "proficiencies"])
+    || [pick(attrs, ["competenza_armature", "competenze_armature", "armor_proficiencies"]),pick(attrs, ["competenze_armi","weapon_proficiencies"]),pick(attrs,["strumenti","tool_proficiencies"])].filter(Boolean).join(" · ")
     || (!isSubclass ? ((String(card.description || "").match(/Competenza in ([^.]+)\./i) || [])[1] || "").trim() : "");
   const highlighted = type === "class" ? [
-    { label: "Abilità primaria", value: pick(attrs, ["abilita_primaria", "caratteristica_principale"]) },
-    { label: "Tiri salvezza", value: pick(attrs, ["tiri_salvezza", "salvezze"]) },
+    { label: "Abilità primaria", value: pick(attrs, ["abilita_primaria", "caratteristica_principale","caratteristica_primaria","primary_ability"]) },
+    { label: "Tiri salvezza", value: pick(attrs, ["tiri_salvezza", "salvezze","saving_throws"]) },
     { label: "Competenze", value: classProficiencies },
-  ].filter(entry => isSubclass || entry.value).map(entry => isSubclass ? {...entry, value:entry.value || "—"} : entry) : (KEYS[type] || KEYS.custom).map(([first, second, label]) => ({
+  ].map(entry=>({...entry,value:entry.value||"—"})) : (KEYS[type] || KEYS.custom).map(([first, second, label]) => ({
     label, value: pick(attrs, [first, second]),
   })).filter((entry) => entry.value).slice(0, 3);
   // Never fabricate statistics; empty cells are simply not displayed.
-  const highlights = highlighted.map((entry) => ({ ...entry, value: type === "class" ? entry.value : shortText(entry.value,22) }));
+  const classNone=type==="class"&&!isSubclass&&highlighted.every(entry=>entry.value==="—");
+  const highlights = (classNone?[]:highlighted).map((entry) => ({ ...entry, value: type === "class" ? entry.value : shortText(entry.value,22) }));
   const abilities = (type === "monster" || type === "character")
     ? ABILITY_KEYS.filter((key) => scalar(attrs[key])).map((key) => ({ label: key.toUpperCase(), value: formattedAbility(attrs[key]) }))
     : [];
+  const multiclass = type === "character" ? multiclassContexts(attrs, card.source_refs) : [];
+  const multiclassSubclasses = multiclass.length ? multiclass.flatMap((c,index) =>
+    c.sub ? [String(attrs.livelli_classi[index].sottoclasse).trim()] : []) : [];
   const details = (DETAIL_KEYS[type] || DETAIL_KEYS.custom)
-    .map((key) => ({ label: attrLabel(key), value: shortText(readable(attrs[key]), 85), key }))
+    .map((key) => key === "sottoclasse" && multiclassSubclasses.length
+      ? {label:multiclassSubclasses.length>1?"Sottoclassi":attrLabel(key),value:shortText(multiclassSubclasses.join(" • "),85),key}
+      : ({ label: attrLabel(key), value: shortText(readable(attrs[key]), 85), key }))
     .filter((entry) => entry.value)
     .slice(0, type === "monster" ? 3 : (abilities.length ? 2 : 3));
   const heading = typeLabel(type, card.custom_type).toUpperCase();
@@ -160,10 +176,10 @@ export const buildFrontBlueprint = (card = {}) => {
       "Privilegio di Classe",
     ];
     if (isSubclass) return [parent, "Sottoclasse"];
-    if (type === "character") return [
-      pick(attrs, ["classe", "class"]),
-      pick(attrs, ["sottoclasse", "subclass"]),
-    ];
+    if (type === "character") {
+      if(multiclass.length)return multiclass.map(r=>r.name+" "+r.level);
+      return [pick(attrs, ["classe", "class"]),pick(attrs, ["sottoclasse", "subclass"])];
+    }
     if (type === "race") return ["Razza"];
     if (type === "class") return ["Classe"];
     if (type === "feat") return ["Talento"];
@@ -178,7 +194,7 @@ export const buildFrontBlueprint = (card = {}) => {
   const match = diceSource.match(/\b\d+d\d+(?:\s*[+-]\s*\d+)?\b/i);
   const badge = (() => {
     const text = (value) => (value === null || value === undefined) ? "" : String(value).trim();
-    if (type === "monster") return text(attrs.grado_sfida) ? {top:"GS", value:text(attrs.grado_sfida)} : null;
+    if (type === "monster") {const gs=pick(attrs,["grado_sfida","gs","challenge_rating","challenge"]);return gs ? {top:"GS",value:gs} : null;}
     // Classi: il medaglione in alto a destra resta vuoto;
     // il dado vita cambia per classe e viene disegnato solo in basso.
     if (type === "class") return null;
@@ -217,7 +233,7 @@ export const buildFrontBlueprint = (card = {}) => {
   const classLegacyText = type === "class"
     ? pick(attrs, ["_legacy_full_text_before_20261024", "legacy_full_text_before_20261024"])
     : "";
-  const hitDie = type === "class" ? pick(attrs, ["dado_vita", "dadi_vita"]) : "";
+  const hitDie = type === "class" ? pick(attrs, ["dado_vita", "dadi_vita","hit_die","hit_dice"]) : "";
   const classDie = normalizeClassHitDie(hitDie);
   // A spell's dice are damage (e.g. 8d6+2), not Class hit dice.
   // Reuse the approved premium jewel for its actual polyhedron, while keeping
