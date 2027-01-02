@@ -72,15 +72,32 @@ export function storeSpell(a,{item,spell}={},catalog,refs=[]){
  const total=Math.max(2,intMod(a)*2);
  return {incantesimo_custodito_gioco:{version:1,created:true,item:chosen,spell:{name:card.name,level:cardSpellLevel(card)},uses:0,total,last:null}};
 }
+// Tasha p.13: an actual creature must hold the spell-storing object. For the
+// owner, the character's selected hand slots are authoritative, rather than a
+// manual checkbox. Inventory-only identities (legacy index or reference)
+// can match a held card only when the saved entry/name is unique.
+export function storedSpellHeld(a,item){
+ if(!item||!text(item.id)||!text(item.name))return false;
+ const eq=equipmentState(a),hands=[eq.main,eq.off].filter(Boolean);
+ if(hands.some(r=>r.card_id===item.id&&key(r.name)===key(item.name)))return true;
+ const legacy=item.id.match(/^inventory:(\d+)$/),inventory=equipmentInventory(a);
+ const referenceRows=inventory.filter(r=>typeof r==="object"&&!r?.card_id&&r?.reference_id===item.id);
+ const entry=legacy?inventory[Number(legacy[1])]:referenceRows.length===1?referenceRows[0]:null;
+ if(!entry||key(nameOf(entry))!==key(item.name)||inventory.filter(r=>key(nameOf(r))===key(item.name)).length!==1)return false;
+ // A stored legacy index must not become a different explicit card identity.
+ if(typeof entry==="object"&&entry.card_id)return hands.some(r=>r.card_id===entry.card_id&&key(r.name)===key(item.name));
+ const matching=Object.values(eq).filter(r=>key(r.name)===key(item.name));
+ return matching.length===1&&hands.includes(matching[0]);
+}
 export function storedSpellInfo(a,catalog,refs=[]){
  if(artificerLevel(a,refs)<11)return null;const s=storedSpellState(a);
  const card=s.spell?storingSpellOptions(a,catalog,refs).find(r=>r.name===s.spell.name&&cardSpellLevel(r)===s.spell.level):null;
- return {state:s,card,available:s.total-s.uses,dc:8+2+Math.floor((Number(a.livello)-1)/4)+intMod(a),attack:2+Math.floor((Number(a.livello)-1)/4)+intMod(a)};
+ return {state:s,card,held:storedSpellHeld(a,s.item),available:s.total-s.uses,dc:8+2+Math.floor((Number(a.livello)-1)/4)+intMod(a),attack:2+Math.floor((Number(a.livello)-1)/4)+intMod(a)};
 }
 export function storedSpellConcentrationBlock(a,card,catalog,self=true){return self&&card&&spellDefaults(verifiedSpellMechanics(card,catalog)).concentration?concentrationStartBlock(a):"";}
 export function produceStoredSpell(a,{holder,self,held,healTarget,healRoll,damageOutcome,damageRoll,id}={},catalog,refs=[]){
  const p=storedSpellInfo(a,catalog,refs),s=p?.state,card=p?.card;
- if(!card||p.available<=0||!text(holder)||typeof self!=="boolean"||held!==true||self&&(!able(a)||actionBlock(a,"action")||!storingItems(a,catalog,refs).some(r=>r.id===s.item.id&&r.name===s.item.name)))throw Error("Oggetto custodito: creatura che impugna l’oggetto, cariche disponibili e sua azione.");
+ if(!card||p.available<=0||!text(holder)||typeof self!=="boolean"||(!self&&held!==true)||self&&(!able(a)||actionBlock(a,"action")||!p.held))throw Error("Oggetto custodito: creatura che impugna l’oggetto, cariche disponibili e sua azione.");
  const mechanics=verifiedSpellMechanics(card,catalog),rules=spellDefaults(mechanics);if(self&&rules.concentration)requireFreeConcentration(a);
  const patch=self?consumeTurnAction(a,"action"):{},last={name:card.name,holder,concentration:rules.concentration,rounds:rules.rounds,dc:p.dc,attack:p.attack};
  if(self&&rules.mode!=="instant"){

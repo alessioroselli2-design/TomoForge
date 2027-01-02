@@ -1536,3 +1536,146 @@ def test_illusion_defenses_exact_phb_profiles():
     assert phb_spell_mechanics("sfocatura", 2) == {"illusion_defense_verified": {"kind": "blur", "disadvantage": True}}
     assert phb_spell_mechanics("immagine speculare", 1) == {}
     assert phb_spell_mechanics("sfocatura", 3) == {}
+
+
+def test_complete_artificer_list_uses_exact_owner_page_and_verified_spell_identity():
+    from class_play_catalog import (ARTIFICER_SPELL_TIERS, _ARTIFICER_LIST_PAGE_SHA,
+                                    base_spell_access, class_spell_list_coverage)
+
+    page = {"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_section_verified",
+            "physical_page_start": 13, "physical_page_end": 13, "physical_sha256": _ARTIFICER_LIST_PAGE_SHA}
+    names = {0: "Trucchetti (Livello 0)", **{n: f"{n}° Livello" for n in range(1, 6)}}
+    tables = [base(name, "other", {"classe": "Artefice", "tipo_contenuto": "spell_list"}, [page])
+              for name in names.values()]
+    counts = {0: 23, 1: 18, 2: 21, 3: 15, 4: 11, 5: 7}
+    assert {level: len(entries) for level, entries in ARTIFICER_SPELL_TIERS.items()} == counts
+    additions = {
+        0: ("Lama Rombante", "Lama Verdefiamma", "Lenza Elettrizzante", "Turbine di Spade"),
+        1: ("Miscela Caustica di Tasha",),
+        3: ("Fortezza della Mente", "Respirare Sott'Acqua", "Rinascita", "Servitore Minuscolo", "Sonnellino", "Velocità", "Volare"),
+        4: ("Evoca Costrutto",),
+    }
+    # The complete list is only an eligibility index; a separate reviewed
+    # actual spell record and exact tier are still required.
+    spells = [base(name, "spell", {"livello": level, "tempo_lancio": "1 azione", "durata": "Istantanea"})
+              for level, entries in ARTIFICER_SPELL_TIERS.items() for name in entries]
+    access = base_spell_access(spells, "2014", tables)
+    art = {row["name"]: row for row in access if "artificer" in row["classes"]}
+    assert len(art) == 95
+    cards = subclass_spell_cards(spells, access, "2014")
+    result = class_spell_list_coverage([], [], access, cards, "2014", artificer_tables=tables)[0]
+    assert (result["classId"], result["available"], result["expected"], result["complete"]) == ("artificer", 95, 95, True)
+    assert result["source"]["physicalPage"] == 13 and result["source"]["page"] == 12
+
+    from reference_library import normalize_reference_name
+    added = [base(name, "spell", {"livello": level, "tempo_lancio": "1 azione", "durata": "1 round"})
+             for level, entries in additions.items() for name in entries]
+    actual = base_spell_access(added, "2014", tables)
+    assert {normalize_reference_name(row["name"]) for row in actual if "artificer" in row["classes"]} == {
+        normalize_reference_name(row["name"]) for row in added}
+    assert all("artificer" not in row.get("optionalClasses", []) for row in actual)
+    old = [{**table, "source_refs": [{**page, "physical_sha256": "wrong"}]} for table in tables]
+    assert not any("artificer" in row["classes"] for row in base_spell_access(added, "2014", old))
+    assert not class_spell_list_coverage([], [], access, cards, "2014", artificer_tables=old)
+    assert not class_spell_list_coverage([], [], access, cards, "2014", artificer_tables=tables[:-1])
+    excluded = [{**added[0], "review_status": "needs_review"},
+                {**added[1], "attributes": {**added[1]["attributes"], "livello": 1}}]
+    assert not any("artificer" in row["classes"] for row in base_spell_access(excluded, "2014", tables))
+    assert not base_spell_access(spells, "2024", tables)
+    assert not class_spell_list_coverage([], [], access, cards, "2024", artificer_tables=tables)
+    missing = class_spell_list_coverage([], [], access, cards[:-1], "2014", artificer_tables=tables)[0]
+    assert missing["available"] == 94 and not missing["complete"] and missing["missing"][0]["reason"] == "mechanics"
+
+
+def test_read_only_class_catalog_exposes_complete_artificer_membership_to_other_class_feat(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import Response
+    from routers import library
+    from class_play_catalog import _ARTIFICER_LIST_PAGE_SHA
+
+    refs = [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_visual_section_verified",
+             "physical_page_start": 13, "physical_page_end": 13, "physical_sha256": _ARTIFICER_LIST_PAGE_SHA}]
+    tables = [base(name, "other", {"classe": "Artefice", "tipo_contenuto": "spell_list"}, refs)
+              for name in ["Trucchetti (Livello 0)", *(f"{n}° Livello" for n in range(1, 6))]]
+    spells = [base("Lama Rombante", "spell", {"livello": 0, "tempo_lancio": "1 azione", "durata": "1 round"}),
+              base("Miscela Caustica di Tasha", "spell", {"livello": 1, "tempo_lancio": "1 azione", "durata": "1 minuto"}),
+              base("Servitore Minuscolo", "spell", {"livello": 3, "tempo_lancio": "1 minuto", "durata": "8 ore"})]
+
+    async def read(user_id, **kwargs):
+        assert user_id == "owner-test"
+        kind = kwargs.get("reference_types")
+        if kind == {"other"} and "trucchetti livello 0" in kwargs.get("normalized_names", ()):
+            assert kwargs.get("play_metadata_only") is True
+            return tables
+        if kind == {"spell"}:
+            assert kwargs.get("play_metadata_only") is True
+            return spells
+        return []
+
+    monkeypatch.setattr(library, "private_reference_records", read)
+    cat = asyncio.run(library.read_only_class_play_catalog(Response(), edition="2014", demo=False, artificer=False,
+                                                         user=SimpleNamespace(user_id="owner-test"), db=None))
+    assert {r["name"] for r in cat["baseSpellAccess"] if "artificer" in r["classes"]} == {s["name"] for s in spells}
+    assert {r["name"] for r in cat["baseSpells"]} == {s["name"] for s in spells}
+    assert next(r for r in cat["classSpellListCoverage"] if r["classId"] == "artificer")["available"] == 3
+
+
+def test_xanathar_complete_supplement_spell_list_exact_membership_and_source():
+    from class_play_catalog import base_spell_access, class_spell_list_coverage
+    from xgte_2014_class_spell_lists import XGTE_CLASS_SPELL_LISTS
+    from reference_library import normalize_reference_name as norm
+
+    source = {"logical_source_id": "xgte_2017_it", "ruleset": "2014", "source_status": "active",
+              "source_role": "authority", "authority_class": "licensed_translation", "page": 151}
+    counts = {"bard": 12, "cleric": 7, "druid": 40, "wizard": 77,
+              "paladin": 3, "ranger": 9, "sorcerer": 55, "warlock": 36}
+    assert {cls: sum(len(v) for v in tiers.values()) for cls, tiers in XGTE_CLASS_SPELL_LISTS.items()} == counts
+    expected = {}
+    for cls, tiers in XGTE_CLASS_SPELL_LISTS.items():
+        for level, names in tiers.items():
+            for name in names:
+                expected.setdefault((norm(name), level), set()).add(cls)
+    assert len(expected) == 95 and sum(len(v) for v in expected.values()) == 239
+    spells = [base(name, "spell", {"livello": level, "tempo_lancio": "1 azione", "durata": "1 round"}, [source])
+              for name, level in expected]
+    absorb = next(r for r in spells if r["name"] == "assorbire elementi")
+    absorb["attributes"].update({"scuola": "Abiurazione", "gittata": "Incantatore", "tempo_lancio": "1 reazione", "componenti": "S"})
+    access = base_spell_access(spells, "2014")
+    assert {(norm(r["name"]), r["spellLevel"]): set(r["classes"]) for r in access} == expected
+    cards = subclass_spell_cards(spells, access, "2014")
+    coverage = class_spell_list_coverage([], [], access, cards, "2014", xgte_spell_records=spells)
+    assert len(coverage) == 8 and all(r["kind"] == "supplement" and r["complete"] for r in coverage)
+    assert sum(r["available"] for r in coverage) == 239
+    assert {r["classId"]: r["available"] for r in coverage} == counts
+
+    chaos = base("Dardo di Caos", "spell", {"livello": 1}, [source])
+    assert base_spell_access([chaos], "2014")[0]["classes"] == ["sorcerer"]
+    for change in ({"source_status": "archived"}, {"ruleset": "2024"}, {"source_role": "heading"},
+                   {"source_text_scope": "heading_only"}, {"page": 148}, {"authority_class": "unverified"}):
+        assert not base_spell_access([{**chaos, "source_refs": [{**source, **change}]}], "2014")
+    assert not base_spell_access([{**chaos, "review_status": "needs_review"}], "2014")
+    assert not base_spell_access([{**chaos, "attributes": {"livello": 2}}], "2014")
+    assert not base_spell_access([chaos], "2024")
+    assert not class_spell_list_coverage([], [], access, cards, "2014")
+    incomplete = class_spell_list_coverage([], [], access, cards[:-1], "2014", xgte_spell_records=spells)
+    assert any(not r["complete"] and r["missing"][0]["reason"] == "mechanics" for r in incomplete)
+
+
+def test_xanathar_membership_survives_duplicate_spell_order_and_optional_overlap():
+    from class_play_catalog import base_spell_access, _REVIEWED_TASHA_OPTIONAL_LISTS, _TASHA_OPTIONAL_SOURCE_SHA
+    source = {"logical_source_id": "xgte_2017_it", "ruleset": "2014", "source_status": "active",
+              "source_role": "authority", "authority_class": "licensed_translation", "page": 169}
+    actual = base("Sonnellino", "spell", {"livello": 3}, [source])
+    duplicate = {**base("Sonnellino", "spell", {"livello": 3}), "id": "copy"}
+    assert base_spell_access([actual, duplicate], "2014") == base_spell_access([duplicate, actual], "2014")
+    assert base_spell_access([actual, duplicate], "2014")[0]["classes"] == ["bard", "sorcerer", "wizard"]
+    # This optional Tasha list must not affect core Xanathar membership,
+    # even with an explicit stale class label in a duplicate record.
+    anchor = "ref_da74ddabf2914a6e9091e69e33c4c3dd"
+    title, parent, _, unlock, first, last, _ = _REVIEWED_TASHA_OPTIONAL_LISTS[anchor]
+    table = {**base(title, "class_feature", {"classe": parent, "tipo_contenuto": "class_feature_spell_list"},
+                    [{"logical_source_id": "tce_2020_it", "physical_sha256": _TASHA_OPTIONAL_SOURCE_SHA,
+                      "physical_page_start": first, "physical_page_end": last, "source_role": "original_pdf_full_page_visual_verified"}]),
+             "id": anchor, "parent_class": parent, "level": str(unlock)}
+    assert base_spell_access([actual, duplicate], "2014", optional_tables=[table])[0]["classes"] == ["bard", "sorcerer", "wizard"]

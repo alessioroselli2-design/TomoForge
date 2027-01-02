@@ -345,7 +345,7 @@ async def read_only_class_play_catalog(
     optional_sources = [*mechanics, *optional_tables]
     catalog["baseSpellAccess"] = base_spell_access(spell_rows, edition, art_tables, optional_sources, references)
     catalog["baseSpells"] = subclass_spell_cards(spell_rows, catalog["baseSpellAccess"], edition)
-    catalog["classSpellListCoverage"] = class_spell_list_coverage(references, optional_sources, catalog["baseSpellAccess"], catalog["baseSpells"], edition)
+    catalog["classSpellListCoverage"] = class_spell_list_coverage(references, optional_sources, catalog["baseSpellAccess"], catalog["baseSpells"], edition, artificer_tables=art_tables, xgte_spell_records=spell_rows)
     # Missing list headings are source-reviewed read-only projections, not
     # private database records and never separate generated cards.
     existing_features = {r["id"] for r in catalog["featureInventory"]}

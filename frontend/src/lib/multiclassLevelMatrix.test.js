@@ -48,16 +48,17 @@ test("every ordered two-class split at every total level 2–20, plus Eldritch K
  console.log("exact level/casting matrix configurations",count);
 });
 
-test('every subset of three to thirteen classes at total level twenty matches independent slot and proficiency tables, including third-caster variants',()=>{
+test('every subset of three to thirteen classes at every feasible total level matches independent slot and proficiency tables, including third-caster variants',()=>{
  let count=0;
  for(let mask=1;mask<(1<<CLASS_NAMES.length);mask++){
   const names=CLASS_NAMES.filter((_,i)=>mask&(1<<i));if(names.length<3)continue;
-  for(let variant=0;variant<2;variant++){
+  for(let targetLevel=names.length;targetLevel<=20;targetLevel++)for(let variant=0;variant<2;variant++){
    const ordered=variant?[...names].reverse():names,levels=ordered.map(()=>1);
-   for(let j=0;j<20-ordered.length;j++)levels[(mask+j*7+variant*3)%ordered.length]++;
+   for(let j=0;j<targetLevel-ordered.length;j++)levels[(mask+(variant?Math.floor(j/3):j*7)+targetLevel)%ordered.length]++;
    const rows=ordered.map((classe,i)=>({classe,livello:levels[i],sottoclasse:variant&&levels[i]>=3?(classe==='Guerriero'?'Cavaliere Mistico':classe==='Ladro'?'Mistificatore Arcano':''):''}));
    const a={...attrs,...multiclassComposition(rows)},context=JSON.stringify(rows);
-   same([a.classe,a.livello,a.bonus_competenza,a.dadi_vita],[ordered[0],20,6,rows.map(r=>r.livello+'d'+dice[r.classe]).join(' + ')],context);
+   const pb=2+Math.floor((targetLevel-1)/4);
+   same([a.classe,a.livello,a.bonus_competenza,a.dadi_vita],[ordered[0],targetLevel,pb,rows.map(r=>r.livello+'d'+dice[r.classe]).join(' + ')],context);
    same(gameClassContexts(a).map(r=>[r.name,r.level]),rows.map(r=>[r.classe,r.livello]),context);
    same(multiclassPrerequisiteErrors(a),[],context);
    const ordinary=rows.filter(isOrdinary),pactRow=rows.find(r=>r.classe==='Warlock');
@@ -68,12 +69,12 @@ test('every subset of three to thirteen classes at total level twenty matches in
    const expectedCasting=rows.filter(r=>isOrdinary(r)||r===pactRow).map(r=>{
     const level=r===pactRow?pact(r.livello)[0]:sourceSlots[effective(r,false)].length;
     const known=r===pactRow?Math.max(level,r.livello>=17?9:r.livello>=15?8:r.livello>=13?7:r.livello>=11?6:0):level;
-    return [r.classe,ability[r.classe],level,known,14+mod[ability[r.classe]],6+mod[ability[r.classe]]];
+    return [r.classe,ability[r.classe],level,known,8+pb+mod[ability[r.classe]],pb+mod[ability[r.classe]]];
    });
    same(classSpellcasting(a).map(r=>[r.name,r.ability,r.maxSpellLevel,r.maxKnownLevel,r.dc,r.attack]),expectedCasting,context);
    count++;
   }
  }
- expect(count).toBe(16200);
- console.log('exact three-to-thirteen class level twenty configurations',count);
-});
+ expect(count).toBe(234042);
+ console.log('exact three-to-thirteen class subset configurations across all feasible total levels',count);
+},120000);

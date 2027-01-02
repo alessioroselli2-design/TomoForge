@@ -223,6 +223,7 @@ PLAY_SPELL_NAMES = {"dardo incantato", "cura ferite", "benedizione", "marchio de
 
 from reference_library import normalize_reference_name, reference_is_trusted
 from phb_2014_class_spell_lists import PHB_CLASS_SPELL_LISTS, PHB_CLASS_LIST_PAGES
+from xgte_2014_class_spell_lists import XGTE_CLASS_SPELL_LISTS, XGTE_CLASS_LIST_PAGES
 from srd_2014_spell_classes import SRD_SPELL_CLASSES
 
 # Rules keyed by the owner's reviewed infusion records. The projection carries
@@ -2482,26 +2483,42 @@ def subclass_spell_cards(records, access, edition):
     return [card for key, (_, card) in selected.items() if key not in conflicts]
 
 
-# Positive membership transcribed from the owner's visually reviewed Tasha
-# page 13 sections. Do not treat their incomplete excerpts as exhaustive.
+# Owner Italian Tasha, physical page 13 / printed page 12, visually
+# checked against the exact source SHA. The old positive excerpts omitted
+# 13 spell identities; the complete printed list has 95 (23/18/21/15/11/7).
+# "Lama Roboante" is the source-list spelling of the independently verified
+# canonical spell Lama Rombante. Preserve the actual owner's spell identity.
 ARTIFICER_SPELL_TIERS = {
-    0: ["creare falo","dardo di fuoco","fiotto acido","frusta di spine","guida","luce","luci danzanti","mano magica","messaggio","morsa del gelo","pietra magica","prestidigitazione","raggio di gelo","resistenza","riparare","rombo di tuono","salvare i morenti","spruzzo velenoso","stretta folgorante"],
-    1: ["allarme","assorbire elementi","caduta morbida","camuffare se stesso","catapulta","cura ferite","identificare","individuazione del magico","luminescenza","passo veloce","purificare cibo e bevande","ritirata rapida","saltare","santuario","trabocchetto","unto","vita falsata"],
+    0: ["creare falo","dardo di fuoco","fiotto acido","frusta di spine","guida","lama rombante","lama verdefiamma","lenza elettrizzante","luce","luci danzanti","mano magica","messaggio","morsa del gelo","pietra magica","prestidigitazione","raggio di gelo","resistenza","riparare","rombo di tuono","salvare i morenti","spruzzo velenoso","stretta folgorante","turbine di spade"],
+    1: ["allarme","assorbire elementi","caduta morbida","camuffare se stesso","catapulta","cura ferite","identificare","individuazione del magico","luminescenza","miscela caustica di tasha","passo veloce","purificare cibo e bevande","ritirata rapida","saltare","santuario","trabocchetto","unto","vita falsata"],
     2: ["aiuto","alterare se stesso","arma magica","bocca magica","caratteristica potenziata","fiamma perenne","ingrandire ridurre","invisibilita","levitazione","movimenti del ragno","pirotecnica","protezione dai veleni","ragnatela","riscaldare il metallo","ristorare inferiore","scritta celeste","scurovisione","serratura arcana","sfocatura","trucco della corda","vedere invisibilita"],
-    3: ["arma elementale","camminare sull acqua","creare cibo e acqua","dissolvi magie","frecce infuocate","glifo di interdizione","intermittenza","protezione dall energia"],
-    4: ["anatema elementale","fabbricare","liberta di movimento","occhio arcano","pelle di pietra","santuario privato di mordenkainen","scolpire pietra","scrigno segreto di leomund","segugio fedele di mordenkainen","sfera elastica di otiluke"],
+    3: ["arma elementale","camminare sull acqua","creare cibo e acqua","dissolvi magie","fortezza della mente","frecce infuocate","glifo di interdizione","intermittenza","protezione dall energia","respirare sott acqua","rinascita","servitore minuscolo","sonnellino","velocita","volare"],
+    4: ["anatema elementale","evoca costrutto","fabbricare","liberta di movimento","occhio arcano","pelle di pietra","santuario privato di mordenkainen","scolpire pietra","scrigno segreto di leomund","segugio fedele di mordenkainen","sfera elastica di otiluke"],
     5: ["abilita potenziata","animare oggetti","creazione","mano di bigby","muro di pietra","ristorare superiore","trasmutare roccia"],
 }
 ARTIFICER_TIER_NAMES = {"trucchetti livello 0": 0, **{f"{n} livello": n for n in range(1, 6)}}
+_ARTIFICER_LIST_PAGE_SHA = "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+_ARTIFICER_NEWLY_VERIFIED = {
+    0: {"lama rombante", "lama verdefiamma", "lenza elettrizzante", "turbine di spade"},
+    1: {"miscela caustica di tasha"},
+    3: {"fortezza della mente", "respirare sott acqua", "rinascita", "servitore minuscolo", "sonnellino", "velocita", "volare"},
+    4: {"evoca costrutto"},
+}
 
 
-def _artificer_spell_tiers(records):
+def _artificer_spell_tiers(records, *, exact_page=False):
     tiers = set()
     for row in records:
         attrs = row.get("attributes") or {}
         if row.get("reference_type") != "other" or row.get("review_status") != "verified" or not reference_is_trusted(row) or attrs.get("classe") != "Artefice" or attrs.get("tipo_contenuto") != "spell_list":
             continue
-        if not any(isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it" and ref.get("source_role") == "original_pdf_visual_section_verified" and ref.get("physical_page_start") == 13 for ref in row.get("source_refs") or []):
+        if not any(
+            isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it"
+            and ref.get("source_role") == "original_pdf_visual_section_verified" and ref.get("physical_page_start") == 13
+            and ref.get("source_status") not in ("archived", "retired")
+            and (not exact_page or ref.get("physical_sha256") == _ARTIFICER_LIST_PAGE_SHA and ref.get("physical_page_end") == 13)
+            for ref in row.get("source_refs") or []
+        ):
             continue
         tier = ARTIFICER_TIER_NAMES.get(normalize_reference_name(row.get("name", "")))
         if tier is not None:
@@ -2782,6 +2799,36 @@ def invocation_spell_cards(records, already_projected, edition):
     return subclass_spell_cards(records, access, edition)
 
 
+def _reviewed_xgte_spell_source(row, edition):
+    """Exact licensed Xanathar spell row; never infer membership from a heading."""
+    if (edition != "2014" or row.get("reference_type") != "spell"
+            or row.get("review_status") != "verified" or not reference_is_trusted(row)):
+        return False
+    # Retain the prior stricter source/metadata gate for the reviewed
+    # reaction. A derived Ranger extract or a wrong physical page cannot
+    # acquire mechanical authority through the broader list index.
+    if normalize_reference_name(str(row.get("name") or "")) == "assorbire elementi":
+        return _reviewed_absorb_elements(row, edition)
+    return any(
+        isinstance(ref, dict) and ref.get("logical_source_id") == "xgte_2017_it"
+        and ref.get("ruleset") == "2014" and ref.get("source_status") == "active"
+        and ref.get("source_role") in ("authority", "authority_original_italian_pdf_read_full_spell")
+        and ref.get("authority_class") == "licensed_translation"
+        and type(ref.get("page")) is int and 151 <= ref["page"] <= 172
+        and ref.get("source_text_scope") not in ("heading_only", "headings_only", "section_headings_only")
+        for ref in row.get("source_refs") or []
+    )
+
+
+def _xgte_class_spell_membership():
+    result = {}
+    for cls, tiers in XGTE_CLASS_SPELL_LISTS.items():
+        for level, names in tiers.items():
+            for name in names:
+                result.setdefault((normalize_reference_name(name), level), set()).add(cls)
+    return result
+
+
 def base_spell_access(records, edition, artificer_tables=(), optional_tables=(), class_records=()):
     """Match the licensed base lists to actual verified owner spell records.
 
@@ -2791,8 +2838,18 @@ def base_spell_access(records, edition, artificer_tables=(), optional_tables=(),
     if edition != "2014":
         return []
     result = {}
+    records = list(records)
+    artificer_tables = list(artificer_tables)
     art_tiers = _artificer_spell_tiers(artificer_tables)
+    exact_art_tiers = _artificer_spell_tiers(artificer_tables, exact_page=True)
     phb = _phb_verified_class_spell_membership(class_records, edition)
+    xgte = _xgte_class_spell_membership()
+    # Canonical verified identity survives duplicate records and arbitrary
+    # ordering; a legacy duplicate cannot demote a proven core choice.
+    xgte_keys = {(normalize_reference_name(row["name"]), int(row["attributes"]["livello"]))
+                 for row in records if _reviewed_xgte_spell_source(row, edition)
+                 and isinstance(row.get("name"), str)
+                 and str((row.get("attributes") or {}).get("livello", "")).isdigit()}
     optional = optional_spell_membership(optional_tables, edition, class_records)
     for row in records:
         source = _source(row, edition)
@@ -2807,6 +2864,8 @@ def base_spell_access(records, edition, artificer_tables=(), optional_tables=(),
             continue
         key = (normalize_reference_name(name), int(level))
         core = set(SRD_SPELL_CLASSES.get(key, ())) | phb.get(key, set())
+        if key in xgte_keys:
+            core.update(xgte.get(key, ()))
         if _reviewed_absorb_elements(row, edition):
             core.update(("druid", "wizard", "ranger", "sorcerer"))
         extra = optional.get(key, set())
@@ -2819,7 +2878,8 @@ def base_spell_access(records, edition, artificer_tables=(), optional_tables=(),
             raw_classes = re.split(r"[,;/]", raw_classes)
         if isinstance(raw_classes, list):
             classes.update(class_names[k] for value in raw_classes if isinstance(value, str) and (k := normalize_reference_name(value)) in class_names)
-        if key[1] in art_tiers and key[0] in ARTIFICER_SPELL_TIERS.get(key[1], ()):
+        if (key[1] in art_tiers and key[0] in ARTIFICER_SPELL_TIERS.get(key[1], ())
+                and (key[0] not in _ARTIFICER_NEWLY_VERIFIED.get(key[1], ()) or key[1] in exact_art_tiers)):
             classes.add("artificer")
         ranger = attrs.get("ranger_class_spell_list_20261028")
         if isinstance(ranger, dict) and ranger.get("class") == "Ranger" and str(ranger.get("class_spell_level")) == level and ranger.get("source_is_class_spell_list_not_new_spell") is True and ranger.get("original_Italian_canonical_spell_preserved") is True and normalize_reference_name(ranger.get("support_spell_name", "")) == key[0]:
@@ -2840,7 +2900,7 @@ def base_spell_access(records, edition, artificer_tables=(), optional_tables=(),
     return [result[k] for k in sorted(result)]
 
 
-def class_spell_list_coverage(class_records, optional_tables, access, spell_cards, edition):
+def class_spell_list_coverage(class_records, optional_tables, access, spell_cards, edition, *, artificer_tables=(), xgte_spell_records=()):
     """Report exact source membership separately from an individual spell's effect automation."""
     if edition != "2014":
         return []
@@ -2856,7 +2916,7 @@ def class_spell_list_coverage(class_records, optional_tables, access, spell_card
         for spell, level in expected:
             key = (normalize_reference_name(spell), level)
             index = indexes.get(key, {})
-            valid = cls in index.get("classes", []) if kind == "base" else cls in index.get("optionalClasses", []) or cls in index.get("classes", [])
+            valid = cls in index.get("classes", []) if kind in ("base", "supplement") else cls in index.get("optionalClasses", []) or cls in index.get("classes", [])
             if not valid or key not in playable:
                 missing.append({"name": spell, "spellLevel": level, "reason": "membership" if not valid else "mechanics"})
         lists.append({"classId": cls, "kind": kind, "name": name, "unlock": unlock, "source": source,
@@ -2867,6 +2927,21 @@ def class_spell_list_coverage(class_records, optional_tables, access, spell_card
         add(cls, "base", "Incantesimi (lista del Manuale del Giocatore)", PHB_CLASS_SPELL_LISTS[cls],
             {"title": "Manuale del Giocatore", "page": first, "physicalPage": first,
              "physicalPageEnd": last, "edition": "2014", "verification": "owner_rule_visual_20270101"}, 2 if cls in ("paladin", "ranger") else 1)
+    # A reviewed Xanathar spell source establishes this supplement is in
+    # the owner's active catalogue. Report every expected class membership,
+    # including absent or mechanically incomplete cards, without granting
+    # any spell that is not backed by a verified actual record.
+    if any(_reviewed_xgte_spell_source(row, edition) for row in xgte_spell_records):
+        for cls, tiers in XGTE_CLASS_SPELL_LISTS.items():
+            first, last = XGTE_CLASS_LIST_PAGES[cls]
+            add(cls, "supplement", "Incantesimi (lista di Xanathar)", tiers,
+                {"title": "Guida Onnicomprensiva di Xanathar", "page": first, "physicalPage": first,
+                 "physicalPageEnd": last, "edition": "2014", "verification": "owner_rule_visual_20270102"},
+                2 if cls in ("paladin", "ranger") else 1)
+    if _artificer_spell_tiers(artificer_tables, exact_page=True) == set(ARTIFICER_SPELL_TIERS):
+        add("artificer", "base", "Incantesimi (lista dell’Artefice)", ARTIFICER_SPELL_TIERS,
+            {"title": "Calderone Omnicomprensivo di Tasha", "page": 12, "physicalPage": 13,
+             "physicalPageEnd": 13, "edition": "2014", "verification": "owner_rule_visual_20270102"}, 1)
     for cls, info in _exact_tasha_optional_lists(optional_tables, edition, class_records).items():
         add(cls, "optional", info["name"], info["tiers"], info["source"], info["unlock"], info["id"])
     return lists

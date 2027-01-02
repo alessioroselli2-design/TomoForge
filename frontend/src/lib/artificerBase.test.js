@@ -1,11 +1,11 @@
 import {rightTool,storeSpell,produceStoredSpell,storedSpellConcentrationBlock,storedSpellState,soulArtificeSave} from "./artificerBase";
-import {classState} from "./classFeatures";
+import {classState,multiclassComposition} from "./classFeatures";
 import {restGame} from "./characterPlay";
 import {nextRound,activeEffects,endEffect} from "./characterLivingCards";
 import {resolveDamageEvent} from "./advancedClassRules";
 import {resolveCheck} from "./checkRules";
 const a={classe:"Artefice",livello:20,regolamento:"2014",int:18,for:12,des:12,cos:14,punti_ferita:100,pf_attuali:50,equipaggiamento:["Arnesi da Scasso","Mazza","Strumenti da Fabbro"],slot_incantesimi:[{livello:1,totale:4,usati:0,recupero:"lungo"}]};
-const rested={...a,privilegi_classe_gioco:{...classState(a),long:true}};
+const rested={...a,equipaggiamento_attivo:{main:{card_id:"ma",name:"Mazza",type:"weapon"}},privilegi_classe_gioco:{...classState(a),long:true}};
 const spell=(name,livello,durata="Istantanea",concentrazione="No")=>({id:name,type:"spell",name,attributes:{livello,tempo_lancio:"1 azione",durata,concentrazione,classi:["Artefice"]}});
 const cure=spell("Cura Ferite",1),web=spell("Ragnatela",2,"1 ora","Sì"),not=spell("Palla di Fuoco",3);
 const source={edition:"2014"},catalog={edition:"2014",tools:[{id:"f",name:"Strumenti da Fabbro",key:"strumenti da fabbro",source},{id:"c",name:"Scorte da Calligrafo",key:"scorte da calligrafo",source}],weapons:[{name:"Mazza",source}],baseSpells:[cure,web,not],baseSpellAccess:[{name:cure.name,spellLevel:1,classes:["artificer"]},{name:web.name,spellLevel:2,classes:["artificer"]},{name:not.name,spellLevel:3,classes:["artificer"]}]};
@@ -58,4 +58,25 @@ test('Artificer spell focus is a proficient tool actually held, a held infused i
  const trained={...untrained,strumenti:['Strumenti da Fabbro']};expect(artificerCastingFocus(trained)?.kind).toBe('tool');
  const infused={...a,equipaggiamento_attivo:{off:{card_id:'mace',name:'Mazza',type:'weapon'}},infusioni_artefice:{version:1,known:['arma potenziata'],active:[{key:'arma potenziata',target:'mace',item:'Mazza',name:'Arma Potenziata',attune:false}],replacedAt:0}};expect(artificerCastingFocus(infused)).toMatchObject({kind:'infused',id:'mace',held:true});
  const armor={...a,sottoclasse:'Armaiolo',equipaggiamento_attivo:{armor:{card_id:'armor',name:'Armatura di piastre',type:'armor'}},armaiolo_gioco:{version:1,armor:{id:'armor',name:'Armatura di piastre'},model:'guardian',used:0,pullUsed:0,fieldActive:false,marks:[],last:null}};expect(artificerCastingFocus(armor)).toEqual({kind:'arcane-armor',id:'armor',name:'Armatura di piastre',held:false});expect(artificerCastingFocus({...armor,equipaggiamento_attivo:{}})).toBeNull();
+});
+
+test("Stored spell automatically requires the exact held item on a multiclass sheet, not a checkbox",()=>{
+ const mixed={...rested,...multiclassComposition([{classe:"Artefice",livello:11},{classe:"Chierico",livello:2}]),equipaggiamento:[{nome:"Mazza",card_id:"ma"},{nome:"Mazza",card_id:"mb"}]};
+ const b={...mixed,...storeSpell(mixed,{item:"ma",spell:"Cura Ferite"},catalog)};
+ const input={holder:"Me stesso",self:true,healTarget:"Me stesso",healRoll:6};
+ expect(produceStoredSpell(b,input,catalog)).toMatchObject({pf_attuali:"60",turno_gioco:{action:true},incantesimo_custodito_gioco:{uses:1,last:{healing:10,dc:17,attack:9}}});
+ for(const eq of [{},{ready1:{card_id:"ma",name:"Mazza",type:"weapon"}},{main:{card_id:"mb",name:"Mazza",type:"weapon"}}]){
+  const no={...b,equipaggiamento_attivo:eq};
+  expect(()=>produceStoredSpell(no,{...input,held:true},catalog)).toThrow(/impugna/);
+  expect(storedSpellState(no).uses).toBe(0);
+ }
+ const legacy={...rested,...storeSpell(rested,{item:"inventory:1",spell:"Cura Ferite"},catalog)};
+ expect(()=>produceStoredSpell({...legacy,equipaggiamento:[...legacy.equipaggiamento,"Mazza"]},{...input,held:true},catalog)).toThrow();
+ expect(produceStoredSpell(legacy,input,catalog).incantesimo_custodito_gioco.uses).toBe(1);
+ const refOnly={...rested,equipaggiamento:[{nome:"Mazza",reference_id:"mace-ref"}],equipaggiamento_attivo:{main:{card_id:"ma",name:"Mazza",type:"weapon"}}};
+ const imported={...refOnly,...storeSpell(refOnly,{item:"mace-ref",spell:"Cura Ferite"},catalog)};
+ expect(produceStoredSpell(imported,input,catalog).incantesimo_custodito_gioco.uses).toBe(1);
+ expect(()=>produceStoredSpell({...imported,equipaggiamento:[...imported.equipaggiamento,{nome:"Mazza",reference_id:"other"}]},{...input,held:true},catalog)).toThrow();
+ expect(()=>produceStoredSpell({...b,equipaggiamento_attivo:{}},{holder:"Alleato",held:false,self:false},catalog)).toThrow();
+ expect(produceStoredSpell({...b,equipaggiamento_attivo:{}},{holder:"Alleato",held:true,self:false},catalog).turno_gioco).toBeUndefined();
 });
