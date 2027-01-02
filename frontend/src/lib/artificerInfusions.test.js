@@ -79,3 +79,44 @@ test("same-title actual equipment cards keep distinct IDs and known magical proj
  const legacy={...attrs,equipaggiamento:["Pugnale"],equipaggiamento_attivo:{main:attrs.equipaggiamento_attivo.off}};expect(infusionTargets(legacy,catalog,dynamic)).toEqual([]);
  expect(infusionTargets(legacy,catalog,{status:"loading",rows:[]})).toEqual([]);const ambiguous={...legacy,equipaggiamento:["Pugnale","Pugnale"]};expect(infusionTargets(ambiguous,catalog).map(r=>r.id)).toEqual(["magic-dagger"]);
 });
+
+test("verified replica target metadata supports common magical item knowledge without guessing a mundane material",()=>{
+ const replica={...catalog,replicas:[{id:"wand",name:"Bacchetta dei Sorrisi",level:2,attune:false,target:"wand",kind:"commonItem",source:src},{id:"sword",name:"Spada del Tocco Lunare",level:2,attune:false,target:"sword",kind:"commonItem",source:src},{id:"unverified",name:"Oggetto complesso",level:2,target:"unverified",attune:true,kind:"commonItem",source:src},{id:"bag",name:"Borsa conservante",level:2,target:"bag",attune:false,kind:"verifiedTable",source:src},{id:"ring",name:"Anello del saltare",level:10,target:"ring",attune:true,kind:"verifiedTable",source:src}],weapons:[...catalog.weapons,{id:"sword-base",name:"Spada lunga",source:src}]};
+ const a={...base,...multiclassComposition([{classe:"Artefice",livello:2},{classe:"Guerriero",livello:10}]),equipaggiamento:["Bacchetta","Spada lunga","Pugnale","Borsa","Anello"]};
+ const opts=infusionOptions(a,replica);expect(opts.map(r=>r.optionKey)).toEqual(expect.arrayContaining(["replica:bacchetta dei sorrisi","replica:spada del tocco lunare","replica:oggetto complesso","replica:borsa conservante"]));expect(opts.map(r=>r.optionKey)).not.toContain("replica:anello del saltare");
+ const {compatibleTarget}=require("./artificerInfusions"),targets=infusionTargets(a,replica);
+ expect(targets.filter(t=>compatibleTarget(opts.find(r=>r.optionKey==="replica:spada del tocco lunare"),t)).map(t=>t.name)).toEqual(["Spada lunga"]);
+ expect(targets.filter(t=>compatibleTarget(opts.find(r=>r.optionKey==="replica:bacchetta dei sorrisi"),t)).map(t=>t.name)).toEqual(["Bacchetta"]);
+ const learned=learnInfusion(a,replica,"replica:oggetto complesso");expect(learned.infusioni_artefice.known).toContain("replica:oggetto complesso");expect(targets.some(t=>compatibleTarget(opts.find(r=>r.optionKey==="replica:oggetto complesso"),t))).toBe(false);
+});
+
+test("explicit replicated item attunement: class/race restrictions, independent dragonmark, actual Artificer 14",()=>{
+ const {infusionAttunementBlock,attuneInfusion}=require("./artificerInfusions");
+ const row={key:"replica:cappello",target:"hat",name:"Cappello",item:"Cappello",attune:true,attunementRestriction:"class:wizard"};
+ const a=(level,second="Guerriero",secondLevel=1)=>({...base, ...multiclassComposition([{classe:"Artefice",livello:level},{classe:second,livello:secondLevel}]),regolamento:"2014",privilegi_classe_gioco:{version:1,active:{},marks:{},items:{},short:false,long:true},infusioni_artefice:{version:1,known:[row.key],active:[row],replacedAt:0}});
+ expect(infusionAttunementBlock(a(13),row)).toMatch(/Mago/);expect(()=>attuneInfusion(a(13),row.key,true)).toThrow(/Mago/);expect(attuneInfusion(a(14),row.key,true).infusioni_artefice.active[0].attuned).toBe(true);expect(attuneInfusion(a(2,"Mago"),row.key,true).infusioni_artefice.active[0].attuned).toBe(true);
+ const race={...row,attunementRestriction:"race:forgiato"},mark={...row,attunementRestriction:"mark:scrittura"};
+ expect(infusionAttunementBlock({...a(13),razza:"Elfo"},race)).toMatch(/Forgiato/);expect(infusionAttunementBlock({...a(13),razza:"Forgiato"},race)).toBe("");expect(infusionAttunementBlock({...a(14),razza:"Elfo"},race)).toBe("");
+ expect(infusionAttunementBlock(a(14),mark)).toMatch(/Marchio/);expect(infusionAttunementBlock({...a(13),razza:"Gnomo del Marchio della Scrittura"},mark)).toBe("");
+});
+
+test("source-checked armblade requires a genuine one-handed melee weapon, instrument requires appropriate actual material",()=>{
+ const {compatibleTarget}=require("./artificerInfusions"),cat={...catalog,weapons:[{id:"blade",name:"Spada lunga",source:src,category:"guerra_mischia",twoHanded:false},{id:"great",name:"Spadone",source:src,category:"guerra_mischia",twoHanded:true},{id:"bow",name:"Arco Corto",source:src,category:"semplice_distanza",twoHanded:true}],tools:[{id:"lute",name:"Liuto",source:src,key:"liuto",kind:"other"}]};
+ const targets=infusionTargets({...base,equipaggiamento:["Spada lunga","Spadone","Arco Corto","Liuto","Ago"]},cat);
+ expect(targets.filter(x=>compatibleTarget({target:"one_hand_melee"},x)).map(x=>x.name)).toEqual(["Spada lunga"]);expect(targets.filter(x=>compatibleTarget({target:"instrument"},x)).map(x=>x.name)).toEqual(["Liuto"]);
+});
+
+test("known infusion replacement follows the chosen Artificer level, not a Fighter level-up",()=>{
+ let a={...base,...multiclassComposition([{classe:"Artefice",livello:2},{classe:"Guerriero",livello:10}])};const keys=["arma migliorata","ritorno dell arma","colpo ripetuto","difesa potenziata"];for(const key of keys)a=merge(a,learnInfusion(a,catalog,key));
+ a=merge(a,learnInfusion(a,catalog,"replica:borsa conservante","arma migliorata"));expect(a.infusioni_artefice.replacedAt).toBe(2);expect(a.infusioni_artefice.known).toHaveLength(4);
+ const fighterUp={...a,...multiclassComposition([{classe:"Artefice",livello:2},{classe:"Guerriero",livello:11}])};expect(()=>learnInfusion(fighterUp,catalog,"arma migliorata","ritorno dell arma")).toThrow(/livello da Artefice/);
+ const artificerUp={...a,...multiclassComposition([{classe:"Artefice",livello:3},{classe:"Guerriero",livello:10}])};expect(learnInfusion(artificerUp,catalog,"arma migliorata","ritorno dell arma").infusioni_artefice.replacedAt).toBe(3);
+});
+
+test("Ending an infusion records the actual object for harmless contents without deleting mundane inventory",()=>{
+ let a={...base,...learnInfusion(base,catalog,"arma migliorata")};a={...a,...learnInfusion(a,catalog,"difesa potenziata")};a={...a,...learnInfusion(a,catalog,"replica:borsa conservante")};a={...a,...restGame(a,"lungo")};
+ const target=n=>infusionTargets(a,catalog).find(r=>r.name===n).id;
+ a=merge(a,applyInfusion(a,catalog,"replica:borsa conservante",target("Borsa")));a=merge(a,applyInfusion(a,catalog,"arma migliorata",target("Pugnale")));const p=applyInfusion(a,catalog,"difesa potenziata",target("Scudo"));
+ expect(p.infusioni_artefice.lastEnded).toEqual([{key:"replica:borsa conservante",target:target("Borsa"),name:"Replica · Borsa conservante",item:"Borsa",reason:"limit"}]);expect(p.equipaggiamento).toBeUndefined();expect(p.infusioni_artefice.active).toHaveLength(2);
+ const replaced=learnInfusion({...a,...multiclassComposition([{classe:"Artefice",livello:3},{classe:"Guerriero",livello:1}])},catalog,"colpo ripetuto","replica:borsa conservante");expect(replaced.infusioni_artefice.lastEnded[0]).toMatchObject({key:"replica:borsa conservante",reason:"knowledge"});
+});

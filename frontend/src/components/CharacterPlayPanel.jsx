@@ -1,3 +1,4 @@
+import {markInfusionDeathTransition} from "@/lib/infusionDeathFade";
 import {reconcileDodgePatch} from "@/lib/dodgeRules";
 import {ZealotMaterialWaiverPanel} from "./WorldPassivePanel";
 import {monkTimelessBody} from "@/lib/monkPassiveRules";
@@ -169,7 +170,7 @@ function Counter({label,used,total,onChange,disabled}){
 }
 export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commitChange,onSave,onDiscard,onReload,conflict,characterId,dynamic,sourceRefs,demo=false,demoCatalog=null,demoSpells=[]}){
  const navigate=useNavigate(),location=useLocation();
- const onChange=delta=>commitChange(reconcileDodgePatch(attributes,reconcileVigorTempPatch(attributes,reconcileSpiritTempPatch(attributes,reconcileRangerCompanionPatch(attributes,reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,reconcileBattleragerTemp(attributes,delta)))))),sourceRefs,dynamic,catalog));
+ const onChange=delta=>commitChange(markInfusionDeathTransition(attributes,reconcileDodgePatch(attributes,reconcileVigorTempPatch(attributes,reconcileSpiritTempPatch(attributes,reconcileRangerCompanionPatch(attributes,reconcileWildfirePatch(attributes,reconcileSporePatch(attributes,reconcileBattleragerTemp(attributes,delta)))))),sourceRefs,dynamic,catalog),sourceRefs,dynamic));
  const [amount,setAmount]=React.useState("1");
  const [damageOpen,setDamageOpen]=React.useState(false);
  const [tab,setTab]=React.useState("combat");
@@ -219,7 +220,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
   {!hp.max&&<p className="text-xs text-muted-foreground">Imposta i PF massimi con Modifica dati.</p>}
   <div className="grid grid-cols-[minmax(58px,1fr)_minmax(0,2fr)_minmax(0,1.3fr)] items-stretch gap-1.5">
    <Input id="play-amount" aria-label="Quantità PF" data-testid="play-amount" type="number" inputMode="numeric" min="0" max="9999" step="1" value={amount} onChange={e=>setAmount(e.target.value)} className={field+" min-w-0 h-11 text-base text-center"}/>
-   <Button type="button" data-testid="play-damage" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount,{sourceRefs}));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
+   <Button type="button" data-testid="play-damage" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>{if(needsDamageRules)setDamageOpen(true);else apply(a=>changeVitals(a,"damage",amount,{sourceRefs,dynamic}));}} className="min-w-0 min-h-11 whitespace-normal px-1 bg-red-900 text-white">DANNI</Button>
    <Button type="button" data-testid="play-heal" disabled={controlsDisabled||death?.status==="dead"||!validAmount||!hp.max} onClick={()=>apply(a=>changeVitals(a,"heal",amount,{sourceRefs}))} className="min-w-0 min-h-11 px-1 bg-gold text-obsidian">CURA</Button>
   </div>
   <HealingPotionPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
@@ -235,7 +236,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    </div><p className="mt-1">I PF temporanei vengono sostituiti, non sommati.</p>
   </details>
   <ArcaneWardPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-  <DeathWardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
+  <DeathWardPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <FaithfulSummonsPanel attrs={attributes} refs={sourceRefs} catalog={catalog} disabled={controlsDisabled} onChange={onChange}/>
   <CelestialPatronPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
   <DeathSavesPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>

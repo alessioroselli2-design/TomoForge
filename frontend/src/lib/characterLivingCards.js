@@ -1,3 +1,4 @@
+import {markInfusionDeathTransition,elapseInfusionDeath} from "./infusionDeathFade";
 import {homunculusDelivery} from "./homunculusRules";
 import {preventArmorProne} from "./artificerInfusions";
 import {druidicFocusCastEvent} from "./druidicFocusRules";
@@ -437,7 +438,7 @@ export function castingDurationLabel(rounds){
 // Register a completed uninterrupted interval outside combat. Timed
 // effects elapse without repeated taps, and concentration ends when the
 // long casting starts; the slot is spent only after valid completion.
-export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
+export function elapsedActivityPatch(attrs,rounds,{casting=false,dynamic}={}){
  if(confusionSelfPending(attrs))throw Error("Confusione: completa il turno effettivo prima di avanzare il tempo.");
  if(wildBarbSpiritPending(attrs))throw Error("Risolvi lo spirito esplosivo prima di avanzare il tempo.");
  if(monkSurfacePending(attrs))throw Error("Movimento senza Armatura: registra un appoggio, il nuoto o la caduta prima di avanzare il tempo.");
@@ -457,7 +458,8 @@ export function elapsedActivityPatch(attrs,rounds,{casting=false}={}){
  if(attrs.privilegi_classe_gioco?.active?.rage&&!patch.privilegi_classe_gioco?.active?.rage)Object.assign(patch,frenzyEnding(attrs),endWildBarbRage({...attrs,...patch}));
  const starry=readStarryState(attrs);if(starry)patch.trasformazione_attiva=starry.remaining_rounds>rounds?{...starry,remaining_rounds:starry.remaining_rounds-rounds}:null;
  Object.assign(patch,poisonerElapsed(attrs,rounds),cartomancerElapsed(attrs,rounds),planarElapsed(attrs,rounds),giantSuccessorElapsed(attrs,rounds),expireGiantStrike(attrs,rounds),elapseDragonbornFear(attrs,rounds),elapseTurnUndead(attrs,rounds),elapseCrown(attrs,rounds),elapseOathbreaker(attrs,rounds),elapseArcana(attrs,rounds),elapseLongDeath(attrs,rounds),elapseChronurgy(attrs,rounds),elapseEcho(attrs,rounds),wildSurgeTick({...attrs,...patch},rounds));
- return reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch}),...levitationLandingPatch(attrs,patch)});
+ Object.assign(patch,elapseInfusionDeath({...attrs,...patch},rounds));
+ return markInfusionDeathTransition(attrs,reconcileVigorTempPatch(attrs,{...patch,...syncEchoAvatar({...attrs,...patch}),...levitationLandingPatch(attrs,patch)}),[],dynamic);
 }
 // A verified feature grants an actual finite no-slot cast, unlike the
 // legacy manual record action for characters without an automated ruleset.
@@ -1269,7 +1271,7 @@ export function nextRound(attrs,refs=[],dynamic){
  const starry=readStarryState(attrs);
  if(starry&&!Object.hasOwn(patch,"trasformazione_attiva"))patch.trasformazione_attiva=starry.remaining_rounds===1?null:{...starry,remaining_rounds:starry.remaining_rounds-1};
  if(samuraiDeathState(attrs).active){Object.assign(patch,endSamuraiDeath(attrs));if(String(attrs.pf_attuali)==="0"&&!rageBeyondDeathActive(attrs,refs))Object.assign(patch,classIncapacityPatch({...attrs,...patch}),{effetti_attivi:(patch.effetti_attivi??activeEffects(attrs)).filter(r=>!r.concentration),prove_concentrazione:[]});}
- const champion=championTurnStart({...attrs,...patch},refs,dynamic),elder=elderTurnStart({...attrs,...patch,...champion},refs);const result={...patch,...champion,...elder,...wildSurgeTick({...attrs,...patch,...champion,...elder},1,refs)};return reconcileVigorTempPatch(attrs,{...result,...syncEchoAvatar({...attrs,...result}),...levitationLandingPatch(attrs,result)});
+ const champion=championTurnStart({...attrs,...patch},refs,dynamic),elder=elderTurnStart({...attrs,...patch,...champion},refs);const result={...patch,...champion,...elder,...wildSurgeTick({...attrs,...patch,...champion,...elder},1,refs)};Object.assign(result,elapseInfusionDeath({...attrs,...result},1));return markInfusionDeathTransition(attrs,reconcileVigorTempPatch(attrs,{...result,...syncEchoAvatar({...attrs,...result}),...levitationLandingPatch(attrs,result)}),refs,dynamic);
 }
 
 

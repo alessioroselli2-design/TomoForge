@@ -1,3 +1,4 @@
+import {markInfusionDeathTransition} from "./infusionDeathFade";
 import {dodgeActive,validateDodgeIncoming} from "./dodgeRules";
 import {homunculusOwnerDeath} from "./homunculusRules";
 import {infusionRetaliationOptions,resolveInfusionRetaliation} from "./artificerInfusions";
@@ -286,7 +287,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",ba
  const survivalOffer=survives?{options:[],needsType:false,wild:false}:survivalDamageOptions(working,{damage,type,critical,hp},refs,dynamic);
  const survival=resolveSurvivalChoice(working,survivalOffer,{survivalChoice,survivalRoll,survivalSecond,survivalExternal,survivalBonus,survivalFallback,huskRoll,huskWait,huskTargets,wildfireDistance},refs,dynamic,catalog);
  effects.push(...survival.effects);survives=survives||survival.survives;
- const patch={...wardPatch,...turn,...spent,...arcane.patch,...(reaction==="absorb-elements"?turn:{}),...survival.patch,...(damage?changeVitals({...working,...survival.patch},"damage",damage,{preserveOne:survives&&!survival.restoreHp,critical,sourceRefs:refs,skipArcaneWard:true}):{})};
+ const patch={...wardPatch,...turn,...spent,...arcane.patch,...(reaction==="absorb-elements"?turn:{}),...survival.patch,...(damage?changeVitals({...working,...survival.patch},"damage",damage,{preserveOne:survives&&!survival.restoreHp,critical,sourceRefs:refs,skipArcaneWard:true,dynamic}):{})};
  if(survival.restoreHp&&String(patch.pf_attuali)==="0"&&patch.tiri_salvezza_morte?.status!=="dead"){
   Object.assign(patch,changeVitals({...a,...patch},"heal",survival.restoreHp,{sourceRefs:refs}));
   if(Array.isArray(patch.effetti_attivi??a.effetti_attivi))patch.effetti_attivi=(patch.effetti_attivi??a.effetti_attivi).filter(r=>r.kind!=="condition"||!["prono","prona","prone","incosciente","unconscious"].includes(norm(r.name)));
@@ -316,7 +317,7 @@ export function resolveDamageEvent(a,{amount,kind="other",type="",reaction="",ba
  const wildBarb=wildBarbDamageEvent(a,{...a,...patch},{hit:hitOccurred,damage,retaliation:wildBarbRetaliation,failedSave:kind==="dex-failure"},refs);Object.assign(patch,wildBarb.patch);if(wildBarb.retaliation)effects.push("Risposta di forza: "+wildBarb.retaliation.target+" subisce "+wildBarb.retaliation.damage+" danni da forza.");
  const fire=flegestoRetaliation(a,{hit:hitOccurred,kind,input:flegestoHit},refs);if(fire){Object.assign(patch,fire.patch);effects.push("Fiamme di Flegesto: "+fire.event.target+" subisce "+fire.event.damage+" danni da fuoco.");}
  if(returnMissile&&patch.turno_gioco?.returnedMissile)Object.assign(patch,endSelfShroud({...a,...patch}));
- return {patch:reconcileWildfirePatch(a,patch),damage,effects,caught,relentless,survivalOffer,...(reflection?{reflection}:{}),survivalResult:survival.result??null};
+ return {patch:markInfusionDeathTransition(a,reconcileWildfirePatch(a,patch),refs,dynamic),damage,effects,caught,relentless,survivalOffer,...(reflection?{reflection}:{}),survivalResult:survival.result??null};
 }
 // Only a small set of factual, independent numeric effects is surfaced here.
 // It does not silently overwrite a hand-entered ability, AC or prepared list.

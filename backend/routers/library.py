@@ -331,7 +331,15 @@ async def read_only_class_play_catalog(
     mechanics = await private_reference_records(
         user.user_id, db=db, reference_types={"feat", "class_feature"}, play_metadata_only=True,
     )
-    catalog = class_play_catalog([*references, *spells, *infusion_records, *mechanics], edition)
+    # Only for the Artificer view: owner-scoped metadata, filtered to common
+    # magical items in the original library. No descriptive text is loaded.
+    common_items = []
+    if edition == "2014" and (demo or artificer):
+        common_groups = await asyncio.gather(*(private_reference_records(
+            user.user_id, db=db, reference_types={"magic_item"}, attribute_in=(key, {"comune", "Comune", "common", "Common"}), play_metadata_only=True,
+        ) for key in ("rarita", "rarity")))
+        common_items = [r for group in common_groups for r in group]
+    catalog = class_play_catalog([*references, *spells, *infusion_records, *mechanics, *common_items], edition)
     # Owner-scoped, metadata only: no spell prose, new cards or credit use.
     spell_rows = await private_reference_records(
         user.user_id, db=db, reference_types={"spell"}, play_metadata_only=True,

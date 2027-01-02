@@ -1,3 +1,4 @@
+import {markInfusionDeathTransition,elapseInfusionDeath,roundsPerDay} from "./infusionDeathFade";
 import {artificerMagicItemTraining,artificerCraftingQuote} from "./magicItemTraining";
 import {heldArtificerTool} from "./artificerTools";
 import {rightToolOptions,storedSpellInfo,storingSpellOptions,soulArtificeSave,soulArtificeOptions} from "./artificerBase";
@@ -22,7 +23,7 @@ import {knownSpell} from "./characterLivingCards";
 import {spellIdentityName,spellIdentityLevel} from "./spellIdentityRules";
 import {paladinAuraInfo,paladinAllySave} from "./paladinAura";
 import {bardDie} from "./bardInspiration";
-import {infusionLimits,infusionOptions,tinkeringLimit,infusionBonus,infusionCharges,infusionActions} from "./artificerInfusions";
+import {infusionLimits,infusionOptions,infusionTargets,learnInfusion,applyInfusion,tinkeringLimit,infusionBonus,infusionCharges,infusionActions} from "./artificerInfusions";
 import {destroyUndeadCR} from "./turnUndead";
 import {weaponAttackProfile} from "./weaponAttackRules";
 import {ordinaryAttackCapacity,stunningStrikeDC} from "./combatActions";
@@ -176,6 +177,20 @@ function reviewedArtificerOperations(c,r,main,catalog){
   return heldArtificerTool(x)?.card_id==="tool"&&tinkeringLimit(a,[],{status:"ready",scores:{int:22}})===6&&tinkeringDetail("message",{message:"Prova",seconds:6})?.seconds===6;
  }
  if(level===3&&(n==="lo strumento piu adatto"&&exact()&&tasha(13)||n==="mestiere appropriato"&&eberron(58)&&main.progression?.some(p=>p.level===3&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)==="lo strumento piu adatto"))))return rightToolOptions(a,catalog).length>0;
+ if(level===2&&((n==="infondere oggetto"&&eberron(58))||(["infondere negli oggetti","infondere un oggetto"].includes(n)&&tasha(13)))&&main.progression?.some(p=>p.level===2&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)==="infondere oggetto"))){
+  // The actual source rule now covers the class-level limit, exact object
+  // identity, oldest ending, the harmless contents notice, and death fade.
+  const known=["replica:borsa conservante","arma migliorata","difesa potenziata"],x={...a,equipaggiamento:["Borsa","Pugnale","Scudo"],privilegi_classe_gioco:{version:1,active:{},marks:{},items:{},short:false,long:true},infusioni_artefice:{version:1,known,active:[],replacedAt:0}};
+  if(infusionLimits(x).active!==2||!catalog.replicaTableCoverage?.some(t=>t.level===2&&t.expected===8&&t.available===8&&t.complete===true&&t.source?.title===main.source.title))return false;
+  try{const targets=infusionTargets(x,catalog),ids=["Borsa","Pugnale","Scudo"].map(name=>targets.find(r=>r.name===name)?.id);if(ids.some(id=>!id))return false;let y=x;for(let i=0;i<known.length;i++)y={...y,...applyInfusion(y,catalog,known[i],ids[i])};const state=y.infusioni_artefice;if(state.active.length!==2||state.lastEnded?.[0]?.key!==known[0]||state.lastEnded[0].reason!=="limit")return false;
+   const death=markInfusionDeathTransition(y,{tiri_salvezza_morte:{status:"dead"}}),dying={...y,...death};return death.infusioni_artefice.active.every(v=>v.deathFade?.remaining===3*roundsPerDay)&&elapseInfusionDeath(dying,3*roundsPerDay).infusioni_artefice.active.length===0;
+  }catch{return false;}
+ }
+ if(n==="infusioni conosciute"&&level===2&&eberron(58)&&main.progression?.some(p=>p.level===2&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)==="infondere oggetto"))){
+  const tiers=[[1,0],[2,4],[5,4],[6,6],[9,6],[10,8],[13,8],[14,10],[17,10],[18,12],[20,12]];if(!tiers.every(([l,count])=>infusionLimits({...a,livello:l}).known===count))return false;
+  const available=infusionOptions(a,catalog);if(available.length<5)return false;
+  try{let x=a;for(const choice of available.slice(0,4))x={...x,...learnInfusion(x,catalog,choice.optionKey)};const next=learnInfusion(x,catalog,available[4].optionKey,available[0].optionKey);return next.infusioni_artefice.known.length===4&&next.infusioni_artefice.replacedAt===2&&!next.infusioni_artefice.known.includes(available[0].optionKey);}catch{return false;}
+ }
  if(n==="maestria negli strumenti"&&level===6&&exact()&&tasha(13)){
   const tool=(catalog.tools??[]).find(x=>x.source?.edition==="2014"&&x.kind==="artisan");
   if(!tool)return false;

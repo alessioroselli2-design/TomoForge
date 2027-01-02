@@ -1679,3 +1679,108 @@ def test_xanathar_membership_survives_duplicate_spell_order_and_optional_overlap
                       "physical_page_start": first, "physical_page_end": last, "source_role": "original_pdf_full_page_visual_verified"}]),
              "id": anchor, "parent_class": parent, "level": str(unlock)}
     assert base_spell_access([actual, duplicate], "2014", optional_tables=[table])[0]["classes"] == ["bard", "sorcerer", "wizard"]
+
+
+def test_exact_owner_tasha_replica_tables_project_49_entries_without_manual_prose():
+    identifiers = [(2, 23, 8, "ref_d2f6c80b03335af9a45f5bd35a5c2493"),
+                   (6, 23, 8, "ref_e88493cf2a5453f4a237b1f199cb9853"),
+                   (10, 23, 21, "ref_5d93ce10a4a05ec78b60df4b752f8ce1"),
+                   (14, 24, 12, "ref_ed6ed9a436975b518b09cff60a790188")]
+    rows = []
+    for level, page, count, rid in identifiers:
+        attrs = {"tipo_contenuto": "tabella_12", "numero_voci": count} if level == 14 else {"tipo_contenuto": "tabella_repliche", "numero_oggetti_tabella": count}
+        refs = [{"logical_source_id": "tce_2020_it", "source_role": "owner_original_pdf_visual_verified", "physical_page_start": page, "physical_page_end": page,
+                 "physical_sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"}]
+        rows.append({**base(f"Oggetti Replicabili (Artefice Di {level}° Livello)", "other", attrs, refs), "id": rid})
+    result = class_play_catalog(rows, "2014")
+    assert [(r["level"], r["expected"], r["available"]) for r in result["replicaTableCoverage"]] == [(2, 8, 8), (6, 8, 8), (10, 21, 21), (14, 12, 12)]
+    items = {x["name"]: x for x in result["replicas"]}
+    assert len(items) == 49
+    assert items["Borsa conservante"]["level"] == 2 and items["Borsa conservante"]["target"] == "bag" and not items["Borsa conservante"]["attune"]
+    assert items["Lenti dello charme"]["level"] == 6 and items["Lenti dello charme"]["attune"]
+    assert items["Faretra di Ehlonna"]["level"] == 10 and not items["Faretra di Ehlonna"]["attune"]
+    assert items["Corno della distruzione"]["level"] == 14 and not items["Corno della distruzione"]["attune"]
+    assert items["Stivali della velocità"]["source"]["physicalPage"] == 24 and items["Stivali della velocità"]["attune"]
+    assert all("full_text" not in r and "description" not in r for r in items.values())
+    wrong = {**rows[0], "source_refs": [{**rows[0]["source_refs"][0], "physical_sha256": "wrong"}]}
+    assert class_play_catalog([wrong], "2014")["replicaTableCoverage"] == []
+    assert class_play_catalog([wrong], "2014")["replicas"] == []
+    assert class_play_catalog(rows, "2024")["replicas"] == []
+
+
+def test_common_magic_replica_selection_excludes_potion_scroll_rarer_untrusted_or_unverified_attunement():
+    def item(name, typ, rarity="Comune", attunement="No", **overrides):
+        return {**base(name, "magic_item", {"tipo": typ, "rarita": rarity, "sintonia": attunement}), **overrides}
+    rows = [item("Bacchetta dei Sorrisi", "Bacchetta"), item("Spada del Tocco Lunare", "Arma (qualsiasi spada)"),
+            item("Amuleto del Frammento Oscuro", "Oggetto magico", attunement="Richiede sintonia"), item("Oggetto complesso", "Oggetto meraviglioso"),
+            item("Pozione di Scalare", "Oggetto magico"), item("Pergamena di protezione", "Pergamena"), item("Anello raro", "Anello", rarity="Raro"),
+            item("Bacchetta non verificata", "Bacchetta", review_status="pending"), item("Bacchetta incerta", "Bacchetta", attunement="")]
+    result = class_play_catalog(rows, "2014")
+    by_name = {r["name"]: r for r in result["replicas"]}
+    assert set(by_name) == {"Bacchetta dei Sorrisi", "Spada del Tocco Lunare", "Amuleto del Frammento Oscuro", "Oggetto complesso"}
+    assert by_name["Bacchetta dei Sorrisi"]["target"] == "wand"
+    assert by_name["Spada del Tocco Lunare"]["target"] == "sword"
+    assert by_name["Amuleto del Frammento Oscuro"]["attune"] and by_name["Amuleto del Frammento Oscuro"]["level"] == 2
+    assert by_name["Oggetto complesso"]["target"] == "unverified"
+    assert all(r["kind"] == "commonItem" and r["level"] == 2 for r in by_name.values())
+    assert class_play_catalog(rows, "2024")["replicas"] == []
+
+
+def test_common_replicas_route_reads_only_owner_scoped_common_metadata_for_artificer(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import Response
+    from routers import library
+    calls = []
+    common = base("Bacchetta dei Sorrisi", "magic_item", {"tipo": "Bacchetta", "rarita": "Comune", "sintonia": "No"})
+    async def read(owner, **kwargs):
+        calls.append((owner, kwargs))
+        if kwargs["reference_types"] == {"magic_item"}:
+            assert kwargs["play_metadata_only"] is True
+            assert kwargs["attribute_in"][1] == {"comune", "Comune", "common", "Common"}
+            return [common] if kwargs["attribute_in"][0] == "rarita" else []
+        return []
+    monkeypatch.setattr(library, "private_reference_records", read)
+    user = SimpleNamespace(user_id="owner-test")
+    out = asyncio.run(library.read_only_class_play_catalog(Response(), edition="2014", demo=False, artificer=True, user=user, db=None))
+    assert [r["name"] for r in out["replicas"]] == [common["name"]]
+    assert all(owner == "owner-test" for owner, _ in calls)
+    first = len(calls)
+    asyncio.run(library.read_only_class_play_catalog(Response(), edition="2014", demo=False, artificer=False, user=user, db=None))
+    assert not any(args["reference_types"] == {"magic_item"} for _, args in calls[first:])
+
+
+def test_metadata_attribute_in_filter_keeps_owner_boundary_in_memory():
+    import asyncio
+    from types import SimpleNamespace
+    from core.db import MemoryCollection
+    from services.library import private_reference_records
+    table = MemoryCollection()
+    table.rows = [
+        {"id": "mine-common", "user_id": "owner", "reference_type": "magic_item", "attributes": {"rarita": "Comune"}},
+        {"id": "mine-rare", "user_id": "owner", "reference_type": "magic_item", "attributes": {"rarita": "Raro"}},
+        {"id": "other-common", "user_id": "other", "reference_type": "magic_item", "attributes": {"rarita": "Comune"}},
+    ]
+    result = asyncio.run(private_reference_records("owner", db=SimpleNamespace(private_reference_records=table), reference_types={"magic_item"}, attribute_in=("rarita", {"Comune", "comune"}), play_metadata_only=True))
+    assert [r["id"] for r in result] == ["mine-common"]
+
+
+def test_exact_common_replica_source_facts_include_restrictions_and_tattoo_eligibility():
+    def original(rid, name, logical, page, typ="Oggetto magico", attune="Richiede sintonia"):
+        return {**base(name, "magic_item", {"tipo": typ, "rarita": "Comune", "sintonia": attune},
+                       [{"logical_source_id": logical, "page": page, "ruleset": "2014", "source_status": "active"}]), "id": rid}
+    hat = original("ref_93f464d8a216519baf0a58cee75ec107", "Cappello Della Magia Accademica", "xgte_2017_it", 139)
+    blade = original("ref_a390ec3e3fa358fab5e42a0842f362a5", "Lama Da Braccio", "erlw_2019_it", 279)
+    pen = original("ref_31618bf0a28d5513af08158ef58c7b5c", "Penna Dello Scrivano", "erlw_2019_it", 279)
+    tattoo = {**base("Tatuaggio del Miniaturista", "magic_item", {"tipo": "Tatuaggio", "rarita": "Comune", "sintonia": "Sì"},
+                      [{"logical_source_id": "tce_2020_it", "source_role": "original_pdf_magic_item_audit_complete", "physical_page_start": 134, "physical_page_end": 134,
+                        "physical_sha256": "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"}]), "id": "ref_85c5cc3a7899b2a540ac8a805eea9f52"}
+    rows = {r["name"]: r for r in class_play_catalog([hat, blade, pen, tattoo], "2014")["replicas"]}
+    assert rows[hat["name"]]["attunementRestriction"] == "class:wizard"
+    assert rows[blade["name"]]["attunementRestriction"] == "race:forgiato" and rows[blade["name"]]["target"] == "one_hand_melee"
+    assert rows[pen["name"]]["attunementRestriction"] == "mark:scrittura"
+    assert rows[tattoo["name"]]["source"]["physicalPage"] == 134 and rows[tattoo["name"]]["attune"] and rows[tattoo["name"]]["target"] == "unverified"
+    wrong = {**hat, "source_refs": [{**hat["source_refs"][0], "page": 140}]}
+    assert "attunementRestriction" not in class_play_catalog([wrong], "2014")["replicas"][0]
+    wrong_tattoo = {**tattoo, "source_refs": [{**tattoo["source_refs"][0], "physical_sha256": "wrong"}]}
+    assert class_play_catalog([wrong_tattoo], "2014")["replicas"] == []

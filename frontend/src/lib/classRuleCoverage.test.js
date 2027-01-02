@@ -437,3 +437,18 @@ test("Eberron exact Adept, Right Tool alias and three original infusions link on
  const issues=x=>auditRuleCoverage2014(x).profiles[0].issues;expect(issues(cat).map(r=>r.name)).not.toEqual(expect.arrayContaining(rows.map(r=>r.name)));for(const r of rows)expect(issues(cat).map(i=>i.name)).not.toContain(r.name);
  expect(issues({...cat,featureInventory:rows.map(r=>({...r,source:{...r.source,page:999}}))}).map(i=>i.name)).toEqual(expect.arrayContaining(rows.map(r=>r.name)));
 });
+
+test("Eberron known infusions exact verified source links class-level knowledge progression, not an absent/wrong source",()=>{
+ const t={title:"Calderone Omnicomprensivo di Tasha",edition:"2014",page:10},e={title:"Eberron: Rinascita dopo l’Ultima Guerra",edition:"2014",page:58},r={id:"known",name:"Infusioni Conosciute",parent:"Artefice",level:2,source:e};
+ const cat={edition:"2014",classes:[{name:"Artefice",source:t,progression:[{level:2,label:"Infondere Oggetto"}]}],featureInventory:[r],infusions:[1,2,3,4,5].map(i=>({id:"i"+i,name:"Infusione "+i,key:"i"+i,level:2,target:"weapon",source:e}))};
+ expect(auditRuleCoverage2014(cat).profiles[0].issues.map(x=>x.name)).not.toContain(r.name);expect(auditRuleCoverage2014({...cat,featureInventory:[{...r,source:{...e,page:999}}]}).profiles[0].issues.map(x=>x.name)).toContain(r.name);
+});
+
+test("Infusion core original source requires exact table identity, actual compatible objects, limit, ending and death timer",()=>{
+ const t=page=>({title:"Calderone Omnicomprensivo di Tasha",edition:"2014",page}),e={title:"Eberron: Rinascita dopo l’Ultima Guerra",edition:"2014",page:58};
+ const progress=[{level:2,label:"Infondere Oggetto"}],rows=[{name:"Infondere Oggetto",source:e},{name:"Infondere Un Oggetto",source:t(13)},{name:"Infondere Negli Oggetti",source:t(13)}].map((r,i)=>({...r,id:"core"+i,parent:"Artefice",level:2}));
+ const inf=[{id:"weapon",name:"Arma Migliorata",key:"arma migliorata",target:"weapon",level:2,source:t(21)},{id:"defense",name:"Difesa Potenziata",key:"difesa potenziata",target:"defense",level:2,source:e},{id:"replica",name:"Replicare Un Oggetto Magico",key:"replicare un oggetto magico",target:"replica",level:2,source:t(23)}];
+ const cat={edition:"2014",classes:[{name:"Artefice",source:t(10),progression:progress}],featureInventory:rows,infusions:inf,replicas:[{id:"bag",name:"Borsa conservante",level:2,attune:false,target:"bag",source:t(22)}],replicaTableCoverage:[{id:"table",level:2,expected:8,available:8,complete:true,source:t(22)}],weapons:[{id:"dagger",name:"Pugnale",source:t(10)}],gear:[{id:"shield",name:"Scudo",kind:"shield",source:t(10)}]};
+ for(const row of rows)expect(auditRuleCoverage2014(cat).profiles[0].issues.map(x=>x.name)).not.toContain(row.name);
+ expect(auditRuleCoverage2014({...cat,replicaTableCoverage:[]}).profiles[0].issues.map(x=>x.name)).toEqual(expect.arrayContaining(rows.map(r=>r.name)));
+});

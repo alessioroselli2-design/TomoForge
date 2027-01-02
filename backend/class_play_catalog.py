@@ -249,6 +249,164 @@ def _replica_table(row):
 
 
 
+# Owner's exact Italian Tasha scan, physical pp.23–24 (printed 22–23).
+# List entries and attunement are factual eligibility, not card descriptions.
+# Retain the actual owner reference IDs and require matching scan provenance.
+_TASHA_REPLICA_TABLES = {
+    "ref_d2f6c80b03335af9a45f5bd35a5c2493": (2, 23, (
+        ("Bacchetta dei segreti", False, "wand"), ("Bacchetta di individuazione del magico", False, "wand"),
+        ("Borsa conservante", False, "bag"), ("Copricapo del respirare sott'acqua", False, "helmet"),
+        ("Corda per scalare", False, "rope"), ("Giara alchemica", False, "jar"),
+        ("Occhiali della notte", False, "glasses"), ("Pietre parlanti", False, "stones"))),
+    "ref_e88493cf2a5453f4a237b1f199cb9853": (6, 23, (
+        ("Anello del camminare sull'acqua", False, "ring"), ("Flauto incantatore", False, "flute"),
+        ("Guanti ladreschi", False, "gloves"), ("Lanterna della rivelazione", False, "lantern"),
+        ("Lenti dello charme", True, "glasses"), ("Mantello della manta", False, "cloak"),
+        ("Mantello elfico", True, "cloak"), ("Stivali elfici", False, "boots"))),
+    "ref_5d93ce10a4a05ec78b60df4b752f8ce1": (10, 23, (
+        ("Anello del saltare", True, "ring"), ("Anello di scudo mentale", True, "ring"),
+        ("Bracciali dell'arciere", True, "bracelet"), ("Cappello del camuffamento", True, "hat"),
+        ("Collana dell'adattamento", True, "necklace"), ("Elmo della telepatia", True, "helmet"),
+        ("Faretra di Ehlonna", False, "quiver"), ("Fascia dell'intelletto", True, "headband"),
+        ("Fermaglio dello scudo", True, "brooch"), ("Flauto dei topi", True, "flute"),
+        ("Guanti catturaproiettili", True, "gloves"), ("Guanti del nuotare e scalare", True, "gloves"),
+        ("Guanti del potere orchesco", True, "gloves"), ("Lenti dell'aquila", True, "glasses"),
+        ("Mantello della protezione", True, "cloak"), ("Medaglione dei pensieri", True, "necklace"),
+        ("Pantofole del ragno", True, "slippers"), ("Stivali alati", True, "boots"),
+        ("Stivali dell'inverno", True, "boots"), ("Stivali molleggiati", True, "boots"),
+        ("Talismano della rimarginazione", True, "necklace"))),
+    "ref_ed6ed9a436975b518b09cff60a790188": (14, 24, (
+        ("Amuleto della salute", True, "necklace"), ("Anello della libertà di azione", True, "ring"),
+        ("Anello dell'ariete", True, "ring"), ("Anello di protezione", True, "ring"),
+        ("Bracciali della difesa", True, "bracelet"), ("Cintura della forza dei giganti delle colline", True, "belt"),
+        ("Corno della distruzione", False, "horn"), ("Gemma della visione", True, "gem"),
+        ("Manette dimensionali", False, "manacles"), ("Mantello del pipistrello", True, "cloak"),
+        ("Stivali della levitazione", True, "boots"), ("Stivali della velocità", True, "boots"))),
+}
+
+
+def _reviewed_tasha_replica_table(row, edition):
+    table = _TASHA_REPLICA_TABLES.get(row.get("id"))
+    if edition != "2014" or not table or not _replica_table(row) or row.get("review_status") != "verified" or not reference_is_trusted(row):
+        return None
+    level, page, entries = table
+    attrs = row.get("attributes") or {}
+    count = attrs.get("numero_oggetti_tabella") or attrs.get("numero_voci")
+    if count != len(entries) or normalize_reference_name(row.get("name", "")) != f"oggetti replicabili artefice di {level} livello":
+        return None
+    if not any(isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it"
+               and ref.get("source_role") in ("owner_original_pdf_visual_verified", "owner_original_full_page_visual_verified")
+               and ref.get("physical_sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+               and ref.get("physical_page_start") == ref.get("physical_page_end") == page
+               for ref in row.get("source_refs") or []):
+        return None
+    source = {"title": "Calderone Omnicomprensivo di Tasha", "page": page - 1, "physicalPage": page, "edition": "2014", "verification": "owner_rule_visual_20270102"}
+    return ([{"id": f"{row['id']}:{i}", "name": name, "level": level, "attune": attune,
+              "target": material, "source": source, "kind": "verifiedTable"}
+             for i, (name, attune, material) in enumerate(entries)],
+            {"id": row["id"], "level": level, "expected": count, "available": len(entries), "complete": True, "source": source})
+
+
+# Common magic items are an alternative to the table (Tasha printed p.22).
+# Only trusted common-item metadata from this owner's 2014-system library is
+# used. A missing mundane material doesn't block learning the rule, but does
+# prevent applying it to an arbitrary object.
+_COMMON_REPLICA_PREFIXES = {
+    "abito": "robe", "amuleto": "necklace", "anello": "ring", "asta": "rod", "bacchetta": "wand", "bambola": "doll",
+    "bastone": "staff", "boccale": "mug", "bottiglia": "bottle", "candela": "candle", "cappello": "hat", "chiave": "key",
+    "ciondolo": "necklace", "corda": "rope", "corno": "horn", "dado": "die", "elmo": "helmet", "fodero": "sheath",
+    "freccia": "ammunition_object", "gemma": "gem", "globo": "orb", "lanterna": "lantern", "libro": "book", "mantello": "cloak",
+    "moneta": "coin", "munizione": "ammunition_object", "penna": "pen", "perla": "pearl", "pietra": "stone", "pipa": "pipe",
+    "rubino": "gem", "serratura": "lock", "stivali": "boots", "vaso": "pot", "vessillo": "banner",
+}
+
+
+# Exact source-checked common items with additional material or attunement
+# facts omitted by the generic library metadata; original owner Xanathar
+# physical pp.137,139–140 and Eberron pp.277–280. Never apply the rule to
+# a different record or source edition.
+_COMMON_REPLICA_REVIEWED = {
+    "ref_267c1a719ee95d6889a1b366e1dac714": ("amuleto del frammento oscuro", "xgte_2017_it", 137, "unverified", "class:warlock"),
+    "ref_93f464d8a216519baf0a58cee75ec107": ("cappello della magia accademica", "xgte_2017_it", 139, "hat", "class:wizard"),
+    "ref_2014c79816875a1990b1d1a5c6a9e243": ("rubino del mago della guerra", "xgte_2017_it", 140, "gem", "spellcaster"),
+    "ref_e3316166cbcc57e18a8ec06e29b48e6a": ("ciondolo chiave", "erlw_2019_it", 277, "key", "mark:interdizione"),
+    "ref_6a1f4f51a92954f4a9d15f99b280c081": ("fodero per bacchette", "erlw_2019_it", 278, "wand_sheath", "race:forgiato"),
+    "ref_a390ec3e3fa358fab5e42a0842f362a5": ("lama da braccio", "erlw_2019_it", 279, "one_hand_melee", "race:forgiato"),
+    "ref_31618bf0a28d5513af08158ef58c7b5c": ("penna dello scrivano", "erlw_2019_it", 279, "pen", "mark:scrittura"),
+    "ref_6ef3d68eabb85948aa027df3454f9c68": ("arto protesico", "erlw_2019_it", 277, "prosthetic", None),
+    "ref_481ed68170c151fb931d3e77efd65602": ("cornetto acustico", "xgte_2017_it", 139, "hearing_horn", None),
+    "ref_91831a0fcbce5aa19f608aa44d637ac1": ("frammento magico", "erlw_2019_it", 278, "eberron_shard", None),
+    "ref_68996b458cf95d5781e6deb34076950c": ("gettone della piuma", "erlw_2019_it", 278, "metal_disk", None),
+    "ref_4daae20be37b53cfb45868ab88c6c287": ("occhio finto", "xgte_2017_it", 139, "prosthetic_eye", None),
+    "ref_82e7b07cdced5aca8f4ee8473c238704": ("pratico borsello delle spezie di heward", "xgte_2017_it", 140, "pouch", None),
+    "ref_89e78b9c7e2d5c7285c744328ac6116e": ("profumo ammaliante", "xgte_2017_it", 140, "perfume", None),
+    "ref_f0371ef8cd805b5db7c5334d8ecbb013": ("stoffamutante", "erlw_2019_it", 280, "robe", None),
+    "ref_e096388b1bb55c28a3256328a7b4081a": ("strumento musicale della scrittura", "xgte_2017_it", 140, "instrument", None),
+    "ref_790bebb5bc7a53069f700df421221758": ("strumento musicale delle illusioni", "xgte_2017_it", 141, "instrument", None),
+}
+
+
+def _reviewed_common_replica_facts(row):
+    facts = _COMMON_REPLICA_REVIEWED.get(row.get("id"))
+    if not facts:
+        return None
+    name, logical, page, material, restriction = facts
+    if normalize_reference_name(str(row.get("name", ""))) != name or not any(
+            isinstance(ref, dict) and ref.get("logical_source_id") == logical and ref.get("page") == page
+            and ref.get("ruleset") == "2014" and ref.get("source_status") == "active"
+            for ref in row.get("source_refs") or []):
+        return None
+    return material, restriction
+
+
+def _reviewed_tasha_common_tattoo_source(row, edition):
+    known = {"ref_85c5cc3a7899b2a540ac8a805eea9f52": ("tatuaggio del miniaturista", 134),
+             "ref_cb189b72cd91f5aae90c4a7b2051f8d7": ("tatuaggio della mascherata", 136)}.get(row.get("id"))
+    if edition != "2014" or row.get("reference_type") != "magic_item" or not known:
+        return None
+    name, page = known
+    attrs = row.get("attributes") or {}
+    if normalize_reference_name(str(row.get("name", ""))) != name or normalize_reference_name(str(attrs.get("rarita") or "")) != "comune" or normalize_reference_name(str(attrs.get("sintonia") or "")) != "si":
+        return None
+    if any(isinstance(ref, dict) and ref.get("logical_source_id") == "tce_2020_it" and ref.get("source_role") == "original_pdf_magic_item_audit_complete"
+           and ref.get("physical_sha256") == "3265347cd656a82ce6401ad79962b2dbbda6156a5866c488473211fb89e2f71e"
+           and ref.get("physical_page_start") == ref.get("physical_page_end") == page for ref in row.get("source_refs") or []):
+        return {"title": "Calderone Omnicomprensivo di Tasha", "page": page - 1, "physicalPage": page, "edition": "2014", "verification": "owner_rule_visual_20270102"}
+    return None
+
+
+def _common_replica(row, source, edition):
+    attrs = row.get("attributes") or {}
+    name = row.get("name", "")
+    key = normalize_reference_name(name)
+    rarity = normalize_reference_name(str(attrs.get("rarita") or attrs.get("rarity") or ""))
+    kind = normalize_reference_name(str(attrs.get("tipo") or attrs.get("categoria") or ""))
+    if (edition != "2014" or row.get("reference_type") != "magic_item" or rarity not in {"comune", "common"}
+            or not source or source.get("edition") != "2014" or not key or not kind):
+        return None
+    # Guard both the verified item type and title; a generic imported type
+    # must not accidentally admit a potion or spell scroll.
+    if re.search(r"\b(pozione|pozioni|pergamena|pergamene|potion|potions|scroll|scrolls)\b", kind) or re.match(r"(?:pozione|pergamena|potion|scroll)\b", key):
+        return None
+    attune = normalize_reference_name(str(attrs.get("sintonia") if attrs.get("sintonia") is not None else ""))
+    if attune in {"no", "false", "nessuna", "non richiesta", "non richiede sintonia"}:
+        requires = False
+    elif attune in {"si", "true", "richiede sintonia", "richiesta"}:
+        requires = True
+    else:
+        return None
+    explicit = {"bacchetta": "wand", "bastone": "staff", "armatura": "armor", "armatura scudo": "shield",
+                "arma freccia": "ammunition_object", "arma qualsiasi munizione": "ammunition_object", "arma qualsiasi spada": "sword"}
+    material = explicit.get(kind) or _COMMON_REPLICA_PREFIXES.get(key.split()[0]) or "unverified"
+    facts = _reviewed_common_replica_facts(row)
+    restriction = None
+    if facts:
+        material, restriction = facts
+    return {"id": row["id"], "name": name, "level": 2, "attune": requires, "target": material,
+            "source": source, "kind": "commonItem", "itemType": kind, **({"attunementRestriction": restriction} if requires and restriction else {})}
+
+
+
 ARTISAN_TOOL_NAMES = {
     "scorte da alchimista", "scorte da calligrafo", "scorte da mescitore", "strumenti da calzolaio",
     "strumenti da cartografo", "strumenti da conciatore", "strumenti da costruttore", "strumenti da fabbro",
@@ -1058,6 +1216,8 @@ def _reviewed_game_firearm_source(record, edition):
 def _source(record, edition):
     if record.get("review_status") != "verified" or not reference_is_trusted(record):
         return None
+    if tattoo := _reviewed_tasha_common_tattoo_source(record, edition):
+        return tattoo
     if game_firearm := _reviewed_game_firearm_source(record, edition):
         return game_firearm
     if reviewed_undead_table := _undead_undying_table_source(record, edition):
@@ -2057,6 +2217,7 @@ def _phb_remaining_class_source(row, edition, owner_classes):
 def class_play_catalog(records, edition):
     classes, subclasses, weapons, spells, infusions, replicas, gear, feats, invocations = [], [], [], [], [], [], [], [], []
     feature_inventory, feat_inventory = [], []
+    replica_coverage = []
     tool_catalog = {}
     spell_access = {}
     seen = set()
@@ -2202,6 +2363,12 @@ def class_play_catalog(records, edition):
             if rule and str(raw).isdigit() and 2 <= int(raw) <= 20:
                 infusions.append({"id": rid, "name": name, "key": key, "level": int(raw), "target": rule[0], "attune": rule[1], "source": source})
         elif _replica_table(row):
+            reviewed = _reviewed_tasha_replica_table(row, edition)
+            if reviewed:
+                projected, coverage = reviewed
+                replicas.extend(projected)
+                replica_coverage.append(coverage)
+                continue
             level = re.search(r"\b(2|6|10|14)\s*°", name)
             raw = str(row.get("full_text") or "")
             raw = re.sub(r"^\s*Oggetto Magico\s*\|\s*Sintonia\s*(?:---\s*\|\s*---)?", "", raw, flags=re.I)
@@ -2209,6 +2376,10 @@ def class_play_catalog(records, edition):
             count = attrs.get("numero_oggetti_tabella") or attrs.get("numero_voci")
             if level and isinstance(count, int) and len(entries) == count:
                 replicas.extend({"id": rid + ":" + str(i), "name": item.strip(), "level": int(level[1]), "attune": attune.casefold() != "no", "source": source} for i, (item, attune) in enumerate(entries))
+        elif kind == "magic_item":
+            common = _common_replica(row, source, edition)
+            if common:
+                replicas.append(common)
         elif kind in ("armor", "shield"):
             category = normalize_reference_name(str(attrs.get("categoria_armatura") or attrs.get("categoria") or ""))
             gear.append({"id": rid, "name": name, "kind": kind, "source": source, "armorCategory": "heavy" if "pesant" in category else "medium" if "medi" in category else "light" if "legger" in category else None})
@@ -2277,11 +2448,17 @@ def class_play_catalog(records, edition):
 
     reviewed_tiers = {tier_key(r) for r in spell_access.values() if r["tableKind"] == "reviewedFeature"}
     access_rows = [r for r in spell_access.values() if r["tableKind"] == "reviewedFeature" or tier_key(r) not in reviewed_tiers]
+    # Prefer the source-verified list entry when the same normalized name
+    # is also imported as a common item. Preserve exact tier and provenance.
+    unique_replicas = {}
+    for r in sorted(replicas, key=lambda x: (x.get("kind") != "verifiedTable", x["level"], x["id"])):
+        unique_replicas.setdefault(normalize_reference_name(r["name"]), r)
     return {"edition": edition, "classes": classes, "subclasses": subclasses, "feats": feats, "invocations": invocations,
             "weapons": sorted(weapons, key=lambda w: w["name"].casefold()), "spells": spells,
             "tools": sorted(tool_catalog.values(), key=lambda row: row["key"]),
             "featureInventory": feature_inventory, "featInventory": feat_inventory, "spellAccess": access_rows,
-            "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(replicas, key=lambda r: (r["level"], r["name"])), "gear": gear}
+            "infusions": sorted(infusions, key=lambda r: (r["level"], r["name"])), "replicas": sorted(unique_replicas.values(), key=lambda r: (r["level"], r["name"])),
+            "replicaTableCoverage": sorted(replica_coverage, key=lambda r: r["level"]), "gear": gear}
 
 
 def _verified_cast_components(value):

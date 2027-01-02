@@ -1,3 +1,4 @@
+import {markInfusionDeathTransition} from "./infusionDeathFade";
 import {homunculusOwnerDeath} from "./homunculusRules";
 import {paladinAuraBonus} from "./paladinAura";
 import {endPactObjectsOnDeath} from "./warlockPacts";
@@ -77,7 +78,7 @@ export function resolveDeathSave(a,input={},refs=[],dynamic){
  else {const successes=row.successes+1;result=successes===3?"stable":"success";patch.tiri_salvezza_morte=successes===3?{...blank(round),status:"stable"}:{...row,successes};}
  if(input.defyRoll!==undefined&&String(input.defyRoll).trim()!==""){if(!["success","stable","revived"].includes(result))throw Error("Sfidare la Morte richiede un tiro contro morte riuscito.");Object.assign(patch,defyDeath({...a,...patch},{roll:input.defyRoll,trigger:"save",successful:true},refs));result="defy";}
  if(result==="dead"){if(a.benedizione_forgia_gioco!=null)patch.benedizione_forgia_gioco=null;Object.assign(patch,endScribesOnDeath(a),homunculusOwnerDeath(a),endPactObjectsOnDeath({...a,...patch},refs));}
- return {die,total,result,patch};
+ return {die,total,result,patch:markInfusionDeathTransition(a,patch,refs,dynamic)};
 }
 export function stabilizeDeathSave(a,refs=[]){
  const state=deathSaveState(a,refs);if(!state||state.status!=="rolling")throw Error("Il personaggio non può essere stabilizzato.");

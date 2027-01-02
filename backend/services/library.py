@@ -427,7 +427,7 @@ def translate_spanish_reference_batch(records: list[dict]) -> tuple[dict[str, di
 
 async def private_reference_records(
     user_id: str, *, db=None, reference_types: set[str] | None = None, readiness_only: bool = False, reference_ids: set[str] | None = None,
-    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None, play_metadata_only: bool = False, parent_subclass: str | None = None
+    normalized_names: set[str] | None = None, attribute_equals: tuple[str, str] | None = None, play_metadata_only: bool = False, parent_subclass: str | None = None, attribute_in: tuple[str, set[str]] | None = None
 ) -> list[dict]:
     """Return the owner's references without silent PostgREST result truncation.
 
@@ -463,6 +463,11 @@ async def private_reference_records(
     if attribute_equals and isinstance(collection, SupabaseCollection):
         key, value = attribute_equals
         query[f"attributes->>{key}"] = value
+    if attribute_in and isinstance(collection, SupabaseCollection):
+        key, values = attribute_in
+        if not values:
+            return []
+        query[f"attributes->>{key}"] = {"$in": sorted(values)}
     page_size = 500
     records: list[dict] = []
     try:
@@ -480,9 +485,13 @@ async def private_reference_records(
                 )
             records.extend(page)
             if len(page) < page_size:
-                if attribute_equals and not isinstance(collection, SupabaseCollection):
-                    key, value = attribute_equals
-                    return [record for record in records if (record.get("attributes") or {}).get(key) == value]
+                if not isinstance(collection, SupabaseCollection):
+                    if attribute_equals:
+                        key, value = attribute_equals
+                        records = [record for record in records if (record.get("attributes") or {}).get(key) == value]
+                    if attribute_in:
+                        key, values = attribute_in
+                        records = [record for record in records if (record.get("attributes") or {}).get(key) in values]
                 return records
     except Exception as exc:
         if "private_reference_records" in str(exc):

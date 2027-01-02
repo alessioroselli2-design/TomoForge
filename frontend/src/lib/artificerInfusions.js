@@ -24,6 +24,13 @@ export function infusionState(attrs){
 }
 const chargeCap={"anello ricarica incantesimi":1,"arma splendente":4,"armatura della forza magica":6,"mente acuta":4,"scudo repellente":4};
 const patch=s=>({infusioni_artefice:s});
+// The original rule preserves mundane contents when an infusion ends. The
+// sheet records the exact terminated object, not invented contents or a
+// mutation of another creature's inventory.
+export function infusionEndingState(state,active,reason){
+ const ended=state.active.filter(old=>!active.some(r=>r.key===old.key&&r.target===old.target)).map(r=>({key:r.key,target:r.target,name:r.name,item:r.item,reason:typeof reason==="function"?reason(r):reason}));
+ return {...state,active,...(ended.length?{lastEnded:ended}:{})};
+}
 function replicaMaterial(name){
  const n=norm(name);
  const starts={anello:"ring",bacchetta:"wand",bracciali:"bracelet",borsa:"bag",copricapo:"helmet",corda:"rope",giara:"jar",occhiali:"glasses",pietre:"stones",flauto:"flute",guanti:"gloves",lanterna:"lantern",lenti:"glasses",mantello:"cloak",stivali:"boots",cappello:"hat",collana:"necklace",elmo:"helmet",faretra:"quiver",fascia:"headband",fermaglio:"brooch",medaglione:"necklace",pantofole:"slippers",talismano:"necklace",amuleto:"necklace",cintura:"belt",corno:"horn",gemma:"gem",manette:"manacles"};
@@ -35,7 +42,7 @@ export function infusionOptions(attrs,catalog,refs=[]){
  const all=(catalog.infusions||[]).filter(r=>r.source?.edition==="2014"&&r.level<=l&&r.target!=="replica");
  const replica=(catalog.infusions||[]).find(r=>r.target==="replica"&&r.source?.edition==="2014");
  const options=all.map(r=>({...r,optionKey:r.key}));
- if(replica)for(const r of catalog.replicas||[])if(r.source?.edition==="2014"&&r.level<=l)options.push({...r,key:"replica:"+norm(r.name),optionKey:"replica:"+norm(r.name),target:replicaMaterial(r.name)||"unverified",name:"Replica · "+r.name});
+ if(replica)for(const r of catalog.replicas||[])if(r.source?.edition==="2014"&&r.level<=l)options.push({...r,key:"replica:"+norm(r.name),optionKey:"replica:"+norm(r.name),target:r.target||replicaMaterial(r.name)||"unverified",name:"Replica · "+r.name});
  return Array.from(new Map(options.map(r=>[r.optionKey,r])).values());
 }
 export function learnInfusion(attrs,catalog,key,replace="",refs=[]){
@@ -44,12 +51,13 @@ export function learnInfusion(attrs,catalog,key,replace="",refs=[]){
  if(!choice||s.known.includes(key))throw Error("Infusione non disponibile o già conosciuta.");
  if(replace){
   if(!s.known.includes(replace)||s.replacedAt>=limits.level)throw Error("Puoi sostituire una sola infusione per livello da Artefice.");
-  return patch({...s,known:s.known.map(k=>k===replace?key:k),active:s.active.filter(r=>r.key!==replace),replacedAt:limits.level});
+  return patch({...infusionEndingState(s,s.active.filter(r=>r.key!==replace),"knowledge"),known:s.known.map(k=>k===replace?key:k),replacedAt:limits.level});
  }
  if(s.known.length>=limits.known)throw Error("Limite infusioni conosciute raggiunto.");
  return patch({...s,known:[...s.known,key]});
 }
-const materials={"anello":"ring","elmo":"helmet","stivali":"boots","veste":"robe","bacchetta":"wand","verga":"rod","bastone":"staff","gemma":"gem","cristallo":"gem","bracciali":"bracelet","borsa":"bag","copricapo":"helmet","corda":"rope","giara":"jar","occhiali":"glasses","pietre":"stones","flauto":"flute","guanti":"gloves","lanterna":"lantern","lenti":"glasses","mantello":"cloak","cappello":"hat","collana":"necklace","faretra":"quiver","fascia":"headband","fermaglio":"brooch","medaglione":"necklace","pantofole":"slippers","talismano":"necklace","amuleto":"necklace","cintura":"belt","corno":"horn","manette":"manacles"};
+const materials={"anello":"ring","elmo":"helmet","stivali":"boots","veste":"robe","bacchetta":"wand","verga":"rod","bastone":"staff","gemma":"gem","cristallo":"gem","bracciali":"bracelet","borsa":"bag","copricapo":"helmet","corda":"rope","giara":"jar","occhiali":"glasses","pietre":"stones","flauto":"flute","guanti":"gloves","lanterna":"lantern","lenti":"glasses","mantello":"cloak","cappello":"hat","collana":"necklace","faretra":"quiver","fascia":"headband","fermaglio":"brooch","medaglione":"necklace","pantofole":"slippers","talismano":"necklace","amuleto":"necklace","cintura":"belt","corno":"horn","manette":"manacles","abito":"robe","asta":"rod","bambola":"doll","boccale":"mug","bottiglia":"bottle","candela":"candle","chiave":"key","ciondolo":"necklace","dado":"die","fodero":"sheath","freccia":"ammunition_object","munizione":"ammunition_object","globo":"orb","libro":"book","moneta":"coin","penna":"pen","perla":"pearl","pietra":"stone","pipa":"pipe","rubino":"gem","serratura":"lock","vaso":"pot","vessillo":"banner","protesi":"prosthetic","arto protesico":"prosthetic","arto artificiale":"prosthetic","cornetto acustico":"hearing_horn","frammento del drago eberron":"eberron_shard","frammento del drago di eberron":"eberron_shard","dischetto di metallo":"metal_disk","disco di metallo":"metal_disk","dischetto metallico":"metal_disk","occhio artificiale":"prosthetic_eye","occhio finto":"prosthetic_eye","borsello":"pouch","profumo":"perfume","bottiglietta di profumo":"perfume","strumento musicale":"instrument","fodero per bacchette":"wand_sheath","fodero per bacchetta":"wand_sheath","chiave stilizzata":"key"};
+const instrumentKeys=new Set(["ciaramella","cornamusa","corno","dulcimer","flauto","flauto di pan","lira","liuto","tamburo","viola"]);
 export function infusionTargets(attrs,catalog,dynamic){
  const records=[...(catalog?.weapons||[]).map(r=>({...r,kind:"weapon"})),...(catalog?.gear||[])];
  const inventory=equipmentInventory(attrs),active=Object.entries(equipmentState(attrs)).map(([slot,entry])=>({...entry,slot}));
@@ -73,15 +81,16 @@ export function infusionTargets(attrs,catalog,dynamic){
   const projection=(dynamic?.rows??[]).find(e=>matchingActive.some(x=>x.card_id===e.card_id));
   if(projection&&(projection.magical===true||projection.requiresAttunement===true||projection.stage||projection.forgeBlessed===true||projection.weaponBonus>0||projection.armorBonus>0||projection.extraAc>0))return [];
   if(matchingActive.length&&dynamic&&["loading","error","partial"].includes(dynamic.status)&&!projection)return [];
-  const n=norm(row.name),matches=records.filter(r=>r.source?.edition==="2014"&&(r.id===row.reference_id||norm(r.name)===n||r.kind==="armor"&&norm("armatura di "+r.name)===n));
+  const n=norm(row.name),matches=records.filter(r=>r.source?.edition==="2014"&&(text(row.reference_id)&&r.id===row.reference_id||norm(r.name)===n||r.kind==="armor"&&norm("armatura di "+r.name)===n));
   const distinct=Array.from(new Map(matches.map(r=>[r.kind+":"+norm(r.name),r])).values());
   const record=distinct.length===1?distinct[0]:null;
   // Exact generic material names are ordinary objects; no inference from a
   // magic item's name. A gem must include its factual value in the inventory.
-  const material=record?.kind||materials[n];
+  const instrument=(catalog?.tools??[]).some(t=>t.source?.edition==="2014"&&instrumentKeys.has(norm(t.key??t.name))&&norm(t.name)===n);
+  const material=record?.kind||materials[n]||(instrument?"instrument":null);
   if(!material)return [];
   const gold=Number(row.valore_mo);
-  return [{id:row.stable,name:row.name,kind:material,thrown:record?.thrown===true,ammunition:record?.ammunition===true,value:Number.isFinite(gold)?gold:0,...(matchingActive.length===1?{slot:matchingActive[0].slot}:{})}];
+  return [{id:row.stable,name:row.name,kind:material,thrown:record?.thrown===true,ammunition:record?.ammunition===true,sword:record?.kind==="weapon"&&["spada corta","spada lunga","spadone","scimitarra","stocco"].includes(norm(record.name)),oneHandMelee:record?.kind==="weapon"&&["semplice_mischia","guerra_mischia"].includes(record.category)&&record.twoHanded===false,instrument,value:Number.isFinite(gold)?gold:0,...(matchingActive.length===1?{slot:matchingActive[0].slot}:{})}];
  }),...parts];
 }
 export function compatibleTarget(option,target){
@@ -89,6 +98,10 @@ export function compatibleTarget(option,target){
  const k=target.kind;
  switch(option.target){
  case "ammunition":return k==="weapon"&&target.ammunition;
+ case "sword":return k==="weapon"&&target.sword===true;
+ case "one_hand_melee":return k==="weapon"&&target.oneHandMelee===true;
+ case "instrument":return k==="instrument"||target.instrument===true;
+ case "unverified":return false;
  case "thrown":return k==="weapon"&&target.thrown;
  case "defense":return k==="armor"||k==="shield";
  case "armor_robe":return k==="armor"||k==="robe";
@@ -100,7 +113,7 @@ export function compatibleTarget(option,target){
 export const resistanceTypes=["Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
 export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[],dynamic){
  const s=infusionState(attrs),limits=infusionLimits(attrs,refs),option=infusionOptions(attrs,catalog,refs).find(r=>r.optionKey===key);
- if(!classState(attrs).long)throw Error("Puoi infondere oggetti al termine del riposo lungo.");
+ if(!classState(attrs).long||classIncapacitated(attrs)||activePolymorph(attrs))throw Error("Puoi infondere oggetti al termine del riposo lungo, quando sei in grado di toccarli.");
  if(!option||!s.known.includes(key))throw Error("Infusione non conosciuta.");
  const target=infusionTargets(attrs,catalog,dynamic).find(r=>r.id===targetId);
  if(!compatibleTarget(option,target))throw Error("Oggetto non compatibile, non verificato o materiale mancante.");
@@ -114,8 +127,8 @@ export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[],dynam
  const partIds=new Set(armorParts(attrs,refs).map(r=>r.id));
  if(limits.armorExtra&&!partIds.has(targetId)){const normal=()=>active.filter(r=>!partIds.has(r.target));while(normal().length>=limits.base)active.splice(active.indexOf(normal()[0]),1);}
  while(active.length>=limits.active)active.shift();
- const item={key,target:targetId,name:option.name,item:target.name,attune:option.attune===true,...(chargeCap[key]?{charges:chargeCap[key]}:{}),...(option.key==="armatura resistente"?{resistance:choice}:{})};
- return {...patch({...s,active:[...active,item]}),...(key==="servo omuncolo"?{servo_omuncolo_gioco:null}:{})};
+ const item={key,target:targetId,name:option.name,item:target.name,attune:option.attune===true,...(option.attunementRestriction?{attunementRestriction:option.attunementRestriction}:{}),...(chargeCap[key]?{charges:chargeCap[key]}:{}),...(option.key==="armatura resistente"?{resistance:choice}:{})};
+ return {...patch(infusionEndingState(s,[...active,item],old=>old.key===key?"moved":"limit")),...(key==="servo omuncolo"?{servo_omuncolo_gioco:null}:{})};
 }
 export function infusionBonus(row,attrs,refs=[]){
  const l=artificerLevel(attrs,refs),enhancement=l>=10?2:1;
@@ -124,13 +137,39 @@ export function infusionBonus(row,attrs,refs=[]){
 
 export function attunementCapacity(attrs,refs=[]){const l=artificerLevel(attrs,refs);return l>=18?6:l>=14?5:l>=10?4:3;}
 export function infusionAttunedCount(attrs){try{return infusionState(attrs).active.filter(r=>r.attune&&r.attuned===true).length;}catch{return 0;}}
-export function attuneInfusion(attrs,key,enable,refs=[]){
+// Only exact source-reviewed item-specific requirements are projected by
+// the catalog. Artificer 14 ignores class, race, spell and level requirements,
+// not an unrelated creature trait such as a particular Dragonmark.
+export function infusionAttunementBlock(attrs,row,refs=[],catalog){
+ if(!row?.attune)return "Questo oggetto non richiede sintonia.";
+ if(row.attuned)return "";
+ if(classIncapacitated(attrs)||activePolymorph(attrs))return "Non puoi entrare in sintonia in questa condizione.";
+ const restriction=row.attunementRestriction||infusionOptions(attrs,catalog,refs).find(x=>x.optionKey===row.key)?.attunementRestriction;
+ if(restriction){
+  const classes=gameClassContexts(attrs,refs),savant=artificerLevel(attrs,refs)>=14,thief=classes.some(c=>c.id==="rogue"&&c.edition==="2014"&&c.sub==="furfante"&&c.level>=13);
+  if(restriction==="class:wizard"||restriction==="class:warlock"){
+   if(!savant&&!thief&&!classes.some(c=>c.id===restriction.split(":")[1]))return "Sintonia riservata: "+(restriction.endsWith("wizard")?"Mago":"Warlock")+".";
+  }else if(restriction==="race:forgiato"){
+   if(!savant&&!thief&&!["forgiato","warforged"].some(r=>norm(attrs.razza)===r||norm(attrs.razza).startsWith(r+" ")))return "Sintonia riservata a un Forgiato.";
+  }else if(restriction==="spellcaster"){
+   if(!savant&&artificerLevel(attrs,refs)<1)return "Sintonia riservata a un incantatore.";
+  }else if(restriction==="mark:scrittura"||restriction==="mark:interdizione"){
+   const names=[attrs.razza,attrs.sottorazza,...(Array.isArray(attrs.talenti)?attrs.talenti.map(r=>typeof r==="string"?r:r?.nome??r?.name):[])].map(v=>norm(v).replace(/[’']/g," "));
+   const mark=restriction.endsWith("scrittura")?"marchio della scrittura":"marchio dell interdizione";
+   if(!names.some(n=>n===mark||n.endsWith(" "+mark)))return "Sintonia riservata a chi possiede il "+(restriction.endsWith("scrittura")?"Marchio della Scrittura":"Marchio dell’Interdizione")+".";
+  }else return "Requisito di sintonia non verificato.";
+ }
+ const other=Array.isArray(attrs.effetti_equipaggiamento?.attuned)?new Set(attrs.effetti_equipaggiamento.attuned.map(r=>r.id)).size:0;
+ if(other+infusionAttunedCount(attrs)>=attunementCapacity(attrs,refs)||!classState(attrs).short&&!classState(attrs).long)return "Sintonia possibile dopo un riposo, entro il limite di oggetti.";
+ return "";
+}
+export function attuneInfusion(attrs,key,enable,refs=[],catalog){
  const s=infusionState(attrs),row=s.active.find(r=>r.key===key);
  if(!row?.attune)throw Error("Questo oggetto non richiede sintonia.");
- const other=Array.isArray(attrs.effetti_equipaggiamento?.attuned)?new Set(attrs.effetti_equipaggiamento.attuned.map(r=>r.id)).size:0;
- if(enable&&!row.attuned&&(other+infusionAttunedCount(attrs)>=attunementCapacity(attrs,refs)||!classState(attrs).short&&!classState(attrs).long))throw Error("Sintonia possibile dopo un riposo, entro il limite di oggetti.");
+ const block=enable&&!row.attuned?infusionAttunementBlock(attrs,row,refs,catalog):"";if(block)throw Error(block);
  return patch({...s,active:s.active.map(r=>r===row?{...r,attuned:Boolean(enable)}:r)});
 }
+
 const actions={
  "anello ricarica incantesimi":[{id:"recover-slot",label:"Recupera slot fino al 3° livello",action:"action",charge:true}],
  "arma splendente":[{id:"light",label:"Accendi / spegni luce",action:"bonus"},{id:"blind",label:"Reazione quando vieni colpito: prova ad accecare",action:"reaction",charge:true}],

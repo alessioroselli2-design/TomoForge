@@ -4,7 +4,7 @@ import {knownToolKeys} from "./proficiencyRules";
 import {armorerInfo} from "./artificerArmorSmith";
 import {giftEverLiving} from "./warlockInvocationFeatures";
 import {concentrationStartBlock,requireFreeConcentration} from "./concentrationGuard";
-import {artificerLevel,infusionState,equippedInfusion} from "./artificerInfusions";
+import {artificerLevel,infusionState,infusionEndingState,equippedInfusion} from "./artificerInfusions";
 import {classState,classIncapacitated} from "./classFeatures";
 import {equipmentInventory,equipmentState} from "./characterEquipment";
 import {actionBlock,consumeTurnAction} from "./turnActions";
@@ -134,5 +134,5 @@ export function soulArtificeOptions(a,refs=[]){
 export function soulArtificeSurvival(a,id,refs=[]){
  const selected=soulArtificeOptions(a,refs).find(r=>r.id===id);if(!selected)throw Error("Anima dell’Artificio: reazione e infusione attiva.");
  const s=infusionState(a);
- return {...consumeTurnAction(a,"reaction"),infusioni_artefice:{...s,active:s.active.filter(r=>r.key!==selected.infusion)}};
+ return {...consumeTurnAction(a,"reaction"),infusioni_artefice:infusionEndingState(s,s.active.filter(r=>r.key!==selected.infusion),"soul")};
 }
