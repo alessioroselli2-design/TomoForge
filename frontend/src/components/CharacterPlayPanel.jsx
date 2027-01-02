@@ -297,7 +297,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <CavalierPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <PsiWarriorPanel attrs={attributes} refs={sourceRefs} catalog={catalog} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <SvirfneblinPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
-   <LongDeathPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
+   <LongDeathPanel attrs={attributes} refs={sourceRefs} dynamic={dynamic} disabled={controlsDisabled} onChange={onChange}/>
    <BattleragerPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <PurpleDragonPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
    <EchoKnightPanel attrs={attributes} refs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>

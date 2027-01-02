@@ -49,6 +49,6 @@ export function activateZealousPresence(a,targets,refs=[]){
  const self=new Set(["self","me","me stesso","me stessa","io",norm(a.nome),norm(a.name)].filter(Boolean));
  if(!validZealousTargets(actual)||actual.some(r=>self.has(norm(r.name))))throw Error("Indica altre creature distinte, udibili, entro 18 m.");
  const action=consumeTurnAction(a,"bonus"),pool=adjustClassPool(a,info.feature,1);
- return {...pool,turno_gioco:{...action.turno_gioco,zealousPresence:actual}};
+ return {...action,...pool,turno_gioco:{...action.turno_gioco,zealousPresence:actual}};
 }
 export function zealousPresenceTargets(a){return turnState(a).zealousPresence??[];}

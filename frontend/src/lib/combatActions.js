@@ -29,7 +29,7 @@ import {endRangerCamouflage} from "./rangerBaseRules";
 import {kiActionPatch,kiFueledAvailable,focusedAimPlan,validFocusedAim} from "./optionalMonk";
 import {monkWeapon} from "./classPlayCatalog";
 import {favoredFoeHit,natureVeilActive,validFoeEvent} from "./optionalRanger";
-import {longDeathDrop,longDeathInfo} from "./longDeathMonk";
+import {longDeathDrop,longDeathMonk} from "./longDeathMonk";
 import {battleragerArmor,battleragerWeapon} from "./battlerager";
 import {echoAttackPlan,echoAttackAvailable} from "./echoKnight";
 import {steadyAimPending,consumeSteadyAim} from "./steadyAim";
@@ -627,8 +627,8 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
   finesse:Boolean(weapon?.finesse),rangedWeapon:Boolean(isWeaponRanged(weapon)),meleeWeapon:Boolean(isWeaponMelee(weapon)),monkWeapon:canUseMartialArts(a,weapon,input.mode,catalog),smite:false};
  const poison=poisonerAttack(a,{...a,...patch},weapon,{outcome,creature:input.targetCreature!==false,input:input.poisonerHit});if(poison){Object.assign(patch,poison.patch);row.poisoner=poison.event;}
  if(input.longDeathDrop){
-  if(!longDeathInfo(a)||input.targetCreature===false||input.targetDropped!==true||outcome==="miss"||String(input.longDeathDrop.distance??"").trim()===""||!Number.isFinite(Number(input.longDeathDrop.distance))||Number(input.longDeathDrop.distance)<0)throw Error("Tocco della Morte: registra un colpo reale che riduce una creatura a 0 PF e la distanza.");
-  if(Number(input.longDeathDrop.distance)<=1.5){const drop=longDeathDrop({...a,...patch},{...input.longDeathDrop,dropped:true,selfDamage:true,eventId:"attack:"+turn.round+":"+attackLedger(a).length});Object.assign(patch,drop);row.longDeathDrop={target:input.longDeathDrop.target.trim(),temporary:drop.lunga_morte_gioco.lastDrop.amount};}
+  if(!longDeathMonk(a,input.sourceRefs)||input.targetCreature===false||input.targetDropped!==true||outcome==="miss"||String(input.longDeathDrop.distance??"").trim()===""||!Number.isFinite(Number(input.longDeathDrop.distance))||Number(input.longDeathDrop.distance)<0)throw Error("Tocco della Morte: registra un colpo reale che riduce una creatura a 0 PF e la distanza.");
+  if(Number(input.longDeathDrop.distance)<=1.5){const drop=longDeathDrop({...a,...patch},{...input.longDeathDrop,dropped:true,selfDamage:true,eventId:"attack:"+turn.round+":"+attackLedger(a).length},input.sourceRefs,dynamic);Object.assign(patch,drop);row.longDeathDrop={target:input.longDeathDrop.target.trim(),temporary:drop.lunga_morte_gioco.lastDrop.amount};}
  }
  if(input.damageFeatTarget&&damageTalentType(a,row.weaponDamageType)&&row.targetCreature!==false)row.damageTalentTarget=String(input.damageFeatTarget).trim().slice(0,100);
  const skulker=skulkerAttackEvent(a,{target:input.skulkerTarget,hidden:input.skulkerHidden,weapon:weapon&&isWeaponRanged(weapon)?weapon:null,mode:input.mode,outcome,creature:input.targetCreature});if(skulker){row.skulker=skulker;patch.appostato_gioco={version:1,last:skulker};}

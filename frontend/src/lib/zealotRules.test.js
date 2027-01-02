@@ -5,7 +5,7 @@ import {nextRound,addCondition,spellCastBlock} from "./characterLivingCards";
 import {deathSaveState,deathSaveOptions,resolveDeathSave,stabilizeDeathSave} from "./deathSaves";
 import {resolveDamageEvent} from "./advancedClassRules";
 import {resolveCheck} from "./checkRules";
-import {actionBlock} from "./turnActions";
+import {actionBlock,turnState} from "./turnActions";
 import {recordClassAttack} from "./combatActions";
 const merge=(a,p)=>({...a,...p});
 const base=(level=14,other="Guerriero",otherLevel=2)=>({...sandboxMultiCharacter([{classe:"Barbaro",livello:level,sottoclasse:"Cammino dello Zelota"},{classe:other,livello:otherLevel}]),punti_ferita:100,pf_attuali:5,pf_temporanei:0,car:16});
@@ -95,4 +95,11 @@ test("Presenza Zelante consumes one long-rest use and a bonus action; named reci
  for(const invalid of [[{name:"io",distance:0,hears:true}],[{name:"A",distance:19,hears:true}],[{name:"A",distance:2,hears:false}],[targets[0],{...targets[0],name:" thalindor "}],Array.from({length:11},(_,i)=>({name:"A"+i,distance:1,hears:true}))])expect(()=>activateZealousPresence(a,invalid)).toThrow();
  expect(zealousPresenceTargets(next(b))).toEqual([]);expect(zealousPresenceInfo(merge(b,restGame(b,"breve"))).available).toBe(0);expect(zealousPresenceInfo(merge(b,restGame(b,"lungo"))).available).toBe(1);
  expect(zealousPresenceInfo(base(9))).toBeNull();
+});
+
+
+test("Zealous Presence is a real bonus action and ends active One with Shadows without consuming another spell slot",()=>{
+ const {beginOneShadows,oneShadowsActive}=require('./warlockInvocationFeatures'),{activateZealousPresence}=require('./zealotMechanics');
+ const hero={...base(10,'Warlock',5),suppliche_conosciute:['one-shadows'],car:16};const shadow=merge(hero,beginOneShadows(hero,{light:'dim'}));expect(oneShadowsActive(shadow)).toBe(true);
+ const a=merge(shadow,activateZealousPresence(shadow,[{name:'Alleato',distance:2,hears:true}]));expect(oneShadowsActive(a)).toBe(false);expect(turnState(a).bonus).toBe(true);expect(turnState(a).zealousPresence).toEqual([{name:'Alleato',distance:2,hears:true}]);
 });

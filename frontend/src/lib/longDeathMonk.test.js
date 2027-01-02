@@ -28,3 +28,15 @@ test("Touch of Long Death actual Ki and 2d10 per Ki, Constitution save half, mas
  x={...x,pf_attuali:"2"};x=m(x,resolveDamageEvent(x,{amount:3,kind:"other",type:"Fuoco",survivalChoice:"mastery-of-death"}).patch);expect(x.pf_attuali).toBe("1");expect(featurePool(x,classFeatures(x).find(f=>f.id==="ki")).available).toBe(14);
  expect(featurePool(m(x,restGame(x,"breve")),classFeatures(x).find(f=>f.id==="ki")).available).toBe(17);
 });
+
+
+test("Long Death uses live equipped Wisdom for actual multiclass drop, save DC and necrotic damage after save",()=>{
+ const {multiclassComposition,gameClassContexts}=require('./classFeatures');
+ const hero={...a,...multiclassComposition([{classe:'Monaco',livello:17,sottoclasse:'Via della Lunga Morte'},{classe:'Guerriero',livello:2}])};const dynamic={enabled:true,hasActive:true,status:'ready',scores:{sag:22}};
+ expect(longDeathInfo(hero,[],dynamic)).toMatchObject({level:17,temporary:23,dc:20});expect(longDeathInfo(hero,[],{...dynamic,status:'loading'})).toBeNull();
+ const event={weaponId:'unarmed',mode:'melee',roll:'normal',outcome:'hit',target:'other',nearbyEnemy:false,targetCreature:true,targetDropped:true,longDeathDrop:{target:'Orco',distance:1.5}};
+ const dropped=m(hero,recordClassAttack(hero,gameClassContexts(hero)[0],catalog,event,dynamic));expect(dropped.pf_temporanei).toBe('23');expect(longDeathState(dropped).lastDrop.amount).toBe(23);expect(()=>recordClassAttack(hero,gameClassContexts(hero)[0],catalog,event,{...dynamic,status:'loading'})).toThrow();
+ const hour={allIncluded:true,creatures:[{target:'Alleato',distance:9,canSee:true,saveTotal:19},{target:'Orco',distance:3,canSee:true,saveTotal:20}]};const scared=m(hero,hourOfReaping(hero,hour,[],dynamic));expect(longDeathState(scared).fear.map(r=>r.target)).toEqual(['Alleato']);
+ const touch={target:'Orco',distance:1.5,touched:true,ki:2,saveTotal:20,rolls:[5,6,7,3]};for(const [defense,damage] of [['normal',10],['resistant',5],['immune',0],['vulnerable',20]]){const b=m(hero,touchOfLongDeath(hero,{...touch,defense},[],dynamic));expect(longDeathState(b).lastTouch).toMatchObject({dc:20,raw:21,afterSave:10,defense,damage});expect(featurePool(b,classFeatures(b).find(f=>f.id==='ki')).available).toBe(15);}
+ expect(()=>touchOfLongDeath(hero,{...touch,defense:'invalid'},[],dynamic)).toThrow();expect(()=>touchOfLongDeath(hero,touch,[],{...dynamic,status:'loading'})).toThrow();
+});
