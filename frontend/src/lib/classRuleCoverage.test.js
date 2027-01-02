@@ -547,3 +547,20 @@ test("Champion jump fragment links only to the exact PHB p72 Remarkable Athlete 
  expect(issue({...catalog,featureInventory:[{...row,source:{...source,page:73}}]})).toBe(true);
  expect(issue({...catalog,featureInventory:[{...row,id:"unverified"}]})).toBe(true);
 });
+
+test('Samurai Strength before Death is linked only to the exact imported Xanathar page and class tier',()=>{
+ const src={edition:'2014',title:'Guida Onnicomprensiva di Xanathar',page:32};const sub={name:'Samurai',parent:'Guerriero',source:src,progression:[{level:18,label:'Forza di fronte alla Morte: può continuare ad agire quando raggiunge 0 punti ferita'}]};const row={id:'ref_84f6486619db09ee0eaa8fa37ef76f29',name:'Forza di fronte alla Morte',parent:'Guerriero',subclass:'Samurai',level:18,source:src};const cat={edition:'2014',classes:[{name:'Guerriero',source:src,progression:[]}],subclasses:[sub],featureInventory:[row]};const missing=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass==='Samurai').issues.some(x=>x.id===row.id);
+ expect(missing(cat)).toBe(false);expect(missing({...cat,featureInventory:[{...row,source:{...src,page:33}}]})).toBe(true);expect(missing({...cat,featureInventory:[{...row,level:17}]})).toBe(true);
+});
+
+
+test('Samurai composite proficiency and fighting spirit require their exact source and actual tier',()=>{
+ const src={edition:"2014",title:"Guida Onnicomprensiva di Xanathar",page:32};const label="Competenza Bonus e Spirito Combattivo: vantaggio agli attacchi con arma e punti ferita temporanei";const sub={id:"ref_767d15c4031a5694b8f6f694a639829f",name:"Samurai",parent:"Guerriero",source:src,progression:[{level:3,label}]};const row={id:"ref_bd2b620394d55642bca44fb570f4684f",name:"Spirito Combattivo",parent:"Guerriero",subclass:"Samurai",level:3,source:src};const cat={edition:"2014",classes:[{name:"Guerriero",source:src,progression:[]}],subclasses:[sub],featureInventory:[row]};const missing=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass==="Samurai").issues.some(x=>x.name===label);
+ expect(missing(cat)).toBe(false);expect(missing({...cat,featureInventory:[]})).toBe(true);expect(missing({...cat,subclasses:[{...sub,id:"other"}]})).toBe(true);
+});
+
+
+test("Swashbuckler actual melee retaliation and missed attack reroll link only exact Xanathar sources; external Panache remains partial",()=>{
+ const source={edition:"2014",title:"Guida Onnicomprensiva di Xanathar",page:36};const sub={name:"Spadaccino",parent:"Ladro",source,progression:[{level:3,label:"Gioco di Gambe: il bersaglio attaccato non può effettuare attacco di opportunità"},{level:9,label:"Spavalderia: prova sociale"},{level:17,label:"Maestro Duellante: ripete un tiro mancato"}]};const row=(id,name,level)=>({id,name,level,parent:"Ladro",subclass:"Spadaccino",source});const rows=[row("ref_46418a691b11e5769a0071a3c616bf37","Gioco di Gambe",3),row("ref_7227e0d21a6df7a46f11f61c5635c83b","Spavalderia",9),row("ref_f9b7ad6927143fb212409720b82ee3d2","Maestro Duellante",17)];const cat={edition:"2014",classes:[{name:"Ladro",source,progression:[]}],subclasses:[sub],featureInventory:rows};const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.subclass==="Spadaccino").issues;
+ expect(issues(cat).filter(i=>rows.some(r=>r.id===i.id)).map(i=>i.name)).toEqual(["Spavalderia"]);expect(issues({...cat,featureInventory:[{...rows[0],source:{...source,page:37}},...rows.slice(1)]}).some(i=>i.id===rows[0].id)).toBe(true);expect(issues({...cat,featureInventory:[...rows.slice(0,2),{...rows[2],level:16}]}).some(i=>i.id===rows[2].id)).toBe(true);
+});

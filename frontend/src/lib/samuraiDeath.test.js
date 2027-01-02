@@ -13,3 +13,11 @@ test("Samurai actual nonmassive drop to zero, reaction and immediate conscious e
  const healed={...d,...changeVitals(d,"heal",5)};expect(samuraiDeathState({...healed,...restGame(healed,"lungo")}).used).toBe(false);
  expect(()=>resolveDamageEvent(a,{amount:100,kind:"melee-hit",type:"Tagliente",survivalChoice:"samurai-death"})).toThrow();
 });
+
+test('Samurai proficiency offers only new permanent training and languages, gated by class level',()=>{
+ const {multiclassComposition}=require('./classFeatures'),{samuraiTrainingOptions,chooseSamuraiTraining}=require('./samuraiDeath'),{trainingGroups}=require('./proficiencyRules');
+ const hero={...a,...multiclassComposition([{classe:'Guerriero',livello:3,sottoclasse:'Samurai'},{classe:'Ladro',livello:2}]),competenze:['Storia','Intuizione'],linguaggi:['Comune','Elfico']};
+ expect(samuraiTrainingOptions(hero).skills).toEqual(['Intrattenere','Persuasione']);expect(()=>chooseSamuraiTraining(hero,{kind:'skill',name:'Storia'})).toThrow(/non ancora/);expect(()=>chooseSamuraiTraining(hero,{kind:'language',name:'Elvish'})).toThrow(/non ancora/);expect(()=>chooseSamuraiTraining(hero,{kind:'language',name:'gergo ladresco'})).toThrow(/non ancora/);
+ const trained={...hero,...chooseSamuraiTraining(hero,{kind:'skill',name:'Persuasione'})};expect(trainingGroups(trained).find(g=>g.label==='Abilità').values).toContain('Persuasione');expect(samuraiTrainingOptions(trained).skills).toEqual([]);expect(()=>chooseSamuraiTraining(trained,{kind:'language',name:'Nanico'})).toThrow();
+ const language={...hero,...chooseSamuraiTraining(hero,{kind:'language',name:'Nanico'})};expect(trainingGroups(language).find(g=>g.label==='Linguaggi').values).toContain('Nanico');
+});

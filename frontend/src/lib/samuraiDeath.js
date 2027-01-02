@@ -1,3 +1,5 @@
+import {permanentSkillKeys,trainingGroups} from "./proficiencyRules";
+import {normalizeRuleName as norm} from "./transformationState";
 import {gameClassContexts} from "./classFeatures";
 import {actionBlock,consumeTurnAction,advanceTurn} from "./turnActions";
 export function samuraiDeathEligible(a,refs=[]){return gameClassContexts(a,refs).some(c=>c.id==="fighter"&&c.edition==="2014"&&c.sub==="samurai"&&c.level>=18);}
@@ -32,7 +34,19 @@ export function samuraiTraining(a,refs=[]){
  if(!["skill","language"].includes(s.kind)||typeof s.name!=="string"||!s.name.trim()||s.name.length>100||s.kind==="skill"&&!samuraiSkills.includes(s.name))throw Error("Competenza Samurai non riconosciuta.");
  return s;
 }
+const languageKey=v=>{const k=norm(v).replace(/[’']/g,"");return ({common:"comune",elvish:"elfico",dwarvish:"nanico",draconic:"draconico",halfling:"halfling",gnomish:"gnomesco",giant:"gigante",orc:"orchesco"})[k]??k;};
+// Selecting a proficiency already owned would silently waste the player's
+// choice. Derive options from actual permanent training across all classes.
+export function samuraiTrainingOptions(a,refs=[]){
+ if(!samuraiContext(a,refs)||samuraiTraining(a,refs))return {skills:[],knownLanguages:[]};
+ const known=new Set(permanentSkillKeys(a)),languages=trainingGroups(a,refs).find(g=>g.label==="Linguaggi")?.values??[];
+ return {skills:samuraiSkills.filter(s=>!known.has(norm(s))),knownLanguages:languages.map(languageKey)};
+}
+export function samuraiTrainingChoiceValid(a,{kind,name}={},refs=[]){
+ if(!samuraiContext(a,refs)||samuraiTraining(a,refs)||!["skill","language"].includes(kind)||typeof name!=="string"||!name.trim()||name.trim().length>100)return false;
+ const p=samuraiTrainingOptions(a,refs);return kind==="skill"?p.skills.includes(name):!p.knownLanguages.includes(languageKey(name));
+}
 export function chooseSamuraiTraining(a,{kind,name}={},refs=[]){
- if(!samuraiContext(a,refs)||samuraiTraining(a,refs)||!["skill","language"].includes(kind)||typeof name!=="string"||!name.trim()||name.length>100||kind==="skill"&&!samuraiSkills.includes(name))throw Error("Scegli una competenza consentita o una lingua.");
+ if(!samuraiTrainingChoiceValid(a,{kind,name},refs))throw Error("Scegli una competenza consentita o una lingua non ancora conosciuta.");
  return {samurai_competenza_gioco:{kind,name:name.trim()}};
 }
