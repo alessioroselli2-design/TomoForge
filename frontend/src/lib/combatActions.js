@@ -1,3 +1,4 @@
+import {armorAbilityDisadvantage} from "./armorTrainingRules";
 import {resolveAbsorbRider,validAbsorbRiderEvent} from "./absorbElementsRules";
 import {selfSlowed,slowSelfAttackAvailable,slowActionBlock,slowExternalTargets,slowedTarget} from "./slowSpellRules";
 import {signCurseDamageTargets,signCurseDamage} from "./bestowCurseRules";
@@ -102,7 +103,7 @@ import {combatArmorClass} from "./warMagic";
 import {favoredGodsAttack} from "./favoredGods";
 import {luckyDie,validLuckyRay} from "./luckyRules";
 import {battleAttackEffect,pendingBattleFeint,battleFeintMatches,battleManeuverAvailable,battleCommanderEffect} from "./battleMaster";
-import {weaponAttackProfile,recklessAdvantage,resolveWeaponDice,resolveSavageWeaponDice,resolveImprovedSmite,validImprovedSmiteEvent} from "./weaponAttackRules";
+import {weaponAttackProfile,attackAbility,recklessAdvantage,resolveWeaponDice,resolveSavageWeaponDice,resolveImprovedSmite,validImprovedSmiteEvent} from "./weaponAttackRules";
 import {pactBlade,hasThirstingBlade,pactBladeCanUseGrip,pactBladeAttackBonus} from "./warlockPacts";
 import {combatFeatBonusOptions,combatFeatReactionOptions,combatFeatAttackFacts,sentinelStops,savageAttackerAvailable,chargerDamage,mageSlayerWithin,mageSlayerConcentration,weaponLoadingApplies} from "./combatFeats";
 import {equipmentState} from "./characterEquipment";
@@ -331,6 +332,7 @@ export function recordClassAttack(a,context,catalog,input,dynamic){
  if(weapon?.battleragerSpikes&&(channel!=="bonus"||bonus!=="battlerager-spikes"||input.mode!=="melee"||String(input.battleragerDistance??"").trim()===""||!Number.isFinite(Number(input.battleragerDistance))||Number(input.battleragerDistance)<0||Number(input.battleragerDistance)>1.5))throw Error("Spuntoni: azione bonus in Ira, armatura chiodata e bersaglio entro 1,5 m.");
  if(channel==="action"&&!weapon&&currentAttackGroup(a,context,catalog).left>0&&currentAttackGroup(a,context,catalog).entries.some(r=>r.companionAttack==="classic"))throw Error("Compagno del Ranger: l’attacco rimanente deve essere con arma.");
  const astral=astralAttackAvailable(a,weapon,input.mode,input.astralArms);if(input.astralArms===true&&!astral)throw Error("Braccia Astrali non disponibili per questo attacco.");
+ input={...input,armorTrainingDisadvantage:armorAbilityDisadvantage(a,attackAbility(a,weapon,input.mode,catalog,dynamic,input.ability,input.sourceRefs,astral),dynamic,input.sourceRefs)};
  const totemTarget=totemAttackFacts(a,input);if(bonus==="totem-tiger"&&(!totemTarget||!totemTigerTrigger(a).some(x=>norm(x)===norm(totemTarget.name))))throw Error("Sintonia della Tigre: attacco bonus contro lo stesso bersaglio della carica.");
  const archerTarget=String(input.archerTarget??"").trim();if(arcaneArcher(a)&&archerBow(weapon)&&input.targetCreature!==false&&(!archerTarget||archerTarget.length>100))throw Error("Arciere Arcano: identifica il bersaglio effettivo della freccia.");
  const hunter=hunterContext(a),hunterTarget=String(input.hunterTarget??"").trim();

@@ -1,3 +1,4 @@
+import {armorAbilityDisadvantage} from "./armorTrainingRules";
 import {dodgeActive} from "./dodgeRules";
 import {mindSharpenerAvailable,resolveMindSharpener,armorStrengthAvailable,spendArmorStrength,awarenessHelmet,awarenessSurpriseImmune} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
@@ -174,6 +175,7 @@ export function checkRollMode(a,{kind,ability,skill,externalMode="normal",visibl
  if(!["normal","advantage","disadvantage"].includes(externalMode))throw Error("Circostanze del tiro non riconosciute.");
  let automaticFailure="";
  const advantage=[],disadvantage=[],conditions=conditionNames(a),hasCondition=(...values)=>values.some(s=>conditions.includes(s));
+ if(armorAbilityDisadvantage(a,key,dynamic,refs))disadvantage.push("Armatura o scudo senza competenza");
  if(signCurseAbilityDisadvantage(a,kind,kind==="skill"?skillAbilities[skill]:kind==="initiative"?"des":ability))disadvantage.push("Presagio di Sventura");
  const flare=planarFlareEffects(a,refs);if(kind!=="save"&&flare.checkDisadvantage)disadvantage.push("Furia del Bagliore Caotico");if(kind==="save"&&key==="sag"&&flare.wisdomSaveDisadvantage)disadvantage.push("Venti Urlanti");
  if(kind==="save"&&key==="cos"&&phantomTokenAdvantage(a,refs))advantage.push("Pegni dei Defunti");

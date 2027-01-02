@@ -1,3 +1,4 @@
+import {armorStrengthReduction} from "./armorStrengthRules";
 import {propulsionArmor} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
 import {freedomActive} from "./freedomSpellRules";
@@ -129,28 +130,28 @@ function armorFacts(a,dynamic,catalog){
 }
 export function classMovementBonuses(a,refs=[],dynamic,catalog){
  const contexts=gameClassContexts(a,refs).filter(c=>c.edition==="2014"),monk=contexts.find(c=>c.id==="monk"&&c.level>=2),barbarian=contexts.find(c=>c.id==="barbarian"&&c.level>=5);
- const propulsion=propulsionArmor(a,refs)?1.5:0;
- if(!monk&&!barbarian)return {monk:0,barbarian:0,...(propulsion?{propulsion}:{}),total:propulsion,unknown:false};
+ const propulsion=propulsionArmor(a,refs)?1.5:0,weight=armorStrengthReduction(a,refs,dynamic),penalty=weight?.reduction??0,unknownWeight=weight?.reduction===null;
+ if(!monk&&!barbarian)return {monk:0,barbarian:0,...(propulsion?{propulsion}:{}),...(penalty?{armorPenalty:penalty}:{}),total:unknownWeight?null:propulsion-penalty,unknown:unknownWeight};
  // Body/equipment compatibility is not inferred for a transformed form.
  if(activeWildForm(a)||activePolymorph(a))return {monk:0,barbarian:0,total:0,unknown:false};
  const armor=armorFacts(a,dynamic,catalog),l=monk?.level??0,m=l>=18?9:l>=14?7.5:l>=10?6:l>=6?4.5:3;
  const monkBonus=monk?(armor.worn===true||armor.shield===true?0:armor.worn===false&&armor.shield===false?m:null):0;
  const barbarianBonus=barbarian?(armor.heavy===true?0:armor.heavy===false?3:null):0;
- return {monk:monkBonus,barbarian:barbarianBonus,...(propulsion?{propulsion}:{}),total:monkBonus===null||barbarianBonus===null?null:monkBonus+barbarianBonus+propulsion,unknown:monkBonus===null||barbarianBonus===null};
+ return {monk:monkBonus,barbarian:barbarianBonus,...(propulsion?{propulsion}:{}),...(penalty?{armorPenalty:penalty}:{}),total:unknownWeight||monkBonus===null||barbarianBonus===null?null:monkBonus+barbarianBonus+propulsion-penalty,unknown:unknownWeight||monkBonus===null||barbarianBonus===null};
 }
 export function movementWalkingBase(a,refs=[],dynamic,catalog){
  const wild=activeWildForm(a),poly=activePolymorph(a),raw=rawWalkingSpeed(wild?.form.speed??poly?.form.speed??a?.velocita);
  if(raw===null)return null;
  if(raw===0||wild||poly||!movementBaseKnown(a))return raw;
  const b=classMovementBonuses(a,refs,dynamic,catalog);
- return b.unknown?null:round(raw+b.total);
+ return b.unknown?null:round(Math.max(0,raw+b.total));
 }
 // The Dragon constellation gains a separate temporary flight mode at
 // actual Druid level 10. Its hover is not a permanent printed statistic.
 export function starryFlightInfo(a,refs=[],dynamic,catalog){
  const form=readStarryState(a),druid=gameClassContexts(a,refs).find(c=>c.id==="druid"&&c.edition==="2014"&&["circolo delle stelle","circle of stars","circle of the stars"].includes(c.sub));
  if(form?.variant!=="dragon"||!(druid?.level>=10)||activeWildForm(a)||activePolymorph(a))return null;
- const bonuses=classMovementBonuses(a,refs,dynamic,catalog),declared=bonuses.unknown?null:round(6+bonuses.total+travelSelfBonuses(a,refs).speed);
+ const bonuses=classMovementBonuses(a,refs,dynamic,catalog),declared=bonuses.unknown?null:round(Math.max(0,6+bonuses.total+travelSelfBonuses(a,refs).speed));
  return {base:6,declared,effective:applyMovementRestriction(a,declared,refs),hover:true};
 }
 export function movementDeclaredModes(a,refs=[],dynamic,catalog){
@@ -163,7 +164,7 @@ export function movementDeclaredModes(a,refs=[],dynamic,catalog){
  const aquatic=()=>{if((alterSelfAquatic(a)||giftDepthsKnown(a,refs)||deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a))&&mode.walk!==null)mode.swim=Math.max(mode.swim??0,mode.walk);if(deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a)&&mode.walk!==null)mode.climb=Math.max(mode.climb??0,mode.walk);const flight=starryFlightInfo(a,refs,dynamic,catalog);if(flight?.declared!=null)mode.fly=Math.max(mode.fly??0,flight.declared);return mode;};
  if(!movementBaseKnown(a)||activeWildForm(a)||activePolymorph(a))return aquatic();
  const b=classMovementBonuses(a,refs,dynamic,catalog);
- for(const k of Object.keys(mode))if(mode[k]!==null&&mode[k]>0)mode[k]=b.unknown?null:round(mode[k]+b.total);
+ for(const k of Object.keys(mode))if(mode[k]!==null&&mode[k]>0)mode[k]=b.unknown?null:round(Math.max(0,mode[k]+b.total));
  return aquatic();
 }
 // Persistent sheet/print view only, no temporary action/round modifiers.
@@ -176,6 +177,6 @@ export function movementSpeedText(a,refs=[],dynamic,catalog){
  if(!b.total&&!giftDepthsKnown(a,refs))return raw;
  const segments=pieces(raw);
  const fmt=n=>round(n).toLocaleString("it-IT",{maximumFractionDigits:2,useGrouping:false});
- const add=n=>n===0?0:round(n+b.total);
+ const add=n=>n===0?0:round(Math.max(0,n+b.total));
  const walk=add(rawWalkingSpeed(raw));let rest=segments.slice(1).map(s=>{const m=otherPart(s);return m&&num(m[2])!==null?m[1]+" "+fmt(add(num(m[2])))+" m":s;});if(giftDepthsKnown(a,refs)){const swim=rest.map(otherPart).find(m=>m&&["nuotare","nuoto","swim"].includes(norm(m[1])));if(!swim||num(swim[2])<walk){rest=rest.filter(s=>{const m=otherPart(s);return !m||!["nuotare","nuoto","swim"].includes(norm(m[1]));});rest.push("nuoto "+fmt(walk)+" m");}}return [fmt(walk)+" m",...rest].join(", ");
 }

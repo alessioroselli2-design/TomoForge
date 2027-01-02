@@ -1,4 +1,5 @@
-import {resolveMassHealing} from "./massHealingRules";
+import {armorSpellBlock} from "./armorTrainingRules";
+import {massHealingPlan,resolveMassHealing} from "./massHealingRules";
 import {markInfusionDeathTransition,elapseInfusionDeath} from "./infusionDeathFade";
 import {homunculusDelivery} from "./homunculusRules";
 import {preventArmorProne} from "./artificerInfusions";
@@ -737,11 +738,13 @@ export function spellCastBlock(attrs,card=null,options={}){
  if(hp.current===0&&(hp.max>0||gameNumber(attrs.pf_attuali)===0)&&!rageBeyondDeathActive(attrs,options.sourceRefs)&&!samuraiConscious(attrs,options.sourceRefs))return "Il personaggio è a 0 PF.";
  const rows=activeEffects(attrs);
  if(rows.some(r=>r.kind==="condition"&&isIncapacitating(r.name)))return "Il personaggio è incapacitato.";
+ const armorBlock=armorSpellBlock(attrs,options.dynamic,options.sourceRefs);if(armorBlock)return armorBlock;
  if(!card)return "";
  if(options.warCaster&&typeof options.warCaster.target==="string"&&options.warCaster.target.trim()&&(!Array.isArray(options.redemptionTargets)||!options.redemptionTargets.length))options={...options,redemptionTargets:[options.warCaster.target.trim()]};
  try{deadSpeechPlan(attrs,card,options);eyeStartPlan(attrs,card,options);holdMonsterPlan(attrs,card,options);confusionCastPlan(attrs,card,options);compulsionCastPlan(attrs,card,options);shroudCastPlan(attrs,card,options);baneCastPlan(attrs,card,options);signCursePlan(attrs,card,options);slowCastPlan(attrs,card,options);sculptorCastPlan(attrs,card,options);levitationStartPlan(attrs,card,options);invocationIllusionPlan(attrs,card,options);alterSelfCastPlan(attrs,card,options);resolvedPatronSpellVariant(attrs,card,cardSpellLevel(card),options);}catch(e){return e.message;}
  if(scribesLostSpell(attrs,card,options.sourceRefs))return "Comunione con il Testo: questo incantesimo è perduto fino ai riposi lunghi richiesti.";
  const classBlock=classSpellBlock(attrs);if(classBlock)return classBlock;
+ if(cleanRule(card.name)==="guarigione di massa"&&massHealingPlan(attrs,card,9,options)){try{if(!options.massHealing)return "Ripartisci i 700 PF tra le creature della Guarigione di Massa.";resolveMassHealing(attrs,card,9,options);}catch(e){return e.message;}}
  try{const spare=undyingSpareEvent(attrs,card,options);if(spare?.roll!==undefined&&String(spare.roll).trim()!=="")defyDeath(attrs,{roll:spare.roll,trigger:"spare",successful:true},options.sourceRefs);trickerySpellOrigin(attrs,options.trickeryOrigin,options.sourceRefs);redemptionSpellTargets(attrs,options,options.sourceRefs);const ambush=magicalAmbush(attrs,card,cardSpellLevel(card),options);if(ambush?.damageSave)options={...options,damageOutcome:ambush.success?"success":"failure"};}catch(e){return e.message;}
  if(emptyBodyProjectionPlan(attrs,card,options)&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreEmptyBody:true}))return "Corpo Vuoto: registra il lancio speciale di Proiezione Astrale, 8 Ki e solo su te stesso.";
  if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
@@ -838,7 +841,8 @@ const healingRules={
  "preghiera di guarigione":{tier:2,dice:2,sides:8,classes:["cleric","sorcerer"],multi:true},
  "parola guaritrice di massa":{tier:3,dice:1,sides:4,classes:["cleric","sorcerer"],multi:true},
  "cura ferite di massa":{tier:5,dice:3,sides:8,classes:["bard","cleric","druid","sorcerer"],multi:true},
- "guarigione":{tier:6,fixed:70,up:10,classes:["cleric","druid","sorcerer"],clears:["accecato","assordato"]}
+ "guarigione":{tier:6,fixed:70,up:10,classes:["cleric","druid","sorcerer"],clears:["accecato","accecata","blinded","assordato","assordata","deafened","malattia","malato","malata","disease","diseased"]},
+ "guarigione di massa":{tier:9,fixed:700,up:0,pool:700,classes:["cleric","sorcerer"],multi:true,clears:["accecato","accecata","blinded","assordato","assordata","deafened","malattia","malato","malata","disease","diseased"]}
 };
 export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[],catalog,options={}){
  const name=cleanRule(card?.name),spec=healingRules[name],level=Number(slotLevel);
@@ -858,7 +862,7 @@ export function spellHealingPlan(attrs,card,slotLevel,sourceRefs=[],catalog,opti
  const free=alchemicalFreeSpell(attrs,card,{catalog,sourceRefs});if(free?.id==="alchemist-heal"&&options.specialCast&&options.freeFeature===free.id){const c=classSpellcasting(attrs,sourceRefs).find(r=>r.id==="artificer");if(c&&!casters.some(r=>r.id==="artificer"))casters.push(c);}
  if(free?.id==="alchemist-heal"&&options.specialCast&&options.freeFeature===free.id){for(let i=casters.length-1;i>=0;i--)if(casters[i].id!=="artificer")casters.splice(i,1);}
  if(!casters.length)return null;
- return {dice:spec.fixed?0:spec.dice+level-spec.tier,sides:spec.sides??0,fixed:spec.fixed?spec.fixed+(level-spec.tier)*spec.up:null,level,casters,multi:Boolean(spec.multi),clears:spec.clears||[],bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17,selfMaximized:giftEverLiving(attrs,sourceRefs),grave};
+ return {dice:spec.fixed?0:spec.dice+level-spec.tier,sides:spec.sides??0,fixed:spec.fixed?spec.fixed+(level-spec.tier)*spec.up:null,level,casters,multi:Boolean(spec.multi),...(spec.pool?{pool:spec.pool}:{}),clears:spec.clears||[],bonus:life?2+level:0,selfBonus:life?.level>=6?2+level:0,maximized:life?.level>=17,selfMaximized:giftEverLiving(attrs,sourceRefs),grave};
 }
 export function verifiedHealingDice(card,slotLevel,catalog){
  const spec=healingRules[cleanRule(card?.name)],level=Number(slotLevel);
@@ -887,6 +891,7 @@ export function distantHealingTarget(attrs,card,slotLevel,options={}){
 export function resolveSpellHealing(attrs,card,slotLevel,input,sourceRefs=[]){
  const plan=spellHealingPlan(attrs,card,slotLevel,sourceRefs,input.catalog,input);
  if(!plan)throw Error("Non è disponibile una regola di guarigione per questo lancio.");
+ if(plan.pool)throw Error("Guarigione di Massa: ripartisci il totale fra le creature effettive.");
  distantHealingTarget(attrs,card,slotLevel,{...input,sourceRefs});
  const caster=plan.casters.find(c=>c.id===input.healClass)??(plan.casters.length===1?plan.casters[0]:null);
  if(!caster||!["self","ally"].includes(input.healTarget))throw Error("Scegli classe incantatrice e bersaglio.");

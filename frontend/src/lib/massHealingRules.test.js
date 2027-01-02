@@ -45,3 +45,24 @@ test("Divine Soul empowered healing rerolls one actual shared group roll and spe
  const q=activateSpell(a,word,separate);expect(q.turno_gioco.lastMassHealing.targets.map(t=>t.amount)).toEqual([14,16]);expect(q.risorse_gioco.find(r=>r.id==="tf:sorcery").usati).toBe(1);
  expect(()=>activateSpell(a,word,{...o,massHealing:{...o.massHealing,divine:{index:null,original:[1,1],rerolls:{0:4}}}})).toThrow(/Guarigione Potenziata/);
 });
+test("Mass Heal PHB 240 is one 700 point pool for any number of actual recipients; Life bonus and own disease removal",()=>{
+ const heal=card("Guarigione di Massa",9,240,18,"1 azione"),cat={...catalog,baseSpells:[...all,heal],baseSpellAccess:[...catalog.baseSpellAccess,{name:heal.name,spellLevel:9,classes:["cleric"],coreIndexed:true}]};
+ const a0=make(17),a={...a0,incantesimi:[...a0.incantesimi,{nome:heal.name,reference_id:heal.reference_ids[0],classe_incantatrice:"cleric",livello_incantesimo:9,preparato:true}],effetti_attivi:["Malattia","Assordato","Spaventato"].map((name,i)=>({id:"effect-"+i,name,kind:"condition",mode:"manual",remaining_rounds:null,concentration:false,note:"",duration_label:""}))};
+ const targets=[self({allocation:80}),...Array.from({length:6},(_,i)=>ally("Compagno "+i,6,150,{allocation:100}))];
+ const o={...opts(a,heal,9,{mode:"pool",targets}),catalog:cat};
+ expect(massHealingPlan(a,heal,9,o)).toMatchObject({pool:700,max:700,range:18});
+ const r=resolveMassHealing(a,heal,9,o);expect(r.event).toMatchObject({pool:700,allocated:680,selfRestored:40});expect(r.event.targets).toHaveLength(7);expect(r.event.targets[1]).toMatchObject({allocation:100,amount:111,restored:111});expect(validMassHealingEvent(r.event)).toBe(true);
+ expect(()=>resolveMassHealing(a,heal,9,{...o,massHealing:{mode:"pool",targets:[self({allocation:120}),...targets.slice(1)]}})).toThrow(/700/);
+ const p=activateSpell(a,heal,o);expect(p.slot_incantesimi[o.slot].usati).toBe(1);expect(p.turno_gioco.lastMassHealing.allocated).toBe(680);expect(p.effetti_attivi.map(e=>e.name)).toEqual(["Spaventato"]);
+});
+test("sight-target cure does not trust visible checkbox while blind; actual blind fighting and centered cure",()=>{
+ const a0=make(6),a={...a0,effetti_attivi:[{id:"blind",name:"Accecato",kind:"condition",mode:"manual",remaining_rounds:null,concentration:false,note:"",duration_label:""}]};
+ const o=opts(a,word,3,{mode:"shared",roll:4,targets:[ally("Lia",3,20)]});
+ expect(()=>resolveMassHealing(a,word,3,o)).toThrow(/Vista propria bloccata/);
+ const style={...a,privilegi_classe_gioco:{version:1,active:{},marks:{},items:{"fighting-styles":["fighter-1:blind-fighting"]},short:false,long:false}};
+ const q={...o,massHealing:{...o.massHealing,targets:[ally("Lia",3,20,{visibilitySource:"blind-fighting",notHidden:true})]}};
+ expect(resolveMassHealing(style,word,3,q).event.targets[0]).toMatchObject({visibilitySource:"blind-fighting",distance:3,restored:13});
+ expect(()=>resolveMassHealing(style,word,3,{...q,massHealing:{...q.massHealing,targets:[ally("Lia",4,20,{visibilitySource:"blind-fighting",notHidden:true})]}})).toThrow(/Vista propria bloccata/);
+ expect(()=>resolveMassHealing(style,word,3,{...q,massHealing:{...q.massHealing,targets:[ally("Lia",3,20,{visibilitySource:"blind-fighting",notHidden:false})]}})).toThrow(/Vista propria bloccata/);
+ const centered={...make(),effetti_attivi:a.effetti_attivi};expect(resolveMassHealing(centered,wounds,5,opts(centered,wounds,5,{mode:"shared",roll:15,centerDistance:6,centerClear:true,targets:[ally("Lia",3,20,{visible:false})]})).event.targets[0].restored).toBe(20);
+});

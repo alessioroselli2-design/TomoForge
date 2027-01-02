@@ -1,3 +1,4 @@
+import {standardHeavyStrength} from "./armorStrengthRules";
 import {verifiedArcaneGrimoire,verifiedArcaneGrimoireIdentity} from "./arcaneGrimoireRules";
 import {magicItemEligibility} from "./magicItemTraining";
 import {druidicFocusReference} from "./druidicFocusReference";
@@ -214,6 +215,8 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
    const category=norm(a.categoria_armatura||a.categoria||a.tipo);
    row.stealthDisadvantage=spiked||a.svantaggio_furtivita===true||["si","sì","yes"].includes(norm(a.svantaggio_furtivita));
    row.armorCategory=/pesant|heavy/.test(category)?"heavy":/medi|medium/.test(category)?"medium":/legger|light/.test(category)?"light":spiked?"medium":null;
+   const requirement=!evolution&&(trusted||card.type==="armor"&&a.magico!==true&&a.magical!==true&&!requiresAttunement)?standardHeavyStrength(trusted?reference.name:card.name,row.armorCategory):null;
+   if(requirement!==null&&requirement!==false)row.strengthRequirement=requirement;
    // PHB 2014 Medium Armor Master removes only disadvantage imposed by medium armor.
    if(row.armorCategory==="medium"&&gameRuleset(attrs)==="2014"&&hasAdvanceFeat(attrs,"medium-armor-master"))row.stealthDisadvantage=false;
    row.formula=a.classe_armatura??baseArmors[subtype(a,"armatura")]??(spiked?baseArmors[norm(card.name)]:undefined);armorRows.push(row);

@@ -77,14 +77,17 @@ export const advanceFeatAbilities=feat=>featStats[supportedFeats[featKey(feat?.n
 export function resilientAbility(a){const t=talentList(a).find(row=>supportedFeats[talentName(row)]==="resilient"&&validAbilities.includes(row?.caratteristica));return t?.caratteristica??null;}
 export const advanceFeatKey=name=>supportedFeats[featKey(name)]??null;
 export function hasAdvanceFeat(a,key){return talentList(a).some(t=>supportedFeats[talentName(t)]===key);}
-export function armorProficiencies(a){
+export function armorProficiencies(a,refs=[]){
  const raw=a.competenze_armature??a.competenza_armature;
  const list=Array.isArray(raw)?raw:typeof raw==="string"?raw.split(/[,;\n]/):[];
  const tokens=list.map(v=>norm(typeof v==="string"?v:v?.nome||v?.name));
- const classes=gameClassContexts(a),first=classes[0]?.id;
- const light=first==="barbarian"||classes.some(c=>["bard","cleric","druid","fighter","paladin","ranger","rogue","warlock","artificer"].includes(c.id)||c.id==="wizard"&&(["canto della lama","bladesinging"].includes(c.sub)||legacyBladesinger(c.sub)&&scagBladesingerRace(a))&&c.level>=2)||tokens.some(v=>/legger|tutte/.test(v))||hasAdvanceFeat(a,"light-armor")||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
- const medium=first==="barbarian"||classes.some(c=>["cleric","druid","fighter","paladin","ranger","artificer"].includes(c.id)||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="bard"&&c.level>=3&&["collegio del valore","collegio delle spade"].includes(c.sub))||tokens.some(v=>/medi|tutte/.test(v))||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
- const heavy=["fighter","paladin"].includes(first)||clericDomainTraining(a).armor.includes("Armature pesanti")||classes.some(c=>c.id==="cleric"&&["dominio della vita","dominio della guerra","dominio della natura","dominio della tempesta","dominio della forgia"].includes(c.sub)||c.id==="artificer"&&c.sub==="armaiolo"&&c.level>=3)||tokens.some(v=>/pesant|tutte/.test(v))||hasAdvanceFeat(a,"heavy-armor");
+ const classes=gameClassContexts(a,refs),first=classes[0]?.id;
+ // PHB 2014 p.28: Mountain Dwarf light and medium armor training.
+ const race=norm(a.razza??a.race),sub=norm(a.sottorazza??a.subrace);
+ const mountainDwarf=gameRuleset(a,refs)==="2014"&&(["nano delle montagne","mountain dwarf"].includes(race)||["nano","dwarf"].includes(race)&&["nano delle montagne","delle montagne","mountain dwarf"].includes(sub));
+ const light=mountainDwarf||first==="barbarian"||classes.some(c=>["bard","cleric","druid","fighter","paladin","ranger","rogue","warlock","artificer"].includes(c.id)||c.id==="wizard"&&(["canto della lama","bladesinging"].includes(c.sub)||legacyBladesinger(c.sub)&&scagBladesingerRace(a))&&c.level>=2)||tokens.some(v=>/legger|tutte/.test(v))||hasAdvanceFeat(a,"light-armor")||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
+ const medium=mountainDwarf||first==="barbarian"||classes.some(c=>["cleric","druid","fighter","paladin","ranger","artificer"].includes(c.id)||c.id==="warlock"&&c.sub==="lama del sortilegio"||c.id==="bard"&&c.level>=3&&["collegio del valore","collegio delle spade"].includes(c.sub))||tokens.some(v=>/medi|tutte/.test(v))||hasAdvanceFeat(a,"medium-armor")||hasAdvanceFeat(a,"heavy-armor");
+ const heavy=["fighter","paladin"].includes(first)||clericDomainTraining(a,refs).armor.includes("Armature pesanti")||classes.some(c=>c.id==="cleric"&&["dominio della vita","dominio della guerra","dominio della natura","dominio della tempesta","dominio della forgia"].includes(c.sub)||c.id==="artificer"&&c.sub==="armaiolo"&&c.level>=3)||tokens.some(v=>/pesant|tutte/.test(v))||hasAdvanceFeat(a,"heavy-armor");
  return {light,medium,heavy};
 }
 function featEligible(a,key){

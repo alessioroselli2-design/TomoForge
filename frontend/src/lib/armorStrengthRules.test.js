@@ -1,0 +1,36 @@
+import {armorStrengthReduction,standardHeavyStrength} from "./armorStrengthRules";
+import {deriveEquipment} from "./dynamicEquipment";
+import {movementBaseMarker,movementWalkingBase,movementSpeedText,movementDeclaredModes} from "./classMovementSpeed";
+import {currentWalkingSpeed} from "./effectiveMovement";
+import {multiclassComposition} from "./classFeatures";
+const base={...multiclassComposition([{classe:"Guerriero",livello:3},{classe:"Mago",livello:2}]),regolamento:"2014",razza:"Umano",for:14,des:14,cos:14,int:16,sag:12,car:10,velocita:"9 m",punti_ferita:"40",pf_attuali:"40"};
+const armor={id:"plate",name:"Armatura Completa",type:"armor",attributes:{categoria_armatura:"pesante",classe_armatura:"18"}};
+const slot={card_id:armor.id,name:armor.name,type:"armor"};
+const a={...base,...movementBaseMarker(base),equipaggiamento_attivo:{armor:slot},equipaggiamento:[armor.name],classe_armatura:"13"};
+const d=x=>deriveEquipment(x,{plate:{card:armor}});
+test("PHB 144–145 actual worn plate STR15 leaves full AC but reduces known base by 3m, no extra penalty on old saved speed",()=>{
+ const dynamic=d(a);
+ expect(dynamic.ac).toBe(18);expect(dynamic.rows[0].strengthRequirement).toBe(15);
+ expect(armorStrengthReduction(a,[],dynamic)).toEqual({required:15,score:14,reduction:3});
+ expect(movementWalkingBase(a,[],dynamic)).toBe(6);expect(currentWalkingSpeed(a,[],dynamic)).toBe(6);
+ expect(movementSpeedText(a,[],dynamic)).toBe("6 m");expect(movementDeclaredModes(a,[],dynamic).walk).toBe(6);
+ expect(currentWalkingSpeed({...a,indebolimento:"2"},[],dynamic)).toBe(3);
+ expect(movementWalkingBase({...a,velocita_base_gioco:undefined,velocita:"6 m"},[],dynamic)).toBe(6);
+ expect(movementWalkingBase({...a,for:15},[],d({...a,for:15}))).toBe(9);
+ expect(movementWalkingBase({...a,for:14},[],{...dynamic,scores:{...dynamic.scores,for:19}})).toBe(9);
+ expect(movementWalkingBase({...a,equipaggiamento_attivo:{}},[],dynamic)).toBe(9);
+});
+test("2014 dwarf and actual arcane armor ignore strength requirement, no false medium or unknown names",()=>{
+ const dwarf={...a,razza:"Nano",sottorazza:"Nano delle Montagne",velocita:"7,5 m"};
+ expect(armorStrengthReduction(dwarf,[],d(dwarf))).toMatchObject({reduction:0,exempt:"Nano"});
+ expect(movementWalkingBase(dwarf,[],d(dwarf))).toBe(7.5);
+ const smith={...a,...multiclassComposition([{classe:"Artefice",livello:3,sottoclasse:"Armaiolo"},{classe:"Mago",livello:2}]),armaiolo_gioco:{version:1,armor:{id:armor.id,name:armor.name},model:"guardian",used:0,pullUsed:0,fieldActive:false,marks:[],last:null}};
+ expect(armorStrengthReduction(smith,[],d(smith))).toMatchObject({reduction:0,exempt:"Armatura Arcana"});
+ expect(movementWalkingBase(smith,[],d(smith))).toBe(9);
+ expect(standardHeavyStrength("Corazza di Piastre","medium")).toBeNull();
+ expect(standardHeavyStrength("Cotta di Maglia","heavy")).toBe(13);
+ expect(standardHeavyStrength("Corazza a Strisce","heavy")).toBe(15);
+ expect(standardHeavyStrength("Corazza ad Anelli","heavy")).toBe(0);
+ expect(standardHeavyStrength("Armatura misteriosa","heavy")).toBeNull();
+ expect(armorStrengthReduction({...a,regolamento:"2024"},[],d(a))).toBeNull();
+});

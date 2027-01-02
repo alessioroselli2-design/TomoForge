@@ -1,11 +1,15 @@
+import {armorStrengthReduction} from "@/lib/armorStrengthRules";
+import {movementBaseKnown} from "@/lib/classMovementSpeed";
+import {armorTrainingPenalty} from "@/lib/armorTrainingRules";
 import React from "react";
 import {Shield,RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {EFFECTS_KEY,signed} from "@/lib/dynamicEquipment";
 
-export default function DynamicEquipmentPanel({dynamic,disabled,onChange}){
+export default function DynamicEquipmentPanel({dynamic,disabled,onChange,attributes={},sourceRefs=[]}){
  const [base,setBase]=React.useState("");
  if(!dynamic)return null;
+ const armorTraining=armorTrainingPenalty(attributes,dynamic,sourceRefs),armorWeight=armorStrengthReduction(attributes,sourceRefs,dynamic);
  const {config,rows,status}=dynamic,limit=dynamic.attunementLimit??3,count=config.attuned.length+(dynamic.infusionAttunementCount??0);
  const patch=next=>{const {baseAcOverride,...saved}=config;onChange({[EFFECTS_KEY]:{...saved,baseAc:baseAcOverride?saved.baseAc:null,...next}});};
  const validBase=/^\d+$/.test(base)&&Number(base)<=50;
@@ -16,6 +20,8 @@ export default function DynamicEquipmentPanel({dynamic,disabled,onChange}){
  };
  return <section className="space-y-3 border border-gold-deep/50 p-3" data-testid="dynamic-equipment">
   <h4 className="font-heading text-lg text-gold flex items-center gap-2"><Shield className="w-5 h-5"/> Effetti in gioco</h4>
+  {armorWeight?.reduction===3&&<p data-testid="armor-strength-penalty" className="text-sm text-amber-200">Forza {armorWeight.score} / {armorWeight.required}: velocità −3 m{!movementBaseKnown(attributes)?" · verifica il valore di partenza della scheda":""}.</p>}
+  {armorTraining.active&&<p data-testid="armor-training-penalty" className="border border-amber-500/60 bg-amber-500/10 p-2 text-sm text-amber-200">Senza competenza: {armorTraining.items.map(r=>r.name).join(", ")}. Non puoi lanciare incantesimi; svantaggio ai tiri per colpire, prove e tiri salvezza di Forza o Destrezza.</p>}
    <div className="flex items-center justify-between gap-2 border-b border-gold-deep/30 pb-3"><div><p className="text-xs text-muted-foreground">CA in gioco</p><p data-testid="dynamic-ac" className="text-3xl font-heading text-gold">{dynamic.ac??"—"}</p><p className="text-xs text-muted-foreground">CA di partenza: {config.baseAc??"—"}</p></div>{(status==="partial"||status==="error")&&<Button variant="outline" type="button" size="sm" onClick={dynamic.refresh} disabled={disabled} aria-label="Aggiorna effetti"><RefreshCw className="w-4 h-4"/></Button>}</div>
    {status==="loading"&&<p role="status" className="text-sm text-muted-foreground">Aggiornamento delle carte…</p>}
    {status==="partial"&&<p role="alert" className="text-sm text-gold">Alcune fonti non sono disponibili: i totali vanno verificati.</p>}
