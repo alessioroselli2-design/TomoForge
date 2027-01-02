@@ -1,4 +1,4 @@
-import {resolveDamageEvent,damageReactionOptions,learnMetamagic,knownMetamagic,metamagicLimit,metamagicSpellModifier,passiveClassRules,criticalThreshold} from "./advancedClassRules";
+import {resolveDamageEvent,damageReactionOptions,learnMetamagic,knownMetamagic,metamagicLimit,metamagicProgressionInfo,metamagicSpellModifier,passiveClassRules,criticalThreshold} from "./advancedClassRules";
 import {classFeatures,featurePool,multiclassComposition,classSlots,applyClassFeature,CLASS_NAMES} from "./classFeatures";
 import {activateSpell,spellCastBlock} from "./characterLivingCards";
 import {restGame} from "./characterPlay";
@@ -199,4 +199,13 @@ test('returned missile Lucky spends shared point in addition to one Ki, not a se
 });
 test('returned missile actual Devil Sight avoids darkness-only penalty, Gunner avoids proximity only',()=>{
  const {returnedMissileFacts}=require('./returnedMissile'),{multiclassComposition}=require('./classFeatures');const a={...multiclassComposition([{classe:'Monaco',livello:6},{classe:'Warlock',livello:2}]),regolamento:'2014',for:12,des:16,cos:14,punti_ferita:50,pf_attuali:50,suppliche_conosciute:['devil'],talenti:['Pistolero']};const v={target:'Orco',distance:6,ac:12,natural:12,hostileNearby:true,unseenTarget:true,darknessOnly:true,damageRolls:[]};expect(returnedMissileFacts(a,v,{edition:'2014',weapons:[]})).toMatchObject({mode:'normal',natural:12,outcome:'hit'});expect(returnedMissileFacts(a,{...v,darknessOnly:false,second:1},{edition:'2014',weapons:[]})).toMatchObject({mode:'disadvantage',natural:1,outcome:'miss'});
+});
+
+test("2014 Sorcerer progression displays separate actual class and Adept choices and next class-level unlock",()=>{
+ const a={...multi(["Stregone",3],["Guerriero",7]),talenti:["Adepto di Metamagia"],metamagia_conosciuta:["quickened","subtle"],metamagia_talento:["extended","seeking"]};
+ expect(metamagicProgressionInfo(a)).toMatchObject({level:3,classLimit:2,featLimit:2,nextLevel:10,nextTotal:3,normalPool:{total:3,available:3},adeptPool:{total:2,available:2}});
+ expect(metamagicProgressionInfo(multi(["Stregone",10],["Mago",2]))).toMatchObject({level:10,classLimit:3,nextLevel:17,nextTotal:4});
+ expect(metamagicProgressionInfo(multi(["Stregone",17],["Mago",2]))).toMatchObject({level:17,classLimit:4,nextLevel:null,nextTotal:null});
+ expect(metamagicProgressionInfo(character("Stregone",2))).toMatchObject({level:2,classLimit:0,nextLevel:3,nextTotal:2});
+ expect(metamagicProgressionInfo({...character("Mago",5),talenti:["Adepto di Metamagia"]})).toMatchObject({level:0,classLimit:0,featLimit:2,nextLevel:null});
 });

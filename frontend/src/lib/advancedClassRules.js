@@ -397,6 +397,14 @@ export function metamagicChoiceState(a,refs=[]){
  if(featKnown.some(id=>classKnown.includes(id)))throw Error("Opzioni di Metamagia duplicate.");
  return {classLimit,featLimit,classKnown,featKnown,known:[...classKnown,...featKnown]};
 }
+// Visible progression is based on the actual Sorcerer class, not total
+// levels or separately acquired Adept options/points.
+export function metamagicProgressionInfo(a,refs=[]){
+ const choices=metamagicChoiceState(a,refs),sorcerer=gameClassContexts(a,refs).find(c=>c.id==="sorcerer"&&c.edition==="2014"),level=sorcerer?.level??0;
+ const nextLevel=level>0?[3,10,17].find(n=>n>level)??null:null;
+ const features=classFeatures(a,refs),normal=features.find(f=>f.id==="sorcery"),restricted=features.find(f=>f.id==="metamagic-adept");
+ return {...choices,level,nextLevel,nextTotal:nextLevel===3?2:nextLevel===10?3:nextLevel===17?4:null,normalPool:normal?featurePool(a,normal):null,adeptPool:restricted?featurePool(a,restricted):null};
+}
 export function knownMetamagic(a,refs=[]){return metamagicChoiceState(a,refs).known;}
 export function learnMetamagic(a,id,refs=[],source=""){
  const state=metamagicChoiceState(a,refs);

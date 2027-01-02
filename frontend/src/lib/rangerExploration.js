@@ -1,6 +1,7 @@
 import {rangerOption} from "./optionalRanger";
 import {deftExplorerEnabled,deftExpertise,deftExplorerState,deftLanguages,deftRoving} from "./deftExplorer";
-import {gameClassContexts} from './classFeatures';
+import {gameClassContexts,classIncapacitated} from './classFeatures';
+import {activePolymorph} from './shapechanger';
 import {normalizeRuleName as norm} from './transformationState';
 // D&D Basic Rules 2014, Ranger: Favored Enemy and Natural Explorer.
 // https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes
@@ -59,4 +60,16 @@ export function rangerAwarenessRange(a,terrain,refs=[]){
  if(!rangerLevel2014(a,refs))return 0;
  if(terrain&&!label(rangerTerrains,terrain))throw Error('Terreno non riconosciuto.');
  const s=rangerExploration(a,refs);return !s.deft&&s.terrains.includes(terrain)?6:1;
+}
+
+// PHB 2014, Ranger Natural Explorer: the journey facts come from the table,
+// not a combat round or a guessed map. Calculate only the actual benefit;
+// creature count, size and timing still come from the DM's world.
+export function rangerTravelBenefits(a,{terrain,minutes,solo=false,activity="watch",normalFood}={},refs=[]){
+ const state=rangerExploration(a,refs),validMinutes=String(minutes??"").trim()!==""&&Number.isInteger(Number(minutes))&&Number(minutes)>=0&&Number(minutes)<=10080;
+ if(!label(rangerTerrains,terrain)||!validMinutes||typeof solo!=="boolean"||!["watch","navigation","forage","tracking","other"].includes(activity))throw Error("Indica terreno, durata effettiva, gruppo e attività del viaggio.");
+ const hasFood=normalFood!==undefined&&normalFood!==null&&String(normalFood).trim()!=="",food=hasFood?Number(normalFood):null;
+ if(hasFood&&(activity!=="forage"||!Number.isFinite(food)||food<0||food>100000))throw Error("Indica soltanto il cibo realmente trovato senza il beneficio.");
+ const eligible=Boolean(state.level&&state.valid&&!state.deft&&state.terrains.includes(terrain)&&Number(minutes)>=60&&!activePolymorph(a)&&!classIncapacitated(a));
+ return {eligible,terrain,minutes:Number(minutes),solo,activity,ignoreDifficult:eligible,protectedFromNonmagicalLoss:eligible,alertWhileOccupied:eligible,normalPaceStealth:eligible&&solo,forageMultiplier:eligible&&activity==="forage"?2:1,food:food===null?null:food*(eligible&&activity==="forage"?2:1),trackingFacts:eligible&&activity==="tracking"?["numero esatto","taglie","tempo trascorso dal passaggio"]:[]};
 }

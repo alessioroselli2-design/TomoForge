@@ -1,3 +1,4 @@
+import {liveCheckScore} from "./wildChecks";
 import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from './classFeatures';
 import {permanentSkillKeys,skillAbilities,trainingGroups} from './proficiencyRules';
 import {activePolymorph} from './shapechanger';
@@ -22,13 +23,14 @@ export function deftExpertise(a,skill,refs=[]){return deftExplorerEnabled(a,refs
 export function deftLanguages(a,refs=[]){return deftExplorerEnabled(a,refs)?deftExplorerState(a).languages:[];}
 export function deftRoving(a,refs=[]){return deftExplorerEnabled(a,refs)&&level(a,refs)>=6&&!activePolymorph(a);}
 export function deftSpeed(a,refs=[]){return deftRoving(a,refs)?1.5:0;}
-export function deftExplorerInfo(a,refs=[]){
+export function deftExplorerInfo(a,refs=[],dynamic){
  const l=level(a,refs);if(!l)return null;const state=deftExplorerState(a);
  const other={...a,ranger_esploratore_esperto_gioco:{...state,enabled:false}};
  const known=new Set((trainingGroups(other,refs).find(r=>r.label==='Linguaggi')?.values??[]).map(norm));
  const skills=Object.keys(skillAbilities).filter(s=>permanentSkillKeys(a).includes(norm(s)));
  const f=l>=10&&state.enabled?classFeatures(a,refs).find(r=>r.id==='ranger-tireless'):null;
- return {level:l,state,skills,languages:languages.filter(k=>!known.has(norm(k))),feature:f,pool:f?featurePool(a,f):null};
+ const wisdom=integer(liveCheckScore(a,"sag",dynamic),1,30),pendingWisdom=dynamic?.enabled===true&&dynamic.hasActive===true&&dynamic.status==="loading";
+ return {level:l,state,skills,languages:languages.filter(k=>!known.has(norm(k))),feature:f,pool:f?featurePool(a,f):null,wisdomModifier:wisdom===null?null:Math.floor((wisdom-10)/2),pendingWisdom};
 }
 export function toggleDeftExplorer(a,enabled,refs=[]){
  if(!level(a,refs)||typeof enabled!=='boolean')throw Error('Esploratore Esperto richiede un livello da Ranger 2014.');
@@ -39,10 +41,11 @@ export function learnCanny(a,{skill,language1,language2}={},refs=[]){
  if(!p?.state.enabled||p.state.skill||!p.skills.includes(skill)||language1===language2||![language1,language2].every(l=>p.languages.includes(l)))throw Error('Astuto: scegli una competenza già posseduta e due lingue nuove distinte.');
  return {ranger_esploratore_esperto_gioco:{...p.state,skill,languages:[language1,language2]}};
 }
-export function rangerTireless(a,{die,keepExisting}={},refs=[]){
- const p=deftExplorerInfo(a,refs),d=integer(die,1,8),wis=integer(a.sag,1,30),hp=gameVitals(a);
- if(!p?.feature||!p.pool.available||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,'action')||d===null||wis===null||hp.temporary>0&&typeof keepExisting!=='boolean')throw Error('Instancabile: 1d8 effettivo, azione disponibile, utilizzo e scelta dei PF temporanei esistenti.');
- const amount=Math.max(1,d+Math.floor((wis-10)/2)),kept=hp.temporary>0&&keepExisting===true;
+export function rangerTireless(a,{die,keepExisting}={},refs=[],dynamic){
+ const p=deftExplorerInfo(a,refs,dynamic),d=integer(die,1,8),hp=gameVitals(a);
+ if(p?.pendingWisdom)throw Error("Instancabile: attendi il calcolo dell’equipaggiamento attivo.");
+ if(!p?.feature||!p.pool.available||classIncapacitated(a)||activePolymorph(a)||actionBlock(a,'action')||d===null||p.wisdomModifier===null||hp.temporary>0&&typeof keepExisting!=='boolean')throw Error('Instancabile: 1d8 effettivo, azione disponibile, utilizzo e scelta dei PF temporanei esistenti.');
+ const amount=Math.max(1,d+p.wisdomModifier),kept=hp.temporary>0&&keepExisting===true;
  return {...consumeTurnAction(a,'action'),...adjustClassPool(a,p.feature,1),...(kept?{}:changeVitals(a,'temporary',amount,{sourceRefs:refs})),ranger_esploratore_esperto_gioco:{...p.state,lastTireless:{die:d,amount,kept,round:turnState(a).round}}};
 }
 export function restDeftExplorer(a,rest,refs=[]){

@@ -35,3 +35,11 @@ test('Instancabile spends an action and total-character PB pool, preserves exist
  a=m(a,restGame(a,'lungo'));expect(featurePool(a,f).available).toBe(5);
  const fatigue={...a,indebolimento:'1',cronurgia_gioco:{version:1,shiftUsed:0,stasisUsed:0,stasis:[],fatigue:1,beadUsed:false,bead:null}};expect(restDeftExplorer(fatigue,'breve')).toEqual({});
 });
+
+test("Instancabile reads actual equipped Wisdom without inflating the base sheet or trusting a loading item",()=>{
+ const a=m(base,toggleDeftExplorer(base,true)),dynamic={status:"ready",scores:{sag:22}};
+ const p=rangerTireless(a,{die:5},[],dynamic);
+ expect(p.pf_temporanei).toBe("11");expect(p.ranger_esploratore_esperto_gioco.lastTireless.amount).toBe(11);expect(p.sag).toBeUndefined();expect(a.sag).toBe(16);
+ expect(rangerTireless(a,{die:5},[],{status:"loading",scores:{sag:22}}).pf_temporanei).toBe("8");
+ expect(()=>rangerTireless(a,{die:5},[],{enabled:true,hasActive:true,status:"loading",scores:{sag:22}})).toThrow(/attendi/);
+});

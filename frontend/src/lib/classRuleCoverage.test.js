@@ -366,3 +366,34 @@ test("Xanathar Dwarven Fortitude is linked only to the exact original source wit
  const audit=source=>auditRuleCoverage2014({edition:"2014",featInventory:[{...feat,source}]}).feats[0].status;
  expect(audit(x)).toBe("linked");expect(audit({...x,page:75})).toBe("partial");expect(audit({...x,title:"Altro"})).toBe("partial");
 });
+
+test("Ranger core exploration and five optional Tasha rules require the exact imported source and independently reviewed Primal spells",()=>{
+ const phb=page=>({edition:"2014",title:"Manuale del Giocatore",page}),tasha=page=>({edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page});
+ const optional=[["Avversario Prescelto",1,65],["Esploratore Esperto",1,65],["Focus da Incantatore (Ranger)",2,66],["Consapevolezza Primitiva",3,66],["Velo della Natura",10,66]];
+ const spells=[["Parlare con gli Animali",1,258],["Percezione delle Bestie",2,261],["Parlare con i Vegetali",3,258],["Localizza Creatura",4,248],["Comunione con la Natura",5,223]].map(([name,livello,page],i)=>({id:"s"+i,name,type:"spell",source:phb(page),attributes:{livello,tempo_lancio:"1 azione",durata:"10 minuti"}}));
+ const cat={edition:"2014",classes:[{name:"Esploratore",source:phb(102),progression:[{level:1,label:"Nemico Prescelto; Esploratore Nato"},{level:6,label:"Nemico Prescelto; Esploratore Nato"},{level:10,label:"Esploratore Nato"},{level:14,label:"Nemico Prescelto"}]}],featureInventory:[{id:"favored",name:"Nemico Prescelto",parent:"Esploratore",level:1,source:phb(104)},...optional.map(([name,level,page],i)=>({id:"o"+i,name,parent:"Esploratore",level,source:tasha(page)}))],baseSpells:spells};
+ const issues=c=>auditRuleCoverage2014(c).profiles[0].issues.map(x=>x.name);
+ expect(issues(cat)).toEqual([]);
+ expect(issues({...cat,baseSpells:spells.slice(0,4)})).toContain("Consapevolezza Primitiva");
+ expect(issues({...cat,featureInventory:cat.featureInventory.map(r=>({...r,source:r.id==="favored"?phb(105):tasha(67)}))})).toEqual(expect.arrayContaining(["Nemico Prescelto",...optional.map(x=>x[0])]));
+ expect(issues({...cat,classes:[{...cat.classes[0],source:phb(103)}]})).toEqual(expect.arrayContaining(["Nemico Prescelto","Esploratore Nato"]));
+});
+
+test("Sorcerer original class metamagic tiers and Tasha options use exact sources and actual class-level progression",()=>{
+ const phb=page=>({edition:"2014",title:"Manuale del Giocatore",page}),t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:71};
+ const cat={edition:"2014",classes:[{name:"Stregone",source:phb(107),progression:[{level:3,label:"Metamagia"},{level:10,label:"Metamagia aggiuntiva"},{level:17,label:"Metamagia aggiuntiva"}]}],featureInventory:[{id:"phb",name:"Metamagia",parent:"Stregone",level:3,source:phb(109)},{id:"t",name:"Opzioni della Metamagia",parent:"Stregone",level:3,source:t}]};
+ const issues=c=>auditRuleCoverage2014(c).profiles[0].issues;
+ expect(issues(cat)).toEqual([]);
+ expect(issues({...cat,featureInventory:[cat.featureInventory[0],{...cat.featureInventory[1],source:{...t,page:72}}]})).toEqual([expect.objectContaining({name:"Opzioni della Metamagia",status:"partial"})]);
+ expect(issues({...cat,featureInventory:[{...cat.featureInventory[0],source:phb(110)},cat.featureInventory[1]]}).map(r=>r.name)).toEqual(expect.arrayContaining(["Metamagia","Metamagia aggiuntiva","Opzioni della Metamagia"]));
+});
+test("Reviewed casting feats require original pages and correct independent caster eligibility and class lists",()=>{
+ const phb=page=>({edition:"2014",title:"Manuale del Giocatore",page}),t={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:80};
+ const feats=[{id:"w",name:"Incantatore da Guerra",source:phb(168)},{id:"m",name:"Adepto di Metamagia",source:t},{id:"i",name:"Iniziato Alla Magia",source:phb(168)}];
+ const classes=["bard","cleric","druid","sorcerer","warlock","wizard"],cards=[["Luce",0],["Guida",0],["Benedizione",1]].map(([name,livello],i)=>({id:"s"+i,name,type:"spell",source:phb(220+i),attributes:{livello,tempo_lancio:"1 azione",durata:"1 minuto"}}));
+ const cat={edition:"2014",featInventory:feats,baseSpells:cards,baseSpellAccess:cards.map(c=>({name:c.name,spellLevel:c.attributes.livello,classes,coreIndexed:true}))};
+ const statuses=c=>auditRuleCoverage2014(c).feats.map(r=>r.status);
+ expect(statuses(cat)).toEqual(["linked","linked","linked"]);
+ expect(statuses({...cat,baseSpells:[]})).toEqual(["linked","linked","partial"]);
+ expect(statuses({...cat,featInventory:feats.map(f=>({...f,source:{...f.source,page:f.source.page+1}}))})).toEqual(["partial","partial","partial"]);
+});

@@ -1,7 +1,7 @@
 import {resolveDamageEvent,canResolveDamage} from "./advancedClassRules";
 import {landStride} from "./landDruid";
 import {multiclassComposition,applyClassFeature} from './classFeatures';
-import {rangerExploration,chooseRangerEnemy,chooseRangerTerrain} from './rangerExploration';
+import {rangerExploration,chooseRangerEnemy,chooseRangerTerrain,rangerTravelBenefits} from './rangerExploration';
 import {resolveCheck,passiveSkillCheck} from './checkRules';
 const base={for:12,des:16,cos:14,int:14,sag:16,car:10,competenze:['Sopravvivenza','Natura'],pf_attuali:18,linguaggi:['Comune']};
 const multi=(ranger,other)=>({...base,...multiclassComposition([{classe:'Ladro',livello:other},{classe:'Ranger',livello:ranger}])});
@@ -62,4 +62,17 @@ test("Andatura grants advantage only for a saving throw against magical movement
  test('Ranger 8 shares the actual thorn traversal immunity with Land Druid, not other hits or lower Ranger levels',()=>{
  const a={...multi(8,2),punti_ferita:50,pf_attuali:18},lower={...multi(7,3),punti_ferita:50,pf_attuali:18};expect(landStride(a)).toBe(true);expect(landStride(lower)).toBe(false);expect(canResolveDamage(a)).toBe(true);
  expect(resolveDamageEvent(a,{kind:'other',type:'Perforante',amount:5,mundanePlantMovement:true}).damage).toBe(0);expect(resolveDamageEvent(a,{kind:'other',type:'Perforante',amount:5}).damage).toBe(5);expect(()=>resolveDamageEvent(lower,{kind:'other',type:'Perforante',amount:5,mundanePlantMovement:true})).toThrow(/piante/);
+});
+
+test("Natural Explorer travel uses chosen terrain, actual sixty minutes and facts; applies forage and solo benefits without inventing a world result",()=>{
+ let a=merge(multi(3,2),chooseRangerTerrain(multi(3,2),"forest"));
+ const facts={terrain:"forest",minutes:60,solo:true,activity:"forage",normalFood:3};
+ expect(rangerTravelBenefits(a,facts)).toMatchObject({eligible:true,ignoreDifficult:true,protectedFromNonmagicalLoss:true,alertWhileOccupied:true,normalPaceStealth:true,forageMultiplier:2,food:6,trackingFacts:[]});
+ expect(rangerTravelBenefits(a,{...facts,minutes:59})).toMatchObject({eligible:false,food:3,ignoreDifficult:false});
+ expect(rangerTravelBenefits(a,{...facts,terrain:"desert"})).toMatchObject({eligible:false,food:3});
+ expect(rangerTravelBenefits(a,{terrain:"forest",minutes:120,solo:false,activity:"tracking"})).toMatchObject({eligible:true,normalPaceStealth:false,food:null,trackingFacts:["numero esatto","taglie","tempo trascorso dal passaggio"]});
+ const {toggleDeftExplorer}=require("./deftExplorer");
+ expect(rangerTravelBenefits({...a,...toggleDeftExplorer(a,true)},facts)).toMatchObject({eligible:false,food:3});
+ expect(()=>rangerTravelBenefits(a,{...facts,normalFood:"NaN"})).toThrow();
+ expect(()=>rangerTravelBenefits(a,{...facts,minutes:""})).toThrow();
 });

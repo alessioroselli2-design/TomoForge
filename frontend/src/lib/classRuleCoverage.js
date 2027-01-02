@@ -1,3 +1,8 @@
+import {spellTrainingClassOptions} from "./spellTrainingFeats";
+import {rangerOption,rangerOptionalInfo,setRangerOption,rangerPrimalGrant,primalSpells} from "./optionalRanger";
+import {deftExplorerInfo,deftRoving,toggleDeftExplorer} from "./deftExplorer";
+import {druidicFocusCasters} from "./druidicFocusRules";
+import {rangerExploration,chooseRangerEnemy,chooseRangerTerrain,rangerFavoredEnemy,rangerTravelBenefits} from "./rangerExploration";
 import {monkTimelessBody} from "./monkPassiveRules";
 import {emptyBodyInfo,emptyBodyProjectionPlan} from "./emptyBodyMonk";
 import {monkOptionalInfo,monkOption,setMonkOption} from "./optionalMonk";
@@ -16,9 +21,9 @@ import {ordinaryAttackCapacity,stunningStrikeDC} from "./combatActions";
 import {isZealotContext} from "./zealotRules";
 import {availableBattleManeuvers,battleMasterInfo,studentToolOptions} from "./battleMaster";
 import {fightingStyleGrants} from "./fightingStyles";
-import {advanceFeatKey,abilityAdvanceDue} from "./abilityAdvance";
+import {advanceFeatKey,abilityAdvanceDue,verifiedAdvanceFeats} from "./abilityAdvance";
 import {gameClassContexts,classFeatures,classSpellcasting,classSlots,arcanumFeature,subclassUnlock,subclassSpellAccess,spellClassCandidates} from "./classFeatures";
-import {passiveClassRules,metamagicLimit,elusiveActive,damageReactionOptions} from "./advancedClassRules";
+import {passiveClassRules,metamagicLimit,metamagicProgressionInfo,learnMetamagic,metamagicDefinitions,elusiveActive,damageReactionOptions} from "./advancedClassRules";
 import {channelOptions} from "./domainChannelRules";
 import {normalizeRuleName as norm} from "./transformationState";
 import {catalogClass,canonicalClassName} from "./classPlayCatalog";
@@ -139,6 +144,62 @@ function reviewedOptionalAdvance(c,r,catalog){
  if(count(0)<2)return false;
  if(c.id==="warlock")return abilityAdvanceDue(c.name,4,c.edition)&&[6,7,8,9].every(l=>count(l)>=2)&&(catalog.invocations??[]).some(x=>x.source?.edition==="2014")&&(catalog.featureInventory??[]).some(x=>x.source?.edition==="2014"&&clean(x.name)==="patto del talismano");
  return c.id==="wizard"||abilityAdvanceDue(c.name,4,c.edition);
+}
+// 2014 Sorcerer class progression from the owner's p.107 table, p.109
+// Metamagic entry, and optional Tasha p.71 two additional possibilities.
+// Separate class and feat choices and pools; no total-level inflation.
+function reviewedSorcererMetamagic(c,r,main,catalog){
+ if(c.id!=="sorcerer"||c.edition!=="2014"||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name)||main?.source?.edition!=="2014"||main.source.title!=="Manuale del Giocatore"||Number(main.source.page)!==107)return false;
+ const n=clean(r.label),level=Number(r.level),a={classe:c.name,livello:level,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16};
+ if(c.level<level)return false;
+ const phb=(catalog.featureInventory??[]).some(v=>canonicalClassName(v.parent)===canonicalClassName(c.name)&&!v.subclass&&clean(v.name)==="metamagia"&&Number(v.level)===3&&v.source?.edition==="2014"&&v.source.title===main.source.title&&Number(v.source.page)===109);
+ if(!phb)return false;
+ if(n==="opzioni della metamagia"){
+  if(!r.fromInventory||level!==3||r.source?.edition!=="2014"||r.source.title!=="Calderone Omnicomprensivo di Tasha"||Number(r.source.page)!==71)return false;
+  try{const x={...a,...learnMetamagic(a,"seeking",[],"class")},y={...x,...learnMetamagic(x,"transmuted",[],"class")};return metamagicProgressionInfo(y).classKnown.join("|")==="seeking|transmuted"&&metamagicDefinitions.some(d=>d.id==="seeking"&&d.cost===2)&&metamagicDefinitions.some(d=>d.id==="transmuted"&&d.cost===1);}catch{return false;}
+ }
+ const expected=n==="metamagia"&&level===3?2:n==="metamagia aggiuntiva"&&level===10?3:n==="metamagia aggiuntiva"&&level===17?4:null;
+ if(!expected||!main.progression?.some(p=>p.level===level&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)===n)))return false;
+ if(r.fromInventory&&(r.source?.edition!=="2014"||r.source.title!==main.source.title||Number(r.source.page)!==109))return false;
+ try{return metamagicProgressionInfo(a).classLimit===expected&&metamagicProgressionInfo({...a,livello:level-1}).classLimit<expected&&["quickened","extended","subtle","distant","careful","heightened","empowered","twinned"].every(id=>metamagicDefinitions.some(d=>d.id===id));}catch{return false;}
+}
+// Ranger optional rules, Tasha printed pp.65–66 in the owner's
+// inventory. Their personal clocks, choice/resource behavior and actual
+// compiled sheet flows are covered. Primal Awareness also requires every
+// independently verified spell identity in the actual catalog.
+function reviewedRangerOptions(c,r,catalog){
+ if(c.id!=="ranger"||c.edition!=="2014"||!r.fromInventory||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name)||r.source?.edition!=="2014"||r.source.title!=="Calderone Omnicomprensivo di Tasha")return false;
+ const spec={"avversario prescelto":[1,65,"foe"],"esploratore esperto":[1,65,"deft"],"focus da incantatore (ranger)":[2,66,"focus"],"consapevolezza primitiva":[3,66,"primal"],"velo della natura":[10,66,"veil"]}[clean(r.label)];
+ if(!spec||Number(r.level)!==spec[0]||Number(r.source.page)!==spec[1]||c.level<spec[0])return false;
+ const [level,,key]=spec,base={classe:c.name,sottoclasse:"",livello:level,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16,punti_ferita:"40",pf_attuali:"40"};
+ try{
+  if(key==="deft"){
+   const high={...base,livello:10},a={...high,...toggleDeftExplorer(high,true)};return deftExplorerInfo(a)?.pool?.total===4&&deftRoving({...a,livello:6})&&!deftRoving({...a,livello:5});
+  }
+  const a={...base,...setRangerOption(base,key,true)};
+  if(!rangerOption(a,key)||rangerOption({...a,livello:level-1},key))return false;
+  if(key==="foe")return classFeatures(a).some(f=>f.id==="ranger-favored-foe"&&f.total===2&&f.recovery==="lungo")&&rangerOptionalInfo({...a,livello:14})?.die===8;
+  if(key==="veil")return classFeatures(a).some(f=>f.id==="ranger-nature-veil"&&f.total===4&&f.recovery==="lungo");
+  if(key==="focus")return druidicFocusCasters(a).includes("ranger")&&!druidicFocusCasters(base).includes("ranger");
+  const high={...a,livello:20},spells=catalog.baseSpells??[];
+  return primalSpells.every(spec=>{const card=spells.find(card=>card.type==="spell"&&card.source?.edition==="2014"&&spellIdentityName(card.name)===spellIdentityName(spec.name)&&spellIdentityLevel(card.attributes?.livello)===spec.level);return card&&rangerPrimalGrant(high,card,{catalog})?.total===1&&(!spec.at||!rangerPrimalGrant({...high,livello:spec.at-1},card,{catalog}));});
+ }catch{return false;}
+}
+// PHB p.102 progression, p.104 favored enemy and terrain: exact source
+// and actual class-level choices. Travel evaluation never invents a DM's
+// creature identities or terrain; those facts are supplied at the table.
+function reviewedRangerExploration(c,r,main,catalog){
+ if(c.id!=="ranger"||c.edition!=="2014"||r.subclass||canonicalClassName(r.origin)!==canonicalClassName(c.name)||main?.source?.edition!=="2014"||main.source.title!=="Manuale del Giocatore"||Number(main.source.page)!==102)return false;
+ const n=clean(r.label),enemy=n==="nemico prescelto",terrain=n==="esploratore nato";
+ if(!enemy&&!terrain||![1,6,enemy?14:10].includes(Number(r.level))||c.level<Number(r.level))return false;
+ if(!main.progression?.some(p=>p.level===Number(r.level)&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)===n)))return false;
+ if(enemy&&!(catalog.featureInventory??[]).some(v=>canonicalClassName(v.parent)===canonicalClassName(c.name)&&!v.subclass&&["nemico prescelto","nemico prediletto"].includes(clean(v.canonicalName??v.name))&&Number(v.level)===1&&v.source?.edition==="2014"&&v.source.title===main.source.title&&Number(v.source.page)===104))return false;
+ if(r.fromInventory&&(r.source?.edition!=="2014"||r.source.title!==main.source.title||Number(r.source.page)!==104))return false;
+ const a={classe:c.name,sottoclasse:"",livello:1,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16,punti_ferita:"40",pf_attuali:"40"};
+ try{
+  if(enemy){const x={...a,...chooseRangerEnemy(a,{type:"undead",language:"Infernale"})};return rangerExploration(x).enemyLimit===1&&rangerExploration({...x,livello:14}).enemyLimit===3&&rangerFavoredEnemy(x,{kind:"skill",key:"sag",skill:"Sopravvivenza",rangerPurpose:"track",rangerEnemyType:"undead"})&&!rangerFavoredEnemy(x,{kind:"skill",key:"sag",skill:"Sopravvivenza",rangerPurpose:"track",rangerEnemyType:"dragon"});}
+  const x={...a,...chooseRangerTerrain(a,"forest")};return rangerExploration({...x,livello:10}).terrainLimit===3&&rangerTravelBenefits(x,{terrain:"forest",minutes:60,activity:"forage",normalFood:2}).food===4&&!rangerTravelBenefits(x,{terrain:"forest",minutes:59}).eligible;
+ }catch{return false;}
 }
 // Player's Handbook p.89 table and pp.91–92 exact owner inventory.
  // The three techniques, class-level Ki pool and meditation-aware recovery,
@@ -1343,7 +1404,7 @@ export function classRuleCoverage(attrs,catalog,refs=[]){
    const newPassivePartial=c.edition==="2014"&&((c.id==="monk"&&Number(r.level)===15&&["corpo senza tempo","timeless body"].includes(n))||(c.id==="ranger"&&Number(r.level)===2&&["focus da incantatore (ranger)","focus da incantatore","spellcasting focus"].includes(n)));
    const partial=worldPassivePartial||newPassivePartial||versatileCantrips||starsDruidPartial||recoveredSubclassPartial||astralMonkPartial||elementalMonkPartial||totemBarbarianPartial||giantBarbarianPartial||rangerCompanionPartial||tashaRangerPartial||sporeDruidPartial||wildfireDruidPartial||wildSorcererPartial||tashaSorcererPartial||shadowSorcererPartial||divineSoulPartial||sorcererOriginPartial||undeadPatronPartial||fathomlessPartial||geniePartial||artificerBasePartial||artificerSpecialtyPartial||samuraiDeathPartial||cavalierPartial||psiWarriorPartial||runePartial||archerPartial||eldritchPartial||clericSharedPartial||soulknifePartial||phantomPartial||tricksterPartial||thiefPartial||mastermindPartial||inquisitivePartial||redemptionPartial||conquestPartial||oathPartial||berserkerPartial||wildBarbPartial||beastPartial||stormPartial||ancestralPartial||archfeyPartial||creationPartial||glamourPartial||eloquencePartial||sunPartial||drunkPartial||shadowMonkPartial||kenseiPartial||handPartial||whispersPartial||valorPartial||swordsPartial||hunterPartial||scoutPartial||slayerPartial||horizonPartial||landPartial||dreamsPartial||shepherdPartial||gloomPartial||celestialPartial||ancientPartial||fiendPartial||hexPartial||bladePartial||transmuterPartial||illusionPartial||conjurationPartial||enchantmentPartial||necromancyPartial||evocationPartial||divinationPartial||interventionPartial||assassinPartial||abjurationPartial||beastSpellPartial||moonPartial||zealotPartial||swashPartial||rangerPartial||battlePartial||pactPartial||spellTable||Boolean(matched)||n==="metamagia"||channel.some(f=>f.classId===c.id&&f.aliases.some(a=>n.endsWith(clean(a))));
    const displayed=passives.some(f=>f.id===c.id&&clean(f.name)===n);
-   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedMonkOptions(c,r)||reviewedMonkCore(c,r,main,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
+   return {...r,label,status:r.fromInventory&&!r.source?"source-pending":(structural||verifiedClassSelectionHeading(c,r,main,catalog))?"heading":(extraAttackVerified(c,r,main,catalog)||reviewedSubclassAttack(c,r,sub,catalog)||reviewedDevotionAura(c,r,sub)||reviewedBaseRule(c,r,main)||reviewedNumericTier(c,r,main)||reviewedOptionalSpellList(c,r,catalog)||reviewedOptionalAdvance(c,r,catalog)||reviewedSorcererMetamagic(c,r,main,catalog)||reviewedRangerOptions(c,r,catalog)||reviewedRangerExploration(c,r,main,catalog)||reviewedMonkOptions(c,r)||reviewedMonkCore(c,r,main,catalog)||reviewedWarlockCore(c,r,main,catalog)||reviewedFighterStyles(c,r,catalog)||reviewedBattleCore(c,r,sub,catalog)||reviewedBattleManeuver(c,r,catalog)||reviewedEchoFeature(c,r,sub)||reviewedStarsBase(c,r,sub,catalog)||reviewedStarsConstellations(c,r,sub)||reviewedStarMap(c,r,sub,catalog)||reviewedSpellTableGrant(c,r,sub,catalog))?"linked":invocationStatus??(deliberatePartial?"partial":longDeathMastery||temporalLinked||linked?"linked":(partial||reviewedSubclassTable(c,r,sub,catalog)||reviewedSubclassMechanics(c,r,sub)||verifiedSpellcastingPartial(c,r,main,catalog))?"partial":(starsResistance||c.edition==="2014"&&["cleric","paladin"].includes(c.id)&&n==="imbrigliare il potere divino")?"linked":displayed?"displayed":"pending")};
   });
   return {...c,available:Boolean(main),subAvailable:Boolean(!c.sub||sub),entries};
  });
@@ -1394,6 +1455,15 @@ const invocationDisplayed=new Set([]);
 const reviewedInvocationStatus=key=>invocationLinked.has(key)?"linked":invocationDisplayed.has(key)?"displayed":"partial";
 // PHB 2014 pp.165–170, Tasha and Xanathar: source-gated feat progression, dedicated rule tests, and actual character-sheet/attack flows verify these personal effects; world facts remain actual input.
 const reviewedFeatAutomation=Object.freeze({"alert":"linked","actor":"linked","observant":"linked","athlete":"linked","resilient":"linked","durable":"linked","savage-attacker":"linked","weapon-master":"linked","skilled":"linked","mage-slayer":"linked","medium-armor-master":"linked","heavy-armor-master":"linked","defensive-duelist":"linked","shield-master":"linked","great-weapon-master":"linked","sharpshooter":"linked","tough":"linked","healer":"linked","linguist":"linked","poisoner":"linked","gunner":"linked","fey-teleportation":"linked","dragon-fear":"linked","lucky":"linked","eldritch-adept":"linked","fighting-initiate":"linked","elemental-adept":"partial"});
+// Three in-app feats have actual selection/recharge or reaction and
+// multiclass casting regression coverage; verify the exact original row.
+function reviewedCastingFeat(r,catalog){
+ const key=advanceFeatKey(r.name),spec={"war-caster":["Manuale del Giocatore",168],"magic-initiate":["Manuale del Giocatore",168],"metamagic-adept":["Calderone Omnicomprensivo di Tasha",80]}[key];
+ if(!spec||r.source?.edition!=="2014"||r.source.title!==spec[0]||Number(r.source.page)!==spec[1])return false;
+ const one={...catalog,feats:[r]},base={livello:4,regolamento:"2014",for:16,des:16,cos:14,int:16,sag:16,car:16};
+ if(key==="magic-initiate"){const choices=spellTrainingClassOptions(catalog,key);return ["bard","cleric","druid","sorcerer","warlock","wizard"].every(id=>choices.some(c=>c.id===id))&&verifiedAdvanceFeats({...base,classe:"Guerriero"},one).some(f=>f.id===r.id);}
+ return verifiedAdvanceFeats({...base,classe:"Mago"},one).some(f=>f.id===r.id)&&!verifiedAdvanceFeats({...base,classe:"Guerriero"},one).some(f=>f.id===r.id);
+}
 export function auditRuleCoverage2014(catalog){
  if(catalog?.edition!=="2014")throw Error("Catalogo 2014 non disponibile.");
  const subjects=[],uncatalogued=[],identity=new Set(),headings=new Set(),aliased=new Set();
@@ -1416,7 +1486,7 @@ export function auditRuleCoverage2014(catalog){
  // Explicit verified supernatural gift, not a selectable 2014 feat. Keep it visible as a separate source item.
  const nonFeat=r=>r.id==="ref_egtw_hollow_one_supernatural_gift"&&clean(r.name)==="hollow one (dono soprannaturale)"&&r.source?.edition==="2014";
  const nonFeatInventory=(catalog.featInventory||[]).filter(nonFeat).map(r=>({name:r.name,id:r.id,source:r.source,kind:"supernatural-gift"}));
- const feats=(catalog.featInventory||[]).filter(r=>r.source?.edition==="2014"&&!nonFeat(r)).map(r=>({name:r.name,id:r.id,status:(advanceFeatKey(r.name)==="dwarven-fortitude"&&r.source?.title==="Guida Onnicomprensiva di Xanathar"&&Number(r.source.page)===76?"linked":reviewedFeatAutomation[advanceFeatKey(r.name)]??(advanceFeatKey(r.name)?"partial":"pending"))}));
+ const feats=(catalog.featInventory||[]).filter(r=>r.source?.edition==="2014"&&!nonFeat(r)).map(r=>({name:r.name,id:r.id,status:(reviewedCastingFeat(r,catalog)?"linked":advanceFeatKey(r.name)==="dwarven-fortitude"&&r.source?.title==="Guida Onnicomprensiva di Xanathar"&&Number(r.source.page)===76?"linked":reviewedFeatAutomation[advanceFeatKey(r.name)]??(advanceFeatKey(r.name)?"partial":"pending"))}));
  const nonPlayer=r=>["seguace","guerriero (seguace)","esperto (seguace)","incantatore (seguace)"].includes(clean(r.parent));
  const nonPlayerInventory=(catalog.featureInventory||[]).filter(nonPlayer).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass,source:r.source}));
  const unmatched=(catalog.featureInventory||[]).filter(r=>!nonPlayer(r)&&r.source?.edition==="2014"&&(!classes.some(c=>canonicalClassName(c.name)===canonicalClassName(r.parent))||r.subclass&&!(catalog.subclasses||[]).some(s=>canonicalClassName(s.parent)===canonicalClassName(r.parent)&&canonicalSub(s.parent,s.name)===canonicalSub(r.parent,r.canonicalSubclass??r.subclass)))).map(r=>({name:r.name,id:r.id,parent:r.parent,subclass:r.subclass}));
