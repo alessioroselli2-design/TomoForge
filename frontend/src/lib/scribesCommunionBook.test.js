@@ -1,0 +1,44 @@
+import {scribesCommunion,scribesCommunionBookComplete,scribesState,createScribeQuill,manifestScribesMind} from "./scribesRules";
+import {wizardBookContains,wizardBookEntries,wizardBookUnderlyingEntries,wizardBookPlan,wizardBookTransferOptions,addWizardBookSpell,markWizardBookLost,wizardBookHistoryComplete} from "./spellbookRules";
+import {scribeCraftQuote} from "./scribeCraftingRules";
+import {restGame} from "./characterPlay";
+import {classSlots} from "./classFeatures";
+const src={edition:"2014",title:"Fixture"};
+const spell=(name,level)=>({id:"ref-"+name,name,type:"spell",referenceOnly:true,reference_ids:[name],source:src,attributes:{livello:level,tempo_lancio:"1 azione",durata:"Istantanea",concentrazione:false,scuola:"Invocazione",casting_components_verified:{verbal:true,somatic:true,material:false,materialExempt:true}}});
+const one=spell("Dardo",1),two=spell("Ragnatela",2),all=Array.from({length:32},(_,i)=>spell("Incantesimo "+i,1));
+const catalog={edition:"2014",baseSpells:[one,two,...all],baseSpellAccess:[one,two,...all].map(s=>({name:s.name,spellLevel:s.attributes.livello,classes:["wizard"],coreIndexed:true}))};
+const options={catalog};
+const rec=(s,prepared=true,origin="livello")=>({nome:s.name,reference_id:s.reference_ids[0],classe_incantatrice:"wizard",livello_incantesimo:s.attributes.livello,preparato:prepared,origine_libro:origin});
+const base=rows=>{const a={classe:"Mago",sottoclasse:"Ordine degli Scribi",livello:14,regolamento:"2014",int:18,punti_ferita:50,pf_attuali:50,competenze:["Arcano"],scribi_gioco:{version:1,quill:true,ritualUsed:false},incantesimi:rows};return {...a,slot_incantesimi:classSlots(a)};};
+const summon=a=>({...a,...manifestScribesMind(a,{bookPossessed:true,clear:true,distance:12,form:"tomo"})});
+test("Communion lost spells genuinely vanish from physical list, cannot be recopied/crafted or used for backups until actual long rests",()=>{
+ let a=summon(base([rec(one),rec(two,false)]));
+ const p=scribesCommunion(a,{damage:20,roll:3,recovery:2,spells:[one.id,two.id]},catalog).patch;a={...a,...p};
+ expect(wizardBookEntries(a,options)).toEqual([]);
+ expect(wizardBookUnderlyingEntries(a,options).map(r=>r.name)).toEqual(["Dardo","Ragnatela"]);
+ expect(wizardBookContains(a,one,options)).toBe(false);expect(wizardBookPlan(a,one,options)).toMatchObject({temporaryLost:true,already:false,canFree:false});
+ expect(()=>addWizardBookSpell(a,one,options)).toThrow(/Comunione/);
+ expect(wizardBookTransferOptions(a,options).actual).toEqual([]);
+ expect(scribeCraftQuote(a,one,{catalog,method:"xge"}).reason).toMatch(/temporaneamente/);
+ a={...a,...restGame(a,"lungo",[],{catalog})};expect(wizardBookEntries(a,options)).toEqual([]);
+ a={...a,...restGame(a,"lungo",[],{catalog})};expect(wizardBookEntries(a,options).map(r=>r.name)).toEqual(["Dardo","Ragnatela"]);
+});
+test("temporary formula loss survives actual destruction and awakened transfer without becoming permanent",()=>{
+ let a=summon(base([rec(one),rec(two)]));a={...a,...scribesCommunion(a,{damage:20,roll:3,recovery:2,spells:[one.id,two.id]},catalog).patch};
+ a={...a,...markWizardBookLost(a,{...options,confirmLoss:true,reason:"destroyed"})};
+ expect(a.libro_mago_gioco.lostContents).toEqual(["dardo:1","ragnatela:2"]);
+ a={...a,...restGame(a,"breve",[],{catalog,scribeReplacement:{destination:"blank",sigils:true,destinationAvailable:true}})};
+ expect(a.libro_mago_gioco.missing).toEqual([]);expect(wizardBookEntries(a,options)).toEqual([]);
+ a={...a,...restGame(a,"lungo",[],{catalog})};expect(wizardBookEntries(a,options)).toEqual([]);
+ a={...a,...restGame(a,"lungo",[],{catalog})};expect(wizardBookEntries(a,options).map(r=>r.name)).toEqual(["Dardo","Ragnatela"]);
+});
+test("complete exact free selections and physical missing list permit actual automatic insufficient-book result, no guess for legacy incomplete book",()=>{
+ const a=summon({...base(all.map(s=>rec(s))),libro_mago_gioco:{version:1,present:true,awakened:true,missing:all.slice(1).map(s=>s.name.toLowerCase()+":1"),backups:[],lostContents:[],last:null}});
+ expect(wizardBookHistoryComplete(a,options)).toBe(true);
+ expect(scribesCommunionBookComplete(a,catalog)).toBe(true);
+ const p=scribesCommunion(a,{damage:20,roll:3,recovery:2,spells:[all[0].id]},catalog);
+ expect(p.zero).toBe(true);
+ const legacy={...a,incantesimi:a.incantesimi.map(r=>({...r,origine_libro:"storico"}))};
+ expect(scribesCommunionBookComplete(legacy,catalog)).toBe(false);
+ expect(()=>scribesCommunion(legacy,{damage:20,roll:3,recovery:2,spells:[all[0].id]},catalog)).toThrow(/completo/);
+});

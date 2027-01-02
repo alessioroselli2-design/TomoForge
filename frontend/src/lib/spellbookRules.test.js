@@ -27,7 +27,7 @@ test("the first six choices are first-level and later tier choices are capped",(
  expect(wizardBookPlan(a,high[2],options).canFree).toBe(false);
  expect(()=>addWizardBookSpell(a,high[2],options)).toThrow(/Scelte gratuite/);
  expect(()=>addWizardBookSpell(a,high[2],{...options,bookMode:"copiato"})).toThrow(/completato/);
- a={...a,...addWizardBookSpell(a,high[2],{...options,bookMode:"copiato",copyCompleted:true})};
+ a={...a,...addWizardBookSpell(a,high[2],{...options,bookMode:"copiato",copyCompleted:true,sourceKind:"book",sourceName:"Libro trovato",sourceFound:true,minutes:240,cost:100,alreadyTracked:true})};
  expect(wizardBookContains(a,high[2],options)).toBe(true);
  expect(wizardBookPlan(a,first[0],options).freeUsed).toBe(2);
  let low=wizard();
@@ -104,4 +104,25 @@ test("Wizard signature spells are always prepared and have independent short-res
  a={...a,...classRestPatch(a,"breve")};
  expect(grantedFreeSpell(a,third[0],o).available).toBe(1);
  expect(grantedFreeSpell(a,third[1],o).available).toBe(1);
+});
+
+test("Wizard copying uses actual source, specialist cost, time ledger and no shared slot overreach",()=>{
+ const {wizardCopyState}=require("./spellbookRules");const a={...wizard(3),sottoclasse:"Scuola di Abiurazione",punti_ferita:25,pf_attuali:25,effetti_attivi:[{id:"clock",kind:"spell",name:"Prova",concentration:false,mode:"rounds",remaining_rounds:7201,note:"",duration_label:"24 ore"}]};
+ const input={...options,bookMode:"copiato",copyCompleted:true,sourceKind:"book",sourceName:"Libro trovato",sourceFound:true,minutes:120,cost:50,alreadyTracked:false};
+ expect(()=>addWizardBookSpell(a,copied,{...input,minutes:119})).toThrow(/tempo e costo/);expect(()=>addWizardBookSpell(a,copied,{...input,cost:49})).toThrow(/tempo e costo/);expect(()=>addWizardBookSpell(a,copied,{...input,sourceName:""})).toThrow(/tempo e costo/);
+ const p=addWizardBookSpell(a,copied,input);expect(p.incantesimi[0]).toMatchObject({nome:"Copia",origine_libro:"copiato",preparato:false,copia_libro:{minutes:120,mo:50,sourceKind:"book",success:true}});expect(p.effetti_attivi[0].remaining_rounds).toBe(6001);expect(wizardCopyState({...a,...p})).toMatchObject({totalMinutes:120,totalGold:50});
+ const tracked=addWizardBookSpell(a,copied,{...input,alreadyTracked:true});expect(tracked.turno_gioco).toBeUndefined();
+});
+test("copying a spell scroll checks actual Intelligence Arcana, destroys source on failure or success, and prevents duplicate consumed scroll",()=>{
+ const {wizardCopyPlan,wizardCopyState}=require("./spellbookRules");const a={...wizard(3),punti_ferita:25,pf_attuali:25,competenze:["Arcano"],equipaggiamento_attivo:{worn:{card_id:"mind",name:"Amuleto",type:"item"}}};const dynamic={status:"ready",hasActive:true,scores:{int:22}},input={...options,dynamic,bookMode:"copiato",copyCompleted:true,sourceKind:"scroll",sourceName:"Pergamena 1",sourceFound:true,minutes:240,cost:100,alreadyTracked:true,roll:2};
+ const fail=wizardCopyPlan(a,copied,input);expect(fail.check).toMatchObject({dc:12,total:10});expect(fail.success).toBe(false);const p=addWizardBookSpell(a,copied,input);expect(p.incantesimi).toBeUndefined();expect(wizardCopyState({...a,...p}).last).toMatchObject({success:false,scrollConsumed:true,check:{dc:12,total:10}});expect(()=>addWizardBookSpell({...a,...p},copied,{...input,roll:18})).toThrow(/distrutta/);
+ const q=addWizardBookSpell({...a,...p},copied,{...input,sourceName:"Pergamena 2",roll:4});expect(q.incantesimi[0].nome).toBe("Copia");expect(q.copia_libro_mago_gioco).toMatchObject({totalGold:200,totalMinutes:480,last:{success:true,scrollConsumed:true,check:{dc:12,total:12}}});
+});
+
+test("A selected actual inventory scroll is consumed exactly, including its equipped card, without touching another matching scroll",()=>{
+ const {wizardScrollInventoryOptions}=require("./spellbookRules");const a={...wizard(3),punti_ferita:25,pf_attuali:25,equipaggiamento:[{nome:"Pergamena di Copia",card_id:"s1"},{nome:"Pergamena di Copia",card_id:"s2"},"Pergamena di Scudo"],equipaggiamento_attivo:{main:{card_id:"s1",name:"Pergamena di Copia",type:"item"}}};
+ expect(wizardScrollInventoryOptions(a,copied).map(r=>r.id)).toEqual(["card:s1","card:s2"]);
+ const p=addWizardBookSpell(a,copied,{...options,bookMode:"copiato",copyCompleted:true,sourceKind:"scroll",sourceName:"Pergamena di Copia",scrollInventoryId:"card:s1",sourceFound:true,minutes:240,cost:100,alreadyTracked:true,roll:1});
+ expect(p.incantesimi).toBeUndefined();expect(p.equipaggiamento).toEqual([{nome:"Pergamena di Copia",card_id:"s2"},"Pergamena di Scudo"]);expect(p.equipaggiamento_attivo).toEqual({});expect(p.copia_libro_mago_gioco.consumedScrolls).toEqual(["card:s1"]);
+ expect(()=>addWizardBookSpell({...a,...p},copied,{...options,bookMode:"copiato",copyCompleted:true,sourceKind:"scroll",sourceName:"Pergamena di Copia",scrollInventoryId:"card:s1",sourceFound:true,minutes:240,cost:100,alreadyTracked:true,roll:18})).toThrow(/non più disponibile/);
 });

@@ -88,6 +88,22 @@ const reviewedBaseRules={
 };
 function reviewedBaseRule(c,r,main){
  const n=clean(r.label),level=Number(r.level);
+ // Tasha p.54/physical 55, exact owner row: one active replacement
+ // quill, bonus action/free hand, freely chosen ink, 2 min per spell tier,
+ // erase own writing within 1.5 m, disappearance on death.
+ if(c.id==="wizard"&&c.edition==="2014"&&clean(c.sub)==="ordine degli scribi"&&clean(r.origin)==="ordine degli scribi"&&level===2&&c.level>=2&&n==="calamo incantato"&&r.fromInventory&&r.id==="ref_642035fe11b07bd1de5f1614a180454d"&&r.source?.edition==="2014"&&r.source?.title==="Calderone Omnicomprensivo di Tasha"&&Number(r.source.page)===54&&Number(r.source.physicalPage)===55)return true;
+ // Tasha p.55/physical 56: personal one-use scroll after long rest,
+ // level 1/2 with 1-action casting, higher level and expiration; ordinary
+ // scroll crafting half-time/half-cost, actual recipe/materials and inventory.
+ if(c.id==="wizard"&&c.edition==="2014"&&clean(c.sub)==="ordine degli scribi"&&clean(r.origin)==="ordine degli scribi"&&level===10&&c.level>=10&&n==="scrivano arcano"&&r.fromInventory&&r.id==="ref_8c74c6df72bfd004db50714afb253e74"&&r.source?.edition==="2014"&&r.source?.title==="Calderone Omnicomprensivo di Tasha"&&Number(r.source.page)===55&&Number(r.source.physicalPage)===56)return true;
+ // Tasha p.55/physical 56: actual possession grants Arcana advantage;
+ // manifested mind damage reaction, selected exact spell levels temporarily
+ // absent, genuine insufficient-book zero PF, 1d6 long-rest recovery.
+ if(c.id==="wizard"&&c.edition==="2014"&&clean(c.sub)==="ordine degli scribi"&&clean(r.origin)==="ordine degli scribi"&&level===14&&c.level>=14&&n==="comunione con il testo"&&r.fromInventory&&r.id==="ref_9d1876cdefdeca3179519c38ee6a4809"&&r.source?.edition==="2014"&&r.source?.title==="Calderone Omnicomprensivo di Tasha"&&Number(r.source.page)===55&&Number(r.source.physicalPage)===56)return true;
+ // Exact owner PHB 2014 p.83 row: six initial spells and two per Wizard
+ // level; ordinary and scroll copies, source/time/materials, backup,
+ // actual loss and recovery with prepared spells retained, ritual gating.
+ if(c.id==="wizard"&&c.edition==="2014"&&canonicalClassName(r.origin)==="mago"&&level===1&&c.level>=1&&n==="libro degli incantesimi"&&r.fromInventory&&r.id==="ref_445135a6957c5779a2a3d880e7f4ae0d"&&r.source?.edition==="2014"&&r.source?.title==="Manuale del Giocatore"&&Number(r.source.page)===83)return true;
  return c.edition==="2014"&&canonicalClassName(r.origin)===canonicalClassName(c.name)&&c.level>=level&&reviewedBaseRules[c.id]?.[level]?.includes(n)&&Boolean(r.fromInventory?r.source?.edition==="2014":main?.source?.edition==="2014"&&main.progression?.some(p=>p.level===level&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(label=>clean(label)===n)));
 }
 // Exact tier labels describe an already implemented numeric capacity, not

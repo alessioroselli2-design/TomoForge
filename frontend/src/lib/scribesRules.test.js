@@ -44,7 +44,7 @@ test("quill consumes bonus action and copies in two minutes per spell level; nev
  expect(()=>createScribeQuill(b,true)).toThrow(/già utilizzata/);
  expect(wizardBookPlan(b,other,{catalog})).toMatchObject({copyHours:4,copyGP:100,quillCopyMinutes:4});
  expect(()=>addWizardBookSpell(a,other,{catalog,bookMode:"copiato",copyCompleted:true,scribesQuill:true})).toThrow(/Calamo/);
- expect(addWizardBookSpell(b,other,{catalog,bookMode:"copiato",copyCompleted:true,scribesQuill:true}).incantesimi.at(-1)).toMatchObject({nome:other.name,origine_libro:"copiato",classe_incantatrice:"wizard",preparato:false});
+ expect(addWizardBookSpell(b,other,{catalog,bookMode:"copiato",copyCompleted:true,scribesQuill:true,sourceKind:"book",sourceName:"Libro trovato",sourceFound:true,minutes:18,cost:450,alreadyTracked:true}).incantesimi.at(-1)).toMatchObject({nome:other.name,origine_libro:"copiato",classe_incantatrice:"wizard",preparato:false});
  const c={...b,...nextRound(b)};expect(()=>eraseScribeWriting(c,{ownWriting:true,distance:2})).toThrow();
  expect(eraseScribeWriting(c,{ownWriting:true,distance:1.5}).scribi_gioco.lastErase).toMatchObject({distance:1.5});
 });

@@ -1,3 +1,4 @@
+import {wizardPhysicalBookState} from "./spellbookRules";
 import {tashaOriginKnown} from "./tashaSorcery";
 import {lunarKnown} from "./lunarSorcery";
 import {gameClassContexts,subclassSpellAccess,optionalSpellListsEnabled} from './classFeatures';
@@ -52,6 +53,6 @@ export function wizardFormulaOptions(a,catalog,refs=[]){
 }
 export function wizardFormulaRestPatch(a,rest,catalog,choice={},refs=[]){
  if(String(choice?.cantripFrom??"").trim()===""&&String(choice?.cantripTo??"").trim()==="")return {};
- if(rest!=="lungo"||choice.consulted!==true||!wizardFormulaEligible(a,refs)||a.formule_trucchetti_gioco!==true)throw Error("Formule dei Trucchetti: completa il riposo lungo e consulta il tuo libro degli incantesimi.");
+ if(rest!=="lungo"||choice.consulted!==true||!wizardPhysicalBookState(a).present||!wizardFormulaEligible(a,refs)||a.formule_trucchetti_gioco!==true)throw Error("Formule dei Trucchetti: completa il riposo lungo e consulta il tuo libro degli incantesimi.");
  return classCantripPatch(a,catalog,wizardFormulaOptions(a,catalog,refs),choice);
 }

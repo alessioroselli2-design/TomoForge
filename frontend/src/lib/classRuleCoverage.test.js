@@ -452,3 +452,41 @@ test("Infusion core original source requires exact table identity, actual compat
  for(const row of rows)expect(auditRuleCoverage2014(cat).profiles[0].issues.map(x=>x.name)).not.toContain(row.name);
  expect(auditRuleCoverage2014({...cat,replicaTableCoverage:[]}).profiles[0].issues.map(x=>x.name)).toEqual(expect.arrayContaining(rows.map(r=>r.name)));
 });
+
+test("only the exact PHB page 83 Wizard book identity is linked after physical book and scroll collaudo",()=>{
+ const source={edition:"2014",title:"Manuale del Giocatore",page:81};
+ const row={id:"ref_445135a6957c5779a2a3d880e7f4ae0d",name:"Libro Degli Incantesimi",source:{...source,page:83},parent:"Mago",subclass:"",level:1};
+ const cat={edition:"2014",classes:[{name:"Mago",source,progression:[{level:1,label:"Incantesimi"}]}],featureInventory:[row]};
+ const issues=c=>auditRuleCoverage2014(c).profiles.find(p=>p.class==="Mago").issues;
+ expect(issues(cat).some(r=>r.name===row.name)).toBe(false);
+ expect(issues({...cat,featureInventory:[{...row,source:{...row.source,page:82}}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
+ expect(issues({...cat,featureInventory:[{...row,id:"fixture-unreviewed"}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
+});
+
+test("Scribe quill exact Tasha owner identity is linked without claiming unverified same-name rows",()=>{
+ const source={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:54,physicalPage:55};
+ const row={id:"ref_642035fe11b07bd1de5f1614a180454d",name:"Calamo Incantato",source,parent:"Mago",subclass:"Ordine degli Scribi",level:2};
+ const c={edition:"2014",classes:[{name:"Mago",source:{edition:"2014",title:"Manuale del Giocatore",page:81},progression:[]}],subclasses:[{name:"Ordine degli Scribi",parent:"Mago",source,progression:[]}],featureInventory:[row]};
+ const issues=cat=>auditRuleCoverage2014(cat).profiles.find(p=>p.subclass==="Ordine degli Scribi").issues;
+ expect(issues(c).some(r=>r.name===row.name)).toBe(false);
+ expect(issues({...c,featureInventory:[{...row,id:"unreviewed"}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
+ expect(issues({...c,featureInventory:[{...row,source:{...source,physicalPage:56}}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
+});
+
+test("Scrivano Arcano links only the exact owner Tasha crafting and personal scroll source",()=>{
+ const source={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:55,physicalPage:56};
+ const row={id:"ref_8c74c6df72bfd004db50714afb253e74",name:"Scrivano Arcano",source,parent:"Mago",subclass:"Ordine degli Scribi",level:10};
+ const c={edition:"2014",classes:[{name:"Mago",source:{edition:"2014",title:"Manuale del Giocatore",page:81},progression:[]}],subclasses:[{name:"Ordine degli Scribi",parent:"Mago",source,progression:[]}],featureInventory:[row]};
+ const issues=cat=>auditRuleCoverage2014(cat).profiles.find(p=>p.subclass==="Ordine degli Scribi").issues;
+ expect(issues(c).some(r=>r.name===row.name)).toBe(false);
+ expect(issues({...c,featureInventory:[{...row,id:"unreviewed"}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
+});
+
+test("Communione con il Testo exact owner Tasha identity is linked after loss and automatic insufficient-book checks",()=>{
+ const source={edition:"2014",title:"Calderone Omnicomprensivo di Tasha",page:55,physicalPage:56};
+ const row={id:"ref_9d1876cdefdeca3179519c38ee6a4809",name:"Comunione con il Testo",source,parent:"Mago",subclass:"Ordine degli Scribi",level:14};
+ const c={edition:"2014",classes:[{name:"Mago",source:{edition:"2014",title:"Manuale del Giocatore",page:81},progression:[]}],subclasses:[{name:"Ordine degli Scribi",parent:"Mago",source,progression:[]}],featureInventory:[row]};
+ const issues=cat=>auditRuleCoverage2014(cat).profiles.find(p=>p.subclass==="Ordine degli Scribi").issues;
+ expect(issues(c).some(r=>r.name===row.name)).toBe(false);
+ expect(issues({...c,featureInventory:[{...row,source:{...source,page:56}}]})).toEqual(expect.arrayContaining([expect.objectContaining({name:row.name,status:"partial"})]));
+});

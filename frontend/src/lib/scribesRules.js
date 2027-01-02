@@ -1,4 +1,5 @@
-import {wizardBookEntries} from "./spellbookRules";
+import {spellIdentityLevel} from "./spellIdentityRules";
+import {wizardBookEntries,historicalWizardBookEntries,wizardBookUnderlyingEntries,wizardBookHistoryComplete,wizardPhysicalBookState,wizardAwakenedBookPresent,markWizardBookLost,wizardSignatureSpell} from "./spellbookRules";
 import {reviewedSpellCandidates,verifiedSpellMechanics} from "./verifiedSpellMechanics";
 import {normalizeRuleName as norm} from "./transformationState";
 import {gameClassContexts,classIncapacitated,spellClassCandidates} from "./classFeatures";
@@ -8,21 +9,44 @@ import {consumeTurnAction,turnState} from "./turnActions";
 export const scribesContext=(a,refs=[])=>gameClassContexts(a,refs).find(c=>c.id==="wizard"&&c.edition==="2014"&&c.sub==="ordine degli scribi"&&c.level>=2)??null;
 export function scribesState(a){
  const s=a.scribi_gioco;
- if(s==null)return {version:1,quill:false,ritualUsed:false,mind:null,mindUsed:false,originUses:0,scroll:null,communionUsed:false,lost:[],bookPossessed:false};
- if(s.version!==1||typeof s.quill!=="boolean"||typeof s.ritualUsed!=="boolean"||s.mindUsed!==undefined&&typeof s.mindUsed!=="boolean"||s.originUses!==undefined&&(!Number.isInteger(s.originUses)||s.originUses<0||s.originUses>6)||s.communionUsed!==undefined&&typeof s.communionUsed!=="boolean"||s.bookPossessed!==undefined&&typeof s.bookPossessed!=="boolean"||s.lost!==undefined&&(!Array.isArray(s.lost)||s.lost.length>100||s.lost.some(r=>!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>200||!Number.isInteger(r.level)||r.level<1||r.level>9||!Number.isInteger(r.remaining)||r.remaining<1||r.remaining>6))||s.scroll!=null&&(![1,2].includes(s.scroll.level)||s.scroll.effectiveLevel!==s.scroll.level+1||typeof s.scroll.id!=="string"||!s.scroll.id||typeof s.scroll.name!=="string"||!s.scroll.name)||s.mind!=null&&(!validDistance(s.mind.distance,90)||!["tomo","testo","studioso"].includes(s.mind.form)))throw Error("Registro Ordine degli Scribi non riconosciuto.");
- return {mind:null,mindUsed:false,originUses:0,scroll:null,communionUsed:false,lost:[],bookPossessed:false,...s};
+ if(s==null)return {version:1,quill:false,ritualUsed:false,mind:null,mindUsed:false,originUses:0,scroll:null,communionUsed:false,lost:[],bookPossessed:false,quillGeneration:0,inkColor:"nero"};
+ if(s.version!==1||s.quillGeneration!==undefined&&(!Number.isSafeInteger(s.quillGeneration)||s.quillGeneration<0)||s.inkColor!==undefined&&(typeof s.inkColor!=="string"||!s.inkColor.trim()||s.inkColor.length>40)||typeof s.quill!=="boolean"||typeof s.ritualUsed!=="boolean"||s.mindUsed!==undefined&&typeof s.mindUsed!=="boolean"||s.originUses!==undefined&&(!Number.isInteger(s.originUses)||s.originUses<0||s.originUses>6)||s.communionUsed!==undefined&&typeof s.communionUsed!=="boolean"||s.bookPossessed!==undefined&&typeof s.bookPossessed!=="boolean"||s.lost!==undefined&&(!Array.isArray(s.lost)||s.lost.length>100||s.lost.some(r=>!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>200||!Number.isInteger(r.level)||r.level<1||r.level>9||!Number.isInteger(r.remaining)||r.remaining<1||r.remaining>6))||s.scroll!=null&&(![1,2].includes(s.scroll.level)||s.scroll.effectiveLevel!==s.scroll.level+1||typeof s.scroll.id!=="string"||!s.scroll.id||typeof s.scroll.name!=="string"||!s.scroll.name)||s.mind!=null&&(!validDistance(s.mind.distance,90)||!["tomo","testo","studioso"].includes(s.mind.form)))throw Error("Registro Ordine degli Scribi non riconosciuto.");
+ return {mind:null,mindUsed:false,originUses:0,scroll:null,communionUsed:false,lost:[],bookPossessed:false,quillGeneration:0,inkColor:"nero",...s};
 }
 export function scribesQuillAvailable(a,refs=[]){return Boolean(scribesContext(a,refs)&&scribesState(a).quill&&a.tiri_salvezza_morte?.status!=="dead");}
 export function createScribeQuill(a,freeHand,refs=[]){
  if(!scribesContext(a,refs)||classIncapacitated(a)||freeHand!==true)throw Error("Calamo Incantato: richiede una mano libera e un’azione bonus.");
- return {...consumeTurnAction(a,"bonus"),scribi_gioco:{...scribesState(a),quill:true}};
+ const state=scribesState(a);
+ if(state.quillGeneration>=Number.MAX_SAFE_INTEGER)throw Error("Registro Calamo Incantato pieno.");
+ return {...consumeTurnAction(a,"bonus"),scribi_gioco:{...state,quill:true,quillGeneration:state.quillGeneration+1}};
+}
+export function chooseScribeInk(a,color,refs=[]){
+ if(!scribesQuillAvailable(a,refs)||classIncapacitated(a)||typeof color!=="string"||!color.trim()||color.trim().length>40)throw Error("Calamo Incantato: scegli un colore effettivo mentre utilizzi il pennino.");
+ return {scribi_gioco:{...scribesState(a),inkColor:color.trim()}};
+
 }
 export function eraseScribeWriting(a,{ownWriting,distance}={},refs=[]){
  if(!scribesQuillAvailable(a,refs)||classIncapacitated(a)||ownWriting!==true||String(distance??"").trim()===""||!Number.isFinite(Number(distance))||Number(distance)<0||Number(distance)>1.5)throw Error("Puoi cancellare soltanto la scrittura del tuo calamo entro 1,5 m.");
  return {...consumeTurnAction(a,"bonus"),scribi_gioco:{...scribesState(a),lastErase:{round:turnState(a).round,distance:Number(distance)}}};
 }
+// Tasha physical p.55: the Awakened Spellbook is an actual Wizard
+// spellcasting focus while held. It cannot replace priced/consumed
+// components and never serves a different class's casting provenance.
+export function scribesFocusInfo(a,card,options={}){
+ const refs=options.sourceRefs,catalog=options.catalog;
+ if(!scribesContext(a,refs)||!reviewedSpellCandidates(card,catalog).length)return null;
+ const mechanics=verifiedSpellMechanics(card,catalog),v=mechanics?.attributes?.casting_components_verified,level=spellIdentityLevel(mechanics?.attributes?.livello);
+ if(v?.material!==true||!Number.isInteger(level)||level<0||level>9)return null;
+ const candidates=spellClassCandidates(a,mechanics,level,{...options,learning:false}).filter(c=>c.maxKnownLevel>=level),possible=candidates.some(c=>c.id==="wizard");
+ const explicit=[...new Set([options.mentalCastSource,options.healClass,options.spellAugment?.caster,options.wildCaster,options.wildSurgeSave?.caster,options.persistentMelee?.caster,options.beamCaster,options.rayCaster,...(options.ritual?[options.ritualClass]:[])].filter(Boolean))];
+ const ritualWizard=options.ritual===true&&options.ritualClass==="wizard"&&wizardBookEntries(a,options).some(r=>r.level===level&&spellKey(r.name)===spellKey(card.name));
+ const capstone=options.specialCast===true&&["wizard-mastery","wizard-signature"].includes(options.freeFeature);
+ const actualWizard=ritualWizard&&explicit.every(id=>id==="wizard")||capstone&&possible||possible&&(explicit.length===1?explicit[0]==="wizard":explicit.length===0&&candidates.length===1);
+ const reason=!wizardAwakenedBookPresent(a)?"Il Libro Risvegliato non è fisicamente disponibile.":options.invocation||options.arcanum||options.pactFocus||options.specialCast&&!capstone?"Questo lancio ha una fonte diversa dal Mago.":!actualWizard?"Il Libro Risvegliato vale solo per un lancio effettivo da Mago.":v.materialExempt!==true?"Il focus non sostituisce componenti materiali costose, consumate o non verificate.":"";
+ return {available:!reason,reason,caster:"wizard"};
+}
 export function scribesQuickRitualAvailable(a,ritual,selected,refs=[]){
- return Boolean(scribesContext(a,refs)&&!scribesState(a).ritualUsed&&ritual?.casters?.some(c=>c.id==="wizard")&&selected==="wizard"&&Number.isInteger(ritual.rounds)&&ritual.rounds>=101);
+ return Boolean(scribesContext(a,refs)&&wizardAwakenedBookPresent(a)&&!scribesState(a).ritualUsed&&ritual?.casters?.some(c=>c.id==="wizard")&&selected==="wizard"&&Number.isInteger(ritual.rounds)&&ritual.rounds>=101);
 }
 export function scribesQuickRitualPlan(a,ritual,options={}){
  if(!options.scribesQuickRitual)return null;
@@ -53,7 +77,7 @@ function reviewedTypes(card,catalog){
 // automatically. Multi-type or recurring spell damage remains at the table.
 export function scribesDamageOptions(a,card,slotLevel,options={}){
  const c=scribesContext(a,options.sourceRefs),level=spellLevel(card),n=Number(slotLevel),catalog=options.catalog;
- if(!c||!level||!Number.isInteger(n)||n<level||n>9||catalog?.edition!=="2014")return [];
+ if(!c||!wizardAwakenedBookPresent(a)||!level||!Number.isInteger(n)||n<level||n>9||catalog?.edition!=="2014")return [];
  const mechanics=verifiedSpellMechanics(card,catalog)?.attributes??{},types=reviewedTypes(card,catalog);
  if(types.length!==1||!mechanics.danno_dadi_verificati||mechanics.danno_periodico_verificato||!/^istantane[ao]/.test(norm(mechanics.durata)))return [];
  const book=wizardBookEntries(a,options),actual=book.find(r=>r.active&&r.level===level&&spellKey(r.name)===spellKey(card.name));
@@ -84,14 +108,14 @@ export function scribesMindInfo(a,refs=[]){
 }
 export function manifestScribesMind(a,{bookPossessed,clear,distance,form,slotIndex}={},refs=[]){
  const info=scribesMindInfo(a,refs);
- if(!info||info.state.mind||classIncapacitated(a)||bookPossessed!==true||clear!==true||!validDistance(distance,18)||!["tomo","testo","studioso"].includes(form))throw Error("Mente Manifesta: libro in tuo possesso, spazio libero entro 18 m, azione bonus.");
+ if(!info||info.state.mind||classIncapacitated(a)||!wizardAwakenedBookPresent(a)||bookPossessed!==true||clear!==true||!validDistance(distance,18)||!["tomo","testo","studioso"].includes(form))throw Error("Mente Manifesta: libro in tuo possesso, spazio libero entro 18 m, azione bonus.");
  let slotPatch={};
  if(info.state.mindUsed){
   const i=actualInt(slotIndex,0,100),row=Array.isArray(a.slot_incantesimi)&&i!==null?a.slot_incantesimi[i]:null,level=actualInt(row?.livello,1,9),total=actualInt(row?.totale,1,99),used=actualInt(row?.usati??0,0,99);
   if(!level||!total||used===null||used>=total)throw Error("Mente Manifesta: scegli uno slot disponibile per evocarla di nuovo.");
   slotPatch={slot_incantesimi:a.slot_incantesimi.map((r,j)=>i===j?{...r,usati:used+1}:r)};
  }else if(slotIndex!==undefined&&String(slotIndex).trim()!=="")throw Error("Il primo utilizzo dopo il riposo lungo non consuma slot.");
- return {...consumeTurnAction(a,"bonus"),...slotPatch,scribi_gioco:{...info.state,mindUsed:true,mind:{form,distance:Number(distance)}}};
+ return {...consumeTurnAction(a,"bonus"),...slotPatch,scribi_gioco:{...info.state,mindUsed:true,bookPossessed:true,mind:{form,distance:Number(distance)}}};
 }
 export function moveScribesMind(a,{movement,distance,visible,clear,noObjects}={},refs=[]){
  const info=scribesMindInfo(a,refs);
@@ -103,22 +127,30 @@ export function updateScribesMindDistance(a,distance,refs=[]){
  if(!info?.state.mind||!validDistance(distance,9999))throw Error("Registra la distanza effettiva della mente dal mago.");
  return {scribi_gioco:{...info.state,mind:Number(distance)>90?null:{...info.state.mind,distance:Number(distance)}}};
 }
-export function dismissScribesMind(a,reason,refs=[]){
+export function dismissScribesMind(a,reason,refs=[],catalog){
  const info=scribesMindInfo(a,refs);
  if(!info?.state.mind||!["recall","dispel","book-destroyed"].includes(reason)||reason==="recall"&&classIncapacitated(a))throw Error("Mente Manifesta non disponibile.");
- return {...(reason==="recall"?consumeTurnAction(a,"bonus"):{}),scribi_gioco:{...info.state,mind:null,...(reason==="book-destroyed"?{bookPossessed:false}:{})}};
+ if(reason==="book-destroyed"){
+  const book=wizardPhysicalBookState(a);
+  if(book.present&&book.awakened)return markWizardBookLost(a,{sourceRefs:refs,catalog,confirmLoss:true,reason:"destroyed"});
+  // A previously lost book can be destroyed later while its mind is still
+  // present. Do not lose the saved contents again.
+  return {libro_mago_gioco:{...book,last:"Libro Risvegliato distrutto"},scribi_gioco:{...info.state,mind:null,bookPossessed:false}};
+ }
+ return {...(reason==="recall"?consumeTurnAction(a,"bonus"):{}),scribi_gioco:{...info.state,mind:null}};
 }
 const knownAsWizard=(a,card,level,options)=>{
  if(scribesLostSpell(a,card,options.sourceRefs)||!reviewedSpellCandidates(card,options.catalog).length||!spellClassCandidates(a,card,level,options).some(c=>c.id==="wizard"&&c.maxKnownLevel>=level))return false;
- if(level>0)return wizardBookEntries(a,options).some(r=>r.active&&r.level===level&&spellKey(r.name)===spellKey(card.name));
- return Array.isArray(a.incantesimi)&&a.incantesimi.some(r=>typeof r==="object"&&r?.classe_incantatrice==="wizard"&&String(r.livello_incantesimo)==="0"&&r.preparato!==false&&r.prepared!==false&&spellKey(r.nome??r.name)===spellKey(card.name));
+ if(level>0)return wizardSignatureSpell(a,card,options)||historicalWizardBookEntries(a,options).some(r=>r.active&&r.level===level&&spellKey(r.name)===spellKey(card.name));
+ return [a.incantesimi,a.trucchetti,a.incantesimi_preparati].filter(Array.isArray).flat().some(r=>typeof r==="object"&&r?.classe_incantatrice==="wizard"&&[0,"0","trucchetto"].includes(r.livello_incantesimo)&&r.preparato!==false&&r.prepared!==false&&spellKey(r.nome??r.name)===spellKey(card.name));
 };
 export function scribesMindCastAvailable(a,card,options={}){
  const info=scribesMindInfo(a,options.sourceRefs),raw=String(card?.attributes?.livello??"").trim().toLowerCase(),level=raw==="0"||raw==="trucchetto"?0:spellLevel(card);
  const mechanics=verifiedSpellMechanics(card,options.catalog)?.attributes??{},cast=norm(mechanics.tempo_lancio);
  // Own-turn direct spells with explicit book provenance. Other timing and
  // target interactions remain outside the automatic path.
- return Boolean(info?.state.mind&&info.available>0&&level!==null&&knownAsWizard(a,card,level,options)&&/azione|action/.test(cast)&&!/reazione|reaction|\d+\s*(minut|or[ae])/.test(cast));
+ const reaction=/reazione|reaction/.test(cast),ordinary=/azione|action/.test(cast)&&!reaction&&!/\d+\s*(minut|or[ae])/.test(cast);
+ return Boolean(info?.state.mind&&info.available>0&&level!==null&&knownAsWizard(a,card,level,options)&&(ordinary||reaction&&options.reactionOutside===false));
 }
 export function scribesMindCastPlan(a,card,options={}){
  if(!options.scribesMind)return null;
@@ -134,7 +166,7 @@ export function scribesMindCastPatch(a,event){
 
 export function scribesScrollOptions(a,catalog,refs=[]){
  const c=scribesContext(a,refs);
- if(!c||c.level<10||!scribesQuillAvailable(a,refs)||catalog?.edition!=="2014")return [];
+ if(!c||c.level<10||!wizardAwakenedBookPresent(a)||!scribesQuillAvailable(a,refs)||catalog?.edition!=="2014")return [];
  return wizardBookEntries(a,{catalog,sourceRefs:refs}).filter(r=>!scribesLostSpell(a,r.card,refs)&&[1,2].includes(r.level)&&reviewedSpellCandidates(r.card,catalog).length&&/^(?:1|una|un)\s+azion[ea]$/.test(norm(verifiedSpellMechanics(r.card,catalog)?.attributes?.tempo_lancio))).filter(r=>typeof r.card?.id==="string"&&r.card.id).map(r=>({id:r.card.id,name:r.name,level:r.level,effectiveLevel:r.level+1}));
 }
 function createScribesScroll(a,catalog,choice,refs){
@@ -153,10 +185,10 @@ export function spendScribesScroll(a,card,options={}){
 }
 
 export function scribesBookPossession(a,possessed,refs=[]){
- if(!scribesContext(a,refs)||typeof possessed!=="boolean")throw Error("Libro Risvegliato non disponibile.");
+ if(!scribesContext(a,refs)||typeof possessed!=="boolean"||possessed&&!wizardAwakenedBookPresent(a))throw Error("Libro Risvegliato non disponibile.");
  return {scribi_gioco:{...scribesState(a),bookPossessed:possessed}};
 }
-export function scribesArcanaAdvantage(a,refs=[]){return Boolean(scribesContext(a,refs)?.level>=14&&scribesState(a).bookPossessed);}
+export function scribesArcanaAdvantage(a,refs=[]){return Boolean(scribesContext(a,refs)?.level>=14&&wizardAwakenedBookPresent(a)&&scribesState(a).bookPossessed);}
 export function scribesLostSpell(a,card,refs=[]){
  if(!scribesContext(a,refs)||!card)return false;
  return scribesState(a).lost.some(r=>r.level===spellLevel(card)&&spellKey(r.name)===spellKey(card.name));
@@ -164,14 +196,24 @@ export function scribesLostSpell(a,card,refs=[]){
 export function scribesCommunionAvailable(a,refs=[]){const c=scribesContext(a,refs);if(!c||c.level<14||classIncapacitated(a))return false;const s=scribesState(a);return Boolean(s.mind&&!s.communionUsed);}
 export function scribesCommunionOptions(a,catalog,refs=[]){
  if(!scribesCommunionAvailable(a,refs)||catalog?.edition!=="2014")return [];
- return wizardBookEntries(a,{catalog,sourceRefs:refs}).filter(r=>!scribesLostSpell(a,r.card,refs)&&reviewedSpellCandidates(r.card,catalog).length&&typeof r.card?.id==="string").map(r=>({id:r.card.id,name:r.name,level:r.level}));
+ const book=wizardPhysicalBookState(a),opts={catalog,sourceRefs:refs},rows=book.present&&book.awakened?wizardBookEntries(a,opts):historicalWizardBookEntries(a,opts).filter(r=>book.lostContents.includes(spellKey(r.name)+":"+r.level));
+ return rows.filter(r=>!scribesLostSpell(a,r.card,refs)&&reviewedSpellCandidates(r.card,catalog).length&&typeof r.card?.id==="string").map(r=>({id:r.card.id,name:r.name,level:r.level}));
+}
+export function scribesCommunionBookComplete(a,catalog,refs=[]){
+ const book=wizardPhysicalBookState(a),options={catalog,sourceRefs:refs};
+ if(!wizardBookHistoryComplete(a,options))return false;
+ const history=historicalWizardBookEntries(a,options),rows=book.present&&book.awakened?wizardBookUnderlyingEntries(a,options):history.filter(r=>book.lostContents.includes(spellKey(r.name)+":"+r.level));
+ // The complete ledger must distinguish temporary unavailable spells
+ // from genuinely missing ones and verify every usable formula.
+ if(!book.present||!book.awakened){if(book.lostContents.some(id=>!history.some(r=>spellKey(r.name)+":"+r.level===id)))return false;}
+ return rows.every(r=>reviewedSpellCandidates(r.card,catalog).length&&typeof r.card?.id==="string");
 }
 export function scribesCommunion(a,{damage,roll,recovery,spells,completeBook}={},catalog,refs=[]){
  if(!scribesCommunionAvailable(a,refs)||!Number.isInteger(damage)||damage<=0)throw Error("Comunione con il Testo richiede danni effettivi e Mente Manifesta.");
  const need=actualInt(roll,3,18),wait=actualInt(recovery,1,6),choices=scribesCommunionOptions(a,catalog,refs);
  if(need===null||wait===null||!Array.isArray(spells)||new Set(spells).size!==spells.length||spells.some(id=>!choices.some(r=>r.id===id)))throw Error("Comunione: registra il totale effettivo di 3d6, il d6 dei riposi e gli incantesimi distinti del libro.");
  const possible=choices.reduce((n,r)=>n+r.level,0),selected=choices.filter(r=>spells.includes(r.id)),sum=selected.reduce((n,r)=>n+r.level,0),insufficient=possible<need;
- if(insufficient&&(completeBook!==true||catalog?.edition!=="2014"))throw Error("Per scendere a 0 PF deve essere effettivamente completo il libro registrato e insufficiente a coprire il tiro.");
+ if(insufficient&&(!scribesCommunionBookComplete(a,catalog,refs)&&completeBook!==true||catalog?.edition!=="2014"))throw Error("Per scendere a 0 PF deve essere effettivamente completo il libro registrato e insufficiente a coprire il tiro.");
  if(!insufficient&&sum<need)throw Error("I livelli totali degli incantesimi persi devono raggiungere almeno "+need+".");
  const state=scribesState(a),lost=insufficient?[]:selected.map(r=>({name:r.name,level:r.level,remaining:wait}));
  return {zero:insufficient,patch:{...consumeTurnAction(a,"reaction"),scribi_gioco:{...state,mind:null,communionUsed:true,lost:[...state.lost,...lost],lastCommunion:{prevented:damage,need,wait,zero:insufficient,lost}}}};

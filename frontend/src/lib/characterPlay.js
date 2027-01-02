@@ -37,6 +37,7 @@ import {restChronurgy} from "./chronurgyRules";
 import {restGravity} from "./gravityRules";
 import {restEcho,syncEchoAvatar} from "./echoKnight";
 import {restScribes,endScribesOnDeath} from "./scribesRules";
+import {restAwakenedWizardBook} from "./spellbookRules";
 import {wizardFormulaRestPatch} from "./versatileCantripRules";
 import {elapseWildCompanion} from "./wildCompanion";
 import {restInvocationFeatures,tombTempReplaced,protectorReady,consumeSelfProtector} from "./warlockInvocationFeatures";
@@ -321,6 +322,7 @@ export function restGame(attrs,rest,sourceRefs=[],options={}){
  const memoryRows=restMemoryEffects(patch.effetti_attivi??attrs.effetti_attivi,restRounds);if(memoryRows){patch.effetti_attivi=memoryRows;if(!(memoryRows.some(r=>r.concentration)))patch.prove_concentrazione=[];}
  Object.assign(patch,elapseSoulknife(attrs,restRounds),elapsePhantom(attrs,restRounds,rest,sourceRefs),elapseTrickster(attrs,restRounds),resetThiefReflex(attrs),elapseInquisitive(attrs,restRounds),elapseRedemption(attrs,restRounds,rest),elapseConquest(attrs,restRounds),elapseOath(attrs,restRounds),chefRest(attrs,rest),elapseBerserker(attrs,restRounds),elapseBeast(attrs,restRounds,true),elapseWildBarb(attrs,restRounds,rest),elapseStorm(attrs,restRounds),elapseAncestral(attrs,restRounds),elapseArchfey(attrs,restRounds),elapseCreation(attrs,restRounds),elapseGlamour(attrs,restRounds,true),elapseEloquence(attrs,restRounds,true),elapseKensei(attrs,restRounds,true),restOpenHand(attrs,rest,sourceRefs),elapseWhispers(attrs,restRounds,rest==="lungo"),elapseBardInspiration(attrs,restRounds),restHunter(attrs),restScout(attrs),clearSlayerPrey(attrs),clearOwnLeadership(attrs),restHealer(attrs),restHexblade(attrs,rest),specterRest(attrs,rest),restFiend(attrs,rest),restOldOne(attrs),restCelestial(attrs,sourceRefs),restDreams(attrs,rest,options,sourceRefs),elapseLand(attrs,restRounds),endTotem(attrs),resetArcaneWard(attrs,rest),restDivineIntervention(attrs,rest),resetThirdEye(attrs),resetPortent(attrs,rest),resetOverchannel(attrs,rest),resetGrimHarvest(attrs),elapseThralls(attrs,restRounds),restEnchantment(attrs,rest),elapseConjuration(attrs,restRounds,rest),elapseDurableSummons(attrs,restRounds,rest),elapseIllusion(attrs,restRounds,rest),restTransmuter(attrs,rest),restShapechanger({...attrs,...patch},rest));
  Object.assign(patch,restRangerOptions({...attrs,...patch}));
+ Object.assign(patch,restAwakenedWizardBook({...attrs,...patch},rest,restRounds,{...options,sourceRefs}));
  Object.assign(patch,restEmptyBody({...attrs,...patch}));
  Object.assign(patch,restDeftExplorer({...attrs,...patch},rest,sourceRefs));
  if(rest==="lungo"&&(options.foodAndWater===true||monkTimelessBody({...attrs,...patch},sourceRefs))&&gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)>0&&gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)<6)patch.indebolimento=String(gameNumber(patch.indebolimento??attrs.indebolimento??attrs.livello_indebolimento,6)-1);

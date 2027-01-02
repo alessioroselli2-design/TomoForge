@@ -73,7 +73,7 @@ import {elapseLongDeath} from "./longDeathMonk";
 import {chronurgyInfo,storeChronurgyBead,elapseChronurgy} from "./chronurgyRules";
 import {validGravityEffect,recordGravityCast} from "./gravityRules";
 import {elapseEcho,syncEchoAvatar} from "./echoKnight";
-import {scribesQuickRitualPlan,scribesDamagePlan,scribesState,scribesMindCastPlan,scribesMindCastPatch,scribesScrollCastPlan,spendScribesScroll,scribesLostSpell} from "./scribesRules";
+import {scribesFocusInfo,scribesQuickRitualPlan,scribesDamagePlan,scribesState,scribesMindCastPlan,scribesMindCastPatch,scribesScrollCastPlan,spendScribesScroll,scribesLostSpell} from "./scribesRules";
 import {steadyAimPending,consumeSteadyAim} from "./steadyAim";
 import {blessedCantripEvent} from "./blessedStrikes";
 import {elapseWildCompanion,wildCompanionDelivery,wildCompanionState} from "./wildCompanion";
@@ -259,6 +259,8 @@ export function prepareSpell(attrs,card,options={}){
  const chosen=chooseSpellLearningClass(attrs,card,level,options);
  if(chosen&&needsDailyPreparation(chosen,level)&&!preparationWindow(attrs))throw Error("Modifica la preparazione alla creazione o dopo un riposo lungo.");
  const book=chosen?.id==="wizard"&&level>0?wizardBookPlan(attrs,card,options):null;
+ if(book&&!book.present)throw Error("Serve un libro degli incantesimi effettivamente disponibile.");
+ if(book?.temporaryLost)throw Error("Comunione con il Testo: attendi i riposi richiesti perché l’incantesimo riappaia.");
  if(book&&!book.already&&!book.canFree)throw Error("Scelte gratuite del libro esaurite. Registra prima la copia dell’incantesimo.");
  const association=chosen?{classe_incantatrice:chosen.id,livello_incantesimo:level,...(book?{origine_libro:book.already?book.origin:"livello"}:{})}:{};
  const existing=attrs.incantesimi;
@@ -743,6 +745,7 @@ export function spellCastBlock(attrs,card=null,options={}){
  if((dreamWalkerPlan(attrs,card,options)||etherealStepPlan(attrs,card,options)||shadowArtsPlan(attrs,card,options)||sunArcPlan(attrs,card,options)||consultSpiritsPlan(attrs,card,options))&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreDreamWalker:true})&&!options.ritual)return "Questo incantesimo è disponibile solo attraverso il privilegio di sottoclasse, finché non viene imparato normalmente.";
  const level=cardSpellLevel(card),ritual=options.ritual===true?ritualCastPlan(attrs,card,options):null;
  if(options.pactFocus===true){const focus=pactBladeFocusInfo(attrs,card,options);if(!focus?.available)return focus?.reason??"Focus del Patto non disponibile per queste componenti.";}
+ if(options.scribesFocus===true){const f=scribesFocusInfo(attrs,card,options);if(!f?.available)return f?.reason??"Libro Risvegliato non disponibile come focus per questo lancio.";}
  try{feyCastAdjustment(attrs,card,options);shareCompanionSpell(attrs,card,options);}catch(e){return e.message;}
  if(moonAlterSelfKnown(attrs,card,options)&&!options.specialCast&&!options.invocation&&!knownSpell(attrs,card,{...options,ignoreMoonAlterSelf:true}))return "Mille Forme: lancia Alterare Se Stesso senza slot, oppure apprendi l’incantesimo con una classe idonea.";
  if(alchemicalFreeSpell(attrs,card,options)&&!options.specialCast&&!knownSpell(attrs,card,{...options,ignoreAlchemicalFree:true}))return "Questo incantesimo è disponibile solo tramite il privilegio Alchimista, finché non viene preparato normalmente.";
@@ -1208,6 +1211,8 @@ export function activateSpell(attrs,card,options={}){
  const absorbRider=persistent?null:resolveAbsorbSpellRider(attrs,card,mechanics,damageResult?.outcome??options.damageOutcome,time.kind==="reaction"&&options.reactionOutside===true,options,{...attrs,...patch});
  if(absorbRider){Object.assign(patch,absorbRider.patch);patch.turno_gioco={...patch.turno_gioco,lastAbsorbSpellRider:{name:card.name,outcome:damageResult?.outcome??options.damageOutcome,...absorbRider.event}};}
  Object.assign(patch,kiActionPatch(attrs,patch,time.kind,options.sourceRefs));
+ if(options.scribesFocus===true){const f=scribesFocusInfo(attrs,card,options);if(!f?.available)throw Error(f?.reason??"Libro Risvegliato non disponibile come focus.");patch.turno_gioco={...patch.turno_gioco,lastScribesFocus:{name:card.name,caster:"wizard",focus:"Libro degli Incantesimi Risvegliato"}};}
+ if(options.scribesFocus===true||options.scribesDamage||options.scribesQuickRitual)patch.scribi_gioco={...scribesState({...attrs,...patch}),bookPossessed:true};
  if(options.pactFocus===true){const f=pactBladeFocusInfo(attrs,card,options);if(!f?.available)throw Error(f?.reason??"Focus del Patto non disponibile.");patch.turno_gioco={...patch.turno_gioco,lastPactFocus:{name:card.name,weapon:f.weapon,weaponId:f.weaponId,caster:"warlock"}};}
  const druidComponents=druidComponentPlan(attrs,card,options);if(druidComponents)patch.turno_gioco={...patch.turno_gioco,lastDruidComponentCasting:druidComponents};
  const druidicFocus=druidicFocusCastEvent(attrs,card,options);if(druidicFocus)patch.turno_gioco={...patch.turno_gioco,lastDruidicFocus:druidicFocus};
