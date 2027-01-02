@@ -1,3 +1,4 @@
+import {magicItemEligibility} from "./magicItemTraining";
 import {druidicFocusReference} from "./druidicFocusReference";
 import {gameRuleset} from "./turnActions";
 import {pactBladeBinding,pactBladePosition} from "./warlockPacts";
@@ -158,8 +159,9 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   try{if(trusted)evolution=staged(card,reference);for(const h of evolutionHistory(card,true))if(h.mode!=="official"&&h.dynamicEffect)custom[h.dynamicEffect.kind]=h.dynamicEffect.value;}catch(e){result.notices.push(card.name+": "+e.message);result.status="partial";continue;}
   const requiresAttunement=Boolean(evolution)||a.sintonia===true||Boolean(norm(a.sintonia)&&!["no","nessuna","non richiesta","non necessario","-","—"].includes(norm(a.sintonia)));
   const attuned=config.attuned.some(r=>r.id===card.id);
-  const magicAllowed=(!requiresAttunement||attuned);
-  const row={...entry,name:card.name,kind,stage:evolution?.stage,requiresAttunement,attuned,weaponBonus:0,armorBonus:0};
+  const eligibility=trusted&&requiresAttunement&&typeof a.sintonia==="string"?magicItemEligibility(attrs,a.sintonia):null;
+  const magicAllowed=(!requiresAttunement||attuned)&&eligibility?.status!=="blocked";
+  const row={...entry,name:card.name,kind,stage:evolution?.stage,requiresAttunement,attuned,attunementEligibility:eligibility,weaponBonus:0,armorBonus:0};
   if(magicAllowed){
    if(trusted&&evolution)Object.assign(row,stageEffects(evolution.lines));
    const structured=a.proprieta_e_effetti;
@@ -197,6 +199,9 @@ export function deriveEquipment(attrs={},loaded={},status="ready"){
   row.mundaneCandidate=["weapon","armor"].includes(kind)&&card.type===kind&&!evolution&&!Object.keys(custom).length&&!requiresAttunement&&!infusion&&!row.weaponBonus&&!row.armorBonus&&!row.extraAc&&a.magico!==true&&a.magical!==true&&["","non magico","non magica","nonmagical","mundane","nessuna"].includes(rarity);
   if(row.mundaneCandidate&&forgeBlessedItem(attrs,entry,kind)){if(kind==="weapon")row.weaponBonus=1;else row.armorBonus=1;row.forgeBlessed=true;row.mundaneCandidate=false;}
   if(requiresAttunement&&!attuned)row.note="Sintonia non confermata: bonus magici inattivi";
+  if(eligibility?.status==="blocked")row.note="Requisito di sintonia non soddisfatto: "+eligibility.requirement.label;
+  if(eligibility?.status==="waived")row.attunementNote=eligibility.reason+": il requisito "+eligibility.requirement.label+" non si applica.";
+  if(eligibility?.status==="unknown")row.attunementNote="Requisito non verificabile automaticamente: "+eligibility.requirement.label;
   if(!trusted&&kind==="item"&&!Object.keys(custom).length)row.note="Nessun effetto verificato";
   if(kind==="armor"){
    const spiked=["armatura chiodata","spiked armor"].includes(norm(card.name))&&!evolution;

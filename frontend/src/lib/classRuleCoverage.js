@@ -1,5 +1,6 @@
+import {artificerMagicItemTraining,artificerCraftingQuote} from "./magicItemTraining";
 import {heldArtificerTool} from "./artificerTools";
-import {rightToolOptions,storedSpellInfo,storingSpellOptions,soulArtificeSave} from "./artificerBase";
+import {rightToolOptions,storedSpellInfo,storingSpellOptions,soulArtificeSave,soulArtificeOptions} from "./artificerBase";
 import {tinkeringDetail} from "./artificerInfusions";
 import {resolveCheck} from "./checkRules";
 import {druidComponentPlan} from "./beastSpellRules";
@@ -21,7 +22,7 @@ import {knownSpell} from "./characterLivingCards";
 import {spellIdentityName,spellIdentityLevel} from "./spellIdentityRules";
 import {paladinAuraInfo,paladinAllySave} from "./paladinAura";
 import {bardDie} from "./bardInspiration";
-import {infusionLimits,infusionOptions,tinkeringLimit} from "./artificerInfusions";
+import {infusionLimits,infusionOptions,tinkeringLimit,infusionBonus,infusionCharges,infusionActions} from "./artificerInfusions";
 import {destroyUndeadCR} from "./turnUndead";
 import {weaponAttackProfile} from "./weaponAttackRules";
 import {ordinaryAttackCapacity,stunningStrikeDC} from "./combatActions";
@@ -167,20 +168,42 @@ function reviewedArtificerOperations(c,r,main,catalog){
  const n=clean(r.label),level=Number(r.level),a={classe:c.name,sottoclasse:"",livello:level,regolamento:"2014",for:16,des:16,cos:16,int:16,sag:16,car:16,punti_ferita:"40",pf_attuali:"40"};
  if(c.level<level)return false;
  const tasha=page=>r.fromInventory&&r.source?.edition==="2014"&&r.source.title===main.source.title&&Number(r.source.page)===page;
+ const eberron=page=>r.fromInventory&&r.source?.edition==="2014"&&r.source.title==="Eberron: Rinascita dopo l’Ultima Guerra"&&Number(r.source.page)===page;
  const exact=()=>main.progression?.some(p=>p.level===level&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)===n));
  if(n==="inventore magico"&&level===1&&exact()){
   if(!r.fromInventory||r.source?.edition!=="2014"||r.source.title!=="Eberron: Rinascita dopo l’Ultima Guerra"||Number(r.source.page)!==55)return false;
   const x={...a,equipaggiamento_attivo:{main:{card_id:"tool",type:"item",name:"Arnesi da Scasso"}}};
   return heldArtificerTool(x)?.card_id==="tool"&&tinkeringLimit(a,[],{status:"ready",scores:{int:22}})===6&&tinkeringDetail("message",{message:"Prova",seconds:6})?.seconds===6;
  }
- if(n==="lo strumento piu adatto"&&level===3&&exact()&&tasha(13))return rightToolOptions(a,catalog).length>0;
+ if(level===3&&(n==="lo strumento piu adatto"&&exact()&&tasha(13)||n==="mestiere appropriato"&&eberron(58)&&main.progression?.some(p=>p.level===3&&progressionLabels(c,{...p,progressionOrigin:"base"}).some(l=>clean(l)==="lo strumento piu adatto"))))return rightToolOptions(a,catalog).length>0;
  if(n==="maestria negli strumenti"&&level===6&&exact()&&tasha(13)){
   const tool=(catalog.tools??[]).find(x=>x.source?.edition==="2014"&&x.kind==="artisan");
   if(!tool)return false;
   try{return resolveCheck({...a,strumenti:[tool.name]},{kind:"tool",tool:tool.id,ability:"int",roll:10},[],undefined,catalog).parts.some(x=>x.label==="Maestria"&&x.value===6);}catch{return false;}
  }
+ if(n==="adepto degli oggetti magici"&&level===10&&exact()&&(tasha(13)||eberron(58))){
+  const p=artificerMagicItemTraining(a),prior=artificerMagicItemTraining({...a,livello:9});const common=artificerCraftingQuote(a,{rarity:"comune",hours:40,gold:100}),uncommon=artificerCraftingQuote(a,{rarity:"non comune",hours:40,gold:100}),rare=artificerCraftingQuote(a,{rarity:"raro",hours:40,gold:100});
+  return p.capacity===4&&p.discount&&prior.capacity===3&&!prior.discount&&common?.hours===10&&common?.gold===50&&uncommon?.hours===10&&uncommon?.gold===50&&rare?.hours===40&&rare?.gold===100;
+ }
+ if(n==="maestro degli oggetti magici"&&level===18&&exact()&&tasha(14))return artificerMagicItemTraining(a).capacity===6&&artificerMagicItemTraining({...a,livello:17}).capacity===5;
+ if(n==="anima dell artificio"&&level===20&&exact()){
+  if(!r.fromInventory||r.source?.edition!=="2014"||r.source.title!=="Eberron: Rinascita dopo l’Ultima Guerra"||Number(r.source.page)!==59)return false;
+  const x={...a,effetti_equipaggiamento:{attuned:[{id:"ring",name:"Anello"}]},infusioni_artefice:{version:1,known:["arma splendente"],active:[{key:"arma splendente",target:"weapon",item:"Arma",name:"Arma Splendente",attune:true,attuned:true}],replacedAt:0}};
+  try{return soulArtificeSave(x)===2&&soulArtificeSave({...x,livello:19})===0&&soulArtificeOptions(x).some(v=>v.id==="soul-artifice:arma splendente")&&!soulArtificeOptions({...x,livello:19}).length;}catch{return false;}
+ }
+ // Savant's full item-use restrictions remain partial: only exact trusted
+ // recognised attunement requirements can currently be waived automatically.
  if(n==="oggetto che custodisce l incantesimo"&&level===11&&exact()&&tasha(14)){
   try{const p=storedSpellInfo(a,catalog,[],{status:"ready",scores:{int:22}});return p?.dc===18&&p.attack===10&&storingSpellOptions(a,catalog).length>0;}catch{return false;}
+ }
+ // Owner Eberron physical pp.63–64, exact verified infusion rows and
+ // actual enhancement/attunement/retaliation mechanics. Distinct from Tasha.
+ const original={"difesa potenziata":[2,63,"defense",false],"focus arcano potenziato":[2,63,"focus",true],"scudo repellente":[6,64,"shield",true]}[n];
+ if(original&&level===original[0]&&eberron(original[1])){
+  const option=infusionOptions(a,catalog).find(v=>clean(v.name)===n&&Number(v.level)===level&&v.source?.edition==="2014"&&v.source.title===r.source.title&&Number(v.source.page)===original[1]&&v.target===original[2]&&v.attune===original[3]);
+  if(!option||infusionOptions({...a,livello:level-1},catalog).some(v=>v.optionKey===option.optionKey))return false;
+  if(n==="scudo repellente")return infusionBonus(option,a)===1&&infusionCharges(option)?.max===4&&infusionActions(option).some(x=>x.id==="repel"&&x.action==="reaction"&&x.charge);
+  return infusionBonus(option,a)===1&&infusionBonus(option,{...a,livello:10})===2;
  }
  // Exact original individual infusion source rows; no endorsement of a
  // different Eberron variant or absent replica table count/content.

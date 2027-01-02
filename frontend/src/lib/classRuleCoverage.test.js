@@ -420,3 +420,20 @@ test("Artificer exact Tasha operations and individual infused items are linked, 
  expect(issues({...cat,tools:[]})).toEqual(expect.arrayContaining(["Lo Strumento Più Adatto","Maestria Negli Strumenti"]));
  expect(issues({...cat,baseSpells:[]})).toContain("Oggetto Che Custodisce L'Incantesimo");
 });
+
+test("Artificer item crafting, sixth attunement and Soul are exact source gated; unknown Savant restrictions stay partial",()=>{
+ const t=page=>({title:"Calderone Omnicomprensivo di Tasha",edition:"2014",page}),e={title:"Eberron: Rinascita dopo l’Ultima Guerra",edition:"2014",page:59};
+ const progress=[{level:10,label:"Adepto degli Oggetti Magici"},{level:14,label:"Sapiente degli Oggetti Magici"},{level:18,label:"Maestro degli Oggetti Magici"},{level:20,label:"Anima dell'Artificio"}];
+ const rows=progress.map((r,i)=>({name:r.label,id:"magic"+i,parent:"Artefice",level:r.level,source:i===3?e:t(i===0?13:14)}));
+ const cat={edition:"2014",classes:[{name:"Artefice",source:t(10),progression:progress}],featureInventory:rows};
+ const issues=x=>auditRuleCoverage2014(x).profiles[0].issues;expect(issues(cat).map(r=>r.name)).toEqual(["Sapiente degli Oggetti Magici"]);
+ expect(issues({...cat,featureInventory:rows.map(r=>({...r,source:{...r.source,page:999}}))}).map(r=>r.name)).toEqual(expect.arrayContaining(progress.map(r=>r.label)));
+});
+
+test("Eberron exact Adept, Right Tool alias and three original infusions link only with the correct page, targets and attunement",()=>{
+ const t={title:"Calderone Omnicomprensivo di Tasha",edition:"2014",page:10},e=page=>({title:"Eberron: Rinascita dopo l’Ultima Guerra",edition:"2014",page});
+ const progress=[{level:3,label:"Lo Strumento Più Adatto"},{level:10,label:"Adepto degli Oggetti Magici"}],inf=[{name:"Difesa Potenziata",key:"difesa potenziata",level:2,target:"defense",attune:false,source:e(63)},{name:"Focus Arcano Potenziato",key:"focus arcano potenziato",level:2,target:"focus",attune:true,source:e(63)},{name:"Scudo Repellente",key:"scudo repellente",level:6,target:"shield",attune:true,source:e(64)}];
+ const rows=[{name:"Mestiere Appropriato",level:3,source:e(58)},{name:"Adepto degli Oggetti Magici",level:10,source:e(58)},...inf].map((r,i)=>({...r,id:"e"+i,parent:"Artefice"}));const cat={edition:"2014",classes:[{name:"Artefice",source:t,progression:progress}],featureInventory:rows,infusions:inf,tools:[{id:"smith",name:"Strumenti da Fabbro",key:"strumenti da fabbro",kind:"artisan",source:e(58)}]};
+ const issues=x=>auditRuleCoverage2014(x).profiles[0].issues;expect(issues(cat).map(r=>r.name)).not.toEqual(expect.arrayContaining(rows.map(r=>r.name)));for(const r of rows)expect(issues(cat).map(i=>i.name)).not.toContain(r.name);
+ expect(issues({...cat,featureInventory:rows.map(r=>({...r,source:{...r.source,page:999}}))}).map(i=>i.name)).toEqual(expect.arrayContaining(rows.map(r=>r.name)));
+});

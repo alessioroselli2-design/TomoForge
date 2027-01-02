@@ -50,15 +50,29 @@ export function learnInfusion(attrs,catalog,key,replace="",refs=[]){
  return patch({...s,known:[...s.known,key]});
 }
 const materials={"anello":"ring","elmo":"helmet","stivali":"boots","veste":"robe","bacchetta":"wand","verga":"rod","bastone":"staff","gemma":"gem","cristallo":"gem","bracciali":"bracelet","borsa":"bag","copricapo":"helmet","corda":"rope","giara":"jar","occhiali":"glasses","pietre":"stones","flauto":"flute","guanti":"gloves","lanterna":"lantern","lenti":"glasses","mantello":"cloak","cappello":"hat","collana":"necklace","faretra":"quiver","fascia":"headband","fermaglio":"brooch","medaglione":"necklace","pantofole":"slippers","talismano":"necklace","amuleto":"necklace","cintura":"belt","corno":"horn","manette":"manacles"};
-export function infusionTargets(attrs,catalog){
+export function infusionTargets(attrs,catalog,dynamic){
  const records=[...(catalog?.weapons||[]).map(r=>({...r,kind:"weapon"})),...(catalog?.gear||[])];
- const inventory=equipmentInventory(attrs),active=Object.values(equipmentState(attrs));
- const entries=inventory.map((entry,i)=>typeof entry==="string"?{name:entry,stable:"inventory:"+i+":"+entry}:{...entry,name:entry?.nome||entry?.name,stable:entry?.card_id||"inventory:"+i+":"+(entry?.nome||entry?.name)});
- for(const row of active)if(!entries.some(x=>x.stable===row.card_id||norm(x.name)===norm(row.name)))entries.push({name:row.name,stable:row.card_id});
+ const inventory=equipmentInventory(attrs),active=Object.entries(equipmentState(attrs)).map(([slot,entry])=>({...entry,slot}));
+ const rawEntries=inventory.map((entry,i)=>typeof entry==="string"?{name:entry,stable:"inventory:"+i+":"+entry}:{...entry,name:entry?.nome||entry?.name,stable:entry?.card_id||"inventory:"+i+":"+(entry?.nome||entry?.name)});
+ const byName=(r,rows)=>rows.filter(x=>norm(x.name)===norm(r.name));
+ // Keep exact card identities distinct, even with equal printed titles. A
+ // lone legacy inventory entry can still represent one equipped card; an
+ // ambiguous legacy title must not stand for several distinct cards.
+ const entries=rawEntries.filter(r=>!r.stable.startsWith("inventory:")||byName(r,active).length<2&&!(byName(r,active).length&&byName(r,rawEntries).filter(x=>x.stable.startsWith("inventory:")).length>1));
+ for(const row of active){
+  if(entries.some(x=>x.stable===row.card_id))continue;
+  const legacy=byName(row,entries).filter(x=>x.stable.startsWith("inventory:"));
+  if(legacy.length===1&&byName(row,active).length===1)continue;
+  entries.push({name:row.name,stable:row.card_id});
+ }
  const parts=armorParts(attrs),arcane=parts.length?armorerState(attrs).armor:null;
  return [...entries.flatMap(row=>{
   if(arcane&&(row.stable===arcane.id||norm(row.name)===norm(arcane.name)))return [];
   if(!text(row.name)||row.magico===true||row.magical===true||tinkeringState(attrs).some(r=>r.target===row.stable))return [];
+  const matchingActive=active.filter(e=>e.card_id===row.stable||row.stable.startsWith("inventory:")&&byName(row,active).length===1&&norm(e.name)===norm(row.name));
+  const projection=(dynamic?.rows??[]).find(e=>matchingActive.some(x=>x.card_id===e.card_id));
+  if(projection&&(projection.magical===true||projection.requiresAttunement===true||projection.stage||projection.forgeBlessed===true||projection.weaponBonus>0||projection.armorBonus>0||projection.extraAc>0))return [];
+  if(matchingActive.length&&dynamic&&["loading","error","partial"].includes(dynamic.status)&&!projection)return [];
   const n=norm(row.name),matches=records.filter(r=>r.source?.edition==="2014"&&(r.id===row.reference_id||norm(r.name)===n||r.kind==="armor"&&norm("armatura di "+r.name)===n));
   const distinct=Array.from(new Map(matches.map(r=>[r.kind+":"+norm(r.name),r])).values());
   const record=distinct.length===1?distinct[0]:null;
@@ -67,7 +81,7 @@ export function infusionTargets(attrs,catalog){
   const material=record?.kind||materials[n];
   if(!material)return [];
   const gold=Number(row.valore_mo);
-  return [{id:row.stable,name:row.name,kind:material,thrown:record?.thrown===true,ammunition:record?.ammunition===true,value:Number.isFinite(gold)?gold:0}];
+  return [{id:row.stable,name:row.name,kind:material,thrown:record?.thrown===true,ammunition:record?.ammunition===true,value:Number.isFinite(gold)?gold:0,...(matchingActive.length===1?{slot:matchingActive[0].slot}:{})}];
  }),...parts];
 }
 export function compatibleTarget(option,target){
@@ -84,11 +98,11 @@ export function compatibleTarget(option,target){
  }
 }
 export const resistanceTypes=["Acido","Freddo","Fuoco","Forza","Fulmine","Necrotico","Veleno","Psichico","Radioso","Tuono"];
-export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[]){
+export function applyInfusion(attrs,catalog,key,targetId,choice="",refs=[],dynamic){
  const s=infusionState(attrs),limits=infusionLimits(attrs,refs),option=infusionOptions(attrs,catalog,refs).find(r=>r.optionKey===key);
  if(!classState(attrs).long)throw Error("Puoi infondere oggetti al termine del riposo lungo.");
  if(!option||!s.known.includes(key))throw Error("Infusione non conosciuta.");
- const target=infusionTargets(attrs,catalog).find(r=>r.id===targetId);
+ const target=infusionTargets(attrs,catalog,dynamic).find(r=>r.id===targetId);
  if(!compatibleTarget(option,target))throw Error("Oggetto non compatibile, non verificato o materiale mancante.");
  const forge=forgeBlessingState(attrs);
  if(forge&&(forge.cardId===targetId||targetId.startsWith("inventory:")&&norm(forge.name)===norm(target.name)))throw Error("Oggetto già magico per la Benedizione della Forgia.");

@@ -68,3 +68,14 @@ test("Magical Tinkering uses actual held artisan tools and live INT, records cho
  b=merge(b,applyTinkering(b,targets[3].target,"image",[],dynamic,{words:"Piazza sicura",visual:"Un cerchio"}));expect(tinkeringState(b).map(r=>r.target)).toEqual(targets.slice(1).map(r=>r.target));expect(tinkeringState(b)[2].detail.words).toBe("Piazza sicura");
  const moved=merge({...b,equipaggiamento:[]},nextRound(b));expect(()=>endTinkering(moved,targets[1].target)).toThrow(/toccare/);expect(endTinkering(moved,targets[1].target,{touch:true}).magia_minore_artefice).toHaveLength(2);
 });
+
+test("same-title actual equipment cards keep distinct IDs and known magical projected objects cannot be infused",()=>{
+ const attrs={...base,equipaggiamento:[{nome:"Pugnale",card_id:"mundane-dagger"},"Pugnale"],equipaggiamento_attivo:{main:{card_id:"mundane-dagger",name:"Pugnale",type:"weapon"},off:{card_id:"magic-dagger",name:"Pugnale",type:"weapon"}}};
+ expect(infusionTargets(attrs,catalog).map(r=>r.id)).toEqual(["mundane-dagger","magic-dagger"]);
+ const dynamic={status:"ready",rows:[{card_id:"mundane-dagger",magical:false},{card_id:"magic-dagger",magical:true}]};expect(infusionTargets(attrs,catalog,dynamic).map(r=>r.id)).toEqual(["mundane-dagger"]);
+ const rested={...attrs,...learnInfusion(attrs,catalog,"arma migliorata"),privilegi_classe_gioco:{version:1,active:{},marks:{},items:{},short:false,long:true}};
+ expect(()=>applyInfusion(rested,catalog,"arma migliorata","magic-dagger","",[],dynamic)).toThrow(/non compatibile/);
+ expect(applyInfusion(rested,catalog,"arma migliorata","mundane-dagger","",[],dynamic).infusioni_artefice.active[0].target).toBe("mundane-dagger");
+ const legacy={...attrs,equipaggiamento:["Pugnale"],equipaggiamento_attivo:{main:attrs.equipaggiamento_attivo.off}};expect(infusionTargets(legacy,catalog,dynamic)).toEqual([]);
+ expect(infusionTargets(legacy,catalog,{status:"loading",rows:[]})).toEqual([]);const ambiguous={...legacy,equipaggiamento:["Pugnale","Pugnale"]};expect(infusionTargets(ambiguous,catalog).map(r=>r.id)).toEqual(["magic-dagger"]);
+});

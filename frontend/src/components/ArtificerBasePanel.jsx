@@ -1,3 +1,4 @@
+import {artificerMagicItemTraining,artificerCraftingQuote} from "@/lib/magicItemTraining";
 import {heldArtificerTool} from "@/lib/artificerTools";
 import {giftEverLiving} from "@/lib/warlockInvocationFeatures";
 import React from "react";
@@ -12,7 +13,8 @@ const select=(label,obj,set,k,items)=><label className="block">{label}<select cl
 const button=(label,disabled,onClick)=><Button type="button" disabled={disabled} onClick={onClick}>{label}</Button>;
 export default function ArtificerBasePanel({attrs,refs,catalog,dynamic,disabled,onChange}){
  const [tool,setTool]=React.useState({id:"",completed:false}),[store,setStore]=React.useState({item:"",spell:""}),[use,setUse]=React.useState({holder:"",self:true,held:false,healTarget:"",healRoll:"",damageOutcome:"",damageRoll:""});
- const l=artificerLevel(attrs,refs);
+ const [craft,setCraft]=React.useState({rarity:"",hours:"",gold:""});
+ const l=artificerLevel(attrs,refs),training=artificerMagicItemTraining(attrs,refs),quote=artificerCraftingQuote(attrs,craft,refs);
  if(l<3)return null;
  const apply=fn=>{try{onChange(fn());return true;}catch(e){toast.error(e.message);return false;}};
  let tools=[],items=[],spells=[],info=null,heldTool=null;try{heldTool=heldArtificerTool(attrs);tools=rightToolOptions(attrs,catalog,refs);items=storingItems(attrs,catalog,refs);spells=storingSpellOptions(attrs,catalog,refs);info=storedSpellInfo(attrs,catalog,refs,dynamic);}catch(e){return <p role="alert">{e.message}</p>;}
@@ -27,6 +29,7 @@ export default function ArtificerBasePanel({attrs,refs,catalog,dynamic,disabled,
  {profile&&!profile.per&&<>{select("Esito del danno effettivo (facoltativo)",use,setUse,"damageOutcome",results)}{use.damageOutcome&&use.damageOutcome!=="miss"&&input("Totale dei dadi effettivi",use,setUse,"damageRoll","number")}</>}
  {concentrationBlock&&<p role="status">{concentrationBlock}</p>}{button("PRODUCE EFFETTO (AZIONE DEL PORTATORE)",disabled||!info.available||!info.card||info.pendingInt||Boolean(concentrationBlock)||(use.self?!info.held:!use.held||!use.holder.trim()),()=>apply(()=>produceStoredSpell(attrs,{...use,holder:use.self?"Me stesso":use.holder,id:"tf:stored:"+Date.now()},catalog,refs,dynamic)))}{s.last&&<p>{s.last.holder} · {s.last.name}{s.last.concentration?" · concentrazione del portatore":""}{s.last.healing!==undefined?" · "+s.last.healing+" PF":""}{s.last.damage!==undefined?" · "+s.last.damage+" danni":""}</p>}</>}
  </details>}
+ {training.discount&&<details data-testid="artificer-magic-crafting"><summary>Adepto degli Oggetti Magici · Sintonia {training.capacity}</summary><p>Oggetti magici comuni e non comuni: un quarto del tempo e metà del costo ordinario. Inserisci i valori di partenza della tua campagna.</p>{select("Rarità dell’oggetto",craft,setCraft,"rarity",[["comune","Comune"],["non comune","Non comune"],["raro","Raro"],["molto raro","Molto raro"],["leggendario","Leggendario"]])}{input("Ore di lavoro ordinarie",craft,setCraft,"hours","number")}{input("Costo ordinario in MO",craft,setCraft,"gold","number")}{quote&&<p data-testid="artificer-craft-quote">{quote.hours} ore di lavoro · {quote.gold} MO{!quote.discount?" (nessuna riduzione per questa rarità)":""}</p>}{training.savant&&<p>Sapiente degli Oggetti Magici: ignori i requisiti di classe, razza, incantesimo e livello per sintonia e uso.</p>}{training.master&&<p>Maestro degli Oggetti Magici: fino a sei oggetti contemporaneamente in sintonia.</p>}</details>}
  {l>=20&&<p>Anima dell’Artificio: +{soulArtificeSave(attrs,refs)} a tutti i tiri salvezza. In caso di calo a 0 PF non letale sul colpo, la scheda propone nella risoluzione danni di terminare un’infusione attiva come reazione.</p>}
  </section>;
 }

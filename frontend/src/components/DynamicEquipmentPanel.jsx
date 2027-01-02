@@ -11,7 +11,7 @@ export default function DynamicEquipmentPanel({dynamic,disabled,onChange}){
  const validBase=/^\d+$/.test(base)&&Number(base)<=50;
  const changeWeapon=(id,key,value)=>patch({weapons:{...config.weapons,[id]:{...config.weapons[id],[key]:value}}});
  const attune=row=>{
-  if(count>=limit)return;
+  if(count>=limit||row.attunementEligibility?.status==="blocked")return;
   patch({attuned:[...config.attuned,{id:row.card_id,name:row.name}]});
  };
  return <section className="space-y-3 border border-gold-deep/50 p-3" data-testid="dynamic-equipment">
@@ -23,8 +23,8 @@ export default function DynamicEquipmentPanel({dynamic,disabled,onChange}){
 
    {rows.map(row=><article key={row.card_id} className="border border-border p-3 space-y-2">
     <strong className="text-gold break-words">{row.name}</strong>{row.stage&&<p className="text-xs capitalize text-muted-foreground">{row.stage}</p>}
-    {row.note&&<p className="text-xs text-muted-foreground">{row.note}</p>}
-    {row.requiresAttunement&&!row.attuned&&<div className="space-y-1"><p className="text-xs text-muted-foreground">Se hai completato il legame magico e ne soddisfi i requisiti ({count}/{limit}), puoi attivarlo.</p><Button type="button" variant="outline" size="sm" disabled={disabled||count>=limit} onClick={()=>attune(row)}>SINTONIZZA</Button></div>}
+    {row.note&&<p className="text-xs text-muted-foreground">{row.note}</p>}{row.attunementNote&&<p className="text-xs text-gold">{row.attunementNote}</p>}
+    {row.requiresAttunement&&!row.attuned&&<div className="space-y-1"><p className="text-xs text-muted-foreground">Se hai completato il legame magico e ne soddisfi i requisiti ({count}/{limit}), puoi attivarlo.</p><Button type="button" variant="outline" size="sm" disabled={disabled||count>=limit||row.attunementEligibility?.status==="blocked"} onClick={()=>attune(row)}>SINTONIZZA</Button></div>}
     {row.kind==="armor"&&<p className="text-sm">CA armatura: {row.ac??"—"}{row.armorBonus?"; bonus magico "+signed(row.armorBonus):""}</p>}
     {row.kind==="shield"&&<p className="text-sm">Bonus scudo: {signed(row.shield)}</p>}
     {row.extraAc!==undefined&&<p className="text-sm">Bonus CA: {signed(row.extraAc)}</p>}
