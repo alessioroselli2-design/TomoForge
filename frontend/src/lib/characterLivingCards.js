@@ -75,7 +75,7 @@ import {scribesQuickRitualPlan,scribesDamagePlan,scribesState,scribesMindCastPla
 import {steadyAimPending,consumeSteadyAim} from "./steadyAim";
 import {blessedCantripEvent} from "./blessedStrikes";
 import {elapseWildCompanion,wildCompanionDelivery,wildCompanionState} from "./wildCompanion";
-import {spellSniperInfo,spellSniperRangeCard,sniperTargetAC} from "./spellSniperRules";
+import {spellAttackCoverInfo,spellSniperRangeCard,sniperTargetAC} from "./spellSniperRules";
 import {invocationRangeCard,resolveEldritchBeams,recordEldritchBeams} from "./eldritchBeams";
 import {resolveScorchingRays,recordScorchingRays} from "./scorchingRays";
 import {elapseInvocationFeatures,giftEverLiving,oneShadowsActive,endOneShadows,clearInvocationFamiliar,pactFamiliarDelivery} from "./warlockInvocationFeatures";
@@ -567,7 +567,7 @@ export function spellAttackAugmentPlan(attrs,card,slotLevel,options={}){
  const wildBarbBoost=wildBarbBolsterActive(attrs,options.sourceRefs),peace=peaceSelfActive(attrs,options.sourceRefs),guided=guidedStrikeAvailable(attrs,options.sourceRefs),tides=tidesAvailable(attrs,options.sourceRefs),clock=tashaSorceryInfo(attrs,options.sourceRefs),balance=clock?.kind==="clockwork"&&clock.state.balanceUsed<clock.proficiency,trance=tranceActive(attrs,options.sourceRefs);
  const blind=hasFightingStyle(attrs,"blind-fighting",options.sourceRefs),feral=feralSenses(attrs,options.sourceRefs),foeSlayer=foeSlayerInfo(attrs,options.sourceRefs)?.canUse===true;
  const aim=monkOption(attrs,"aim",options.sourceRefs)&&(monkOptionalInfo(attrs,options.sourceRefs)?.pool?.available??0)>0,foe=rangerOption(attrs,"foe",options.sourceRefs),invisible=selfShrouded(attrs)||giantCloudInvisible(attrs,options.sourceRefs)||fadeAwayInvisible(attrs,options.sourceRefs)||oneShadowsActive(attrs,options.sourceRefs)||spiritGhostActive(attrs,options.sourceRefs)||lunarInvisible(attrs,options.sourceRefs)||natureVeilActive(attrs,options.sourceRefs)||emptyBodyActive(attrs,options.sourceRefs),bulwark=mortalBulwark(attrs,options.sourceRefs);
- const sniper=spellSniperInfo(attrs,invocationRangeCard(attrs,verifiedSpellMechanics(card,options.catalog),options.sourceRefs),options);
+ const sniper=spellAttackCoverInfo(attrs,invocationRangeCard(attrs,verifiedSpellMechanics(card,options.catalog),options.sourceRefs),options);
  const steady=steadyAimPending(attrs,warCasterTime(spellCastingTime(verifiedSpellMechanics(card,options.catalog)),options).kind==="reaction"&&options.reactionOutside===true,options.sourceRefs),stunned=Boolean(turnState(attrs).monkStuns?.length),held=heldMonsterNames(attrs),exhausted=exhaustionAttackDisadvantage(attrs,options.sourceRefs);
  const senses=devilSightKnown(attrs,options.sourceRefs)||ghostGazeActive(attrs,options.sourceRefs)||borrowedSensesActive(attrs,options.sourceRefs)||ownSenseBlocked(attrs,"sight",options.sourceRefs);
  const planarChaos=planarKnown(attrs,"planar-chaotic",options.sourceRefs),sorceryBalance=highSorceryBalanceAvailable(attrs,options.sourceRefs),gunner=(gunnerKnown(attrs,options.sourceRefs)||hasAdvanceFeat(attrs,"crossbow-expert"))&&verifiedSpellMechanics(card,options.catalog)?.attributes?.attacco_incantesimo==="ranged";

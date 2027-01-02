@@ -1,3 +1,5 @@
+import {enhancedArcaneFocusBonus} from "./artificerInfusions";
+import {spellAttackCoverBonus} from "./spellSniperRules";
 import {effectiveAbilityModifier} from "./effectiveAbility";
 import {selfSlowed} from "./slowSpellRules";
 import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
@@ -122,7 +124,7 @@ export function cannonState(a){
  if(s.version!==1||typeof s.usedFree!=="boolean"||int(s.serial,0,999999)===null||!Array.isArray(s.cannons)||s.cannons.length>2||s.cannons.some(r=>!r||int(r.id,1,s.serial)===null||!cannonKinds.includes(r.kind)||!["tiny","small"].includes(r.size)||typeof r.legs!=="boolean"||int(r.hp,1,100)===null||int(r.max,15,100)===null||r.hp>r.max||int(r.temporary??0,0,50)===null||int(r.remaining,1,600)===null)||new Set(s.cannons.map(r=>r.id)).size!==s.cannons.length||s.firearm!==null&&(!text(s.firearm.id)||!text(s.firearm.name))||!Array.isArray(s.last)||s.last.length>10||s.last.some(x=>x?.kind==="ballista"&&Array.isArray(x.targets)&&x.targets.some(r=>r?.lucky!==undefined&&!validLuckyRay(r))))throw Error("Registro Artigliere non riconosciuto.");
  return s;
 }
-export function cannonInfo(a,refs=[]){const c=specialty(a,"artillerist",refs);return c?{level:c.level,maxHP:5*c.level,limit:c.level>=15?2:1,dice:c.level>=9?3:2,dc:8+pb(a)+score(a),attack:pb(a)+score(a),hasTools:ownsTool(a,"wood")||ownsTool(a,"smith"),state:cannonState(a)}:null;}
+export function cannonInfo(a,refs=[]){const c=specialty(a,"artillerist",refs);return c?{level:c.level,maxHP:5*c.level,limit:c.level>=15?2:1,dice:c.level>=9?3:2,dc:8+pb(a)+score(a),attack:pb(a)+score(a)+enhancedArcaneFocusBonus(a,refs),hasTools:ownsTool(a,"wood")||ownsTool(a,"smith"),state:cannonState(a)}:null;}
 export function createCannon(a,{kind,size,legs,mode,slot,space,distance:dist}={},refs=[]){
  const p=cannonInfo(a,refs);if(!p||!able(a)||!p.hasTools||!cannonKinds.includes(kind)||!["tiny","small"].includes(size)||typeof legs!=="boolean"||space!==true||!distance(dist,1.5)||p.state.cannons.length>=p.limit||p.state.serial>=999999||actionBlock(a,"action"))throw Error("Cannone Mistico: strumenti, spazio libero, azione e limite di cannoni.");
  if(mode==="free"&&p.state.usedFree||!["free","slot"].includes(mode))throw Error("Il cannone gratuito è già stato creato dopo il riposo lungo.");
@@ -149,7 +151,7 @@ export function ballistaFacts(a,r,roll,refs=[],preview=false){
  if(mode!=="normal"&&second===null)throw Error("Balista: registra entrambi i d20 effettivi.");
  let natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,lucky=null;
  if(r.lucky){const f=classFeatures(a,refs).find(x=>x.id==="lucky");if(!f||featurePool(a,f).available<1)throw Error("Punto fortuna non disponibile.");const l=attackLuckyDice({first,second,mode,lucky:r.lucky});natural=l.selected;lucky=l.event;}
- const effectiveAC=ac+(hasSpellSniper(a,refs)?0:cover==="half"?2:cover==="three-quarters"?5:0),omen=cosmicOmenAttackPending(a,refs),attackTotal=natural+p.attack+(omen?.modifier??0)+banePenalty(a,"attack",r.baneDie),critical=natural===20,hit=critical||natural!==1&&attackTotal>=effectiveAC,count=hit?p.dice*(critical?2:1):0,raw=hit?int(roll,count,count*8):0;
+ const effectiveAC=ac+spellAttackCoverBonus(a,cover,refs,hasSpellSniper(a,refs)),omen=cosmicOmenAttackPending(a,refs),attackTotal=natural+p.attack+(omen?.modifier??0)+banePenalty(a,"attack",r.baneDie),critical=natural===20,hit=critical||natural!==1&&attackTotal>=effectiveAC,count=hit?p.dice*(critical?2:1):0,raw=hit?int(roll,count,count*8):0;
  if(raw===null&&!preview)throw Error("Registra il totale dei dadi di danno, raddoppiati sul critico.");
  if(!hit&&push>0)throw Error("Non puoi spingere un bersaglio mancato.");
  const damage=raw===null?null:guardedDamage(raw,defense);

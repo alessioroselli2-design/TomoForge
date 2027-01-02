@@ -139,6 +139,7 @@ import {DamageRulesPanel,ShieldMasterPanel,ProtectionPanel} from "@/components/A
 import {canResolveDamage} from "@/lib/advancedClassRules";
 import ClassFeaturesPanel from "@/components/ClassFeaturesPanel";
 import useClassPlayCatalog from "@/lib/useClassPlayCatalog";
+import {enhancedArcaneFocusBonus} from "@/lib/artificerInfusions";
 import {managedClassResource,classFeatures,matchesFeature,gameClassContexts,classSpellcasting} from "@/lib/classFeatures";
 import React from "react";
 import {useNavigate,useLocation} from "react-router-dom";
@@ -181,7 +182,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
  const [scribeScroll,setScribeScroll]=React.useState({spellId:"",paper:false,quillUsed:false,bookDistance:""});
  const [confirmRemove,setConfirmRemove]=React.useState(null);
  const hp=gameVitals(attributes),slots=gameSlotSummary(attributes),polymorph=activePolymorph(attributes);
- const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs,dynamic):[];
+ const contexts=gameClassContexts(attributes,sourceRefs),cls=contexts[0],casting=contexts.length>1?classSpellcasting(attributes,sourceRefs,dynamic):[],castingFocus=enhancedArcaneFocusBonus(attributes,sourceRefs);
  const catalogState=useClassPlayCatalog(cls?.edition??"2014",!demo&&contexts.some(c=>c.edition==="2014"),false,contexts.some(c=>c.id==="artificer"),contexts.some(c=>c.id==="druid"&&c.sub==="circolo del pastore"&&c.level>=6),needsBeastCompanionCatalog(attributes,sourceRefs));
  const catalog=demo?demoCatalog:catalogState.data;
  const dedicatedChoices=confirmRest?dedicatedWeaponChoices(attributes,catalog,sourceRefs):[];
@@ -359,7 +360,7 @@ export default function CharacterPlayPanel({attributes,dirty,busy,onChange:commi
    <StarryFormPanel catalog={catalog} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange} dynamic={dynamic}/>
   </div>
   <div id="play-section-spells" hidden={tab!=="spells"} className="space-y-3">
-   {casting.length>0&&<div className="space-y-1 border border-gold-deep/40 p-2 text-sm"><h4 className="font-heading text-gold">Magia per classe</h4>{casting.map(c=><p key={c.id}>{c.name} · {c.ability.toUpperCase()} · CD {c.dc??"—"} · Attacco {c.attack==null?"—":c.attack>=0?"+"+c.attack:c.attack} · Incantesimi fino al liv. {c.maxKnownLevel}</p>)}</div>}
+   {casting.length>0&&<div className="space-y-1 border border-gold-deep/40 p-2 text-sm"><h4 className="font-heading text-gold">Magia per classe</h4>{casting.map(c=><p key={c.id}>{c.name} · {c.ability.toUpperCase()} · CD {c.dc??"—"} · Attacco {c.attack==null?"—":c.attack+castingFocus>=0?"+"+(c.attack+castingFocus):c.attack+castingFocus}{castingFocus>0&&c.attack!=null?" (+"+castingFocus+" Focus Arcano Potenziato)":""} · Incantesimi fino al liv. {c.maxKnownLevel}</p>)}</div>}
    <LivingCardsPanel catalog={catalog} dynamic={dynamic} embedded active={tab==="spells"} demoCards={demo?demoSpells:undefined} attributes={attributes} sourceRefs={sourceRefs} disabled={controlsDisabled} onChange={onChange}/>
   </div>
   <div id="play-section-equipment" hidden={tab!=="equipment"} className="space-y-3">

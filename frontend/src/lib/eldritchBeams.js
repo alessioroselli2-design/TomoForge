@@ -1,3 +1,4 @@
+import {enhancedArcaneFocusBonus} from "./artificerInfusions";
 import {metamagicCharismaCap} from "./effectiveAbility";
 import {selfSlowed,slowedTarget} from "./slowSpellRules";
 import {signCurseDamageTargets,signCurseDamage} from "./bestowCurseRules";
@@ -35,18 +36,18 @@ export function invocationRangeCard(a,card,refs=[]){return beamName(card)&&known
 export function eldritchBeamPlan(a,card,options={}){
  const p=card?.attributes?.danno_dadi_verificati;if(!beamName(card)||p?.per!=="beam"||p.count!==1||p.sides!==10||p.mode!=="attack")return null;
  const empowered=options.metamagic==="empowered"||options.empowered===true,seeking=options.metamagic==="seeking"||options.seeking===true,verified=gameRuleset(a,options.sourceRefs)==="2014"&&reviewedSpellCandidates(card,options.catalog).length>0;
- const known=knownInvocations(a,options.sourceRefs),sniper=hasSpellSniper(a,options.sourceRefs);
+ const known=knownInvocations(a,options.sourceRefs),sniper=hasSpellSniper(a,options.sourceRefs),focusBonus=enhancedArcaneFocusBonus(a,options.sourceRefs);
  const feral=feralSenses(a,options.sourceRefs),senses=feral||devilSightKnown(a,options.sourceRefs)||ghostGazeActive(a,options.sourceRefs)||borrowedSensesActive(a,options.sourceRefs)||ownSenseBlocked(a,"sight",options.sourceRefs);
  const cosmicOmen=cosmicOmenAttackPending(a,options.sourceRefs)?.modifier??0;
  const luckyFeature=classFeatures(a,options.sourceRefs).find(f=>f.id==="lucky"),luckyAvailable=luckyFeature?featurePool(a,luckyFeature).available:0;
  const foeSlayer=foeSlayerInfo(a,options.sourceRefs,options.dynamic)?.canUse===true&&options.reactionOutside!==true;
- const strokeLuck=Boolean(strokeLuckFeature(a,options.sourceRefs)),gunner=gunnerKnown(a,options.sourceRefs)||hasAdvanceFeat(a,"crossbow-expert"),wildBarbBoost=wildBarbBolsterActive(a,options.sourceRefs),steady=steadyAimPending(a,options.reactionOutside===true,options.sourceRefs),stunned=Boolean(turnState(a).monkStuns?.length),held=heldMonsterNames(a).length>0,exhausted=exhaustionAttackDisadvantage(a,options.sourceRefs),useSpellCandidates=verified||empowered||seeking||luckyAvailable>0||foeSlayer||cosmicOmen||strokeLuck||wildBarbBoost||sniper||steady||gunner||senses&&!known.some(k=>beamKeys.includes(k))||(stunned||held||exhausted)&&!known.some(k=>beamKeys.includes(k));
+ const strokeLuck=Boolean(strokeLuckFeature(a,options.sourceRefs)),gunner=gunnerKnown(a,options.sourceRefs)||hasAdvanceFeat(a,"crossbow-expert"),wildBarbBoost=wildBarbBolsterActive(a,options.sourceRefs),steady=steadyAimPending(a,options.reactionOutside===true,options.sourceRefs),stunned=Boolean(turnState(a).monkStuns?.length),held=heldMonsterNames(a).length>0,exhausted=exhaustionAttackDisadvantage(a,options.sourceRefs),useSpellCandidates=focusBonus>0||verified||empowered||seeking||luckyAvailable>0||foeSlayer||cosmicOmen||strokeLuck||wildBarbBoost||sniper||steady||gunner||senses&&!known.some(k=>beamKeys.includes(k))||(stunned||held||exhausted)&&!known.some(k=>beamKeys.includes(k));
  const casters=useSpellCandidates?spellClassCandidates(a,card,0,options).filter(c=>c.attack!==null):[];
  const caster=useSpellCandidates?(options.beamCaster?casters.find(c=>c.id===options.beamCaster):casters.length===1?casters[0]:null):classSpellcasting(a,options.sourceRefs,options.dynamic).find(c=>c.id==="warlock"&&c.edition==="2014");
- if(!caster&&(!useSpellCandidates||!casters.length)||caster?.attack===null||!known.some(k=>beamKeys.includes(k))&&!wildBarbBoost&&!sniper&&!steady&&!stunned&&!held&&!exhausted&&!gunner&&!senses&&!strokeLuck&&!cosmicOmen&&!foeSlayer&&!luckyAvailable&&!empowered&&!seeking&&!verified&&!selfShrouded(a)&&!selfBaned(a))return null;
+ if(!caster&&(!useSpellCandidates||!casters.length)||caster?.attack===null||!known.some(k=>beamKeys.includes(k))&&!wildBarbBoost&&!sniper&&!focusBonus&&!steady&&!stunned&&!held&&!exhausted&&!gunner&&!senses&&!strokeLuck&&!cosmicOmen&&!foeSlayer&&!luckyAvailable&&!empowered&&!seeking&&!verified&&!selfShrouded(a)&&!selfBaned(a))return null;
  const n=Number(a.livello),count=selfSlowed(a)?1:1+(n>=5?1:0)+(n>=11?1:0)+(n>=17?1:0);
  const distance=(known.includes("spear")?90:36)*(options.metamagic==="distant"?2:1)*(sniper?2:1);
- return {count,distance,casters,caster:caster?.id??null,empowered,seeking,closeRangeFeat:gunnerKnown(a,options.sourceRefs)?"Pistolero":hasAdvanceFeat(a,"crossbow-expert")?"Esperto di Balestre":null,genieType:genieInfo(a,options.sourceRefs)?.damageType??null,sniper,steady,gunner,senses,feral,strokeLuck,cosmicOmen,foeSlayer,luckyAvailable,wildBarbBoost,stunned,held,exhausted,attack:caster?.attack??null,agonizing:agonizingBeamBonus(a,card,options.sourceRefs,options.dynamic),push:known.includes("repelling"),pull:known.includes("grasp-hadar")&&!options.reactionOutside,slow:known.includes("lance-lethargy")&&!options.reactionOutside,curseTargets:signCurseDamageTargets(a),bane:selfBaned(a),shroudInvisible:selfShrouded(a),invisible:oneShadowsActive(a,options.sourceRefs)};
+ return {count,distance,casters,caster:caster?.id??null,empowered,seeking,closeRangeFeat:gunnerKnown(a,options.sourceRefs)?"Pistolero":hasAdvanceFeat(a,"crossbow-expert")?"Esperto di Balestre":null,genieType:genieInfo(a,options.sourceRefs)?.damageType??null,sniper,focusBonus,steady,gunner,senses,feral,strokeLuck,cosmicOmen,foeSlayer,luckyAvailable,wildBarbBoost,stunned,held,exhausted,attack:caster?.attack??null,agonizing:agonizingBeamBonus(a,card,options.sourceRefs,options.dynamic),push:known.includes("repelling"),pull:known.includes("grasp-hadar")&&!options.reactionOutside,slow:known.includes("lance-lethargy")&&!options.reactionOutside,curseTargets:signCurseDamageTargets(a),bane:selfBaned(a),shroudInvisible:selfShrouded(a),invisible:oneShadowsActive(a,options.sourceRefs)};
 }
 const hexSpellTarget=(a,name)=>(a.effetti_attivi??[]).some(r=>r.kind==="spell"&&norm(r.name)==="sortilegio"&&norm(r.invocation_curse_target)===norm(name));
 export function eldritchBeamRollMode(a,plan,r,options={}){
@@ -55,7 +56,7 @@ export function eldritchBeamRollMode(a,plan,r,options={}){
  return advantage===disadvantage?"normal":advantage?"advantage":"disadvantage";
 }
 export function eldritchBeamHint(a,plan,r,options={}){
- const name=String(r?.name??"").trim(),d=Number(r?.distance),first=int(r?.first,1,20),baseAC=int(r?.ac,1,99),ac=baseAC===null?null:baseAC-(slowedTarget(a,name)?2:0),extra=int(r?.extra??0,-20,30),mode=r?.mode??"normal";
+ const name=String(r?.name??"").trim(),d=Number(r?.distance),first=int(r?.first,1,20),baseAC=int(r?.ac,1,99),ac=baseAC===null?null:baseAC+(plan.focusBonus&&!plan.sniper&&r.cover==="three-quarters"?5:0)-(slowedTarget(a,name)?2:0),extra=int(r?.extra??0,-20,30),mode=r?.mode??"normal";
  if(r?.targetCreature===false||r?.unseenTarget!==undefined&&typeof r.unseenTarget!=="boolean"||r?.cover==="full"||!["none","half","three-quarters"].includes(r?.cover??"none"))return null;
  if(!text(name)||!Number.isFinite(d)||String(r?.distance??"").trim()===""||d<0||d>plan.distance||first===null||ac===null||extra===null||!["normal","advantage","disadvantage"].includes(mode))return null;
  const stunned=monkStunAdvantage(a,name),effective=eldritchBeamRollMode(a,plan,r,options);

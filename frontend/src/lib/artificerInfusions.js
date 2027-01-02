@@ -127,12 +127,15 @@ const actions={
 };
 export const infusionActions=row=>actions[row.key]||[];
 export const infusionCharges=row=>chargeCap[row.key]?{max:chargeCap[row.key],remaining:row.charges??chargeCap[row.key]}:null;
-export function infusionActionBlock(attrs,row,action,{actualConcentration=false,actualStrength=false,actualProne=false}={}){
+export function infusionActionBlock(attrs,row,action,{actualConcentration=false,actualStrength=false,actualProne=false,actualRetaliation=false,refs=[]}={}){
  if(action.id==="concentration"&&!actualConcentration)return "Mente Acuta: usa la reazione dopo un tiro di concentrazione effettivamente fallito.";
  if(action.id==="strength"&&!actualStrength)return "Armatura della Forza Magica: usa una carica nella prova o nel TS Forza effettivo.";
  if(action.id==="prone"&&!actualProne)return "Armatura della Forza Magica: usa la reazione quando stai per essere buttato prono.";
+ if(["blind","repel"].includes(action.id)&&!actualRetaliation)return "Usa questa reazione nella registrazione dell’attacco che ti ha effettivamente colpito.";
+ if(action.id==="light"&&!actualHeldInfusion(attrs,"arma splendente"))return "Impugna realmente l’arma infusa.";
  if(classIncapacitated(attrs))return "Personaggio incapacitato.";
  if(row.attune&&row.attuned!==true)return "Prima entra in sintonia con l’oggetto.";
+ if(["recover-slot","step"].includes(action.id)&&!wornAttunedUtility(attrs,row.key,refs))return "Indossa realmente l’oggetto infuso nello spazio Oggetto indossato.";
  const c=infusionCharges(row);
  if(action.charge&&(!c||!Number.isInteger(c.remaining)||c.remaining<=0||c.remaining>c.max))return "Cariche esaurite o non riconosciute.";
  return action.action?actionBlock(attrs,action.action):"";
@@ -146,6 +149,21 @@ export function actualWornInfusion(attrs,key,refs=[]){
  if(!row||row.attune&&row.attuned!==true)return null;
  const worn=entries.find(e=>["armor","worn"].includes(e.slot)&&equippedInfusion(attrs,e,entries)===row&&(norm(e.name)===norm(row.item)||e.slot==="armor"&&row.target==="arcane:"+e.card_id+":chest"&&norm(e.name+" · Torace")===norm(row.item)));
  return worn?{row,worn}:null;
+}
+// Owner Tasha physical p.21 (ring), p.24 (boots): actual wearer, not
+// merely a known infusion or an attuned item in the inventory.
+export function wornAttunedUtility(attrs,key,refs=[]){
+ if(artificerLevel(attrs,refs)<6)return null;
+ const p=actualWornInfusion(attrs,key,refs);
+ return p?.worn.slot==="worn"&&p.worn.type==="item"&&p.row.attune===true&&p.row.attuned===true?p:null;
+}
+export function windingPathPlan(attrs,input={},refs=[]){
+ const p=wornAttunedUtility(attrs,"stivali del sentiero tortuoso",refs);
+ const action=p&&infusionActions(p.row).find(r=>r.id==="step");
+ if(!p||infusionActionBlock(attrs,p.row,action,{refs}))throw Error("Stivali del Sentiero Tortuoso: indossali in sintonia e conserva un’azione bonus.");
+ const destination=String(input.destination??"").trim(),distance=String(input.distance??"").trim()===""?NaN:Number(input.distance);
+ if(!destination||destination.length>100||!Number.isFinite(distance)||distance<=0||distance>4.5||input.visible!==true||input.unoccupied!==true||input.previouslyOccupied!==true)throw Error("Indica uno spazio realmente occupato prima in questo turno, libero, visibile e distante fino a 4,5 m.");
+ return {destination,distance,item:p.row.item};
 }
 export function mindSharpenerAvailable(attrs,refs=[]){
  const p=actualWornInfusion(attrs,"mente acuta",refs),act=p&&infusionActions(p.row).find(r=>r.id==="concentration");
@@ -182,11 +200,64 @@ export function preventArmorProne(attrs,refs=[]){
  const s=infusionState(attrs),next={...p.row,charges:p.remaining-1},turn=consumeTurnAction(attrs,"reaction");
  return {...turn,...patch({...s,active:s.active.map(r=>r===p.row?next:r)}),turno_gioco:{...turn.turno_gioco,lastArmorProne:{item:p.row.item,remaining:next.charges}}};
 }
-export function useInfusion(attrs,key,id,{slot}={}){
+// Owner Tasha physical pp.21–22, 24. Post-hit reactions use the
+// actual held, attuned item and the wielder's recorded incoming attack.
+export function actualHeldInfusion(attrs,key,refs=[]){
+ if(artificerLevel(attrs,refs)<6||activeWildForm(attrs)||activePolymorph(attrs))return null;
+ const eq=equipmentState(attrs),entries=Object.entries(eq).filter(([slot])=>["main","off","armor","worn"].includes(slot)).map(([slot,entry])=>({...entry,slot})),row=infusionState(attrs).active.find(r=>r.key===key);
+ if(!row||row.attune!==true||row.attuned!==true)return null;
+ const held=entries.find(e=>["main","off"].includes(e.slot)&&equippedInfusion(attrs,e,entries)===row&&norm(e.name)===norm(row.item)&&(key==="arma splendente"?e.type==="weapon":key==="scudo repellente"&&["armor","item"].includes(e.type)));
+ return held?{row,held}:null;
+}
+// Owner Tasha physical p.23: an actual held, attuned enhanced arcane focus
+// adds its bonus to spell attack rolls (not save DC or spell ability).
+export function enhancedArcaneFocus(attrs,refs=[]){
+ if(!attrs.infusioni_artefice||artificerLevel(attrs,refs)<2||activeWildForm(attrs)||activePolymorph(attrs))return null;
+ const row=infusionState(attrs).active.find(r=>r.key==="focus arcano potenziato"&&r.attune===true&&r.attuned===true);
+ if(!row)return null;
+ const entries=Object.entries(equipmentState(attrs)).filter(([slot])=>["main","off","armor","worn"].includes(slot)).map(([slot,entry])=>({...entry,slot}));
+ const held=entries.find(e=>["main","off"].includes(e.slot)&&["item","weapon"].includes(e.type)&&equippedInfusion(attrs,e,entries)===row&&norm(e.name)===norm(row.item));
+ return held?{row,held,bonus:infusionBonus(row,attrs,refs)}:null;
+}
+export function enhancedArcaneFocusBonus(a,refs=[]){return enhancedArcaneFocus(a,refs)?.bonus??0;}
+export function infusionRetaliationOptions(attrs,kind,refs=[],dynamic){
+ if(!String(kind).includes("hit"))return [];
+ const options=[];
+ for(const [key,id,label] of [["arma splendente","blind","Arma Splendente · acceca chi ti ha colpito"],["scudo repellente","repel","Scudo Repellente · spingi chi ti ha colpito"]]){
+  if(id==="repel"&&!["melee-hit","melee-hit-unseen"].includes(kind))continue;
+  const p=actualHeldInfusion(attrs,key,refs),act=p&&infusionActions(p.row).find(r=>r.id===id);
+  if(!p||!act||infusionActionBlock(attrs,p.row,act,{actualRetaliation:true}))continue;
+  const intelligence=effectiveAbilityModifier(attrs,"int",dynamic),level=gameNumber(attrs.livello,20),dc=id==="blind"&&intelligence!==null&&level?8+2+Math.floor((level-1)/4)+intelligence:null;
+  if(id==="blind"&&dc===null)continue;
+  options.push({...p,...infusionCharges(p.row),id:"infusion-"+id,label,dc});
+ }
+ return options;
+}
+export function resolveInfusionRetaliation(attrs,reaction,{kind,hit,input}={},refs=[],dynamic){
+ const p=infusionRetaliationOptions(attrs,kind,refs,dynamic).find(r=>r.id===reaction);
+ const target=String(input?.target??"").trim();if(!p||hit!==true||!target||target.length>100)throw Error("Infusione: reazione disponibile e aggressore effettivo che ti ha colpito.");
+ let detail={kind:reaction==="infusion-blind"?"blind":"repel",target,item:p.row.item,remaining:p.remaining-1};
+ if(detail.kind==="blind"){
+  if(typeof input.immune!=="boolean")throw Error("Indica se l’aggressore è immune ad Accecato.");
+  const save=String(input.save??"").trim()===""?null:Number(input.save);
+  if(!input.immune&&(!Number.isInteger(save)||save<-30||save>100))throw Error("Arma Splendente: registra il TS Costituzione effettivo dell’aggressore.");
+  detail={...detail,dc:p.dc,save:input.immune?null:save,immune:input.immune,blinded:!input.immune&&save<p.dc};
+ }else{
+  const distance=String(input.distance??"").trim()===""?null:Number(input.distance);
+  if(distance===null||!Number.isFinite(distance)||distance<0||distance>4.5)throw Error("Scudo Repellente: distanza effettiva di spinta da 0 a 4,5 m.");
+  detail.distance=distance;
+ }
+ const s=infusionState(attrs),next={...p.row,charges:detail.remaining},turn=consumeTurnAction(attrs,"reaction");
+ const message=detail.kind==="blind"?"Arma Splendente: "+target+(detail.blinded?" accecato fino alla fine del suo prossimo turno":" non accecato"):"Scudo Repellente: "+target+" spinto "+detail.distance+" m.";
+ return {detail,message,patch:{...turn,...patch({...s,active:s.active.map(r=>r===p.row?next:r)}),turno_gioco:{...turn.turno_gioco,lastInfusionRetaliation:detail}}};
+}
+export function useInfusion(attrs,key,id,{slot,step}={},refs=[]){
  const state=infusionState(attrs),row=state.active.find(r=>r.key===key),action=row&&infusionActions(row).find(r=>r.id===id);
  if(!action)throw Error("Infusione o azione non attiva.");
- const block=infusionActionBlock(attrs,row,action);if(block)throw Error(block);
+ const block=infusionActionBlock(attrs,row,action,{refs});if(block)throw Error(block);
+ const path=id==="step"?windingPathPlan(attrs,step,refs):null;
  const result=action.action?consumeTurnAction(attrs,action.action):{};
+ if(path)result.turno_gioco={...result.turno_gioco,lastInfusionStep:path};
  if(id==="recover-slot"){
   const n=gameNumber(slot,99),old=attrs.slot_incantesimi?.[n],level=gameNumber(old?.livello,3),used=gameNumber(old?.usati,99),total=gameNumber(old?.totale,99);
   if(n===null||!old||!level||!used||!total||used>total)throw Error("Scegli uno slot consumato di livello 1–3.");

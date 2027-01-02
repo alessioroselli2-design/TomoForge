@@ -1,3 +1,5 @@
+import {enhancedArcaneFocusBonus} from "./artificerInfusions";
+import {spellAttackCoverBonus} from "./spellSniperRules";
 import {banePenalty} from "./baneSpellRules";
 import {selfShrouded,endSelfShroud} from "./shroudSpellRules";
 import {heldMonster,heldMonsterCritical} from "./holdMonsterRules";
@@ -88,7 +90,7 @@ export function starryArcherPlan(attrs,input={},refs=[],dynamic){
  if(!target||target.length>100||String(input.distance??"").trim()===""||!Number.isFinite(distance)||distance<0||distance>18||wis===null||level===null||ac===null||first===null||extra===null||!["normal","advantage","disadvantage"].includes(baseMode)||mode!=="normal"&&second===null||!["none","half","three-quarters"].includes(cover))throw Error("Indica un bersaglio entro 18 m senza copertura totale, CA base, d20 e modificatori effettivi.");
  let natural=mode==="advantage"?Math.max(first,second):mode==="disadvantage"?Math.min(first,second):first,lucky=null;
  if(input.lucky){const f=classFeatures(attrs,refs).find(r=>r.id==="lucky");if(!f||featurePool(attrs,f).available<1||typeof input.lucky!=="object")throw Error("Punto fortuna non disponibile.");const opposingLuck=input.lucky.opposingLuck===true,extra=opposingLuck?null:number(input.lucky.extra,1,20),choice=opposingLuck?"original":input.lucky.choice??"extra";if(!opposingLuck&&extra===null||opposingLuck&&String(input.lucky.extra??"").trim()!=="")throw Error("Registra il d20 di fortuna, oppure l’annullamento senza dadi aggiuntivi.");natural=luckyDie({first,second:mode==="normal"?null:second,extra,mode,choice,opposingLuck});lucky={first,second:mode==="normal"?null:second,extra,mode,choice,...(opposingLuck?{opposingLuck:true}:{})};}
- const bonus=2+Math.floor((level-1)/4)+wis,armor=ac+(hasSpellSniper(attrs,refs)?0:cover==="half"?2:cover==="three-quarters"?5:0),omen=cosmicOmenAttackPending(attrs,refs),total=natural+bonus+extra+(omen?.modifier??0)+banePenalty(attrs,"attack",input.baneDie);
+ const bonus=2+Math.floor((level-1)/4)+wis+enhancedArcaneFocusBonus(attrs,refs),armor=ac+spellAttackCoverBonus(attrs,cover,refs,hasSpellSniper(attrs,refs)),omen=cosmicOmenAttackPending(attrs,refs),total=natural+bonus+extra+(omen?.modifier??0)+banePenalty(attrs,"attack",input.baneDie);
  const outcome=heldMonsterCritical(attrs,target,distance,natural===1?"miss":natural===20?"critical":total>=armor?"hit":"miss");
  return {target,distance,natural,total,armor,outcome,initial,mode,...(lucky?{lucky}:{}),...(unseen?{unseenTarget:true,feralUnseen}:{}),...(adjacent?{adjacentThreat:true,closeRangeAdapted}:{}),...(omen?{omenModifier:omen.modifier}:{}),...(monkStunAdvantage(attrs,target)?{monkStunnedTarget:target}:{}),...(exhausted?{exhaustionDisadvantage:true}:{}),dice:outcome==="miss"?0:starryDiceCount(attrs)*(outcome==="critical"?2:1),wis,bonus};
 }

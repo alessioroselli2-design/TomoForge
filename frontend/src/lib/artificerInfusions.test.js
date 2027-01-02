@@ -37,7 +37,9 @@ test("attunement capacity follows artificer level; ring charges recover only at 
  expect(attunementCapacity(a)).toBe(4);
  expect(()=>useInfusion(a,"anello ricarica incantesimi","recover-slot",{slot:0})).toThrow(/sintonia/);
  const b={...a,...attuneInfusion(a,"anello ricarica incantesimi",true)};
- const p=useInfusion(b,"anello ricarica incantesimi","recover-slot",{slot:0});
+ expect(()=>useInfusion(b,"anello ricarica incantesimi","recover-slot",{slot:0})).toThrow(/Indossa/);
+ const worn={...b,equipaggiamento_attivo:{worn:{card_id:"ring",name:"Anello",type:"item"}}};
+ const p=useInfusion(worn,"anello ricarica incantesimi","recover-slot",{slot:0});
  expect(p.slot_incantesimi[0].usati).toBe(0);expect(p.infusioni_artefice.active[0].charges).toBe(0);
  expect(recoverAllInfusionsAtDawn({...b,...p}).infusioni_artefice.active[0].charges).toBe(1);
 });

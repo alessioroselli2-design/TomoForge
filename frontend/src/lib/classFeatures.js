@@ -1,3 +1,4 @@
+import {enhancedArcaneFocusBonus} from "./artificerInfusions";
 import {effectiveAbilityScore} from "./effectiveAbility";
 import {levitationLandingPatch} from "./levitationRules";
 import {clearVigorIfHigher} from "./vigorTempHp";
@@ -251,6 +252,11 @@ export function setOptionalSpellLists(a,enabled,refs=[],listId){
  return {privilegi_classe_gioco:{...s,items:{...s.items,"optional-spell-lists":next}}};
 }
 export function spellClassCandidates(a,card,level,options={}){
+ const candidates=baseSpellClassCandidates(a,card,level,options);
+ const bonus=options.learning?0:enhancedArcaneFocusBonus(a,options.sourceRefs);
+ return bonus?candidates.map(c=>c.attack==null?c:{...c,attack:c.attack+bonus,enhancedFocusBonus:bonus}):candidates;
+}
+function baseSpellClassCandidates(a,card,level,options={}){
  const innate=svirfCaster(a,card,options)||racialMagicCaster(a,card,options);if(innate)return [innate];
  const casters=classSpellcasting(a,options.sourceRefs,options.dynamic),access=subclassSpellAccess(a,card,level,options),primal=rangerPrimalKnown(a,card,options),styleCasters=styleCantripKnown(a,card,options);
  if(primal&&options.specialCast&&primalSpells.some(r=>r.id===options.freeFeature&&r.level===level&&norm(r.name)===norm(card?.name)))return casters.filter(c=>c.id==="ranger");
