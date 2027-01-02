@@ -1,11 +1,12 @@
 import {effectiveAbilityModifier} from "./effectiveAbility";
 import {requireFreeConcentration} from "./concentrationGuard";
-import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated} from "./classFeatures";
+import {gameClassContexts,classFeatures,featurePool,adjustClassPool,classIncapacitated,optionalSpellListsEnabled} from "./classFeatures";
 import {actionBlock,consumeTurnAction,turnState} from "./turnActions";
 import {activePolymorph} from "./shapechanger";
 import {activeEffects,cardSpellLevel} from "./characterLivingCards";
 import {equipmentState} from "./characterEquipment";
-import {verifiedSpellMechanics,reviewedSpellCandidates} from "./verifiedSpellMechanics";
+import {verifiedSpellMechanics,reviewedSpellCandidates,reviewedChoiceCards} from "./verifiedSpellMechanics";
+import {spellIdentityName,spellRecordActive,spellRecordMatches,legacyAmbiguousRecord} from "./spellIdentityRules";
 import {normalizeRuleName as norm} from "./transformationState";
 const names={draconic:["discendenza draconica","draconic bloodline"],storm:["stregoneria della tempesta","storm sorcery"],divine:["anima divina","divine soul"]};
 export function sorcererOrigin(a,kind,refs=[]){return gameClassContexts(a,refs).find(c=>c.id==="sorcerer"&&c.edition==="2014"&&names[kind]?.includes(c.sub))??null;}
@@ -126,16 +127,36 @@ export function divineAffinityKnown(a,card,options={}){
 const maxSorcererTier=l=>Math.min(9,Math.ceil(l/2));
 export function divineReplacementOptions(a,catalog,refs=[]){
  const p=divineInfo(a,refs);if(!p?.state.spell||p.state.replacedAt>=p.level||catalog?.edition!=="2014")return [];
- return (catalog.baseSpells??[]).filter(r=>norm(r.name)!==norm(p.state.spell)&&cardSpellLevel(r)>=1&&cardSpellLevel(r)<=maxSorcererTier(p.level)&&reviewedSpellCandidates(r,catalog).length&&catalog.baseSpellAccess?.some(s=>s.spellLevel===cardSpellLevel(r)&&norm(s.name)===norm(r.name)&&s.classes?.includes("cleric")));
+ const learned=[...(Array.isArray(a.incantesimi)?a.incantesimi:[]),...(Array.isArray(a.incantesimi_preparati)?a.incantesimi_preparati:[])];
+ return reviewedChoiceCards(catalog).filter(r=>{
+  const n=cardSpellLevel(r),same=spellIdentityName(r.name)===spellIdentityName(p.state.spell)&&n===p.state.spellLevel;
+  if(same||n<1||n>maxSorcererTier(p.level)||!catalog.baseSpellAccess?.some(row=>row.spellLevel===n&&spellIdentityName(row.name)===spellIdentityName(r.name)&&(row.classes?.includes("cleric")||row.optionalClasses?.includes("cleric")&&optionalSpellListsEnabled(a,"cleric"))))return false;
+  return !learned.some(x=>spellRecordActive(x)&&(typeof x==="string"||!x.classe_incantatrice||x.classe_incantatrice==="sorcerer")&&(spellRecordMatches(x,r,catalog)||legacyAmbiguousRecord(x,r,catalog)));
+ });
 }
-export function replaceDivineAffinity(a,name,catalog,refs=[]){
- const p=divineInfo(a,refs),card=divineReplacementOptions(a,catalog,refs).find(r=>r.name===name);
+// The class-level replacement opportunity is shared with the ordinary
+// known spell replacement. The affinity grant still does not fill a slot
+// in the known-spells count. Persist the actual Sorcerer level, not total.
+export function markDivineOrdinaryReplacement(a,refs=[]){
+ const p=divineInfo(a,refs);return p?{anima_divina_gioco:{...p.state,replacedAt:Math.max(p.state.replacedAt,p.level)}}:{};
+}
+export function replaceDivineAffinity(a,identity,catalog,refs=[]){
+ const p=divineInfo(a,refs),options=divineReplacementOptions(a,catalog,refs),byName=options.filter(r=>r.name===identity),card=options.find(r=>r.id===identity)??(byName.length===1?byName[0]:null);
  if(!card)throw Error("Sostituisci l’incantesimo di affinità al nuovo livello con un incantesimo da Chierico idoneo.");
  return {anima_divina_gioco:{...p.state,spell:card.name,spellLevel:cardSpellLevel(card),replacedAt:p.level}};
 }
 export function divineWings(a,enable,refs=[]){
  const p=divineInfo(a,refs);if(!p||p.level<14||!able(a)||typeof enable!=="boolean"||p.state.wings===enable||actionBlock(a,"bonus"))throw Error("Ali Ultraterrene: azione bonus per manifestare o ritrarre.");
  return {...consumeTurnAction(a,"bonus"),anima_divina_gioco:{...p.state,wings:enable}};
+}
+// The manifested wings grant a distinct flight speed; an actual loss of
+// consciousness/incapacitation discards the manifestation, not the affinity.
+export function divineFlightBase(a,refs=[]){
+ const c=sorcererOrigin(a,"divine",refs);if(!(c?.level>=14)||!able(a)||a.tiri_salvezza_morte?.status==="dead")return null;
+ try{return divineState(a).wings?9:null;}catch{return null;}
+}
+export function endDivineWings(a){
+ try{const state=divineState(a);return state.wings?{anima_divina_gioco:{...state,wings:false}}:{};}catch{return {};}
 }
 export function divineHealingAvailable(a,refs=[]){const p=divineInfo(a,refs);return Boolean(p?.level>=6&&p.points>0&&able(a)&&!turnState(a).divineHealUsed);}
 export function divineHealingReroll(a,{dice,sides,total,original,rerolls,externalTurn="",distance=0}={},refs=[]){

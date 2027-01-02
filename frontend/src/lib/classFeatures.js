@@ -51,7 +51,7 @@ import {endSymbiotic} from "./sporeDruid";
 import {wildPlant} from "./wildSorcery";
 import {tashaDefaultActive,tashaOriginKnown,endTelepathyOnIncapacity,psionicGrant} from "./tashaSorcery";
 import {shadowDarknessKnown,endUmbralOnIncapacity} from "./shadowSorcery";
-import {divineAffinityKnown} from "./sorcererOrigins";
+import {divineAffinityKnown,endDivineWings} from "./sorcererOrigins";
 import {undyingSpareKnown} from "./undeadPatrons";
 import {fathomlessEvard} from "./fathomlessPatron";
 import {samuraiConscious} from "./samuraiDeath";
@@ -504,7 +504,7 @@ export function classEndActive(a,key){
  const patch=["rage","wild"].includes(key)?consumeTurnAction(a,"bonus"):{};delete active[key];const zero=key==="rage"&&String(a.pf_attuali)==="0"&&rageBeyondDeathActive(a);return {...patch,...statePatch({...s,active:zero?{}:active}),...(key==="rage"?{...frenzyEnding(a),...endGiantRage(a),...endBattleragerRage(a),...endWildBarbRage(a)}:{}),...(zero?rageEndsAtZero(a,gameClassContexts(a)):{})};
 }
 export function classIncapacityPatch(a,condition){
- const eye={...levitationLandingPatch(a,{effetti_attivi:(a.effetti_attivi??[]).filter(r=>!r.concentration)}),...endGiantStorm(a),...endCrownOnIncapacity(a),...endEchoOnIncapacity(a),...incapacitateInvocationFeatures(a),...endDragonMonk(a),...endElementalFangs(a),...endAstral(a),...endSwarmFlight(a),...endTelepathyOnIncapacity(a),...endUmbralOnIncapacity(a),...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
+ const eye={...levitationLandingPatch(a,{effetti_attivi:(a.effetti_attivi??[]).filter(r=>!r.concentration)}),...endGiantStorm(a),...endCrownOnIncapacity(a),...endEchoOnIncapacity(a),...incapacitateInvocationFeatures(a),...endDragonMonk(a),...endDivineWings(a),...endElementalFangs(a),...endAstral(a),...endSwarmFlight(a),...endTelepathyOnIncapacity(a),...endUmbralOnIncapacity(a),...endCavalierMarks(a),...endPsiBulwark(a),...endTwilightAura(a),...endThirdEye(a),...endTotem(a),...clearGrapples(a)};
  if(a.privilegi_classe_gioco==null)return eye;
  const s=classState(a);const wild=activeWildForm(a);
  const unconscious=!condition||["privo di sensi","priva di sensi","incosciente","unconscious"].includes(norm(condition));

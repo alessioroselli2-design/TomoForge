@@ -70,3 +70,20 @@ test("Divine Soul affinity known independently, actual healing re-roll consumes 
  const q=divineHealingReroll(b,{dice:2,sides:8,total:5,original:[2,3],rerolls:{0:1,1:7},externalTurn:"Alleato",distance:1.5});
  expect(q.total).toBe(8);expect(()=>divineHealingReroll(merge(b,q.patch),{dice:2,sides:8,total:5,original:[2,3],rerolls:{0:1},externalTurn:"Alleato",distance:1.5})).toThrow();
 });
+
+test("Divine wings use actual class level, grant temporary live flight, preserve base and end on incapacity",()=>{
+ const {divineFlightInfo,movementDeclaredModes,movementSpeedText}=require('./classMovementSpeed'),{addCondition}=require('./characterLivingCards'),{classIncapacityPatch}=require('./classFeatures'),{dodgeActive,recordDodgeAction}=require('./dodgeRules');
+ const hero={...a,livello:20,classe:"Stregone",sottoclasse:"Anima Divina",livelli_classi:[{classe:"Stregone",livello:14,sottoclasse:"Anima Divina"},{classe:"Guerriero",livello:6,sottoclasse:"Campione"}],velocita:"0 m",velocita_base_gioco:{version:1,origin:"entered"}};
+ const under={...hero,livelli_classi:[{classe:"Stregone",livello:13,sottoclasse:"Anima Divina"},{classe:"Guerriero",livello:7,sottoclasse:"Campione"}]};
+ expect(()=>divineWings(under,true)).toThrow();expect(divineFlightInfo(hero)).toBeNull();
+ const active=merge(hero,divineWings(hero,true));expect(active.turno_gioco).toMatchObject({bonus:true,action:false});expect(divineFlightInfo(active)).toEqual({base:9,declared:9,effective:9,hover:false});expect(movementDeclaredModes(active).fly).toBe(9);expect(movementSpeedText(active)).toBe("0 m");
+ expect(divineFlightInfo({...active,indebolimento:2})?.effective).toBe(4.5);expect(divineFlightInfo({...active,indebolimento:5})?.effective).toBe(0);
+ const monk={...hero,velocita:"9 m",livelli_classi:[{classe:"Stregone",livello:14,sottoclasse:"Anima Divina"},{classe:"Monaco",livello:6,sottoclasse:"Via della Mano Aperta"}]},flyingMonk=merge(monk,divineWings(monk,true));
+ expect(divineFlightInfo(flyingMonk)).toMatchObject({base:9,declared:13.5,effective:13.5});
+ const armor={armor:{card_id:"leather",name:"Cuoio",type:"armor"}},dynamicArmor={status:"ready",rows:[{kind:"armor",armorCategory:"light",slot:"armor"}],hasActive:true};
+ expect(divineFlightInfo({...flyingMonk,equipaggiamento_attivo:armor},[],dynamicArmor)).toMatchObject({base:9,declared:9,effective:9});
+ expect(dodgeActive(merge(active,recordDodgeAction(active)))).toBe(true);expect(()=>divineWings(active,false)).toThrow();
+ const st=merge(active,addCondition(active,{name:"Stordito",mode:"manual",id:"fixture-stun"}));expect(st.anima_divina_gioco.wings).toBe(false);expect(divineFlightInfo(st)).toBeNull();expect(divineFlightInfo({...st,effetti_attivi:[]})).toBeNull();
+ const dead=merge(active,classIncapacityPatch(active));expect(dead.anima_divina_gioco.wings).toBe(false);
+ const dismissed=merge(round(active),divineWings(round(active),false));expect(dismissed.anima_divina_gioco.wings).toBe(false);expect(movementDeclaredModes(dismissed).fly).toBeNull();
+});

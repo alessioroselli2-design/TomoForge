@@ -7,7 +7,7 @@ import {rangerPrimalKnown} from "./optionalRanger";
 import {tashaOriginKnown} from "./tashaSorcery";
 import {lunarKnown} from "./lunarSorcery";
 import {undyingSpareKnown} from "./undeadPatrons";
-import {divineAffinityKnown} from "./sorcererOrigins";
+import {divineAffinityKnown,markDivineOrdinaryReplacement} from "./sorcererOrigins";
 import {shadowDarknessKnown} from "./shadowSorcery";
 import {fathomlessEvard} from "./fathomlessPatron";
 import {spiritSessionKnown} from "./spiritsBard";
@@ -75,7 +75,7 @@ export function replaceKnownSpellAtLevel(a,after,catalog,className,nextLevel,cho
  const matches=rows.map((r,i)=>typeof r==="object"&&r?.classe_incantatrice===c.id&&spellRecordMatches(r,group.from.card,catalog)?i:-1).filter(i=>i>=0);
  if(matches.length!==1||rows.some(r=>spellRecordActive(r)&&(typeof r==="string"||!r.classe_incantatrice||r.classe_incantatrice===c.id)&&(spellRecordMatches(r,selected.card,catalog)||legacyAmbiguousRecord(r,selected.card,catalog))))throw Error("Le altre scelte di avanzamento hanno già modificato questi incantesimi.");
  const ref=selected.card.referenceOnly&&selected.card.reference_ids?.[0];
- const patch={incantesimi:rows.map((r,i)=>i===matches[0]?{nome:selected.name,classe_incantatrice:c.id,livello_incantesimo:selected.level,preparato:true,...(ref?{reference_id:ref}:{card_id:selected.id})}:r)};
+ const patch={...(c.id==="sorcerer"?markDivineOrdinaryReplacement(after,refs):{}),incantesimi:rows.map((r,i)=>i===matches[0]?{nome:selected.name,classe_incantatrice:c.id,livello_incantesimo:selected.level,preparato:true,...(ref?{reference_id:ref}:{card_id:selected.id})}:r)};
  if(c.id==="warlock"){
   const next={...after,...patch},known=classKnownInvocations(after,refs),remaining=classKnownInvocations(next,refs),feat=knownFeatInvocation(after,refs);
   if(known.some(id=>!remaining.includes(id))||feat&&!knownFeatInvocation(next,refs))throw Error("La sostituzione farebbe perdere il prerequisito di una supplica occulta. Scegli un altro incantesimo o correggi prima la supplica.");

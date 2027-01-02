@@ -150,3 +150,12 @@ test('Purity of Body compares actual Monk level, blocks named disease and poison
  const {multiclassComposition}=require('./classFeatures');const base={...sandboxCharacter('Monaco',10),regolamento:'2014'},less={...base,...multiclassComposition([{classe:'Monaco',livello:9},{classe:'Guerriero',livello:2}])},full={...base,...multiclassComposition([{classe:'Monaco',livello:10},{classe:'Guerriero',livello:1}])};const condition={id:'disease-demo',name:'Malattia: febbre dimostrativa',mode:'manual',note:''};
  expect(()=>addCondition(less,condition)).not.toThrow();expect(()=>addCondition(full,condition)).toThrow(/immune/);expect(()=>addCondition(full,{...condition,name:'Veleno: sostanza dimostrativa'})).toThrow(/immune/);expect(resolveDamageEvent(less,{amount:11,type:'Veleno'}).damage).toBe(11);expect(resolveDamageEvent(full,{amount:11,type:'Veleno'}).damage).toBe(0);
 });
+
+
+test("Unearthly Recovery at actual sorcerer class 18 uses effective HP maximum under exhaustion, not base sheet or total level",()=>{
+ const {multiclassComposition,classFeatures,applyClassFeature,featureBlock}=require('./classFeatures'),{gameVitals}=require('./characterPlay');
+ const hero={...multiclassComposition([{classe:'Stregone',livello:18,sottoclasse:'Anima Divina'},{classe:'Guerriero',livello:2}]),for:10,des:14,cos:14,int:12,sag:12,car:18,punti_ferita:100,pf_attuali:30,indebolimento:'4',pf_massimi_base_gioco:{version:1,origin:'normal-max'}};
+ const f=classFeatures(hero).find(r=>r.id==='unearthly-recovery');expect(gameVitals(hero).max).toBe(50);expect(featureBlock(hero,f)).toMatch(/metà/);expect(()=>applyClassFeature(hero,f.id)).toThrow(/metà/);
+ const a={...hero,pf_attuali:20};const b={...a,...applyClassFeature(a,f.id)};expect(gameVitals(b)).toMatchObject({max:50,current:45});expect(b.turno_gioco.bonus).toBe(true);expect(b.risorse_gioco.find(r=>r.id==='tf:unearthly-recovery').usati).toBe(1);
+ expect(classFeatures({...hero,...multiclassComposition([{classe:'Stregone',livello:17,sottoclasse:'Anima Divina'},{classe:'Guerriero',livello:3}])}).some(r=>r.id===f.id)).toBe(false);
+});

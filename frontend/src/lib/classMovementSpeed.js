@@ -1,3 +1,4 @@
+import {divineFlightBase} from "./sorcererOrigins";
 import {armorStrengthReduction} from "./armorStrengthRules";
 import {propulsionArmor} from "./artificerInfusions";
 import {selfSlowed} from "./slowSpellRules";
@@ -154,6 +155,13 @@ export function starryFlightInfo(a,refs=[],dynamic,catalog){
  const bonuses=classMovementBonuses(a,refs,dynamic,catalog),declared=bonuses.unknown?null:round(Math.max(0,6+bonuses.total+travelSelfBonuses(a,refs).speed));
  return {base:6,declared,effective:applyMovementRestriction(a,declared,refs),hover:true};
 }
+// A Divine Soul manifestation is a temporary flight mode, not a change
+// to the stored racial base or printable movement speed. No hover grant.
+export function divineFlightInfo(a,refs=[],dynamic,catalog){
+ const base=divineFlightBase(a,refs);if(base===null||activeWildForm(a)||activePolymorph(a))return null;
+ const bonuses=classMovementBonuses(a,refs,dynamic,catalog),declared=bonuses.unknown?null:round(Math.max(0,base+bonuses.total+travelSelfBonuses(a,refs).speed));
+ return {base,declared,effective:applyMovementRestriction(a,declared,refs),hover:false};
+}
 export function movementDeclaredModes(a,refs=[],dynamic,catalog){
  const raw=activeWildForm(a)?.form.speed??activePolymorph(a)?.form.speed??a?.velocita;
  const mode={walk:rawWalkingSpeed(raw),climb:null,swim:null,fly:null,burrow:null};
@@ -161,7 +169,7 @@ export function movementDeclaredModes(a,refs=[],dynamic,catalog){
  for(const p of pieces(raw).slice(1)){const m=otherPart(p);if(m)mode[labels[norm(m[1])]]=num(m[2]);}
  const travel=travelSelfBonuses(a,refs).speed;
  for(const k of Object.keys(mode))if(mode[k]!==null&&mode[k]>0)mode[k]=round(mode[k]+travel);
- const aquatic=()=>{if((alterSelfAquatic(a)||giftDepthsKnown(a,refs)||deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a))&&mode.walk!==null)mode.swim=Math.max(mode.swim??0,mode.walk);if(deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a)&&mode.walk!==null)mode.climb=Math.max(mode.climb??0,mode.walk);const flight=starryFlightInfo(a,refs,dynamic,catalog);if(flight?.declared!=null)mode.fly=Math.max(mode.fly??0,flight.declared);return mode;};
+ const aquatic=()=>{if((alterSelfAquatic(a)||giftDepthsKnown(a,refs)||deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a))&&mode.walk!==null)mode.swim=Math.max(mode.swim??0,mode.walk);if(deftRoving(a,refs)&&!activeWildForm(a)&&!activePolymorph(a)&&mode.walk!==null)mode.climb=Math.max(mode.climb??0,mode.walk);const flight=starryFlightInfo(a,refs,dynamic,catalog);if(flight?.declared!=null)mode.fly=Math.max(mode.fly??0,flight.declared);const divine=divineFlightInfo(a,refs,dynamic,catalog);if(divine?.declared!=null)mode.fly=Math.max(mode.fly??0,divine.declared);return mode;};
  if(!movementBaseKnown(a)||activeWildForm(a)||activePolymorph(a))return aquatic();
  const b=classMovementBonuses(a,refs,dynamic,catalog);
  for(const k of Object.keys(mode))if(mode[k]!==null&&mode[k]>0)mode[k]=b.unknown?null:round(Math.max(0,mode[k]+b.total));

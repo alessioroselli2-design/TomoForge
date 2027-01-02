@@ -1,5 +1,8 @@
 import React from "react";
-import {verifiedHealingDice} from "@/lib/characterLivingCards";
+import {divineFlightInfo} from "@/lib/classMovementSpeed";
+import {actionBlock} from "@/lib/turnActions";
+import {classIncapacitated} from "@/lib/classFeatures";
+import {verifiedHealingDice,cardSpellLevel} from "@/lib/characterLivingCards";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
 import {dragonInfo,dragonElements,chooseDragon,dragonWings,startDragonPresence,dragonPresenceSave,stormSorceryInfo,stormGuide,shareWindSoul,divineInfo,divineAffinityTypes,chooseDivineAffinity,divineReplacementOptions,replaceDivineAffinity,divineWings,divineHealingReroll} from "@/lib/sorcererOrigins";
@@ -28,19 +31,19 @@ function Storm({a,refs,disabled,apply}){
  {p.level>=18&&<details><summary>Anima del Vento</summary><p>Immunità a fulmine e tuono. Volo {s.share?9:18} m {s.share?"· condiviso "+s.share+" round":""}. Fino a {p.shareCount} creature entro 9 m, un uso per riposo breve o lungo.</p>{guests.map((r,i)=><div className="border p-1" key={i}>{input("Creatura",r,fn=>setGuests(g=>g.map((x,j)=>i===j?fn(x):x)),"name")}{input("Distanza (m)",r,fn=>setGuests(g=>g.map((x,j)=>i===j?fn(x):x)),"distance","number")}{button("RIMUOVI",disabled,()=>setGuests(g=>g.filter((_,j)=>i!==j)))}</div>)}{guests.length<p.shareCount&&button("AGGIUNGI",disabled,()=>setGuests(g=>[...g,{name:"",distance:""}]))}{button("CONDIVIDI VOLO (AZIONE)",disabled||s.shareUsed||!guests.length,()=>apply(()=>shareWindSoul(a,guests,refs)))}{s.guests.length>0&&<p>{s.guests.join(", ")} · volo 9 m.</p>}</details>}
  </section>;
 }
-function Divine({a,refs,catalog,disabled,apply}){
+function Divine({a,refs,catalog,dynamic,disabled,apply}){
  const [affinity,setAffinity]=React.useState({type:"",replacement:""}),[heal,setHeal]=React.useState({spell:"",slotLevel:"",externalTurn:"",distance:"",original:[],rerolls:{}});
  let p;try{p=divineInfo(a,refs);}catch(e){return <p role="alert">{e.message}</p>;}if(!p)return null;
  const s=p.state,spells=(catalog?.baseSpells??[]).filter(r=>Array.from({length:9},(_,i)=>i+1).some(l=>verifiedHealingDice(r,l,catalog))),card=spells.find(r=>r.name===heal.spell),plan=card&&verifiedHealingDice(card,heal.slotLevel,catalog);
- const replacement=divineReplacementOptions(a,catalog,refs);
+ const replacement=divineReplacementOptions(a,catalog,refs),flight=divineFlightInfo(a,refs,dynamic,catalog);
  return <section className="space-y-2 border border-gold-deep/35 p-2 text-sm" data-testid="sorcerer-divine"><h3 className="font-heading text-gold">Anima Divina</h3><p>Magia Divina: lista anche del Chierico. Prescelto dagli Dèi e Recupero Ultraterreno nel registro dei privilegi.</p>
  {!s.affinity?<>{select("Affinità",affinity,setAffinity,"type",[["good","Bene · Cura Ferite"],["evil","Male · Infliggi Ferite"],["law","Legge · Benedizione"],["chaos","Caos · Anatema"],["neutral","Neutralità · Protezione dal Bene e dal Male"]])}{button("SCEGLI AFFINITÀ",disabled||!divineAffinityTypes[affinity.type],()=>apply(()=>chooseDivineAffinity(a,affinity.type,catalog,refs)))}</>:<p>Incantesimo aggiuntivo: {s.spell} · non conta tra gli incantesimi conosciuti ordinari.</p>}
- {replacement.length>0&&<>{select("Sostituzione dopo aumento di livello",affinity,setAffinity,"replacement",replacement.map(r=>[r.name,r.name]))}{button("SOSTITUISCI INCANTESIMO",disabled||!affinity.replacement,()=>apply(()=>replaceDivineAffinity(a,affinity.replacement,catalog,refs)))}</>}
+ {replacement.length>0&&<>{select("Sostituzione di affinità al nuovo livello (una scelta totale)",affinity,setAffinity,"replacement",replacement.map(r=>[r.id,r.name+" · livello "+cardSpellLevel(r)]))}{button("SOSTITUISCI INCANTESIMO",disabled||!affinity.replacement,()=>apply(()=>replaceDivineAffinity(a,affinity.replacement,catalog,refs)))}</>}
  {p.level>=6&&<details><summary>Guarigione Potenziata · alleato entro 1,5 m</summary><p>Nel tuo lancio usa il registro di guarigione. Per un alleato che tira dadi di cura, indica il lancio reale, distanza e risultati; 1 punto stregoneria, una volta per turno.</p>{select("Incantesimo di cura",heal,setHeal,"spell",spells.map(r=>[r.name,r.name]))}{input("Livello effettivo del lancio",heal,setHeal,"slotLevel","number")}{input("Creatura di turno",heal,setHeal,"externalTurn")}{input("Distanza (m)",heal,setHeal,"distance","number")}{plan&&Array.from({length:plan.dice},(_,i)=><div className="grid grid-cols-2 gap-1" key={i}><label>d{plan.sides} originale<input className={field} type="number" value={heal.original[i]??""} onChange={e=>setHeal(s=>({...s,original:Array.from({length:plan.dice},(_,j)=>j===i?e.target.value:s.original[j]??"")}))}/></label><label>Nuovo d{plan.sides} (opz.)<input className={field} type="number" value={heal.rerolls[i]??""} onChange={e=>setHeal(s=>({...s,rerolls:{...s.rerolls,[i]:e.target.value}}))}/></label></div>)}{button("RITIRA DADI SCELTI",disabled||!plan||!heal.externalTurn,()=>apply(()=>divineHealingReroll(a,{...plan,original:heal.original,rerolls:heal.rerolls,externalTurn:heal.externalTurn,distance:heal.distance,total:heal.original.reduce((n,x)=>n+Number(x||0),0)},refs).patch))}{s.lastHealing&&<p>Totale dadi {s.lastHealing.original} → {s.lastHealing.newTotal} ({s.lastHealing.rerolled} ritirati, si usano i nuovi risultati).</p>}</details>}
- {p.level>=14&&<><p>Ali Ultraterrene: {s.wings?"attive · volo 9 m":"non attive"}.</p>{button(s.wings?"RITIRA ALI (BONUS)":"MANIFESTA ALI (BONUS)",disabled,()=>apply(()=>divineWings(a,!s.wings,refs)))}</>}
+ {p.level>=14&&<><p>Ali Ultraterrene: {s.wings?"attive":"non attive"}.{flight&&<span data-testid="divine-flight-speed"> Volo effettivo {flight.effective===null?"—":flight.effective.toLocaleString("it-IT")+" m"} · senza fluttuazione.</span>}</p>{button(s.wings?"RITIRA ALI (BONUS)":"MANIFESTA ALI (BONUS)",disabled||Boolean(actionBlock(a,"bonus"))||classIncapacitated(a),()=>apply(()=>divineWings(a,!s.wings,refs)))}</>}
  </section>;
 }
-export default function SorcererOriginsPanel({attrs,refs,catalog,disabled,onChange}){
+export default function SorcererOriginsPanel({attrs,refs,catalog,dynamic,disabled,onChange}){
  const apply=fn=>{try{onChange(fn());return true;}catch(e){toast.error(e.message);return false;}};
- return <><Dragon a={attrs} refs={refs} disabled={disabled} apply={apply}/><Storm a={attrs} refs={refs} disabled={disabled} apply={apply}/><Divine a={attrs} refs={refs} catalog={catalog} disabled={disabled} apply={apply}/></>;
+ return <><Dragon a={attrs} refs={refs} disabled={disabled} apply={apply}/><Storm a={attrs} refs={refs} disabled={disabled} apply={apply}/><Divine a={attrs} refs={refs} catalog={catalog} dynamic={dynamic} disabled={disabled} apply={apply}/></>;
 }

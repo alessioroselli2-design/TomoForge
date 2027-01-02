@@ -1,3 +1,4 @@
+import {gameVitals} from "./characterPlay";
 import {clearVigorIfHigher} from "./vigorTempHp";
 import {paladinConscious} from "./paladinAura";
 import {giftEverLiving} from "./warlockInvocationFeatures";
@@ -140,7 +141,7 @@ export function extensionBlock(a,c,f,t,s){
  if(f.mode!=="extension")return "";
  if(f.activeId&&s.active[f.activeId])return "Effetto già attivo.";
  if(f.input==="end-condition"&&!stillnessConditions(a).length)return "Nessuna condizione di charme o paura attiva.";
- if(f.belowHalf&&(!Number(a.punti_ferita)||Number(a.pf_attuali??a.punti_ferita)>=Number(a.punti_ferita)/2))return "Serve meno della metà dei PF massimi.";
+ if(f.belowHalf){const hp=gameVitals(a);if(hp.assumed||!Number.isInteger(hp.max)||hp.max<1||!Number.isInteger(hp.current)||hp.current>=hp.max/2)return "Serve meno della metà dei PF massimi effettivi.";}
  if(f.input==="end-spell"&&!a.effetti_attivi?.some?.(r=>r.kind==="spell"))return "Nessun incantesimo attivo sulla scheda.";
  return "";
 }
@@ -152,7 +153,7 @@ export function extensionEffect(a,c,f,input,s,t,{heal,integer,refs=[]}){
  else if(f.temporary){
   patch.pf_temporanei=String(Math.max(integer(a.pf_temporanei,0,9999)??0,f.temporary));Object.assign(patch,clearVigorIfHigher(a,f.temporary));
   state={...s,active:{...s.active,"fighting-spirit":{name:f.label,rounds:1}}};
- }else if(f.healing||f.belowHalf)Object.assign(patch,heal(a,f.healing||Math.floor(Number(a.punti_ferita)/2)));
+ }else if(f.healing||f.belowHalf)Object.assign(patch,heal(a,f.healing||Math.floor(gameVitals(a).max/2)));
  else if(f.input==="healing-dice"){
   cost=integer(input.dice,1,f.diceLimit??0);
   const amount=cost&&(input.target!=="ally"&&giftEverLiving(a,refs)?6*cost:integer(input.amount,cost,6*cost));
