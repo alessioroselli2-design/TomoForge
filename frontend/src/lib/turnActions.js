@@ -1,3 +1,4 @@
+import {validVitalityEvent} from "./vitalityAuraRules";
 import {validMassHealingEvent} from "./massHealingRules";
 import {validScorchingRayDamageRecord} from "./scorchingRays";
 import {validAbsorbRiderEvent} from "./absorbElementsRules";
@@ -29,6 +30,11 @@ const kinds=["action","bonus","reaction"];
 export const ACTION_LABELS={action:"Azione",bonus:"Azione bonus",reaction:"Reazione"};
 const empty=round=>({version:1,round,action:false,bonus:false,reaction:false,bonusSpell:false,otherSpell:false,slotSpell:false});
 const validRayDefense=(raw,defense,actual)=>["normal","resistant","immune","vulnerable"].includes(defense)&&actual===(defense==="immune"?0:defense==="resistant"?Math.floor(raw/2):defense==="vulnerable"?raw*2:raw);
+const validExternalRestoration=r=>{
+ if(r?.missingHP===undefined&&r?.restored===undefined)return true; // legacy turn records
+ const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=9999;
+ return r?.self===false&&n(r.amount)&&n(r.missingHP)&&n(r.restored)&&r.restored===Math.min(r.amount,r.missingHP);
+};
 export function turnState(attrs={}){
  const row=attrs.turno_gioco;
  if(row==null)return empty(1);
@@ -47,9 +53,10 @@ export function turnState(attrs={}){
  if(row.walkingMovement!==undefined){const m=row.walkingMovement;if(!m||!Number.isFinite(m.distance)||m.distance<=0||m.distance>5000||!Number.isFinite(m.cost)||m.cost<m.distance||m.cost>5000||!Number.isInteger(m.segments)||m.segments<1||m.segments>100)throw Error("Registro movimento a piedi non riconosciuto.");}
  if(row.lastTwinnedSaveDamage!==undefined&&!validTwinnedSaveDamage(row.lastTwinnedSaveDamage))throw Error("Registro danno gemellato non riconosciuto.");
  if(row.lastStarryChalice!==undefined){const h=row.lastStarryChalice,text=v=>typeof v==="string"&&v.trim()&&v.length<=200;if(!h||!text(h.spell)||!text(h.name)||h.name.length>100||!Number.isInteger(h.level)||h.level<1||h.level>9||typeof h.self!=="boolean"||!Number.isFinite(h.distance)||h.distance<0||h.distance>9||h.self&&(h.name!=="Me stesso"||h.distance!==0)||!h.self&&h.name==="Me stesso"||![1,2].includes(h.dice)||!Number.isInteger(h.rolled)||h.rolled<h.dice||h.rolled>h.dice*8||!Number.isInteger(h.modifier)||h.modifier<-5||h.modifier>10||h.amount!==Math.max(0,h.rolled+h.modifier))throw Error("Registro Calice della Forma Siderale non riconosciuto.");}
- if(row.lastDistantHealing!==undefined){const h=row.lastDistantHealing,text=v=>typeof v==="string"&&v.trim()&&v.length<=200;if(!h||!text(h.spell)||!text(h.name)||!Number.isInteger(h.level)||h.level<1||h.level>9||typeof h.self!=="boolean"||!Number.isFinite(h.range)||h.range<1.5||h.range>1000||!Number.isFinite(h.distance)||h.distance<0||h.distance>h.range||h.self&&h.distance!==0||!Number.isInteger(h.amount)||h.amount<0||h.amount>9999)throw Error("Registro cura distante non riconosciuto.");}
+ if(row.lastDistantHealing!==undefined){const h=row.lastDistantHealing,text=v=>typeof v==="string"&&v.trim()&&v.length<=200;if(!h||!text(h.spell)||!text(h.name)||!Number.isInteger(h.level)||h.level<1||h.level>9||typeof h.self!=="boolean"||!Number.isFinite(h.range)||h.range<1.5||h.range>1000||!Number.isFinite(h.distance)||h.distance<0||h.distance>h.range||h.self&&h.distance!==0||!Number.isInteger(h.amount)||h.amount<0||h.amount>9999||!validExternalRestoration(h))throw Error("Registro cura distante non riconosciuto.");}
+ if(row.lastVitalityHealing!==undefined&&!validVitalityEvent(row.lastVitalityHealing))throw Error("Registro Aura di Vitalità non riconosciuto.");
  if(row.lastMassHealing!==undefined&&!validMassHealingEvent(row.lastMassHealing))throw Error("Registro cura di gruppo non riconosciuto.");
- if(row.lastTwinnedHealing!==undefined){const h=row.lastTwinnedHealing,text=v=>typeof v==="string"&&v.trim()&&v.length<=200,n=v=>Number.isInteger(v)&&v>=0&&v<=9999;if(!h||!text(h.spell)||!text(h.caster)||!Number.isInteger(h.level)||h.level<1||h.level>9||!Array.isArray(h.targets)||h.targets.length!==2||h.targets.some(x=>!x||!text(x.name)||typeof x.self!=="boolean"||!n(x.amount))||new Set(h.targets.map(x=>x.name.trim().toLowerCase())).size!==2||h.targets.filter(x=>x.self).length>1||!n(h.selfAmount)||!n(h.selfRestored)||h.selfRestored>h.selfAmount)throw Error("Registro cura gemellata non riconosciuto.");}
+ if(row.lastTwinnedHealing!==undefined){const h=row.lastTwinnedHealing,text=v=>typeof v==="string"&&v.trim()&&v.length<=200,n=v=>Number.isInteger(v)&&v>=0&&v<=9999;if(!h||!text(h.spell)||!text(h.caster)||!Number.isInteger(h.level)||h.level<1||h.level>9||!Array.isArray(h.targets)||h.targets.length!==2||h.targets.some(x=>!x||!text(x.name)||typeof x.self!=="boolean"||!n(x.amount)||!validExternalRestoration(x))||new Set(h.targets.map(x=>x.name.trim().toLowerCase())).size!==2||h.targets.filter(x=>x.self).length>1||!n(h.selfAmount)||!n(h.selfRestored)||h.selfRestored>h.selfAmount)throw Error("Registro cura gemellata non riconosciuto.");}
  if(row.lastSubtleCasting!==undefined){const c=row.lastSubtleCasting;if(!c||typeof c.spell!=="string"||!c.spell.trim()||c.spell.length>200||[c.verbalWaived,c.somaticWaived,c.materialRequired,c.muted].some(v=>typeof v!=="boolean"))throw Error("Registro Incantesimo Celato non riconosciuto.");}
  if(row.lastMetamagicSave!==undefined&&!validMetamagicSave(row.lastMetamagicSave))throw Error("Registro Metamagia dei tiri salvezza non riconosciuto.");
  if(row.surprised!==undefined&&row.surprised!==true)throw Error("Registro sorpresa non valido.");

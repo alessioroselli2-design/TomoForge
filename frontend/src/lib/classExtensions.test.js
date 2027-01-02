@@ -36,7 +36,7 @@ test("War Priest is an actual bonus weapon attack, not a second Attack action",(
 });
 test("Life domain uses spell-slot level for healing and heals itself when the target is another creature",()=>{
  const a=sandboxCharacter("Chierico",6,"Dominio della Vita"),card={id:"heal",type:"spell",name:"Cura Ferite",attributes:{livello:1,durata:"Istantanea",tempo_lancio:"1 azione"}};
- const healing=resolveSpellHealing(a,card,2,{healTarget:"ally",healRoll:5,healClass:"cleric"});expect(healing.amount).toBe(12);expect(healing.self).toBe(4);
+ const healing=resolveSpellHealing(a,card,2,{healTarget:"ally",healRoll:5,healClass:"cleric",healMissingHP:12});expect(healing.amount).toBe(12);expect(healing.self).toBe(4);
  const p=activateSpell(a,card,{id:"heal-cast",slot:"0",healTarget:"self",healRoll:4,healClass:"cleric"});
  expect(p.pf_attuali).toBe(String(a.punti_ferita));expect(p.slot_incantesimi[0].usati).toBe(1);
  expect(()=>resolveSpellHealing(a,card,2,{healTarget:"self",healRoll:1})).toThrow();

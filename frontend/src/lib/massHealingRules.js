@@ -68,7 +68,7 @@ export function resolveMassHealing(a,card,slotLevel,options={}){
   const roll=divine&&(value.mode==="shared"||rerolledIndex===i)?divine.total:value.mode==="shared"?value.roll:t.roll;
   // Resolve only the spell's actual per-target amount; the shared cast
   // triggers Blessed Healer once below, not once for every external ally.
-  const result=plan.pool?{amount:Number(t.allocation)+plan.bonus}:resolveSpellHealing(a,card,slotLevel,{...options,massHealing:undefined,metamagic:options.metamagic==="distant"?undefined:options.metamagic,healClass:caster.id,healTarget:self?"self":"ally",healRoll:roll,healOther:false,graveTargetZero:t.atZero},options.sourceRefs);
+  const result=plan.pool?{amount:Number(t.allocation)+plan.bonus}:resolveSpellHealing(a,card,slotLevel,{...options,massHealing:undefined,metamagic:options.metamagic==="distant"?undefined:options.metamagic,healClass:caster.id,healTarget:self?"self":"ally",healRoll:roll,healOther:false,healMissingHP:missingHP,graveTargetZero:t.atZero},options.sourceRefs);
   return {name,self,distance,amount:result.amount,missingHP,restored:Math.min(result.amount,missingHP),maxed,...(visibilitySource?{visibilitySource}:{}),...(plan.pool?{allocation:Number(t.allocation)}:{})};
  });
  if(value.mode==="shared"&&targets.every(t=>t.maxed)&&String(value.roll??"").trim()!==""||value.mode==="individual"&&targets.some((t,i)=>t.maxed&&String(r[i].roll??"").trim()!==""))throw Error("Non inserire dadi per i bersagli con guarigione massimizzata.");

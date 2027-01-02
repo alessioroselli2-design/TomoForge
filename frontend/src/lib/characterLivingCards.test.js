@@ -278,11 +278,11 @@ test("mass healing and prayer scale from their own spell level, including Life d
  const a={classe:"Chierico",sottoclasse:"Dominio della Vita",livello:6,sag:16,regolamento:"2014",punti_ferita:50,pf_attuali:5};
  const prayer=spell("Preghiera di Guarigione",2,{tempo_lancio:"10 minuti",durata:"Istantanea",concentrazione:"No"});
  expect(spellHealingPlan(a,prayer,3)).toMatchObject({dice:3,sides:8,multi:true,bonus:5,selfBonus:5});
- expect(resolveSpellHealing(a,prayer,3,{healTarget:"self",healOther:true,healRoll:12})).toMatchObject({amount:20,self:25,patch:{pf_attuali:"30"}});
+ expect(resolveSpellHealing(a,prayer,3,{healTarget:"self",healOther:true,healRoll:12,healMissingHP:20})).toMatchObject({amount:20,self:25,patch:{pf_attuali:"30"}});
  const mass=spell("Parola Guaritrice di Massa",3,{tempo_lancio:"1 azione bonus",durata:"Istantanea",concentrazione:"No"});
  expect(spellHealingPlan(a,mass,3)).toMatchObject({dice:1,sides:4,multi:true});
- expect(resolveSpellHealing(a,mass,3,{healTarget:"ally",healRoll:4})).toMatchObject({amount:12,self:5});
- expect(()=>resolveSpellHealing(a,mass,2,{healTarget:"ally",healRoll:4})).toThrow(/non è disponibile/i);
+ expect(resolveSpellHealing(a,mass,3,{healTarget:"ally",healRoll:4,healMissingHP:12})).toMatchObject({amount:12,self:5});
+ expect(()=>resolveSpellHealing(a,mass,2,{healTarget:"ally",healRoll:4,healMissingHP:12})).toThrow(/non è disponibile/i);
 });
 test("Heal has a fixed upcast amount without a casting modifier or dice and clears blindness and deafness",()=>{
  const card=spell("Guarigione",6,{durata:"Istantanea",concentrazione:"No"});
